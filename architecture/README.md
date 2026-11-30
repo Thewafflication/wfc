@@ -111,6 +111,7 @@ platform-mandated variance.
 | UI platform abstraction and test hosts | [ADR-0005](adr-0005-ui-platform.md) |
 | PDS 7.1 text-mode programs on wfc-brun71 | [ADR-0011](adr-0011-pds-text-programs.md) |
 | VB6 forms in text mode on wfc-brun71 | [ADR-0012](adr-0012-text-mode-forms.md) |
+| Debugger: DAP and terminal front ends, native PDB | [ADR-0013](adr-0013-debugger.md) |
 
 ## Open MP-0001 Decisions
 

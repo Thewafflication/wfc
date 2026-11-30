@@ -1,0 +1,227 @@
+# ADR-0013: Debugging Visual Basic Programs
+
+**Content type:** Architecture decision record
+
+**Status:** Accepted by the owner (2026-11-30); phase 1 (interpreter) in
+progress, phase 2 (native PDB) not started
+
+**Date:** 2026-11-30
+
+## Context
+
+WFC runs a project two ways: natively (`wfc run`, `wfc build`; ADR-0008) and
+through the interpreter (`--interpret`). Neither can be debugged today. The
+VB6 IDE gave programmers breakpoints, stepping, the call stack, the Locals and
+Watch windows, the Immediate window, `Stop`, `Debug.Assert` and break on error;
+WFC users have only `Debug.Print`.
+
+What the two engines offer a debugger:
+
+- **The interpreter** reads source text and executes while it parses
+  (ADR-0008, Context). Every statement, at module level, in a procedure body,
+  inside a block, an error handler or a `GoSub` routine, passes through
+  `Interpreter::parse_statement` (`src/interpreter/statements.cpp`); a
+  statement that is only being skipped runs with `execute_` false. Positions
+  are byte offsets into the text of the running module (`source_`, swapped
+  for a class or form module's text while one of its members runs).
+  `attach_position` (`src/evaluator.cpp`) already maps an offset to a module
+  and a 1-based line, counting back the line breaks that joining ` _`
+  continuations removed, and `main.cpp` maps a line of the concatenated
+  standard modules back to its `.bas` file (`Project::module_spans`). A call
+  pushes a `Scope` on `scopes_` (`invoke_definition`, `calls.cpp`) and sets
+  `current_procedure_def_`; a `Scope` holds the frame's variables with their
+  declared kinds (Variant, object, fixed string, constants, statics). Program
+  output collects in `output_` and is written when the run ends.
+- **Native programs** are compiled by `wfc_compiler` (AST, IR, one back end per
+  architecture). `wfc build` writes the runtime image with the generated code
+  appended as a payload (`src/package.cpp`); at start-up the loader copies the
+  code into `VirtualAlloc` memory and patches its entry table
+  (`src/compiler/native_host.cpp`). That code belongs to no PE module, so a
+  debugger has nothing to attach a PDB to.
+- `cdb`/WinDbg is not installed on the development machine (the Windows Kits
+  `Debuggers` folder holds only `dbghelp`/`dbgcore`).
+
+## Decision Drivers
+
+- Debug in an editor people already use (VS Code) and also from a terminal.
+- Scripted, deterministic tests with no window or editor.
+- No second interpreter: the debugger observes the existing one and changes
+  nothing when no debugger is attached (the corpus and the native oracle tests
+  must not slow down or change).
+- VB6's own debugging vocabulary: `Stop`, `Debug.Assert`, break on unhandled
+  errors, Locals with VB6 types.
+- Native programs debuggable with the platform's own tools (Visual Studio,
+  WinDbg, cdb) through a PDB, without a toolchain on the user's machine.
+
+## Considered Options
+
+Front end (owner's choice, 2026-11-30: **both 1 and 2**):
+
+1. **A Debug Adapter Protocol (DAP) server.** One JSON protocol that VS Code,
+   Visual Studio and other editors speak; requests map one to one onto the
+   features above; tests drive it with JSON over stdio.
+2. **A terminal command debugger** in the style of gdb/cdb
+   (owner's choice of syntax, 2026-11-30: gdb-style, not VB6 IDE names).
+3. A VB6-IDE-like GUI. Rejected: a large UI of its own for what editors give
+   through DAP.
+
+Native debug information:
+
+1. **CodeView in a PDB, the code in a real PE section** (recommended, phase 2).
+2. Keep the code in `VirtualAlloc` memory and teach only the WFC debugger
+   about it (a private line table). Rejected as the only answer: Visual
+   Studio, WinDbg and cdb could not use it.
+3. DWARF. Rejected: Windows debuggers read CodeView/PDB.
+
+## Decision
+
+### 1. One debugger core, two front ends
+
+A debugger core (`src/debugger/`, library `wfc_debugger`) owns breakpoints,
+the stepping state and the stop/resume handshake. It talks to the
+interpreter through a small hook interface and to the front ends through
+events (`stopped`, `output`, `exited`) and requests (set breakpoints,
+continue, step, stack, scopes, variables, evaluate). It does not depend on DAP
+or on the terminal.
+
+- `wfc debug <project.vbp | file.bas ...> [run options]` starts the terminal
+  debugger on the interpreter (`--interpret` is implied in phase 1).
+- `wfc debug --dap <project...>` serves DAP over stdin/stdout; the program's
+  `Print` output and `Debug.Print` go out as DAP `output` events
+  (`stdout`/`console` categories), never on stdout itself. `--dap-port N`
+  (TCP on 127.0.0.1) is a later addition if an editor needs it.
+- A minimal VS Code extension (`tools/vscode-wfc/`: `package.json` declaring
+  debug type `wfc` and the `wfc debug --dap` executable) makes F5 work. It is
+  not needed by the tests.
+
+### 2. The interpreter hook
+
+- `Interpreter` gets a nullable `DebugHook*` (null when not debugging, so the
+  normal path costs one pointer test per statement). `parse_statement` calls
+  `hook->statement(offset)` before each statement that will execute
+  (`execute_` true), after the ON KEY check. The call identifies the module
+  (main text or a class/form module by name) and the offset; the core turns it
+  into file and line through a per-module line-start table built once, using
+  the same continuation and module-span mapping as error positions.
+- Only the first statement on a line stops for a line breakpoint or a step,
+  as in VB6 (a line with `a = 1: b = 2` stops once). A single-line `If`'s
+  branch statement does not stop on its own.
+- While stopped, the hook blocks the interpreter thread. The front end runs on
+  its own thread (it reads stdin) and hands requests to the interpreter thread
+  through a queue, so variable reads and evaluations run on the interpreter's
+  thread with its state intact. A form program's host keeps pumping its
+  message loop while it waits, so windows repaint (the Win32 and text hosts
+  get a `wait_while_stopped` service; console programs come first, form
+  programs after them — owner's choice of order).
+- Frames: the core keeps its own frame list, pushed and popped by
+  `invoke_definition` (procedure name, class or form instance, the module,
+  the call-site offset). Frame 0 is the module-level code (or the event loop
+  for a form program). The `scopes_` index of each frame gives its locals.
+
+### 3. Features
+
+| Feature | Behaviour |
+| --- | --- |
+| Line breakpoints | `file:line`; a line with no statement moves to the next statement line in the same procedure, as VS Code expects (`verified` with the actual line) |
+| Conditional breakpoints | A VB expression evaluated in the frame at the line; stop when it is True. Hit counts (`= n`, `>= n`, `% n`) as DAP defines them |
+| Function breakpoints | `Module.Proc` or `Class.Member`: stop at the first statement of the body |
+| Logpoints | DAP `logMessage` with `{expr}` interpolation, written as output |
+| Stepping | step into (next statement anywhere), over (next statement at this frame depth or shallower), out (next statement after the current frame returns); a step that ends the program reports `exited` |
+| Pause | sets a flag the next statement hook honours |
+| Call stack | procedure name with its module (`Form1.Command1_Click`, `Module1.Main`), file, line |
+| Scopes | Locals (parameters, `Dim`s, the Function's return slot, `Me`), Statics, Module (module-level variables of the frame's module), Globals (`Public` of other modules) |
+| Values | As VB6's Locals window shows them: `Integer`, `Long`, `Single`, `Double`, `Currency`, `Date` (`#1/2/2026#`), `String` (quoted), `Boolean`, `Byte`, `Decimal`; Variant shows its subtype (`Variant/Long`); `Empty`, `Null`, `Nothing`; arrays expand by index with their bounds (`Long(1 To 10)`); UDTs expand by field; class instances expand by field and show the class name; COM objects show their type name (no property reads: a Get can have side effects) |
+| Watches / evaluate | An expression evaluated by the interpreter's own expression parser in the selected frame, as the Immediate window does; `?expr` in the terminal; assignments (`x = 5`) and `Set` allowed in the `repl` context only. A frame other than the top one is evaluated by temporarily making its scope current |
+| Set variable | DAP `setVariable` for a scalar or Variant local, by an assignment statement in that frame |
+| `Stop` | Stops like a breakpoint when debugging (reason `pause`/"Stop statement"); without a debugger it keeps ending the program, as today |
+| `Debug.Assert` | A False assertion stops (reason `exception`, "Debug.Assert") when debugging; ignored otherwise, as a compiled VB6 program does |
+| Break on error | DAP exception filters: **unhandled errors** (on by default, VB6's default) stop at the failing statement with the error number and text before the run ends; **all errors** also stops where `On Error` would handle it. The frames are still alive at that stop |
+| Output | Output written since the last stop is delivered before each `stopped` event |
+
+### 4. Terminal syntax (gdb-style)
+
+`run`/`r`, `continue`/`c`, `next`/`n`, `step`/`s`, `finish`, `break`/`b`
+`file:line | line | Proc [if expr]`, `tbreak`, `delete [n]`, `disable n`,
+`enable n`, `info break`, `backtrace`/`bt`, `frame n`/`up`/`down`,
+`print`/`p expr` (also `? expr`), `set var x = expr`, `locals`,
+`watch expr` (shown at every stop), `list`/`l`, `catch error all|unhandled|none`,
+`quit`/`q`. Commands come from stdin, so a test pipes a script in and
+compares the transcript.
+
+### 5. Native programs (phase 2)
+
+1. **The generated code lives in a PE section.** `wfc build` adds a `.wfc`
+   section (read, write, execute: the entry table is patched in place) to the
+   runtime image and the loader runs the code there instead of copying it to
+   `VirtualAlloc` memory; the relative addressing of the image (ADR-0008) is
+   unchanged. With `--link dynamic` the small program carries the section and
+   the runtime stays in `wfcrt.dll` with its own symbols.
+2. **The compiler emits CodeView into a PDB** written by WFC itself (MSF
+   container, PDB/TPI/IPI/DBI streams, a module stream with `S_GPROC32`,
+   `S_REGREL32` locals and `DEBUG_S_LINES` line tables against the source
+   files, a section map and publics). The back ends record, per IR
+   instruction, the source line it came from and the code offset it starts
+   at; lowering records each local's frame slot and type. VB types map to
+   CodeView types: `Integer` `T_SHORT`, `Long` `T_LONG`, `Single`/`Double`
+   `T_REAL32`/`T_REAL64`, `Boolean` `T_SHORT`, `Byte` `T_UCHAR`, `Currency` a
+   64-bit integer named `Currency`, `String` a `BSTR`-like pointer to
+   `wchar_t`, Variant a 16-byte structure, objects and arrays opaque
+   pointers, UDTs `LF_STRUCTURE`s with their fields.
+3. The image's debug directory gets an `RSDS` entry naming the PDB with its
+   GUID and age, so Visual Studio, WinDbg and cdb load it as usual. `wfc build
+   --pdb` (default on for `--debug` builds; the release form is decided in
+   phase 2).
+4. Checked with `llvm-pdbutil` (if present) and with cdb/WinDbg once one is
+   installed; cdb is not installed today.
+5. Whether `wfc debug` should also drive native exes through the Windows
+   debugging API and that PDB is decided with the owner after phase 2 lands.
+
+## Consequences
+
+- One pointer test per statement when not debugging; nothing else changes on
+  the normal path.
+- The interpreter is the debuggable engine first. A program that behaves
+  differently natively is debugged natively only after phase 2.
+- Breakpoints inside built-in classes written in VB (`Collection`,
+  `Scripting.Dictionary`; `builtin_class_sources.hpp`) are not offered; step
+  into steps over them.
+- Evaluating watches runs user code (Property Get, functions) as VB6 does;
+  a watch can change state.
+- The PDB writer is WFC's own code to keep and to test; no Microsoft linker or
+  DIA SDK is needed at build or run time.
+- Moving native code into a PE section touches packaging for all three
+  architectures; x86 and ARM64 are checked by GitHub Actions only.
+
+## Implementation Order
+
+Phase 1, the interpreter:
+
+1. The debugger core and the statement hook; `wfc debug` terminal mode with
+   `break file:line`, `run`, `continue`, `next`, `step`, `finish`, `bt`,
+   `print`, `quit`; scripted tests for console programs.
+2. Locals, statics, module scopes with VB6 type rendering (Variant subtypes,
+   arrays, UDTs, objects); `set var`; watches.
+3. Conditional and function breakpoints, hit counts, `Stop`, `Debug.Assert`,
+   break on error.
+4. The DAP server (`--dap`) over the same core; tests that send DAP JSON
+   (initialize, setBreakpoints, launch, configurationDone, threads,
+   stackTrace, scopes, variables, evaluate, next/stepIn/stepOut, continue,
+   disconnect) and check the responses and events.
+5. Form programs: stopping inside event handlers with the headless, Win32 and
+   text hosts.
+6. The VS Code extension.
+
+Phase 2, native: the `.wfc` section, line tables, the PDB writer, locals and
+types, then the owner's decision on driving native exes from `wfc debug`.
+
+## What Is Built
+
+Nothing yet. This section lists each landed step and what is left.
+
+## References
+
+- ADR-0005 (UI hosts), ADR-0008 (native compilation pipeline), ADR-0009
+  (Variants, objects and forms in native programs).
+- Debug Adapter Protocol specification, microsoft.github.io/debug-adapter-protocol.
+- Microsoft PDB format (github.com/microsoft/microsoft-pdb) and the LLVM PDB
+  documentation (llvm.org/docs/PDB).
