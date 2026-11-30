@@ -254,6 +254,19 @@ This section lists each landed step and what is left.
   as `<Type>`. Watchpoints are evaluated at each line's first statement and
   report the old and new value at the statement after the change. Test:
   `tests/debugger/03-inspect`.
+- **Phase 1, step 3 (2026-11-30).** `break [FILE:]LINE | PROC [if EXPR]`
+  (a procedure breakpoint, `Proc`, `Module.Proc` or `Class.Member`, stops
+  at the first statement of each call), `condition`, `ignore`, `enable`,
+  `disable`; a condition is evaluated as `CBool(expr)` in the frame, and
+  one that fails stops with the reason. `Stop` breaks under the debugger
+  (the hook's `break_here`) and ends the program without one, as before;
+  `Debug.Assert` evaluates its condition under the debugger only and breaks
+  when it is False. Run-time errors break at the innermost failing
+  statement, before the run ends, with the frames alive: `catch error
+  unhandled` (default, VB6's "Break on Unhandled Errors": no active
+  procedure has an `On Error`), `all`, `none`. Tests:
+  `tests/debugger/04-breaks`; `02-class-error` now stops at its unhandled
+  error.
 
 ## References
 

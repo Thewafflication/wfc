@@ -68,9 +68,18 @@ std::string Session::resolve_file(const std::string_view name) const {
     return {};
 }
 
-std::optional<int> Session::add_breakpoint(const std::string_view spec,
+std::optional<int> Session::add_breakpoint(std::string_view spec,
                                            const bool temporary,
                                            std::string& error) {
+    std::string condition;
+    const auto lower = lowered(spec);
+    if (const auto at = lower.find(" if "); at != std::string::npos) {
+        condition = std::string(spec.substr(at + 4U));
+        spec = spec.substr(0, at);
+    } else if (lower.rfind("if ", 0) == 0) {
+        condition = std::string(spec.substr(3));
+        spec = {};
+    }
     std::string_view file_part;
     std::string_view line_part = spec;
     if (const auto colon = spec.rfind(':'); colon != std::string_view::npos) {
@@ -78,13 +87,28 @@ std::optional<int> Session::add_breakpoint(const std::string_view spec,
         line_part = spec.substr(colon + 1);
     }
     std::size_t line = 0;
-    for (const char ch : line_part) {
-        if (std::isdigit(static_cast<unsigned char>(ch)) == 0) {
-            error = "Function breakpoints are not supported yet: \"" +
-                    std::string(spec) + "\".";
-            return std::nullopt;
+    const bool numeric =
+        !line_part.empty() &&
+        std::all_of(line_part.begin(), line_part.end(), [](const char ch) {
+            return std::isdigit(static_cast<unsigned char>(ch)) != 0;
+        });
+    if (!numeric && file_part.empty() && !spec.empty() &&
+        std::all_of(spec.begin(), spec.end(), [](const char ch) {
+            return is_name_char(ch) || ch == '.';
+        })) {
+        // `break Proc` / `break Module.Proc` / `break Class.Member`.
+        Breakpoint breakpoint;
+        breakpoint.id = next_breakpoint_++;
+        breakpoint.function = std::string(spec);
+        breakpoint.temporary = temporary;
+        breakpoint.condition = condition;
+        breakpoints_.push_back(breakpoint);
+        return breakpoint.id;
+    }
+    if (numeric) {
+        for (const char ch : line_part) {
+            line = line * 10U + static_cast<std::size_t>(ch - '0');
         }
-        line = line * 10U + static_cast<std::size_t>(ch - '0');
     }
     if (line_part.empty() || line == 0) {
         error = "Bad line number \"" + std::string(line_part) + "\".";
@@ -101,8 +125,43 @@ std::optional<int> Session::add_breakpoint(const std::string_view spec,
     breakpoint.file = file;
     breakpoint.line = line;
     breakpoint.temporary = temporary;
+    breakpoint.condition = condition;
     breakpoints_.push_back(breakpoint);
     return breakpoint.id;
+}
+
+Breakpoint* Session::find_breakpoint(const int id) {
+    for (auto& breakpoint : breakpoints_) {
+        if (breakpoint.id == id) {
+            return &breakpoint;
+        }
+    }
+    return nullptr;
+}
+
+bool Session::takes(detail::Interpreter& interpreter, Breakpoint& breakpoint,
+                    std::string& message) {
+    if (!breakpoint.enabled) {
+        return false;
+    }
+    if (!breakpoint.condition.empty()) {
+        std::string shown;
+        if (!interpreter.debug_evaluate("CBool(" + breakpoint.condition + ")",
+                                        shown, &frames_.back().state)) {
+            message = "Error in testing condition for breakpoint " +
+                      std::to_string(breakpoint.id) + ": " + shown;
+            return true;
+        }
+        if (shown != "True") {
+            return false;
+        }
+    }
+    ++breakpoint.hits;
+    if (breakpoint.ignore > 0) {
+        --breakpoint.ignore;
+        return false;
+    }
+    return true;
 }
 
 bool Session::delete_breakpoint(const int id) {
@@ -358,12 +417,19 @@ bool Session::statement(detail::Interpreter& interpreter,
             break;
     }
     Breakpoint* hit = nullptr;
-    if (!breakpoints_.empty()) {
+    if (frame.entry_breakpoint != 0) {
+        auto* const entry = find_breakpoint(frame.entry_breakpoint);
+        frame.entry_breakpoint = 0;
+        if (entry != nullptr && takes(interpreter, *entry, details.message)) {
+            hit = entry;
+        }
+    }
+    if (hit == nullptr && !breakpoints_.empty()) {
         const auto where = location(*module, offset);
         for (auto& breakpoint : breakpoints_) {
-            if (breakpoint.enabled && breakpoint.line == where.line &&
-                breakpoint.file == where.file) {
-                ++breakpoint.hits;
+            if (breakpoint.function.empty() && breakpoint.line == where.line &&
+                breakpoint.file == where.file &&
+                takes(interpreter, breakpoint, details.message)) {
                 hit = &breakpoint;
                 break;
             }
@@ -466,7 +532,53 @@ void Session::enter(const std::string_view text, const std::size_t body_start,
         shown = owner + "." + shown;
     }
     frame.name = shown;
+    const auto full = lowered(shown);
+    for (const auto& breakpoint : breakpoints_) {
+        if (breakpoint.function.empty()) {
+            continue;
+        }
+        const auto wanted = lowered(breakpoint.function);
+        if (full == wanted ||
+            (full.size() > wanted.size() && full.ends_with("." + wanted))) {
+            frame.entry_breakpoint = breakpoint.id;
+            break;
+        }
+    }
     frames_.push_back(std::move(frame));
+}
+
+bool Session::breaks_on_error(const bool handled) const {
+    switch (error_break_) {
+        case ErrorBreak::all:
+            return true;
+        case ErrorBreak::unhandled:
+            return !handled;
+        default:
+            return false;
+    }
+}
+
+bool Session::break_here(detail::Interpreter& interpreter,
+                         const std::string_view text, const std::size_t offset,
+                         const detail::DebugBreak kind,
+                         const std::string& message) {
+    if (!frames_.empty() && find_module(text.data()) != nullptr) {
+        auto& frame = frames_.back();
+        frame.module = text.data();
+        frame.offset = offset;
+        frame.started = true;
+    }
+    Stop details;
+    details.message = message;
+    details.reason =
+        kind == detail::DebugBreak::stop_statement ? StopReason::stop_statement
+        : kind == detail::DebugBreak::assertion    ? StopReason::assertion
+                                                   : StopReason::error;
+    flush_output(interpreter.program_output(),
+                 interpreter.program_debug_output());
+    mode_ = stopped(interpreter, details);
+    step_depth_ = frames_.size();
+    return mode_ != Resume::quit;
 }
 
 void Session::leave() {

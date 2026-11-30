@@ -16,6 +16,10 @@ Counter.Total () at 02-class-counter.cls:15
 #0  Counter.Total () at 02-class-counter.cls:15
 #1  Module1.Main () at 02-class-error.bas:8
 count 12 
+
+Run-time error '11': Division by zero
+Module1.Main () at 02-class-error.bas:9
+9	    Print 1 / (c.Total - 12)
 02-class-error.bas:9:13: WFC0300 at byte 149: Division by zero
 Run-time error '11': Division by zero
 [Program exited with an error]

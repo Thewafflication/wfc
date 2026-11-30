@@ -34,8 +34,8 @@ New value = 4
 Shapes.Scale () at 03-inspect.bas:30
 30	        pt.X = pt.X + 1
 1: k = 2
-Num  Type        Hits  What
-2    watchpoint  1     pt.X
+Num  Type        Enb  Hits  What
+2    watchpoint  y    1     pt.X
 
 Watchpoint 2: pt.X
 

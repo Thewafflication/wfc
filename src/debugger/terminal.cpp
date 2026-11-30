@@ -39,6 +39,13 @@ void split_command(const std::string& line, std::string& verb,
     }
 }
 
+std::string where_of(const Breakpoint& breakpoint) {
+    if (!breakpoint.function.empty()) {
+        return breakpoint.function;
+    }
+    return file_name(breakpoint.file) + ":" + std::to_string(breakpoint.line);
+}
+
 bool is_any(const std::string& verb, std::initializer_list<const char*> names) {
     for (const char* name : names) {
         if (verb == name) {
@@ -50,8 +57,9 @@ bool is_any(const std::string& verb, std::initializer_list<const char*> names) {
 
 constexpr const char* kHelp =
     "Running:  run, continue (c), next (n), step (s), finish, quit (q)\n"
-    "Breaking: break [FILE:]LINE, tbreak, watch EXPR, delete [N], "
-    "info break\n"
+    "Breaking: break [FILE:]LINE | PROC [if EXPR], tbreak, watch EXPR,\n"
+    "          delete [N], enable [N], disable [N], condition N [EXPR],\n"
+    "          ignore N COUNT, info break, catch error all|unhandled|none\n"
     "Stack:    backtrace (bt), frame N, up [N], down [N]\n"
     "Data:     print EXPR (p, ?), whatis EXPR, set var STATEMENT,\n"
     "          info locals, info globals, display EXPR, undisplay [N]\n";
@@ -92,8 +100,7 @@ bool Terminal::common_command(const std::string& verb,
         }
         const auto& added = breakpoints().back();
         out_ << (added.temporary ? "Temporary breakpoint " : "Breakpoint ")
-             << *id << " at " << file_name(added.file) << ':' << added.line
-             << '\n';
+             << *id << " at " << where_of(added) << '\n';
         return true;
     }
     if (is_any(verb, {"delete", "d"})) {
@@ -104,20 +111,79 @@ bool Terminal::common_command(const std::string& verb,
         }
         return true;
     }
+    if (is_any(verb, {"enable", "disable"})) {
+        const bool enabled = verb == "enable";
+        if (rest.empty()) {
+            for (const auto& item : breakpoints()) {
+                find_breakpoint(item.id)->enabled = enabled;
+            }
+        } else if (auto* found = find_breakpoint(std::atoi(rest.c_str()))) {
+            found->enabled = enabled;
+        } else {
+            out_ << "No breakpoint number " << rest << ".\n";
+        }
+        return true;
+    }
+    if (verb == "condition" || verb == "ignore") {
+        const auto space = rest.find(' ');
+        const auto number = rest.substr(0, space);
+        const auto value = space == std::string::npos
+                               ? std::string{}
+                               : trimmed(rest.substr(space));
+        auto* found = find_breakpoint(std::atoi(number.c_str()));
+        if (found == nullptr) {
+            out_ << "No breakpoint number " << number << ".\n";
+            return true;
+        }
+        if (verb == "condition") {
+            found->condition = value;
+            if (value.empty()) {
+                out_ << "Breakpoint " << found->id << " now unconditional.\n";
+            }
+        } else {
+            found->ignore = static_cast<std::size_t>(std::atoi(value.c_str()));
+            out_ << "Will ignore next " << found->ignore
+                 << " crossings of breakpoint " << found->id << ".\n";
+        }
+        return true;
+    }
+    if (verb == "catch") {
+        const auto mode = rest.rfind("error", 0) == 0 ? trimmed(rest.substr(5))
+                                                      : std::string{"?"};
+        if (mode == "all") {
+            set_error_break(ErrorBreak::all);
+        } else if (mode == "unhandled" || mode.empty()) {
+            set_error_break(ErrorBreak::unhandled);
+        } else if (mode == "none") {
+            set_error_break(ErrorBreak::none);
+        } else {
+            out_ << "Usage: catch error [all|unhandled|none]\n";
+            return true;
+        }
+        out_ << "Break on " << (mode.empty() ? "unhandled" : mode)
+             << " run-time errors.\n";
+        return true;
+    }
     if (is_any(verb, {"info", "i"}) &&
         is_any(rest, {"break", "breakpoints", "b", "watchpoints"})) {
         if (breakpoints().empty() && watches().empty()) {
             out_ << "No breakpoints or watchpoints.\n";
             return true;
         }
-        out_ << "Num  Type        Hits  What\n";
+        out_ << "Num  Type        Enb  Hits  What\n";
         for (const auto& item : breakpoints()) {
-            out_ << item.id << "    breakpoint  " << item.hits << "     "
-                 << file_name(item.file) << ':' << item.line
+            out_ << item.id << "    breakpoint  " << (item.enabled ? 'y' : 'n')
+                 << "    " << item.hits << "     " << where_of(item)
                  << (item.temporary ? " (temporary)" : "") << '\n';
+            if (!item.condition.empty()) {
+                out_ << "        stop only if " << item.condition << '\n';
+            }
+            if (item.ignore > 0) {
+                out_ << "        will ignore next " << item.ignore << " hits\n";
+            }
         }
         for (const auto& item : watches()) {
-            out_ << item.id << "    watchpoint  " << item.hits << "     "
+            out_ << item.id << "    watchpoint  y    " << item.hits << "     "
                  << item.expression << '\n';
         }
         return true;
@@ -352,6 +418,9 @@ Resume Terminal::stopped(detail::Interpreter& interpreter, const Stop& stop) {
     switch (stop.reason) {
         case StopReason::breakpoint:
             line_start();
+            if (!stop.message.empty()) {
+                out_ << stop.message << '\n';
+            }
             out_ << '\n'
                  << (stop.breakpoint.temporary ? "Temporary breakpoint "
                                                : "Breakpoint ")
@@ -364,6 +433,21 @@ Resume Terminal::stopped(detail::Interpreter& interpreter, const Stop& stop) {
                  << stop.watch.expression
                  << "\n\nOld value = " << stop.old_value
                  << "\nNew value = " << stop.watch.value << '\n';
+            show_location(frame, true);
+            break;
+        case StopReason::stop_statement:
+            line_start();
+            out_ << "\nProgram stopped at a Stop statement.\n";
+            show_location(frame, true);
+            break;
+        case StopReason::assertion:
+            line_start();
+            out_ << "\nDebug.Assert failed.\n";
+            show_location(frame, true);
+            break;
+        case StopReason::error:
+            line_start();
+            out_ << '\n' << stop.message << '\n';
             show_location(frame, true);
             break;
         case StopReason::watch_scope:

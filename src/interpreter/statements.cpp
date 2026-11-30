@@ -106,6 +106,9 @@ bool Interpreter::parse_statement() {
         !run_key_events()) {
         return false;
     }
+    if (debug_hook_ != nullptr && execute_) {
+        debug_error_reported_ = false;  // a new statement, no error yet
+    }
     if (debug_hook_ != nullptr && execute_ &&
         !debug_hook_->statement(*this, source_, offset_)) {
         // The debugger ended the program, as `End` does.
@@ -135,6 +138,19 @@ bool Interpreter::parse_statement_once() {
     }
     if (!entry_execute || jump_pending_) {
         return false;
+    }
+    if (debug_hook_ != nullptr && !debug_error_reported_ && !end_requested_ &&
+        runtime_error_number() != 0) {
+        // The innermost failing statement breaks once (ADR-0013); the
+        // statements around it fail with the same error.
+        debug_error_reported_ = true;
+        if (debug_hook_->breaks_on_error(debug_error_handled()) &&
+            !debug_hook_->break_here(*this, source_, start, DebugBreak::error,
+                                     debug_error_message())) {
+            end_requested_ = true;
+            set_error("WFC0998", "program ended", start);
+            return false;
+        }
     }
     // The nested statements of a block (If/For/While/Do/Select/With) recover
     // individually. An error that is still pending is one of the block's own
@@ -299,11 +315,19 @@ bool Interpreter::in_procedure_body() const noexcept {
 std::optional<bool> Interpreter::parse_error_handling_statement(
     const std::size_t statement_offset, const bool allow_label) {
     const auto start = offset_;
-    if (consume_keyword("end") || consume_keyword("stop")) {
+    const bool is_end = consume_keyword("end");
+    const bool is_stop = !is_end && consume_keyword("stop");
+    if (is_end || is_stop) {
         skip_horizontal_whitespace();
         if (!at_statement_end()) {
             offset_ = start;
             return std::nullopt;
+        }
+        // Under a debugger, `Stop` breaks there (ADR-0013).
+        if (execute_ && is_stop && debug_hook_ != nullptr &&
+            debug_hook_->break_here(*this, source_, statement_offset,
+                                    DebugBreak::stop_statement, {})) {
+            return true;
         }
         if (execute_) {
             end_requested_ = true;
@@ -1199,6 +1223,11 @@ bool Interpreter::parse_statement_core() {
                     return ok;
                 }
                 if (consume_keyword("assert")) {
+                    if (debug_hook_ != nullptr && execute_) {
+                        // Under a debugger a False assertion breaks
+                        // (ADR-0013).
+                        return parse_debug_assert(statement_offset);
+                    }
                     // Stripped from compiled programs: the condition is not
                     // evaluated.
                     skip_comment_free_statement_text();

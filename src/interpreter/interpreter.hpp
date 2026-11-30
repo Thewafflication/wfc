@@ -681,6 +681,12 @@ private:
     [[nodiscard]] std::vector<DebugVariable> debug_variables(
         const Scope& scope, std::string_view text, std::size_t from,
         std::size_t to) const;
+    // `Debug.Assert condition` under a debugger.
+    [[nodiscard]] bool parse_debug_assert(std::size_t statement_offset);
+    // An `On Error` of an active procedure will take a run-time error.
+    [[nodiscard]] bool debug_error_handled() const;
+    // `Run-time error 'n': text` for the pending error.
+    [[nodiscard]] std::string debug_error_message() const;
     [[nodiscard]] static std::string debug_spelling(std::string_view text,
                                                     std::size_t from,
                                                     std::size_t to,
@@ -2562,6 +2568,8 @@ private:
     // scopes_, and the scopes_ size it applies at (a call made by the
     // expression pushes its own scope, which is then the current one).
     std::size_t debug_scope_{static_cast<std::size_t>(-1)};
+    // The debugger was told of the pending run-time error.
+    bool debug_error_reported_{};
     std::size_t debug_scope_size_{};
     std::string output_;
     // The text of every message box shown, for the `messages` script command.

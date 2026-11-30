@@ -30,6 +30,9 @@ struct DebugVariable final {
     std::string value;
 };
 
+// Why the program itself asks to break.
+enum class DebugBreak { stop_statement, assertion, error };
+
 class DebugHook {
 public:
     DebugHook() = default;
@@ -56,6 +59,15 @@ public:
     virtual void enter(std::string_view text, std::size_t body_start,
                        const std::string& name, const DebugFrame& frame) = 0;
     virtual void leave() = 0;
+
+    // `Stop`, a failed `Debug.Assert` or a run-time error at the statement
+    // at `offset` (`message` says which error). False ends the program.
+    virtual bool break_here(Interpreter& interpreter, std::string_view text,
+                            std::size_t offset, DebugBreak kind,
+                            const std::string& message) = 0;
+    // Whether a run-time error breaks; `handled` when an `On Error` of some
+    // active procedure will take it.
+    [[nodiscard]] virtual bool breaks_on_error(bool handled) const = 0;
 };
 
 }  // namespace wfc::detail

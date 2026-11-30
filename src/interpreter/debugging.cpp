@@ -462,3 +462,45 @@ std::vector<DebugVariable> Interpreter::debug_module_variables() const {
 }
 
 }  // namespace wfc::detail
+
+namespace wfc::detail {
+
+bool Interpreter::parse_debug_assert(const std::size_t statement_offset) {
+    skip_horizontal_whitespace();
+    const auto condition_offset = offset_;
+    auto condition = parse_expression();
+    if (!condition.has_value()) {
+        return false;
+    }
+    const auto holds =
+        coerce_condition_boolean(*condition, condition_offset, "WFC0021",
+                                 "Debug.Assert condition must be Boolean");
+    if (!holds.has_value()) {
+        return false;
+    }
+    if (!*holds && !debug_hook_->break_here(*this, source_, statement_offset,
+                                            DebugBreak::assertion, {})) {
+        end_requested_ = true;
+        set_error("WFC0998", "program ended", statement_offset);
+        return false;
+    }
+    return true;
+}
+
+std::string Interpreter::debug_error_message() const {
+    const auto number = runtime_error_number();
+    // Err is filled in when the error is handled; a raised error already
+    // carries its own text.
+    std::string text = number == err_number_ && !err_description_.empty()
+                           ? err_description_
+                           : vb_error_description(number);
+    return "Run-time error '" + std::to_string(number) + "': " + text;
+}
+
+bool Interpreter::debug_error_handled() const {
+    return std::any_of(scopes_.begin(), scopes_.end(), [](const Scope& scope) {
+        return scope.on_error_mode != 0 && !scope.in_error_handler;
+    });
+}
+
+}  // namespace wfc::detail

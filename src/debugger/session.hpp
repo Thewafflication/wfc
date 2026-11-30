@@ -29,6 +29,9 @@ struct Breakpoint final {
     bool enabled{true};
     bool temporary{false};  // removed when it is hit (`tbreak`)
     std::size_t hits{};
+    std::string function;   // `break Proc`: stops on entry (no file/line)
+    std::string condition;  // stops only when this is True
+    std::size_t ignore{};   // hits still to pass by
 };
 
 // One active call: frame 0 is the outermost.
@@ -37,6 +40,7 @@ struct Frame final {
     const char* module{};      // the module text running; null for built-ins
     std::size_t offset{};      // the current statement in that text
     bool started{};            // a statement of this frame has run
+    int entry_breakpoint{};    // a function breakpoint to stop at first
     detail::DebugFrame state;  // where its variables are
     std::size_t serial{};      // tells calls apart (0: the module level)
 };
@@ -51,13 +55,27 @@ struct Watch final {
     std::size_t hits{};
 };
 
-enum class StopReason { breakpoint, step, pause, watch, watch_scope };
+enum class StopReason {
+    breakpoint,
+    step,
+    pause,
+    watch,
+    watch_scope,
+    stop_statement,
+    assertion,
+    error
+};
+
+// Which run-time errors break (`catch error`): VB6's default is unhandled.
+enum class ErrorBreak { none, unhandled, all };
 
 struct Stop final {
     StopReason reason{StopReason::step};
     Breakpoint breakpoint;  // reason breakpoint
     Watch watch;            // reason watch (`value` is the new value)
     std::string old_value;
+    // The run-time error, or why a breakpoint's condition failed.
+    std::string message;
 };
 
 enum class Resume { run, step_into, step_over, step_out, quit };
@@ -70,6 +88,9 @@ public:
     // the file is not part of the program.
     std::optional<int> add_breakpoint(std::string_view spec, bool temporary,
                                       std::string& error);
+    [[nodiscard]] Breakpoint* find_breakpoint(int id);
+    void set_error_break(const ErrorBreak mode) { error_break_ = mode; }
+    [[nodiscard]] ErrorBreak error_break() const { return error_break_; }
     // Breakpoints and watchpoints share one numbering.
     bool delete_breakpoint(int id);
     void delete_all_breakpoints() {
@@ -106,6 +127,10 @@ public:
                const std::string& name,
                const detail::DebugFrame& frame) override;
     void leave() override;
+    bool break_here(detail::Interpreter& interpreter, std::string_view text,
+                    std::size_t offset, detail::DebugBreak kind,
+                    const std::string& message) override;
+    [[nodiscard]] bool breaks_on_error(bool handled) const override;
 
 protected:
     // The program stopped. Returns how to go on.
@@ -139,6 +164,11 @@ private:
     std::vector<Module> modules_;
     // A changed watch (or one whose frame returned): true with `stop` set.
     bool check_watches(detail::Interpreter& interpreter, Stop& stop);
+    // A breakpoint reached: whether it stops (enabled, its condition True,
+    // no hits left to ignore); a failed condition stops with `message`.
+    bool takes(detail::Interpreter& interpreter, Breakpoint& breakpoint,
+               std::string& message);
+    ErrorBreak error_break_{ErrorBreak::unhandled};
 
     std::vector<Breakpoint> breakpoints_;
     std::vector<Watch> watches_;
