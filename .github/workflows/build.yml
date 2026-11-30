@@ -76,8 +76,9 @@ jobs:
           cmake --build --preset windows-${{ matrix.arch }}-debug-shared
           --target
           wfc_mscomctl wfc_mscomctl2 wfc_comdlg32 wfc_mswinsck wfc_vbrun
+          wfc_adodb_dll
           mscomctl_dll_test mscomctl2_dll_test comdlg32_dll_test
-          mswinsck_dll_test vbrun_dll_test
+          mswinsck_dll_test vbrun_dll_test adodb_dll_test
 
       - name: Test the DLLs
         shell: pwsh
