@@ -526,6 +526,10 @@ inline void merge_byte_halves(std::string& text, const std::size_t left_size) {
         {"vbmiddlebutton", 4},
         {"vbmodeless", 0},
         {"vbmodal", 1},
+        // CheckBoxConstants (the Value of a CheckBox)
+        {"vbunchecked", 0},
+        {"vbchecked", 1},
+        {"vbgrayed", 2},
         // VbVarType (REQ-0080)
         {"vbempty", 0},
         {"vbnull", 1},
