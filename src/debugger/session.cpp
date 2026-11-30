@@ -48,6 +48,13 @@ std::string Session::default_file() const {
 // A file of the program named by its path or its file name (any case).
 std::string Session::resolve_file(const std::string_view name) const {
     const auto wanted = lowered(name);
+    const auto normal = [](const std::string& path) {
+        std::error_code ignored;
+        auto full = std::filesystem::weakly_canonical(
+            std::filesystem::absolute(path, ignored), ignored);
+        return lowered(full.make_preferred().string());
+    };
+    const auto wanted_full = normal(std::string(name));
     std::vector<std::string> files;
     for (const auto& span : project_.module_spans) {
         files.push_back(span.file);
@@ -55,7 +62,7 @@ std::string Session::resolve_file(const std::string_view name) const {
     files.insert(files.end(), project_.class_files.begin(),
                  project_.class_files.end());
     for (const auto& file : files) {
-        if (lowered(file) == wanted) {
+        if (lowered(file) == wanted || normal(file) == wanted_full) {
             return file;
         }
     }
@@ -161,7 +168,67 @@ bool Session::takes(detail::Interpreter& interpreter, Breakpoint& breakpoint,
         --breakpoint.ignore;
         return false;
     }
+    if (!breakpoint.hit_condition.empty()) {
+        // `N` (= N), `= N`, `== N`, `> N`, `>= N`, `< N`, `<= N`, `% N`.
+        std::string op;
+        std::size_t at = 0;
+        const auto& text = breakpoint.hit_condition;
+        while (at < text.size() &&
+               (text[at] == ' ' || text[at] == '>' || text[at] == '<' ||
+                text[at] == '=' || text[at] == '%')) {
+            if (text[at] != ' ') {
+                op.push_back(text[at]);
+            }
+            ++at;
+        }
+        const auto count = static_cast<std::size_t>(
+            std::strtoull(text.c_str() + at, nullptr, 10));
+        const auto hits = breakpoint.hits;
+        const bool passes = op == ">="   ? hits >= count
+                            : op == ">"  ? hits > count
+                            : op == "<=" ? hits <= count
+                            : op == "<"  ? hits < count
+                            : op == "%"  ? count != 0 && hits % count == 0
+                                         : hits == count;
+        if (!passes) {
+            return false;
+        }
+    }
     return true;
+}
+
+void Session::clear_line_breakpoints(const std::string& file) {
+    std::erase_if(breakpoints_, [&](const Breakpoint& item) {
+        return item.function.empty() && item.file == file;
+    });
+}
+
+void Session::clear_function_breakpoints() {
+    std::erase_if(breakpoints_, [](const Breakpoint& item) {
+        return !item.function.empty();
+    });
+}
+
+std::string Session::log_text(detail::Interpreter& interpreter,
+                              const std::string& message) {
+    std::string text;
+    for (std::size_t i = 0; i < message.size(); ++i) {
+        const auto close = message.find('}', i);
+        if (message[i] != '{' || close == std::string::npos) {
+            text.push_back(message[i]);
+            continue;
+        }
+        std::string shown;
+        static_cast<void>(
+            interpreter.debug_evaluate(message.substr(i + 1U, close - i - 1U),
+                                       shown, &frames_.back().state));
+        if (shown.size() >= 2U && shown.front() == '"' && shown.back() == '"') {
+            shown = shown.substr(1, shown.size() - 2U);
+        }
+        text += shown;
+        i = close;
+    }
+    return text;
 }
 
 bool Session::delete_breakpoint(const int id) {
@@ -292,8 +359,7 @@ bool Session::begins_line(const Module& module,
     return position == offset;
 }
 
-// `Dim`, `Const` and `Static` are not executable: Visual Basic does not stop
-// on them.
+// Declarations are not executable: Visual Basic does not stop on them.
 bool Session::declares(const Module& module, const std::size_t offset) const {
     std::size_t end = offset;
     while (end < module.text.size() && is_name_char(module.text[end])) {
@@ -302,7 +368,24 @@ bool Session::declares(const Module& module, const std::size_t offset) const {
     const auto word = lowered(module.text.substr(offset, end - offset));
     const bool followed =
         end < module.text.size() && is_space(module.text[end]);
-    return followed && (word == "dim" || word == "const" || word == "static");
+    if (!followed) {
+        return false;
+    }
+    if (word == "dim" || word == "const" || word == "static") {
+        return true;
+    }
+    // Module-level declarations and procedure headers.
+    static const char* const kDeclarations[] = {
+        "option",   "attribute", "type",       "enum",   "declare",
+        "public",   "private",   "global",     "friend", "sub",
+        "function", "property",  "implements", "event"};
+    for (const char* declaration : kDeclarations) {
+        if (word == declaration) {
+            return true;
+        }
+    }
+    // DefInt A-Z and the like.
+    return word.size() == 6 && word.rfind("def", 0) == 0;
 }
 
 // A standard module's name: its `Attribute VB_Name`, else its file name.
@@ -400,9 +483,17 @@ bool Session::statement(detail::Interpreter& interpreter,
     if (!begins_line(*module, offset) || declares(*module, offset)) {
         return true;
     }
+    if (!running(interpreter)) {
+        mode_ = Resume::quit;
+        return false;
+    }
     const auto depth = frames_.size();
     bool stop = false;
     Stop details;
+    if (pause_requested_.exchange(false)) {
+        stop = true;
+        details.reason = StopReason::pause;
+    }
     switch (mode_) {
         case Resume::step_into:
             stop = true;
@@ -435,6 +526,13 @@ bool Session::statement(detail::Interpreter& interpreter,
             }
         }
     }
+    if (hit != nullptr && !hit->log_message.empty()) {
+        const auto logged = log_text(interpreter, hit->log_message) + "\n";
+        flush_output(interpreter.program_output(),
+                     interpreter.program_debug_output());
+        program_output(logged, true);
+        hit = nullptr;
+    }
     if (hit != nullptr) {
         stop = true;
         details.reason = StopReason::breakpoint;
@@ -447,6 +545,12 @@ bool Session::statement(detail::Interpreter& interpreter,
         stop = true;
     }
     if (!stop) {
+        return true;
+    }
+    // Not the `Call Main` a project adds after its modules' text: no line of
+    // a file to show.
+    if (const auto where = location(*module, offset);
+        where.file.empty() || where.line > line_count(where.file)) {
         return true;
     }
     flush_output(interpreter.program_output(),

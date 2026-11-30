@@ -1,0 +1,30 @@
+{"type":"response","request_seq":1,"success":true,"command":"initialize","body":{"supportsConfigurationDoneRequest":true,"supportsFunctionBreakpoints":true,"supportsConditionalBreakpoints":true,"supportsHitConditionalBreakpoints":true,"supportsLogPoints":true,"supportsEvaluateForHovers":true,"supportsSetVariable":true,"supportsTerminateRequest":true,"exceptionBreakpointFilters":[{"filter":"all","label":"All errors","default":false},{"filter":"unhandled","label":"Unhandled errors","default":true}]},"seq":1}
+{"type":"event","event":"initialized","body":{},"seq":2}
+{"type":"response","request_seq":2,"success":true,"command":"launch","body":{},"seq":3}
+{"type":"response","request_seq":3,"success":true,"command":"setFunctionBreakpoints","body":{"breakpoints":[{"id":1,"verified":true},{"verified":false,"message":"Not a procedure name."}]},"seq":4}
+{"type":"response","request_seq":4,"success":true,"command":"setExceptionBreakpoints","body":{},"seq":5}
+{"type":"response","request_seq":5,"success":true,"command":"configurationDone","body":{},"seq":6}
+{"type":"event","event":"stopped","body":{"reason":"entry","threadId":1,"allThreadsStopped":true},"seq":7}
+{"type":"response","request_seq":6,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"Breaks.Main","source":{"name":"04-breaks.bas","path":"<dir>\\04-breaks.bas"},"line":6,"column":1}],"totalFrames":1},"seq":8}
+{"type":"response","request_seq":7,"success":true,"command":"continue","body":{"allThreadsContinued":true},"seq":9}
+{"type":"event","event":"stopped","body":{"reason":"function breakpoint","threadId":1,"allThreadsStopped":true,"hitBreakpointIds":[1]},"seq":10}
+{"type":"response","request_seq":8,"success":true,"command":"evaluate","body":{"result":"2","type":"Integer","variablesReference":0},"seq":11}
+{"type":"response","request_seq":9,"success":true,"command":"evaluate","body":{"result":"2","type":"Integer","variablesReference":0},"seq":12}
+{"type":"response","request_seq":10,"success":true,"command":"setFunctionBreakpoints","body":{"breakpoints":[]},"seq":13}
+{"type":"response","request_seq":11,"success":true,"command":"continue","body":{"allThreadsContinued":true},"seq":14}
+{"type":"event","event":"output","body":{"category":"stdout","output":"sum 30 "},"seq":15}
+{"type":"event","event":"stopped","body":{"reason":"pause","threadId":1,"allThreadsStopped":true,"description":"Stop statement"},"seq":16}
+{"type":"response","request_seq":12,"success":true,"command":"continue","body":{"allThreadsContinued":true},"seq":17}
+{"type":"response","request_seq":13,"success":true,"command":"pause","body":{},"seq":18}
+{"type":"event","event":"stopped","body":{"reason":"pause","threadId":1,"allThreadsStopped":true},"seq":19}
+{"type":"response","request_seq":14,"success":true,"command":"continue","body":{"allThreadsContinued":true},"seq":20}
+{"type":"event","event":"stopped","body":{"reason":"exception","threadId":1,"allThreadsStopped":true,"description":"Debug.Assert failed"},"seq":21}
+{"type":"response","request_seq":15,"success":true,"command":"continue","body":{"allThreadsContinued":true},"seq":22}
+{"type":"event","event":"stopped","body":{"reason":"exception","threadId":1,"allThreadsStopped":true,"description":"Run-time error","text":"Run-time error '13': Type mismatch"},"seq":23}
+{"type":"response","request_seq":16,"success":true,"command":"continue","body":{"allThreadsContinued":true},"seq":24}
+{"type":"event","event":"output","body":{"category":"stdout","output":"\nguarded-1 "},"seq":25}
+{"type":"event","event":"stopped","body":{"reason":"exception","threadId":1,"allThreadsStopped":true,"description":"Run-time error","text":"Run-time error '11': Division by zero"},"seq":26}
+{"type":"response","request_seq":17,"success":true,"command":"continue","body":{"allThreadsContinued":true},"seq":27}
+{"type":"event","event":"output","body":{"category":"stderr","output":"04-breaks.bas:14: WFC0300 at byte 278: Division by zero\nRun-time error '11': Division by zero\n"},"seq":28}
+{"type":"event","event":"exited","body":{"exitCode":1},"seq":29}
+{"type":"event","event":"terminated","body":{},"seq":30}

@@ -28,6 +28,9 @@ struct DebugVariable final {
     std::string name;
     std::string type;
     std::string value;
+    bool expandable{};   // has fields or elements to show
+    std::string step;    // a member: the field (lower case) or `#index`
+    std::string suffix;  // a member: `.Field` or `(1, 2)` after the parent
 };
 
 // Why the program itself asks to break.

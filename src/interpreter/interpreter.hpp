@@ -674,6 +674,12 @@ public:
     [[nodiscard]] std::vector<DebugVariable> debug_locals(
         const DebugFrame& frame) const;
     [[nodiscard]] std::vector<DebugVariable> debug_module_variables() const;
+    // The fields or elements of the value of `root` in `frame`, reached
+    // through `steps` (members' `step`s); empty when it has none.
+    [[nodiscard]] std::vector<DebugVariable> debug_children(
+        std::string_view root, const std::vector<std::string>& steps,
+        const DebugFrame* frame);
+    [[nodiscard]] bool debug_expandable(const Value& value) const;
     [[nodiscard]] std::string debug_display(const Value& value,
                                             int depth) const;
     [[nodiscard]] std::string debug_type(const Value& value) const;

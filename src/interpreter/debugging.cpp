@@ -2,6 +2,7 @@
 // (ADR-0013).
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 
 #include "interpreter.hpp"
 
@@ -414,6 +415,7 @@ std::vector<DebugVariable> Interpreter::debug_variables(const Scope& scope,
                                   : std::string(text.substr(at, name.size()));
         entry.variable.type = debug_variable_type(scope, name, value);
         entry.variable.value = debug_display(value, 0);
+        entry.variable.expandable = debug_expandable(value);
         entries.push_back(std::move(entry));
     }
     std::sort(entries.begin(), entries.end(),
@@ -450,7 +452,12 @@ std::vector<DebugVariable> Interpreter::debug_locals(
         auto* instance = instance_scopes_[frame.instance_depth - 1U];
         if (instance != nullptr) {
             const Value me{ObjectInstance{instance->shared_from_this()}};
-            result.push_back({"Me", debug_type(me), debug_display(me, 0)});
+            result.push_back({"Me",
+                              debug_type(me),
+                              debug_display(me, 0),
+                              debug_expandable(me),
+                              {},
+                              {}});
         }
     }
     return result;
@@ -501,6 +508,126 @@ bool Interpreter::debug_error_handled() const {
     return std::any_of(scopes_.begin(), scopes_.end(), [](const Scope& scope) {
         return scope.on_error_mode != 0 && !scope.in_error_handler;
     });
+}
+
+}  // namespace wfc::detail
+
+namespace wfc::detail {
+
+bool Interpreter::debug_expandable(const Value& value) const {
+    if (const auto* array = std::get_if<ArrayValue>(&value)) {
+        return array->is_allocated && !array->elements.empty();
+    }
+    if (const auto* object = std::get_if<ObjectInstance>(&value)) {
+        if (object->data == nullptr || object->data->native != nullptr ||
+            object->data->com != nullptr) {
+            return false;
+        }
+        const auto found = class_definitions_.find(object->data->class_name);
+        return found != class_definitions_.end() &&
+               !found->second.field_order.empty();
+    }
+    return false;
+}
+
+std::vector<DebugVariable> Interpreter::debug_children(
+    const std::string_view root, const std::vector<std::string>& steps,
+    const DebugFrame* frame) {
+    const std::string text(root);
+    auto saved = begin_debug_access(frame, text);
+    auto value = parse_expression();
+    if (value.has_value()) {
+        skip_horizontal_whitespace();
+        if (!at_end()) {
+            value.reset();
+        }
+    }
+    end_debug_access(std::move(saved));
+    if (!value.has_value()) {
+        return {};
+    }
+    Value current = std::move(*value);
+    for (const auto& step : steps) {
+        Value next;
+        if (const auto* array = std::get_if<ArrayValue>(&current);
+            array != nullptr && step.starts_with('#')) {
+            const auto index = static_cast<std::size_t>(
+                std::strtoull(step.c_str() + 1, nullptr, 10));
+            if (index >= array->elements.size()) {
+                return {};
+            }
+            next = array->elements[index];
+        } else if (const auto* object = std::get_if<ObjectInstance>(&current);
+                   object != nullptr && object->data != nullptr) {
+            const auto slot = object->data->fields.variables.find(step);
+            if (slot == object->data->fields.variables.end()) {
+                return {};
+            }
+            next = slot->second;
+        } else {
+            return {};
+        }
+        current = std::move(next);
+    }
+    std::vector<DebugVariable> children;
+    if (const auto* array = std::get_if<ArrayValue>(&current)) {
+        constexpr std::size_t kLimit = 1000;
+        const auto count = std::min(array->elements.size(), kLimit);
+        for (std::size_t i = 0; i < count; ++i) {
+            std::string label;
+            if (array->dimensions.empty()) {
+                label = std::to_string(array->lower_bound +
+                                       static_cast<Integer>(i));
+            } else {
+                // Row-major: the last dimension varies fastest.
+                std::vector<Integer> indices(array->dimensions.size());
+                auto rest = i;
+                for (std::size_t d = array->dimensions.size(); d-- > 0;) {
+                    const auto [low, high] = array->dimensions[d];
+                    const auto extent =
+                        static_cast<std::size_t>(high - low + 1);
+                    indices[d] = low + static_cast<Integer>(rest % extent);
+                    rest /= extent;
+                }
+                for (std::size_t d = 0; d < indices.size(); ++d) {
+                    label += (d == 0 ? "" : ", ") + std::to_string(indices[d]);
+                }
+            }
+            const auto& element = array->elements[i];
+            DebugVariable child;
+            child.name = "(" + label + ")";
+            child.type = debug_type(element);
+            child.value = debug_display(element, 1);
+            child.expandable = debug_expandable(element);
+            child.step = "#" + std::to_string(i);
+            child.suffix = child.name;
+            children.push_back(std::move(child));
+        }
+        return children;
+    }
+    if (const auto* object = std::get_if<ObjectInstance>(&current)) {
+        if (object->data == nullptr || !debug_expandable(current)) {
+            return {};
+        }
+        const auto& data = *object->data;
+        const auto& definition = class_definitions_.at(data.class_name);
+        for (const auto& field : definition.field_order) {
+            const auto slot = data.fields.variables.find(field);
+            if (slot == data.fields.variables.end()) {
+                continue;
+            }
+            DebugVariable child;
+            child.name = debug_spelling(definition.source, 0,
+                                        definition.source.size(), field);
+            child.type = debug_variable_type(data.fields, field, slot->second);
+            child.value = debug_display(slot->second, 1);
+            child.expandable = debug_expandable(slot->second);
+            child.step = field;
+            child.suffix = "." + child.name;
+            children.push_back(std::move(child));
+        }
+    }
+    return children;
 }
 
 }  // namespace wfc::detail

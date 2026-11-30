@@ -42,6 +42,10 @@ target_sources(
     src/cli.hpp
     src/crash.cpp
     src/crash.hpp
+    src/debugger/dap.cpp
+    src/debugger/dap.hpp
+    src/debugger/json.cpp
+    src/debugger/json.hpp
     src/debugger/session.cpp
     src/debugger/session.hpp
     src/debugger/terminal.cpp
@@ -2787,6 +2791,30 @@ Print v.x & q.x]=]
     )
     set_tests_properties(
       TC-ADR0013-debugger-${case_name}
+      PROPERTIES LABELS "integration;debugger"
+    )
+  endforeach()
+
+  # Debug Adapter Protocol sessions (ADR-0013): NN-name.dap holds the
+  # requests, one per line; the messages wfc sends must equal .expected.
+  file(
+    GLOB wfc_dap_cases
+    CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/*.dap"
+  )
+  foreach(script_file IN LISTS wfc_dap_cases)
+    get_filename_component(case_name "${script_file}" NAME_WE)
+    get_filename_component(case_dir "${script_file}" DIRECTORY)
+    add_test(
+      NAME TC-ADR0013-dap-${case_name}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>" "-DSCRIPT=${script_file}"
+        "-DEXPECTED=${case_dir}/${case_name}.expected"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/dap-cases" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/run_dap_case.cmake"
+    )
+    set_tests_properties(
+      TC-ADR0013-dap-${case_name}
       PROPERTIES LABELS "integration;debugger"
     )
   endforeach()

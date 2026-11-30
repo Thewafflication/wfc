@@ -51,6 +51,7 @@ constexpr Option kOptions[] = {
     {"--native", 0},
     {"--interpret", 0},
     {"--debug", 0},
+    {"--dap", 0},
     {"--exit-after", 1},
     {"--ui-script", 1},
     {"--screenshots", 1},
@@ -278,8 +279,10 @@ void print_command_help(const std::string& command) {
                      "break, tbreak, watch, delete, info break, run, "
                      "continue, next, step,\nfinish, backtrace, frame, up, "
                      "down, print (or ?), whatis, set var,\ninfo locals, "
-                     "info globals, display, undisplay, quit. See "
-                     "ADR-0013.\n";
+                     "info globals, display, undisplay, quit.\n\n"
+                     "wfc debug --dap serves the Debug Adapter Protocol on "
+                     "stdin and stdout for\nVS Code and other editors; the "
+                     "launch request names the program. See\nADR-0013.\n";
     } else if (command == "check") {
         std::cout << "wfc check <project.vbp | file.bas ...>\n\n"
                      "Compiles without running. Prints the first error with "

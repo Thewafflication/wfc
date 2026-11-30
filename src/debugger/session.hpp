@@ -2,6 +2,7 @@
 // interpreted program, independent of the front end that drives it.
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -32,6 +33,10 @@ struct Breakpoint final {
     std::string function;   // `break Proc`: stops on entry (no file/line)
     std::string condition;  // stops only when this is True
     std::size_t ignore{};   // hits still to pass by
+    // DAP: stops only on the hits this allows (`5`, `>= 5`, `% 2`).
+    std::string hit_condition;
+    // DAP logpoint: writes this (`{expr}` replaced by its value) and goes on.
+    std::string log_message;
 };
 
 // One active call: frame 0 is the outermost.
@@ -89,6 +94,16 @@ public:
     std::optional<int> add_breakpoint(std::string_view spec, bool temporary,
                                       std::string& error);
     [[nodiscard]] Breakpoint* find_breakpoint(int id);
+    // The line breakpoints of one file, or the procedure breakpoints, go
+    // (DAP replaces them all at once).
+    void clear_line_breakpoints(const std::string& file);
+    void clear_function_breakpoints();
+    // The program's file a name or path stands for; empty when none.
+    [[nodiscard]] std::string resolve_file(std::string_view name) const;
+    // Stops at the next statement (DAP pause; any thread may ask).
+    void request_pause() { pause_requested_ = true; }
+    // Stops at the program's first statement.
+    void stop_on_entry() { mode_ = Resume::step_into; }
     void set_error_break(const ErrorBreak mode) { error_break_ = mode; }
     [[nodiscard]] ErrorBreak error_break() const { return error_break_; }
     // Breakpoints and watchpoints share one numbering.
@@ -115,6 +130,9 @@ public:
     // cannot be read.
     [[nodiscard]] std::string source_line(const Location& where) const;
     [[nodiscard]] std::string default_file() const;
+    [[nodiscard]] std::size_t line_count(const std::string& file) const {
+        return lines_of(file).size();
+    }
     // Where a failed run stopped, from its error line and module.
     [[nodiscard]] Location error_location(const Evaluation& result) const;
 
@@ -136,8 +154,12 @@ protected:
     // The program stopped. Returns how to go on.
     virtual Resume stopped(detail::Interpreter& interpreter,
                            const Stop& stop) = 0;
-    // Program output written since the last stop (`debug`: `Debug.Print`).
+    // Program output written since the last stop (`debug`: `Debug.Print`
+    // and logpoints).
     virtual void program_output(std::string_view text, bool debug) = 0;
+    // At each line while the program runs: a front end handles what may
+    // come in meanwhile. False ends the program.
+    virtual bool running(detail::Interpreter& /*interpreter*/) { return true; }
 
     // Output not yet passed to program_output.
     void flush_output(std::string_view output, std::string_view debug_output);
@@ -158,7 +180,6 @@ private:
     [[nodiscard]] bool begins_line(const Module& module,
                                    std::size_t offset) const;
     [[nodiscard]] bool declares(const Module& module, std::size_t offset) const;
-    [[nodiscard]] std::string resolve_file(std::string_view name) const;
 
     const LoadedProject& project_;
     std::vector<Module> modules_;
@@ -169,6 +190,10 @@ private:
     bool takes(detail::Interpreter& interpreter, Breakpoint& breakpoint,
                std::string& message);
     ErrorBreak error_break_{ErrorBreak::unhandled};
+    std::atomic<bool> pause_requested_{false};
+    // A logpoint's message with each `{expr}` replaced by its value.
+    std::string log_text(detail::Interpreter& interpreter,
+                         const std::string& message);
 
     std::vector<Breakpoint> breakpoints_;
     std::vector<Watch> watches_;

@@ -267,6 +267,29 @@ This section lists each landed step and what is left.
   procedure has an `On Error`), `all`, `none`. Tests:
   `tests/debugger/04-breaks`; `02-class-error` now stops at its unhandled
   error.
+- **Phase 1, step 4 (2026-11-30).** `wfc debug --dap` serves DAP on
+  stdin/stdout (`src/debugger/dap.cpp`, with a small JSON value of its own,
+  `json.cpp`). The program comes with the `launch` request (`program`,
+  `stopOnEntry`). Requests: initialize, launch, setBreakpoints (conditions,
+  hit conditions, logpoints), setFunctionBreakpoints,
+  setExceptionBreakpoints (`all`, `unhandled`), configurationDone, threads,
+  stackTrace, scopes (Locals, Module), variables (UDT fields, class fields
+  and array elements expand), evaluate (in the `repl` context `x = 5` runs
+  as in the Immediate window and `?expr` prints), setVariable, continue,
+  next, stepIn, stepOut, pause, disconnect, terminate. Events: initialized,
+  stopped (`entry`, `step`, `breakpoint`, `function breakpoint`, `pause`,
+  also for `Stop`, `exception` for errors and assertions, `data
+  breakpoint`), output (`stdout` for `Print`, `console` for `Debug.Print`
+  and logpoints, `stderr` for the error that ended the run), exited,
+  terminated. A reader thread queues requests; all debugger state changes
+  on the interpreter thread. While the program runs only pause,
+  set*Breakpoints, threads, disconnect and terminate are taken (at the next
+  line), so a scripted session is deterministic. Declarations (`Option`,
+  `Type`, `Public`, procedure headers, ...) never stop, nor does the `Call
+  Main` a project adds after its modules. Tests:
+  `tests/debugger/NN-name.dap`, one request per line; the runner frames
+  them, writes `<dir>` for the case folder and compares (`-DUPDATE=1`
+  rewrites the expected file).
 
 ## References
 

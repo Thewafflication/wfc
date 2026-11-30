@@ -2,6 +2,7 @@
 #include "wfc/project.hpp"
 #include "wfc/version.hpp"
 
+#include <fcntl.h>
 #include <io.h>
 
 #include <cctype>
@@ -21,6 +22,7 @@
 #include "compiler/native_host.hpp"
 #include "compiler/small_runtime.hpp"
 #include "crash.hpp"
+#include "debugger/dap.hpp"
 #include "debugger/terminal.hpp"
 #include "interpreter/native_engine.hpp"
 #include "package.hpp"
@@ -79,6 +81,11 @@ std::string project_location(const wfc::LoadedProject& project,
 namespace {
 
 int run(int argument_count, const char* const arguments[]);
+
+// `wfc debug --dap` (ADR-0013): the client's connection and its launch
+// request, for run().
+wfc::debugger::DapConnection* g_dap_connection = nullptr;
+wfc::debugger::Json g_dap_launch;
 
 // The value of an environment variable, empty when it is not set.
 [[nodiscard]] std::string environment_text(const char* name) {
@@ -773,7 +780,34 @@ namespace {
 
 // The command line after the checks of the cli: build, native run, check,
 // project run (compiled when it can be) or the interpreter.
+// `wfc debug --dap`: the program comes with the client's launch request.
+int debug_adapter(const char* const program_name) {
+    // The protocol counts bytes: no text-mode translation.
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+    static wfc::debugger::DapConnection connection(std::cin, std::cout);
+    connection.start();
+    auto launch = wfc::debugger::dap_handshake(connection);
+    if (!launch.has_value()) {
+        return 0;
+    }
+    const auto program = (*launch)["arguments"]["program"].as_string();
+    if (program.empty()) {
+        connection.fail(*launch, "launch needs a program (a .vbp or .bas).");
+        return 2;
+    }
+    g_dap_connection = &connection;
+    g_dap_launch = std::move(*launch);
+    const char* const forwarded[] = {program_name, program.c_str(), "--debug"};
+    return run(3, forwarded);
+}
+
 int run_command(const int argument_count, const char* const arguments[]) {
+    for (int i = 1; i < argument_count; ++i) {
+        if (std::string_view(arguments[i]) == "--dap") {
+            return debug_adapter(arguments[0]);
+        }
+    }
     if (argument_count >= 2 && std::string_view(arguments[1]) == "--build") {
         return build_package(argument_count, arguments);
     }
@@ -938,6 +972,9 @@ int run(const int argument_count, const char* const arguments[]) {
         }
         const auto project = wfc::load_project(files);
         if (!project.ok) {
+            if (g_dap_connection != nullptr) {
+                g_dap_connection->fail(g_dap_launch, project.error);
+            }
             std::cerr << project.error << '\n';
             return 2;
         }
@@ -1017,6 +1054,17 @@ int run(const int argument_count, const char* const arguments[]) {
         options.typelib_path = typelib_path;
         options.project_name = project.project_name;
         options.server_timeout_ms = server_timeout_ms;
+        if (debug && g_dap_connection != nullptr) {
+            wfc::debugger::DapServer server(project, *g_dap_connection,
+                                            g_dap_launch);
+            if (!server.configure()) {
+                return 0;
+            }
+            options.debug_hook = &server;
+            const auto debugged = wfc::evaluate_program(
+                project.module_source, project_classes, options);
+            return server.finish(debugged);
+        }
         if (debug) {
             wfc::debugger::Terminal terminal(project, std::cin, std::cout,
                                              _isatty(_fileno(stdin)) != 0);
