@@ -459,6 +459,12 @@ struct CallArgument {
     // The target is a variable declared with a fixed scalar type: a Variant
     // parameter does not write its value back to it.
     bool typed_target{};
+    // `arr(i)`: the target is an element of this one-dimensional array, at
+    // this position of `elements`. A routine of a DLL gets the address of
+    // the element, so it reaches the elements after it as well (the VB6
+    // way of handing a buffer to the API: `Call F(bytes(0), n)`).
+    ArrayValue* element_array{};
+    std::size_t element_index{};
 };
 
 // What a native program gives the forms of the engine: the code of a form is

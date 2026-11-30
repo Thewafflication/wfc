@@ -292,7 +292,19 @@ std::optional<CallArgument> Interpreter::parse_call_argument() {
                         (at_end() || current() == ',' || current() == ')' ||
                          current() == '\r' || current() == '\n' ||
                          current() == ':' || current() == '\'')) {
-                        return CallArgument{*target.ptr, target.ptr};
+                        CallArgument element{*target.ptr, target.ptr};
+                        auto* const array =
+                            std::get_if<ArrayValue>(variable.value);
+                        if (array != nullptr && array->dimensions.empty() &&
+                            !array->elements.empty() &&
+                            target.ptr >= array->elements.data() &&
+                            target.ptr < array->elements.data() +
+                                             array->elements.size()) {
+                            element.element_array = array;
+                            element.element_index = static_cast<std::size_t>(
+                                target.ptr - array->elements.data());
+                        }
+                        return element;
                     }
                 }
                 restore_error(std::move(saved_error));

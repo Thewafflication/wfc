@@ -73,6 +73,29 @@ namespace {
     return ExternalType::Udt;
 }
 
+// The bytes of one element of an array handed to a DLL (`bytes(0)`): 1 for
+// Byte, 2 for Integer, 4 for Long and Single, 8 for Double and Currency; 0
+// when the elements have no fixed layout (Variant, String, objects).
+[[nodiscard]] std::size_t element_width(const ArrayValue& array) {
+    if (array.is_variant_element || array.is_object_element) {
+        return 0U;
+    }
+    const std::size_t type = array.element_type_index;
+    if (type == Value{Byte{}}.index()) {
+        return 1U;
+    }
+    if (type == Value{Int16{}}.index()) {
+        return 2U;
+    }
+    if (type == Value{Integer{}}.index() || type == Value{0.0F}.index()) {
+        return 4U;
+    }
+    if (type == Value{0.0}.index() || type == Value{Currency{}}.index()) {
+        return 8U;
+    }
+    return 0U;
+}
+
 }  // namespace
 
 void Interpreter::scan_declare_signature(ProcedureDef& external,
@@ -194,12 +217,16 @@ std::optional<Value> Interpreter::call_declared_dll(
         return std::nullopt;
     }
     // The first slot of a double or float parameter would not reach the
-    // function through integer registers: not supported.
-    for (const auto& parameter : parameters) {
+    // function through integer registers: not supported. `As Any` is
+    // supported for an element of an array passed by reference (a buffer).
+    for (std::size_t i = 0; i < parameters.size(); ++i) {
+        const auto& parameter = parameters[i];
+        const bool buffer = !parameter.by_val && i < arguments.size() &&
+                            arguments[i].element_array != nullptr;
         if (parameter.type == ExternalType::Single ||
             parameter.type == ExternalType::Double ||
-            parameter.type == ExternalType::Any ||
-            parameter.type == ExternalType::Variant) {
+            parameter.type == ExternalType::Variant ||
+            (parameter.type == ExternalType::Any && !buffer)) {
             return std::nullopt;
         }
     }
@@ -231,6 +258,11 @@ std::optional<Value> Interpreter::call_declared_dll(
         ExternalType type{};
         std::string bytes;
         std::string udt;
+        // An array element passed by reference: the elements from `first`
+        // to the end, `width` bytes each, as the routine sees them.
+        ArrayValue* array{};
+        std::size_t first{};
+        std::size_t width{};
     };
     std::vector<Buffer> buffers;
     buffers.reserve(parameters.size());
@@ -303,6 +335,48 @@ std::optional<Value> Interpreter::call_declared_dll(
                 reinterpret_cast<std::intptr_t>(buffers.back().bytes.data());
             continue;
         }
+        if (!parameter.by_val && i < arguments.size() &&
+            arguments[i].element_array != nullptr &&
+            (parameter.type == ExternalType::Byte ||
+             parameter.type == ExternalType::Integer ||
+             parameter.type == ExternalType::Long ||
+             parameter.type == ExternalType::Any)) {
+            // `bytes(0)`: the address of the element, with the elements
+            // after it behind it, as in VB6's contiguous arrays.
+            ArrayValue& array = *arguments[i].element_array;
+            const std::size_t width = element_width(array);
+            if (width == 0U) {
+                return std::nullopt;
+            }
+            const std::size_t first = arguments[i].element_index;
+            std::string bytes;
+            bytes.reserve((array.elements.size() - first) * width);
+            for (std::size_t k = first; k < array.elements.size(); ++k) {
+                std::array<char, 8> raw{};
+                const Value& element = array.elements[k];
+                if (const auto* v8 = std::get_if<Byte>(&element)) {
+                    std::memcpy(raw.data(), v8, 1);
+                } else if (const auto* v16 = std::get_if<Int16>(&element)) {
+                    std::memcpy(raw.data(), v16, 2);
+                } else if (const auto* v32 = std::get_if<Integer>(&element)) {
+                    std::memcpy(raw.data(), v32, 4);
+                } else if (const auto* vf = std::get_if<float>(&element)) {
+                    std::memcpy(raw.data(), vf, 4);
+                } else if (const auto* vd = std::get_if<double>(&element)) {
+                    std::memcpy(raw.data(), vd, 8);
+                } else if (const auto* vc = std::get_if<Currency>(&element)) {
+                    std::memcpy(raw.data(), &vc->scaled, 8);
+                }
+                bytes.append(raw.data(), width);
+            }
+            // Never an empty buffer: the routine gets a valid address.
+            bytes.push_back('\0');
+            buffers.push_back(Buffer{
+                i, parameter.type, std::move(bytes), {}, &array, first, width});
+            slots[i] =
+                reinterpret_cast<std::intptr_t>(buffers.back().bytes.data());
+            continue;
+        }
         const auto number = whole_value(value);
         if (!parameter.by_val) {
             // ByRef Long, Integer, Byte or Boolean: a pointer to a temporary.
@@ -365,6 +439,42 @@ std::optional<Value> Interpreter::call_declared_dll(
     // Copy the buffers back into the caller's variables.
     for (const auto& buffer : buffers) {
         if (buffer.argument >= arguments.size()) {
+            continue;
+        }
+        if (buffer.array != nullptr) {
+            // What the routine wrote into the buffer goes back into the
+            // elements, each keeping the type of the array.
+            auto& elements = buffer.array->elements;
+            for (std::size_t k = buffer.first; k < elements.size(); ++k) {
+                const char* const at =
+                    buffer.bytes.data() + (k - buffer.first) * buffer.width;
+                Value& element = elements[k];
+                if (std::holds_alternative<Byte>(element)) {
+                    Byte v{};
+                    std::memcpy(&v, at, 1);
+                    element = Value{v};
+                } else if (std::holds_alternative<Int16>(element)) {
+                    Int16 v{};
+                    std::memcpy(&v, at, 2);
+                    element = Value{v};
+                } else if (std::holds_alternative<Integer>(element)) {
+                    Integer v{};
+                    std::memcpy(&v, at, 4);
+                    element = Value{v};
+                } else if (std::holds_alternative<float>(element)) {
+                    float v{};
+                    std::memcpy(&v, at, 4);
+                    element = Value{v};
+                } else if (std::holds_alternative<double>(element)) {
+                    double v{};
+                    std::memcpy(&v, at, 8);
+                    element = Value{v};
+                } else if (std::holds_alternative<Currency>(element)) {
+                    Currency v{};
+                    std::memcpy(&v.scaled, at, 8);
+                    element = Value{v};
+                }
+            }
             continue;
         }
         Value* target = arguments[buffer.argument].byref_target;

@@ -3949,6 +3949,13 @@ private:
             Operand pointer;
         };
         std::vector<RecordArgument> records;
+        // `bytes(0)`: the array goes to the runtime and comes back, so the
+        // routine can be handed the address of an element (a buffer).
+        struct ArrayArgument final {
+            std::size_t index;
+            Variable variable;
+        };
+        std::vector<ArrayArgument> array_arguments;
         for (std::size_t i = 0; i < arguments.size(); ++i) {
             if (!arguments[i]) {
                 fail("an omitted argument is not compiled for '" +
@@ -3957,8 +3964,38 @@ private:
             }
             const Expr& argument = *arguments[i];
             char mode = 'i';
-            text += (i == 0 ? (declared.is_function ? "(" : " ") : ", ") +
-                    std::string("wfcarg") + std::to_string(i + 1);
+            const std::string separator =
+                i == 0 ? (declared.is_function ? "(" : " ") : ", ";
+            const std::string slot =
+                std::string("wfcarg") + std::to_string(list.size());
+            if (argument.kind == ExprKind::call && !argument.parenthesized &&
+                argument.operands.size() == 1U && argument.operands[0] &&
+                has_variable(argument.text)) {
+                const auto variable = find_variable(argument.text, at);
+                if (variable.is_array &&
+                    (variable.type == VbType::byte ||
+                     variable.type == VbType::integer ||
+                     variable.type == VbType::long_integer)) {
+                    const auto handle = builder_->new_temp();
+                    builder_->move_wide(handle, variable.operand);
+                    Value whole;
+                    whole.type = VbType::variant;
+                    whole.operand = new_owned_variant();
+                    builder_->runtime(
+                        Service::array_to_variant,
+                        {handle, ir::immediate(array_type_code(variable.type))},
+                        whole.operand, true);
+                    array_arguments.push_back(
+                        ArrayArgument{list.size(), variable});
+                    list.push_back(EngineArgument{nullptr, 'i', whole});
+                    text += separator + slot + "(wfcarg" +
+                            std::to_string(list.size()) + ")";
+                    list.push_back(EngineArgument{argument.operands[0].get(),
+                                                  'i', std::nullopt});
+                    continue;
+                }
+            }
+            text += separator + slot;
             if (argument.kind == ExprKind::name && !argument.parenthesized &&
                 has_variable(argument.text)) {
                 const auto variable = find_variable(argument.text, at);
@@ -3973,9 +4010,9 @@ private:
                     builder_->runtime(Service::udt_to_engine,
                                       {ir::literal(descriptor), pointer},
                                       made.operand, true);
-                    list.push_back(EngineArgument{nullptr, 'i', made});
                     records.push_back(
-                        RecordArgument{i + 1, descriptor, pointer});
+                        RecordArgument{list.size(), descriptor, pointer});
+                    list.push_back(EngineArgument{nullptr, 'i', made});
                     continue;
                 }
                 if (variable.type == VbType::object || variable.is_array) {
@@ -3999,6 +4036,12 @@ private:
             builder_->runtime(Service::udt_from_engine,
                               {ir::literal(record.descriptor), record.pointer,
                                outputs[record.index]});
+        }
+        for (const auto& array : array_arguments) {
+            const auto kind = element_kind(array.variable.type);
+            builder_->runtime(Service::array_from_variant,
+                              {address_of(array.variable.operand),
+                               outputs[array.index], ir::immediate(kind)});
         }
         if (!declared.is_function) {
             return Value{builder_->new_temp(), VbType::none};

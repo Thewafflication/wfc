@@ -19,6 +19,14 @@
   - A `String` is passed as a NUL-terminated ANSI buffer; a `ByRef` string is
     copied back at its full length (the callee's NUL and what follows stay in
     the string, as in VB).
+  - An element of a one-dimensional `Byte`, `Integer`, `Long`, `Single`,
+    `Double` or `Currency` array passed to a `ByRef` `Byte`, `Integer`,
+    `Long` or `Any` parameter (`Call F(bytes(0), n)`) passes the address of
+    the element in a contiguous copy of the elements from it to the end of
+    the array, each with the width of the array's type; what the routine
+    writes there is copied back into the elements. This is how VB6 code
+    hands a buffer to the API (`RtlMoveMemory`, `BCryptGenRandom`). Compiled
+    programs pass the array through the runtime and take it back.
   - A user-defined type is passed as a pointer to its fields in declaration
     order with natural alignment (`Long`, `Integer`, `Byte`, `Single`,
     `Double` fields) and copied back.
@@ -29,8 +37,9 @@
   repainted after every DLL call. The headless host has no device context
   (`hDC` is 0).
 - **Errors.** A DLL that cannot be loaded raises 48 ("Error in loading DLL");
-  a missing export, an unsupported parameter (`Single`, `Double`, `Any`,
-  `Variant`, fixed-length strings, arrays) or more than twelve parameters
+  a missing export, an unsupported parameter (`Single`, `Double`, `Any`
+  other than an array element, `Variant`, fixed-length strings, whole
+  arrays) or more than twelve parameters
   raises 453.
 - **Other platforms.** The call always raises 453.
 
@@ -43,4 +52,8 @@ declaration; callbacks (`AddressOf`) are not supported.
 ## Verification
 
 Corpus `199-declare-dll-calls` (a cursor query with a user-defined type, a
-`ByVal` string, a `ByRef` buffer, a missing export and a missing DLL).
+`ByVal` string, a `ByRef` buffer, a missing export and a missing DLL);
+corpus `239-declare-array-buffer` and native `78-declare-array-buffer`
+(array elements as buffers to `RtlMoveMemory`, `RtlFillMemory` and
+`RtlZeroMemory` across `Byte`, `Integer` and `Long` arrays, and `ByVal`
+elements).
