@@ -776,6 +776,13 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   endif()
 
   add_test(NAME TC-MP0001-evaluator COMMAND wfc_frontend_tests)
+  # ADR-0013 phase 2: line tables and the PDB of native programs.
+  add_executable(wfc_debug_info_tests tests/debug_info_tests.cpp)
+  target_compile_features(wfc_debug_info_tests PRIVATE cxx_std_20)
+  target_link_libraries(wfc_debug_info_tests PRIVATE wfc_frontend)
+  wfc_enable_strict_warnings(wfc_debug_info_tests)
+  add_test(NAME TC-ADR0013-debug-info COMMAND wfc_debug_info_tests)
+  set_tests_properties(TC-ADR0013-debug-info PROPERTIES LABELS "unit;debugger")
   set_tests_properties(
     TC-MP0001-evaluator
     PROPERTIES

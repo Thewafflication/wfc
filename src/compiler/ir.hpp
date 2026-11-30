@@ -266,6 +266,9 @@ enum class Service : int {
 
 struct Instruction final {
     Opcode op{Opcode::move};
+    // The source line of the statement this came from (0: none), in the text
+    // of the function's module (ADR-0013: line tables for debuggers).
+    std::uint32_t line{};
     Operand dst;
     Operand a;
     Operand b;
@@ -357,6 +360,12 @@ struct Parameter final {
 
 struct Function final {
     std::string name;
+    // ADR-0013: the class or form whose text holds the procedure (empty: the
+    // standard modules) and the procedure's name as written; empty for the
+    // functions the compiler makes itself.
+    std::string module;
+    std::string spelling;
+    std::uint32_t line{};  // the procedure's header line (0: none)
     std::vector<Parameter> parameters;
     int slot_count{};
     int result_slot{-1};   // -1 for a Sub

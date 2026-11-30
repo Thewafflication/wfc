@@ -30,6 +30,23 @@ struct ImageClass final {
     std::size_t record{};
 };
 
+// Debug information of one generated function (ADR-0013): where its code
+// lies in the image and the source line each run of its code comes from.
+// Lines are in the text of `module` (empty: the standard modules, joined).
+struct ImageLine final {
+    std::uint32_t offset{};  // from the function's start
+    std::uint32_t line{};
+};
+
+struct ImageFunction final {
+    std::string name;      // the compiler's name (`class.method`)
+    std::string module;    // the class or form; empty for standard modules
+    std::string spelling;  // the procedure as written; empty for helpers
+    std::size_t start{};
+    std::size_t end{};
+    std::vector<ImageLine> lines;
+};
+
 struct NativeImage final {
     Architecture architecture{Architecture::x64};
     std::vector<ImageClass> classes;
@@ -47,6 +64,8 @@ struct NativeImage final {
     // The library functions of the `variant_call` service (lower case, as
     // the program names them).
     std::vector<std::string> library_calls;
+    // Debug information (x64 back end; not part of the file).
+    std::vector<ImageFunction> functions;
 };
 
 // Version of the entry table layout (the order of `ir::Service`). The loader

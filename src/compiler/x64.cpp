@@ -66,9 +66,22 @@ public:
         layout();
         std::vector<std::size_t> function_starts;
         std::vector<std::pair<std::size_t, int>> call_fixups;
+        std::vector<ImageFunction> debug_functions;
         for (const auto& function : program_.functions) {
             function_starts.push_back(image_.size());
+            ImageFunction debug;
+            debug.name = function.name;
+            debug.module = function.module;
+            debug.spelling = function.spelling;
+            debug.start = image_.size();
+            lines_ = &debug.lines;
+            if (function.line != 0) {
+                debug.lines.push_back({0, function.line});
+            }
             emit_function(function, call_fixups);
+            lines_ = nullptr;
+            debug.end = image_.size();
+            debug_functions.push_back(std::move(debug));
         }
         for (const auto& [at, callee] : call_fixups) {
             patch32(at, static_cast<std::int32_t>(
@@ -85,6 +98,7 @@ public:
             function_starts[static_cast<std::size_t>(program_.entry)];
         result.image.error_flag = flag_offset_;
         result.image.bytes = std::move(image_);
+        result.image.functions = std::move(debug_functions);
         return result;
     }
 
@@ -461,6 +475,7 @@ private:
     void emit_function(const ir::Function& function,
                        std::vector<std::pair<std::size_t, int>>& call_fixups) {
         state_ = FunctionState{};
+        function_start_ = image_.size();
         state_.label_positions.assign(
             static_cast<std::size_t>(function.label_count), -1);
         int max_arguments = 0;
@@ -504,11 +519,29 @@ private:
             }
         }
         for (const auto& instruction : function.code) {
+            note_line(instruction.line);
             emit_instruction(function, instruction, call_fixups);
         }
         // Every function ends with `ret`; the stubs follow it.
         emit_stubs(function);
         patch_labels();
+    }
+
+    // A new line starts at the current code offset (ADR-0013).
+    void note_line(const std::uint32_t line) {
+        if (lines_ == nullptr || line == 0) {
+            return;
+        }
+        if (!lines_->empty() && lines_->back().line == line) {
+            return;
+        }
+        const auto offset =
+            static_cast<std::uint32_t>(image_.size() - function_start_);
+        if (!lines_->empty() && lines_->back().offset == offset) {
+            lines_->back().line = line;  // nothing was emitted for the last
+            return;
+        }
+        lines_->push_back({offset, line});
     }
 
     void emit_stubs(const ir::Function& function) {
@@ -852,6 +885,10 @@ private:
     std::vector<std::uint8_t> image_;
     std::size_t table_offset_{};
     std::size_t flag_offset_{};
+    // ADR-0013: the line table of the function being emitted, and where it
+    // starts.
+    std::vector<ImageLine>* lines_{};
+    std::size_t function_start_{};
     std::size_t limit_offset_{};
     std::size_t globals_offset_{};
     std::vector<std::size_t> string_offsets_;

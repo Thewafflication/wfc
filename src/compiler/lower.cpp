@@ -209,6 +209,14 @@ public:
         return ir::slot(function_.slot_count++);
     }
     [[nodiscard]] std::size_t position() const { return function_.code.size(); }
+    // Gives the instructions from `first` on that have no line yet `line`.
+    void mark_line(const std::size_t first, const std::size_t line) {
+        for (auto i = first; i < function_.code.size(); ++i) {
+            if (function_.code[i].line == 0) {
+                function_.code[i].line = static_cast<std::uint32_t>(line);
+            }
+        }
+    }
     // Where a pending run-time error goes after a call or a service.
     void set_error_label(const int label) {
         error_label_ = label;
@@ -1384,6 +1392,12 @@ private:
                     : class_signature(cls, procedure);
         auto& function =
             program_.functions[static_cast<std::size_t>(signature.index)];
+        function.module =
+            cls < 0
+                ? std::string{}
+                : classes_[static_cast<std::size_t>(cls)].module->display_name;
+        function.spelling = procedure.spelling;
+        function.line = static_cast<std::uint32_t>(procedure.at.line);
         FunctionBuilder builder(function);
         builder_ = &builder;
         locals_.clear();
@@ -2076,6 +2090,14 @@ private:
     }
 
     void lower_statement(const Stmt& statement) {
+        // The instructions of this statement that a nested statement has not
+        // claimed get its line (ADR-0013).
+        const auto first = builder_->position();
+        lower_statement_lines(statement);
+        builder_->mark_line(first, statement.at.line);
+    }
+
+    void lower_statement_lines(const Stmt& statement) {
         int id = -1;
         if (uses_errors_) {
             id = static_cast<int>(start_labels_.size());

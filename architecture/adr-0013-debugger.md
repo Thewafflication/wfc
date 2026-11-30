@@ -302,6 +302,18 @@ This section lists each landed step and what is left.
   program is stopped. Pumping only paint messages would run `Paint` event
   code at a stop, which VB6's break mode does not do; a later step can
   repaint from the hosts' own buffers instead.
+- **Phase 2, step 1 (2026-11-30).** Line tables. Each IR instruction carries
+  the line of the statement it came from (a statement nested in a block
+  keeps its own line; the block's own code gets the block's), and each IR
+  function its module (the class or form; empty for the standard modules),
+  its spelling and its header line. The x64 back end records, for every
+  function, its code range in the image and the code offset where each line
+  starts (`NativeImage::functions`; in memory only, not in the image file).
+  The machine code is unchanged. Test: `wfc_debug_info_tests`
+  (`TC-ADR0013-debug-info`). Left for phase 2: unwind data for the
+  generated code, the code in a PE section of the built program, the PDB
+  writer, locals and types; the x86 and ARM64 back ends record no lines
+  yet.
 
 ## References
 
