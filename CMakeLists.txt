@@ -2828,7 +2828,9 @@ Print v.x & q.x]=]
       TC-MP0002-corpus-${corpus_name}
       PROPERTIES LABELS "integration;mp-0002;corpus"
     )
-    # The PDS programs (lib/wfc-brun71) run as native code as well.
+    # The PDS programs (lib/wfc-brun71) run as native code as well. The two
+    # runs of a case share a lock: some cases (303, 306) write a temporary
+    # file whose RANDOMIZE TIMER name collides when both start in one tick.
     if(corpus_dir MATCHES "/lib/wfc-brun71/")
       add_test(
         NAME TC-MP0002-corpus-${corpus_name}-native
@@ -2840,11 +2842,15 @@ Print v.x & q.x]=]
       )
       set_tests_properties(
         TC-MP0002-corpus-${corpus_name}-native
-        PROPERTIES LABELS "integration;mp-0002;corpus;brun71"
+        PROPERTIES
+          LABELS "integration;mp-0002;corpus;brun71"
+          RESOURCE_LOCK "brun71-corpus-${corpus_name}"
       )
       set_tests_properties(
         TC-MP0002-corpus-${corpus_name}
-        PROPERTIES LABELS "integration;mp-0002;corpus;brun71"
+        PROPERTIES
+          LABELS "integration;mp-0002;corpus;brun71"
+          RESOURCE_LOCK "brun71-corpus-${corpus_name}"
       )
     endif()
   endforeach()
