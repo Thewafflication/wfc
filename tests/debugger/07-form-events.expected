@@ -1,0 +1,28 @@
+Breakpoint 1 at Command1_Click
+Breakpoint 2 at 151-form-basic.frm:44
+loadDemostart
+label now loaded
+activate
+gotfocus text1
+
+Breakpoint 1, Form1.Command1_Click () at 151-form-basic.frm:39
+39	    clicks = clicks + 1
+#0  Form1.Command1_Click () at 151-form-basic.frm:39
+$1 = "start"
+
+label now clicked 1
+clickclicked 1
+
+Breakpoint 2, Form1.Text1_Change () at 151-form-basic.frm:44
+44	    Print "change"; Text1.Text
+$2 = "hello"
+
+changehello
+Form1.Command1_Click () at 151-form-basic.frm:39
+39	    clicks = clicks + 1
+
+label now clicked 2
+clickclicked 2
+queryunload 0 
+unload
+[Program exited normally]

@@ -2,8 +2,9 @@
 
 **Content type:** Architecture decision record
 
-**Status:** Accepted by the owner (2026-11-30); phase 1 (interpreter) in
-progress, phase 2 (native PDB) not started
+**Status:** Accepted by the owner (2026-11-30); phase 1 (interpreter) done
+except repainting Win32/text forms at a stop; phase 2 (native PDB) not
+started
 
 **Date:** 2026-11-30
 
@@ -290,6 +291,17 @@ This section lists each landed step and what is left.
   `tests/debugger/NN-name.dap`, one request per line; the runner frames
   them, writes `<dir>` for the case folder and compares (`-DUPDATE=1`
   rewrites the expected file).
+- **Phase 1, steps 5 and 6 (2026-11-30).** Form programs: event handlers
+  run through `invoke_definition`, so breakpoints, stepping, the stack and
+  `Me`/control properties work in them with no change; stepping past the
+  end of a handler stops in the next handler the event loop runs. Test:
+  `tests/debugger/07-form-events` (the headless host, scripted clicks and
+  typing). The VS Code extension is `tools/vscode-wfc` (plain JavaScript,
+  no build step): debug type `wfc`, F5 on a `.bas`/`.vbp`, `wfc.path`.
+  Left: with the Win32 and text hosts the windows do not repaint while the
+  program is stopped. Pumping only paint messages would run `Paint` event
+  code at a stop, which VB6's break mode does not do; a later step can
+  repaint from the hosts' own buffers instead.
 
 ## References
 

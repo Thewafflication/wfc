@@ -1,0 +1,78 @@
+{
+  "name": "wfc-debug",
+  "displayName": "WFC Visual Basic Debugger",
+  "description": "Debug Visual Basic 6 programs run by wfc (ADR-0013).",
+  "version": "0.1.0",
+  "publisher": "thewafflication",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": ["Debuggers"],
+  "main": "./extension.js",
+  "activationEvents": ["onDebugResolve:wfc", "onDebugDynamicConfigurations:wfc"],
+  "contributes": {
+    "breakpoints": [{ "language": "vb" }, { "language": "vbscript" }],
+    "languages": [
+      {
+        "id": "vb",
+        "extensions": [".bas", ".cls", ".frm", ".ctl"],
+        "aliases": ["Visual Basic", "vb"]
+      }
+    ],
+    "configuration": {
+      "title": "WFC",
+      "properties": {
+        "wfc.path": {
+          "type": "string",
+          "default": "wfc",
+          "description": "The wfc program (a name on PATH or a full path)."
+        }
+      }
+    },
+    "debuggers": [
+      {
+        "type": "wfc",
+        "label": "WFC (Visual Basic)",
+        "languages": ["vb"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The project (.vbp) or module (.bas) to run.",
+                "default": "${file}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the program's first statement.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "wfc",
+            "request": "launch",
+            "name": "Debug with wfc",
+            "program": "${file}",
+            "stopOnEntry": false
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "WFC: Debug a project",
+            "body": {
+              "type": "wfc",
+              "request": "launch",
+              "name": "Debug with wfc",
+              "program": "^\"\\${workspaceFolder}/Project1.vbp\""
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
