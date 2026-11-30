@@ -1,0 +1,42 @@
+// What the interpreter tells a debugger (ADR-0013). The interpreter holds a
+// null pointer when no debugger is attached, so the normal path costs one test
+// per statement.
+#pragma once
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace wfc::detail {
+
+class Interpreter;
+
+class DebugHook {
+public:
+    DebugHook() = default;
+    DebugHook(const DebugHook&) = delete;
+    DebugHook& operator=(const DebugHook&) = delete;
+    virtual ~DebugHook() = default;
+
+    // A module's text as the interpreter runs it, before the run starts.
+    // `text.data()` names the module at every statement. `name` is empty for
+    // the standard modules (one text) and the class or form name otherwise;
+    // `joined` lists the offsets where joining ` _` continuations removed a
+    // line break.
+    virtual void add_module(std::string_view name, std::string_view text,
+                            const std::vector<std::size_t>& joined) = 0;
+
+    // Before a statement runs: `offset` is its position in `text`. False ends
+    // the program, as `End` does.
+    virtual bool statement(Interpreter& interpreter, std::string_view text,
+                           std::size_t offset) = 0;
+
+    // A procedure's body starts (`body_start` in `text`) and ends. `name` is
+    // the lower-case name the procedure was called by.
+    virtual void enter(std::string_view text, std::size_t body_start,
+                       const std::string& name) = 0;
+    virtual void leave() = 0;
+};
+
+}  // namespace wfc::detail

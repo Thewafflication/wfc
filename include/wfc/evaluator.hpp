@@ -10,6 +10,10 @@
 
 namespace wfc {
 
+namespace detail {
+class DebugHook;
+}
+
 struct Evaluation final {
     bool success{};
     std::string output;
@@ -105,6 +109,9 @@ struct EvaluationOptions final {
     // classes (the program is not run); otherwise an optional location for the
     // type library a server publishes.
     std::string typelib_path;
+    // A debugger to tell of every statement and call (ADR-0013); null runs
+    // the program as usual.
+    detail::DebugHook* debug_hook{};
 };
 
 // Conditional compilation (`#If`, `#Const`): the source with the directives

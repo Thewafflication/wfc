@@ -42,6 +42,10 @@ target_sources(
     src/cli.hpp
     src/crash.cpp
     src/crash.hpp
+    src/debugger/session.cpp
+    src/debugger/session.hpp
+    src/debugger/terminal.cpp
+    src/debugger/terminal.hpp
     src/com_server.cpp
     src/com_server.hpp
     src/evaluator.cpp
@@ -70,6 +74,8 @@ target_sources(
     src/interpreter/builtin_misc.cpp
     src/interpreter/calls.cpp
     src/interpreter/core.cpp
+    src/interpreter/debug_hook.hpp
+    src/interpreter/debugging.cpp
     src/interpreter/declarations.cpp
     src/interpreter/expressions.cpp
     src/interpreter/files.cpp
@@ -2756,6 +2762,34 @@ Print v.x & q.x]=]
       PASS_REGULAR_EXPRESSION "UserDocument is not supported by WFC 1\.0"
       LABELS "integration;mp-0008;migration"
   )
+
+  # Debugger sessions (ADR-0013): NN-name.bas (or .vbp) run by `wfc debug`
+  # with the commands of NN-name.gdb; the transcript must equal .expected.
+  file(
+    GLOB wfc_debugger_cases
+    CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/*.gdb"
+  )
+  foreach(commands_file IN LISTS wfc_debugger_cases)
+    get_filename_component(case_name "${commands_file}" NAME_WE)
+    get_filename_component(case_dir "${commands_file}" DIRECTORY)
+    set(case_input "${case_dir}/${case_name}.bas")
+    if(EXISTS "${case_dir}/${case_name}.vbp")
+      set(case_input "${case_dir}/${case_name}.vbp")
+    endif()
+    add_test(
+      NAME TC-ADR0013-debugger-${case_name}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>" "-DINPUT=${case_input}"
+        "-DCOMMANDS=${commands_file}"
+        "-DEXPECTED=${case_dir}/${case_name}.expected" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/run_debugger_case.cmake"
+    )
+    set_tests_properties(
+      TC-ADR0013-debugger-${case_name}
+      PROPERTIES LABELS "integration;debugger"
+    )
+  endforeach()
 
   # Self-checking VB program corpus: each NN-name.bas (or .vbp when present)
   # must print exactly the matching .expected text. The cases of the control

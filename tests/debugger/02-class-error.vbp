@@ -1,0 +1,5 @@
+Type=Exe
+Module=Module1; 02-class-error.bas
+Class=Counter; 02-class-counter.cls
+Startup="Sub Main"
+Name="DebugClass"

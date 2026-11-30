@@ -1,0 +1,124 @@
+// The debugger core (ADR-0013): breakpoints, stepping and the call stack of an
+// interpreted program, independent of the front end that drives it.
+#pragma once
+
+#include <cstddef>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "../interpreter/debug_hook.hpp"
+#include "wfc/evaluator.hpp"
+#include "wfc/project.hpp"
+
+namespace wfc::debugger {
+
+// A place in the program's source files: the file as the project names it and
+// a 1-based line.
+struct Location final {
+    std::string file;
+    std::size_t line{};
+};
+
+struct Breakpoint final {
+    int id{};
+    std::string file;
+    std::size_t line{};
+    bool enabled{true};
+    bool temporary{false};  // removed when it is hit (`tbreak`)
+    std::size_t hits{};
+};
+
+// One active call: frame 0 is the outermost.
+struct Frame final {
+    std::string name;      // `Module1.Main`, `Class1.Add`
+    const char* module{};  // the module text running; null for built-ins
+    std::size_t offset{};  // the current statement in that text
+    bool started{};        // a statement of this frame has run
+};
+
+enum class StopReason { breakpoint, step, pause };
+
+enum class Resume { run, step_into, step_over, step_out, quit };
+
+class Session : public detail::DebugHook {
+public:
+    explicit Session(const LoadedProject& project);
+
+    // `file:line` or `line` (in `default_file`); nullopt with `error` set when
+    // the file is not part of the program.
+    std::optional<int> add_breakpoint(std::string_view spec, bool temporary,
+                                      std::string& error);
+    bool delete_breakpoint(int id);
+    void delete_all_breakpoints() { breakpoints_.clear(); }
+    [[nodiscard]] const std::vector<Breakpoint>& breakpoints() const {
+        return breakpoints_;
+    }
+
+    // The frames that have run a statement of the program's own source,
+    // innermost first.
+    [[nodiscard]] std::vector<const Frame*> visible_frames() const;
+    [[nodiscard]] Location location_of(const Frame& frame) const;
+    // The text of a source line (without its line break), empty when the file
+    // cannot be read.
+    [[nodiscard]] std::string source_line(const Location& where) const;
+    [[nodiscard]] std::string default_file() const;
+    // Where a failed run stopped, from its error line and module.
+    [[nodiscard]] Location error_location(const Evaluation& result) const;
+
+    // DebugHook
+    void add_module(std::string_view name, std::string_view text,
+                    const std::vector<std::size_t>& joined) override;
+    bool statement(detail::Interpreter& interpreter, std::string_view text,
+                   std::size_t offset) override;
+    void enter(std::string_view text, std::size_t body_start,
+               const std::string& name) override;
+    void leave() override;
+
+protected:
+    // The program stopped. Returns how to go on.
+    virtual Resume stopped(detail::Interpreter& interpreter, StopReason reason,
+                           const Breakpoint* breakpoint) = 0;
+    // Program output written since the last stop (`debug`: `Debug.Print`).
+    virtual void program_output(std::string_view text, bool debug) = 0;
+
+    // Output not yet passed to program_output.
+    void flush_output(std::string_view output, std::string_view debug_output);
+
+private:
+    struct Module final {
+        std::string name;  // empty for the standard modules
+        std::string_view text;
+        std::vector<std::size_t> line_starts;
+        std::vector<std::size_t> joined;
+    };
+
+    [[nodiscard]] const Module* find_module(const char* data) const;
+    [[nodiscard]] Location location(const Module& module,
+                                    std::size_t offset) const;
+    [[nodiscard]] Location place(const std::string& module_name,
+                                 std::size_t line) const;
+    [[nodiscard]] bool begins_line(const Module& module,
+                                   std::size_t offset) const;
+    [[nodiscard]] bool declares(const Module& module, std::size_t offset) const;
+    [[nodiscard]] std::string resolve_file(std::string_view name) const;
+
+    const LoadedProject& project_;
+    std::vector<Module> modules_;
+    std::vector<Breakpoint> breakpoints_;
+    int next_breakpoint_{1};
+    std::vector<Frame> frames_;
+    Resume mode_{Resume::run};
+    std::size_t step_depth_{};
+    std::size_t printed_output_{};
+    std::size_t printed_debug_{};
+    [[nodiscard]] const std::vector<std::string>& lines_of(
+        const std::string& file) const;
+    [[nodiscard]] std::string module_name(const std::string& file) const;
+
+    mutable std::map<std::string, std::vector<std::string>> file_lines_;
+};
+
+}  // namespace wfc::debugger

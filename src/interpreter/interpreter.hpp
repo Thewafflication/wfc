@@ -11,6 +11,7 @@
 #include "../large_stack.hpp"
 #include "../ui/frm_parser.hpp"
 #include "builtin_class_sources.hpp"
+#include "debug_hook.hpp"
 #include "vb_text.hpp"
 #include "wfc/evaluator.hpp"
 
@@ -641,6 +642,23 @@ public:
     // statement runs).
     [[nodiscard]] bool initialize_program();
     [[nodiscard]] wfc::Evaluation evaluate_program_text();
+
+    // ADR-0013: the debugger told of every statement and call (null: none).
+    void set_debug_hook(DebugHook* hook) noexcept { debug_hook_ = hook; }
+    // The program's output so far (`Print`, `Debug.Print`).
+    [[nodiscard]] std::string_view program_output() const noexcept {
+        return output_;
+    }
+    [[nodiscard]] std::string_view program_debug_output() const noexcept {
+        return debug_output_;
+    }
+    // Evaluates an expression in the current frame while the program is
+    // stopped, leaving the program's state (position, Err) as it was. True
+    // with the value shown as the Immediate window would; false with the
+    // reason.
+    [[nodiscard]] bool debug_evaluate(std::string_view expression,
+                                      std::string& shown);
+    [[nodiscard]] static std::string debug_display(const Value& value);
 
 private:
     [[nodiscard]] bool at_end() const noexcept;
@@ -2496,6 +2514,7 @@ private:
     // calls nest but are never concurrent, so there is never more than one
     // "current" definition to restore per returning call.
     const ProcedureDef* current_procedure_def_{};
+    DebugHook* debug_hook_{};
     std::string output_;
     // The text of every message box shown, for the `messages` script command.
     std::vector<std::string> message_log_;

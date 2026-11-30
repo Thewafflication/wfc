@@ -50,6 +50,7 @@ constexpr Option kOptions[] = {
     {"--fullscreen", 0},
     {"--native", 0},
     {"--interpret", 0},
+    {"--debug", 0},
     {"--exit-after", 1},
     {"--ui-script", 1},
     {"--screenshots", 1},
@@ -72,8 +73,9 @@ constexpr Option kOptions[] = {
     {"/Embedding", 0},
 };
 
-constexpr const char* kSubcommands[] = {
-    "run", "build", "check", "libs", "env", "help", "version", "completion"};
+constexpr const char* kSubcommands[] = {"run",   "build",   "check",
+                                        "debug", "libs",    "env",
+                                        "help",  "version", "completion"};
 
 // The PowerShell completer of the commands and options (`wfc completion
 // powershell | Out-String | Invoke-Expression`).
@@ -204,6 +206,8 @@ void print_help() {
            "  wfc build <project.vbp> -o <app.exe> [options]\n"
            "                                    write a program that runs "
            "without wfc\n"
+           "  wfc debug <project.vbp>           debug a project in the "
+           "interpreter\n"
            "  wfc libs                          the libraries and their "
            "versions\n"
            "  wfc env                           where wfc is installed and "
@@ -266,6 +270,13 @@ void print_command_help(const std::string& command) {
                      "project that cannot be\ncompiled, or whose program "
                      "does not start, runs in the interpreter, which\n"
                      "reports what is wrong.\n";
+    } else if (command == "debug") {
+        std::cout << "wfc debug <project.vbp | file.bas ...> [run options]\n\n"
+                     "Runs the project in the interpreter under a debugger "
+                     "with gdb-style\ncommands read from the terminal: "
+                     "break FILE:LINE, tbreak, delete, info break,\nrun, "
+                     "continue, next, step, finish, backtrace, print EXPR "
+                     "(or ? EXPR),\nquit. See ADR-0013.\n";
     } else if (command == "check") {
         std::cout << "wfc check <project.vbp | file.bas ...>\n\n"
                      "Compiles without running. Prints the first error with "
@@ -588,6 +599,11 @@ std::optional<int> dispatch(std::vector<std::string>& arguments) {
             arguments[1] = "--build";
         } else if (first == "check") {
             arguments[1] = "--check";
+        } else if (first == "debug") {
+            // The interpreter, with the debugger (ADR-0013).
+            arguments.erase(arguments.begin() + 1);
+            arguments.emplace_back("--interpret");
+            arguments.emplace_back("--debug");
         }
     }
     if (arguments.size() < 2U) {

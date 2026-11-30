@@ -841,7 +841,13 @@ std::optional<Value> Interpreter::invoke_definition(
     // Erl counts the numbered lines of each procedure on its own.
     const Integer saved_erl = erl_;
     erl_ = 0;
+    if (debug_hook_ != nullptr) {
+        debug_hook_->enter(body_source, definition.body_start, binding_name);
+    }
     const bool ran_ok = run_procedure_body(definition.body_end);
+    if (debug_hook_ != nullptr) {
+        debug_hook_->leave();
+    }
     erl_ = saved_erl;
     variant_operand_seen_ = saved_variant_operand;
     variant_string_seen_ = saved_variant_string;

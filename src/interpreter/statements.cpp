@@ -106,6 +106,13 @@ bool Interpreter::parse_statement() {
         !run_key_events()) {
         return false;
     }
+    if (debug_hook_ != nullptr && execute_ &&
+        !debug_hook_->statement(*this, source_, offset_)) {
+        // The debugger ended the program, as `End` does.
+        end_requested_ = true;
+        set_error("WFC0998", "program ended", offset_);
+        return false;
+    }
     while (true) {
         const auto start = offset_;
         if (parse_statement_once()) {

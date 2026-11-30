@@ -1,0 +1,421 @@
+#include "session.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+
+#include "../interpreter/interpreter.hpp"
+
+namespace wfc::debugger {
+
+namespace {
+
+std::string lowered(std::string_view text) {
+    std::string result(text);
+    for (auto& ch : result) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return result;
+}
+
+bool is_space(const char ch) {
+    return ch == ' ' || ch == '\t';
+}
+
+bool is_name_char(const char ch) {
+    return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_';
+}
+
+std::string file_stem(const std::string& file) {
+    return std::filesystem::path(file).stem().string();
+}
+
+}  // namespace
+
+Session::Session(const LoadedProject& project) : project_(project) {}
+
+std::string Session::default_file() const {
+    if (!project_.module_spans.empty()) {
+        return project_.module_spans.front().file;
+    }
+    if (!project_.class_files.empty()) {
+        return project_.class_files.front();
+    }
+    return {};
+}
+
+// A file of the program named by its path or its file name (any case).
+std::string Session::resolve_file(const std::string_view name) const {
+    const auto wanted = lowered(name);
+    std::vector<std::string> files;
+    for (const auto& span : project_.module_spans) {
+        files.push_back(span.file);
+    }
+    files.insert(files.end(), project_.class_files.begin(),
+                 project_.class_files.end());
+    for (const auto& file : files) {
+        if (lowered(file) == wanted) {
+            return file;
+        }
+    }
+    for (const auto& file : files) {
+        if (lowered(std::filesystem::path(file).filename().string()) ==
+            wanted) {
+            return file;
+        }
+    }
+    return {};
+}
+
+std::optional<int> Session::add_breakpoint(const std::string_view spec,
+                                           const bool temporary,
+                                           std::string& error) {
+    std::string_view file_part;
+    std::string_view line_part = spec;
+    if (const auto colon = spec.rfind(':'); colon != std::string_view::npos) {
+        file_part = spec.substr(0, colon);
+        line_part = spec.substr(colon + 1);
+    }
+    std::size_t line = 0;
+    for (const char ch : line_part) {
+        if (std::isdigit(static_cast<unsigned char>(ch)) == 0) {
+            error = "Function breakpoints are not supported yet: \"" +
+                    std::string(spec) + "\".";
+            return std::nullopt;
+        }
+        line = line * 10U + static_cast<std::size_t>(ch - '0');
+    }
+    if (line_part.empty() || line == 0) {
+        error = "Bad line number \"" + std::string(line_part) + "\".";
+        return std::nullopt;
+    }
+    const auto file =
+        file_part.empty() ? default_file() : resolve_file(file_part);
+    if (file.empty()) {
+        error = "No source file named " + std::string(file_part) + ".";
+        return std::nullopt;
+    }
+    Breakpoint breakpoint;
+    breakpoint.id = next_breakpoint_++;
+    breakpoint.file = file;
+    breakpoint.line = line;
+    breakpoint.temporary = temporary;
+    breakpoints_.push_back(breakpoint);
+    return breakpoint.id;
+}
+
+bool Session::delete_breakpoint(const int id) {
+    const auto found =
+        std::find_if(breakpoints_.begin(), breakpoints_.end(),
+                     [id](const Breakpoint& item) { return item.id == id; });
+    if (found == breakpoints_.end()) {
+        return false;
+    }
+    breakpoints_.erase(found);
+    return true;
+}
+
+void Session::add_module(const std::string_view name,
+                         const std::string_view text,
+                         const std::vector<std::size_t>& joined) {
+    Module module;
+    module.name = std::string(name);
+    module.text = text;
+    module.line_starts.push_back(0);
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\n') {
+            module.line_starts.push_back(i + 1U);
+        }
+    }
+    module.joined = joined;
+    std::sort(module.joined.begin(), module.joined.end());
+    modules_.push_back(std::move(module));
+    if (frames_.empty()) {
+        Frame top;
+        top.name = "(module level)";
+        frames_.push_back(top);
+    }
+}
+
+const Session::Module* Session::find_module(const char* const data) const {
+    for (const auto& module : modules_) {
+        if (module.text.data() == data) {
+            return &module;
+        }
+    }
+    return nullptr;
+}
+
+Location Session::location(const Module& module,
+                           const std::size_t offset) const {
+    const auto after = std::upper_bound(module.line_starts.begin(),
+                                        module.line_starts.end(), offset);
+    std::size_t line =
+        static_cast<std::size_t>(after - module.line_starts.begin());
+    line += static_cast<std::size_t>(
+        std::lower_bound(module.joined.begin(), module.joined.end(), offset) -
+        module.joined.begin());
+    return place(module.name, line);
+}
+
+// The file and line of a line of a module's text (`module_name` empty: the
+// standard modules, joined in one text).
+Location Session::place(const std::string& module_name,
+                        const std::size_t line) const {
+    Location where;
+    where.line = line;
+    if (module_name.empty()) {
+        for (const auto& span : project_.module_spans) {
+            if (span.first_line <= line) {
+                where.file = span.file;
+                where.line = line - span.first_line + 1U;
+            }
+        }
+        return where;
+    }
+    const auto wanted = lowered(module_name);
+    for (std::size_t i = 0; i < project_.class_names.size(); ++i) {
+        if (lowered(project_.class_names[i]) == wanted &&
+            i < project_.class_files.size()) {
+            where.file = project_.class_files[i];
+        }
+    }
+    return where;
+}
+
+Location Session::error_location(const Evaluation& result) const {
+    if (result.error_line == 0) {
+        return {};
+    }
+    return place(result.error_module, result.error_line);
+}
+
+// Only the first statement of a line stops, as in Visual Basic: one whose line
+// holds nothing before it but blanks or a line label.
+bool Session::begins_line(const Module& module,
+                          const std::size_t offset) const {
+    const auto after = std::upper_bound(module.line_starts.begin(),
+                                        module.line_starts.end(), offset);
+    std::size_t position = *(after - 1);
+    const auto text = module.text;
+    while (position < offset && is_space(text[position])) {
+        ++position;
+    }
+    if (position == offset) {
+        return true;
+    }
+    // `label:` or a line number.
+    const auto label_start = position;
+    while (position < offset && is_name_char(text[position])) {
+        ++position;
+    }
+    if (position == label_start) {
+        return false;
+    }
+    if (position < offset && text[position] == ':') {
+        ++position;
+    } else if (std::isdigit(static_cast<unsigned char>(text[label_start])) ==
+               0) {
+        return false;
+    }
+    while (position < offset && is_space(text[position])) {
+        ++position;
+    }
+    return position == offset;
+}
+
+// `Dim`, `Const` and `Static` are not executable: Visual Basic does not stop
+// on them.
+bool Session::declares(const Module& module, const std::size_t offset) const {
+    std::size_t end = offset;
+    while (end < module.text.size() && is_name_char(module.text[end])) {
+        ++end;
+    }
+    const auto word = lowered(module.text.substr(offset, end - offset));
+    const bool followed =
+        end < module.text.size() && is_space(module.text[end]);
+    return followed && (word == "dim" || word == "const" || word == "static");
+}
+
+// A standard module's name: its `Attribute VB_Name`, else its file name.
+std::string Session::module_name(const std::string& file) const {
+    for (const auto& line : lines_of(file)) {
+        const auto lower = lowered(line);
+        if (lower.rfind("attribute vb_name", 0) != 0) {
+            continue;
+        }
+        const auto open = line.find('"');
+        const auto close = line.find('"', open + 1U);
+        if (open != std::string::npos && close != std::string::npos) {
+            return line.substr(open + 1U, close - open - 1U);
+        }
+    }
+    return file_stem(file);
+}
+
+Location Session::location_of(const Frame& frame) const {
+    if (const auto* module = find_module(frame.module)) {
+        return location(*module, frame.offset);
+    }
+    return {};
+}
+
+std::vector<const Frame*> Session::visible_frames() const {
+    std::vector<const Frame*> visible;
+    for (auto frame = frames_.rbegin(); frame != frames_.rend(); ++frame) {
+        if (!frame->started || find_module(frame->module) == nullptr) {
+            continue;
+        }
+        // Not the `Call Main` a project adds after its modules' text.
+        const auto where = location_of(*frame);
+        if (where.line > lines_of(where.file).size()) {
+            continue;
+        }
+        visible.push_back(&*frame);
+    }
+    return visible;
+}
+
+const std::vector<std::string>& Session::lines_of(
+    const std::string& file) const {
+    auto found = file_lines_.find(file);
+    if (found == file_lines_.end()) {
+        std::vector<std::string> lines;
+        std::ifstream stream(std::filesystem::path(file), std::ios::binary);
+        std::string line;
+        while (std::getline(stream, line)) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            lines.push_back(line);
+        }
+        found = file_lines_.emplace(file, std::move(lines)).first;
+    }
+    return found->second;
+}
+
+std::string Session::source_line(const Location& where) const {
+    if (where.file.empty() || where.line == 0) {
+        return {};
+    }
+    const auto& lines = lines_of(where.file);
+    if (where.line > lines.size()) {
+        return {};
+    }
+    return lines[where.line - 1U];
+}
+
+void Session::flush_output(const std::string_view output,
+                           const std::string_view debug_output) {
+    printed_output_ = std::min(printed_output_, output.size());
+    printed_debug_ = std::min(printed_debug_, debug_output.size());
+    if (output.size() > printed_output_) {
+        program_output(output.substr(printed_output_), false);
+        printed_output_ = output.size();
+    }
+    if (debug_output.size() > printed_debug_) {
+        program_output(debug_output.substr(printed_debug_), true);
+        printed_debug_ = debug_output.size();
+    }
+}
+
+bool Session::statement(detail::Interpreter& interpreter,
+                        const std::string_view text, const std::size_t offset) {
+    const auto* const module = find_module(text.data());
+    if (module == nullptr || frames_.empty()) {
+        return true;  // a built-in class written in VB
+    }
+    auto& frame = frames_.back();
+    frame.module = text.data();
+    frame.offset = offset;
+    frame.started = true;
+    if (!begins_line(*module, offset) || declares(*module, offset)) {
+        return true;
+    }
+    const auto depth = frames_.size();
+    bool stop = false;
+    StopReason reason = StopReason::step;
+    switch (mode_) {
+        case Resume::step_into:
+            stop = true;
+            break;
+        case Resume::step_over:
+            stop = depth <= step_depth_;
+            break;
+        case Resume::step_out:
+            stop = depth < step_depth_;
+            break;
+        default:
+            break;
+    }
+    Breakpoint* hit = nullptr;
+    if (!breakpoints_.empty()) {
+        const auto where = location(*module, offset);
+        for (auto& breakpoint : breakpoints_) {
+            if (breakpoint.enabled && breakpoint.line == where.line &&
+                breakpoint.file == where.file) {
+                ++breakpoint.hits;
+                hit = &breakpoint;
+                break;
+            }
+        }
+    }
+    if (hit != nullptr) {
+        stop = true;
+        reason = StopReason::breakpoint;
+    }
+    if (!stop) {
+        return true;
+    }
+    flush_output(interpreter.program_output(),
+                 interpreter.program_debug_output());
+    const Breakpoint copy = hit != nullptr ? *hit : Breakpoint{};
+    if (hit != nullptr && hit->temporary) {
+        delete_breakpoint(hit->id);
+    }
+    mode_ = stopped(interpreter, reason, hit != nullptr ? &copy : nullptr);
+    step_depth_ = frames_.size();
+    return mode_ != Resume::quit;
+}
+
+void Session::enter(const std::string_view text, const std::size_t body_start,
+                    const std::string& name) {
+    Frame frame;
+    frame.module = text.data();
+    frame.offset = body_start;
+    std::string shown = name;
+    const auto* const module = find_module(text.data());
+    if (module != nullptr && body_start > 0) {
+        // The procedure's own spelling, from its header line.
+        const auto header_end = body_start - 1U;
+        const auto header_start =
+            header_end == 0 ? 0 : text.rfind('\n', header_end - 1U);
+        const auto first =
+            header_start == std::string_view::npos ? 0 : header_start + 1U;
+        const auto header = lowered(text.substr(first, header_end - first));
+        for (auto at = header.find(name); at != std::string::npos;
+             at = header.find(name, at + 1U)) {
+            const auto end = at + name.size();
+            if ((at == 0 || !is_name_char(header[at - 1U])) &&
+                (end == header.size() || !is_name_char(header[end]))) {
+                shown = std::string(text.substr(first + at, name.size()));
+                break;
+            }
+        }
+        const auto owner = module->name.empty()
+                               ? module_name(location(*module, first).file)
+                               : module->name;
+        shown = owner + "." + shown;
+    }
+    frame.name = shown;
+    frames_.push_back(std::move(frame));
+}
+
+void Session::leave() {
+    if (frames_.size() > 1U) {
+        frames_.pop_back();
+    }
+}
+
+}  // namespace wfc::debugger

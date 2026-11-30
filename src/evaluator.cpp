@@ -857,6 +857,15 @@ Evaluation evaluate_program(const std::string_view source,
             interpreter.set_option_compare_text_ranges(
                 options.option_compare_text_ranges);
         }
+        if (options.debug_hook != nullptr) {
+            options.debug_hook->add_module({}, *processed, joined);
+            for (std::size_t index = 0; index < rewritten.size(); ++index) {
+                options.debug_hook->add_module(rewritten[index].name,
+                                               processed_classes[index],
+                                               class_joined[index]);
+            }
+            interpreter.set_debug_hook(options.debug_hook);
+        }
         interpreter.set_max_procedure_depth(depth);
         interpreter.set_stack_budget(base, budget);
         auto result = interpreter.evaluate();

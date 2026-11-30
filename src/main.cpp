@@ -2,7 +2,10 @@
 #include "wfc/project.hpp"
 #include "wfc/version.hpp"
 
+#include <io.h>
+
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -18,6 +21,7 @@
 #include "compiler/native_host.hpp"
 #include "compiler/small_runtime.hpp"
 #include "crash.hpp"
+#include "debugger/terminal.hpp"
 #include "interpreter/native_engine.hpp"
 #include "package.hpp"
 
@@ -872,8 +876,11 @@ int run(const int argument_count, const char* const arguments[]) {
         long server_timeout_ms = 600000;
         long exit_after_ms = 0;
         std::string ui_script_override;
+        bool debug = false;
         for (int i = 1; i < argument_count; ++i) {
-            if (std::string_view(arguments[i]) == "--gui") {
+            if (std::string_view(arguments[i]) == "--debug") {
+                debug = true;  // `wfc debug` (ADR-0013)
+            } else if (std::string_view(arguments[i]) == "--gui") {
                 ui_mode = "win32";  // run forms in real windows
             } else if (std::string_view(arguments[i]) == "--text-ui") {
                 ui_mode = "text";  // forms on the text screen (ADR-0012)
@@ -1010,6 +1017,17 @@ int run(const int argument_count, const char* const arguments[]) {
         options.typelib_path = typelib_path;
         options.project_name = project.project_name;
         options.server_timeout_ms = server_timeout_ms;
+        if (debug) {
+            wfc::debugger::Terminal terminal(project, std::cin, std::cout,
+                                             _isatty(_fileno(stdin)) != 0);
+            if (!terminal.wait_for_run()) {
+                return 0;
+            }
+            options.debug_hook = &terminal;
+            const auto debugged = wfc::evaluate_program(
+                project.module_source, project_classes, options);
+            return terminal.finish(debugged);
+        }
         const auto result = wfc::evaluate_program(project.module_source,
                                                   project_classes, options);
         if (!result.debug_output.empty()) {

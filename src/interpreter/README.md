@@ -20,6 +20,7 @@ everything earlier.
 | `vb_date.hpp` | Date serials, calendar arithmetic, and date helpers |
 | `vb_text.hpp` | Three-valued logic, UTF-16 string helpers, identifiers, VBA constants |
 | `builtin_class_sources.hpp` | VB source of the built-in classes (`Collection`, `Scripting.Dictionary`, `FileSystemObject`, `RegExp`, ...) |
+| `debug_hook.hpp` | The interface the interpreter calls a debugger through (ADR-0013) |
 | `interpreter.hpp` | `Scope`, procedure and class definitions, and the `Interpreter` class declaration |
 
 ## `Interpreter` member definitions
@@ -36,6 +37,7 @@ everything earlier.
 | `files.cpp` | File I/O statements and functions |
 | `builtin_functions.cpp` | The intrinsic VBA function library (`parse_function_call_impl`) |
 | `builtin_misc.cpp` | Miscellaneous and date/time functions, `Rnd`/`Randomize` |
+| `debugging.cpp` | What a debugger asks while the program is stopped (`debug_evaluate`, ADR-0013) |
 
 A new member function is declared in `interpreter.hpp` and defined in the
 source whose theme fits it. New diagnostic codes are registered in

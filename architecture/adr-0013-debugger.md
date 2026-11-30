@@ -216,7 +216,27 @@ types, then the owner's decision on driving native exes from `wfc debug`.
 
 ## What Is Built
 
-Nothing yet. This section lists each landed step and what is left.
+This section lists each landed step and what is left.
+
+- **Phase 1, step 1 (2026-11-30).** `wfc debug <project | file.bas>` runs the
+  interpreter under the terminal debugger. The interpreter calls a
+  `DebugHook` (`src/interpreter/debug_hook.hpp`) before each executed
+  statement and around each procedure body; `wfc::debugger::Session`
+  (`src/debugger/session.cpp`) keeps the modules' line tables, the frames
+  and the breakpoints and decides when to stop; `Terminal`
+  (`src/debugger/terminal.cpp`) reads the gdb-style commands `break`,
+  `tbreak`, `delete`, `info break`, `run`, `continue`, `next`, `step`,
+  `finish`, `backtrace`, `print`/`?` and `quit` from stdin.
+  `Interpreter::debug_evaluate` evaluates an expression in the current
+  frame and restores the position and Err. Frames are named
+  `Module.Proc` (`Attribute VB_Name`, else the file name) and
+  `Class.Member`; `Dim`, `Const` and `Static` lines and statements after
+  the first on a line do not stop. Tests: `tests/debugger/NN-name.bas|vbp`
+  with a `.gdb` command script and the `.expected` transcript
+  (`TC-ADR0013-debugger-*`).
+  Left from step 1: `Next`/`Loop`/`Wend` lines do not stop (the loop
+  statement runs them without a statement of their own); `print` sees only
+  the innermost frame (`frame`/`up`/`down` come with step 2).
 
 ## References
 
