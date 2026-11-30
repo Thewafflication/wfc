@@ -1,0 +1,63 @@
+Breakpoint 1 at 03-inspect.bas:29
+
+Breakpoint 1, Shapes.Scale () at 03-inspect.bas:29
+29	    For k = 1 To factor
+Scale = 0
+pt = {X = 3, Y = 4}
+factor = 2
+k = 0
+type = Point
+type = Integer
+#1  Shapes.Main () at 03-inspect.bas:22
+22	    total = Scale(p, 2)
+p = {X = 3, Y = 4}
+v = 7
+s = "ab  "
+total = 0
+type = Variant/Integer
+type = String * 4
+$1 = 7
+$2 = {"one", "two", ""}
+Origin As Point = {X = 0, Y = 0}
+Names As String(1 To 3) = {"one", "two", ""}
+#0  Shapes.Scale () at 03-inspect.bas:29
+29	    For k = 1 To factor
+1: k = 0
+$3 = 3
+WFC0015: undeclared variable
+Watchpoint 2: pt.X
+
+Watchpoint 2: pt.X
+
+Old value = 3
+New value = 4
+Shapes.Scale () at 03-inspect.bas:30
+30	        pt.X = pt.X + 1
+1: k = 2
+Num  Type        Hits  What
+2    watchpoint  1     pt.X
+
+Watchpoint 2: pt.X
+
+Old value = 4
+New value = 5
+Shapes.Scale () at 03-inspect.bas:30
+30	        pt.X = pt.X + 1
+1: k = 3
+
+Watchpoint 2: pt.X
+
+Old value = 5
+New value = 6
+Shapes.Scale () at 03-inspect.bas:32
+32	    Scale = pt.X * pt.Y
+1: k = 4
+
+Watchpoint 2 deleted because the program has left the procedure in
+which its expression is valid.
+Shapes.Main () at 03-inspect.bas:23
+23	    v = "done"
+$4 = 24
+WFC0015: undeclared variable
+ 24 done
+[Program exited normally]

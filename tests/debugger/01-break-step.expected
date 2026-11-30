@@ -1,6 +1,6 @@
 Breakpoint 1 at 01-break-step.bas:14
-Num  Hits  Where
-1    0     01-break-step.bas:14
+Num  Type        Hits  What
+1    breakpoint  0     01-break-step.bas:14
 
 Breakpoint 1, 01-break-step.Add () at 01-break-step.bas:14
 14	    sum = a + b

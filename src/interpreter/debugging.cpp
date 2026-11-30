@@ -1,5 +1,8 @@
 // What a debugger asks of the interpreter while the program is stopped
 // (ADR-0013).
+#include <algorithm>
+#include <cctype>
+
 #include "interpreter.hpp"
 
 namespace wfc::detail {
@@ -18,11 +21,138 @@ std::string quoted(const std::string& text) {
     return result;
 }
 
+bool is_name_char(const char ch) {
+    return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_';
+}
+
+// The first place `name` (lower case) appears as a whole word in
+// `text[from, to)`, ignoring case; npos when it does not.
+std::size_t first_mention(const std::string_view text, const std::size_t from,
+                          const std::size_t to, const std::string& name) {
+    const auto end = std::min(to, text.size());
+    if (name.empty() || from >= end) {
+        return std::string_view::npos;
+    }
+    for (std::size_t at = from; at + name.size() <= end; ++at) {
+        if (at > 0 && is_name_char(text[at - 1U])) {
+            continue;
+        }
+        bool same = true;
+        for (std::size_t i = 0; i < name.size() && same; ++i) {
+            same = std::tolower(static_cast<unsigned char>(text[at + i])) ==
+                   static_cast<unsigned char>(name[i]);
+        }
+        const auto after = at + name.size();
+        if (same && (after >= text.size() || !is_name_char(text[after]))) {
+            return at;
+        }
+    }
+    return std::string_view::npos;
+}
+
+// A Value alternative's Visual Basic type name.
+std::string scalar_type_name(const std::size_t index) {
+    switch (index) {
+        case 0:
+            return "Long";
+        case 1:
+            return "String";
+        case 2:
+            return "Boolean";
+        case 3:
+            return "Double";
+        case 4:
+            return "Single";
+        case 5:
+            return "Currency";
+        case 6:
+            return "Decimal";
+        case 7:
+            return "Empty";
+        case 8:
+            return "Null";
+        case 9:
+            return "Integer";
+        case 10:
+            return "Nothing";
+        case 13:
+            return "Date";
+        case 14:
+            return "Byte";
+        case 15:
+            return "Error";
+        default:
+            return "Variant";
+    }
+}
+
+// A diagnostic without its position (`WFC0015 at byte 1: ...`), which means
+// nothing in a typed expression.
+std::string debug_message(const std::string& diagnostic) {
+    const auto at = diagnostic.find(" at byte ");
+    const auto colon = diagnostic.find(": ", at == std::string::npos ? 0 : at);
+    if (at == std::string::npos || colon == std::string::npos) {
+        return diagnostic;
+    }
+    return diagnostic.substr(0, at) + diagnostic.substr(colon);
+}
+
 }  // namespace
 
+std::string Interpreter::debug_class_name(const std::string& lowered) const {
+    const auto found = class_definitions_.find(lowered);
+    if (found != class_definitions_.end() &&
+        !found->second.display_name.empty()) {
+        return found->second.display_name;
+    }
+    return lowered;
+}
+
+std::string Interpreter::debug_type(const Value& value) const {
+    if (const auto* object = std::get_if<ObjectInstance>(&value)) {
+        if (object->data == nullptr) {
+            return "Nothing";
+        }
+        if (object->data->native != nullptr) {
+            return object->data->native->type_name();
+        }
+        if (object->data->com != nullptr) {
+            return "Object";
+        }
+        return debug_class_name(object->data->class_name);
+    }
+    if (const auto* array = std::get_if<ArrayValue>(&value)) {
+        std::string element = array->is_variant_element ? "Variant"
+                              : array->is_object_element
+                                  ? "Object"
+                                  : scalar_type_name(array->element_type_index);
+        if (!array->is_allocated) {
+            return element + "()";
+        }
+        std::string bounds;
+        if (array->dimensions.empty()) {
+            bounds = std::to_string(array->lower_bound) + " To " +
+                     std::to_string(
+                         array->lower_bound +
+                         static_cast<Integer>(array->elements.size()) - 1);
+        } else {
+            for (const auto& [low, high] : array->dimensions) {
+                if (!bounds.empty()) {
+                    bounds += ", ";
+                }
+                bounds += std::to_string(low) + " To " + std::to_string(high);
+            }
+        }
+        return element + "(" + bounds + ")";
+    }
+    return scalar_type_name(value.index());
+}
+
 // A value as the Immediate window would show it, with its kind visible: a
-// String in quotes, a Date in #, Empty/Null/Nothing by name.
-std::string Interpreter::debug_display(const Value& value) {
+// String in quotes, a Date in #, Empty/Null/Nothing by name, arrays and the
+// fields of a UDT or a class instance in braces.
+std::string Interpreter::debug_display(const Value& value,
+                                       const int depth) const {
     if (const auto* text = std::get_if<std::string>(&value)) {
         return quoted(*text);
     }
@@ -45,7 +175,33 @@ std::string Interpreter::debug_display(const Value& value) {
         if (object->data == nullptr) {
             return "Nothing";
         }
-        return "<" + object->data->class_name + ">";
+        const auto& data = *object->data;
+        const auto type = debug_type(value);
+        const auto found = class_definitions_.find(data.class_name);
+        if (data.native != nullptr || data.com != nullptr ||
+            found == class_definitions_.end()) {
+            return "<" + type + ">";
+        }
+        if (depth > 2) {
+            return found->second.is_udt ? "{...}" : type + " {...}";
+        }
+        std::string result =
+            found->second.is_udt ? std::string("{") : type + " {";
+        bool first = true;
+        for (const auto& field : found->second.field_order) {
+            const auto slot = data.fields.variables.find(field);
+            if (slot == data.fields.variables.end()) {
+                continue;
+            }
+            if (!first) {
+                result += ", ";
+            }
+            first = false;
+            result += debug_spelling(found->second.source, 0,
+                                     found->second.source.size(), field) +
+                      " = " + debug_display(slot->second, depth + 1);
+        }
+        return result + "}";
     }
     if (const auto* array = std::get_if<ArrayValue>(&value)) {
         if (!array->is_allocated) {
@@ -61,28 +217,110 @@ std::string Interpreter::debug_display(const Value& value) {
             if (i != 0) {
                 result += ", ";
             }
-            result += debug_display(array->elements[i]);
+            result += debug_display(array->elements[i], depth + 1);
         }
         return result + "}";
     }
     return render(value);
 }
 
-bool Interpreter::debug_evaluate(const std::string_view expression,
-                                 std::string& shown) {
-    shown.clear();
-    const std::string text(expression);
-    auto saved_error = snapshot_error();
-    const auto saved_source = source_;
-    const auto saved_offset = offset_;
-    const bool saved_execute = execute_;
-    const bool saved_variant_operand = variant_operand_seen_;
-    const bool saved_variant_string = variant_string_seen_;
-    const bool saved_variant_number = variant_number_seen_;
+// The spelling a name (lower case) has where it first appears in
+// `text[from, to)`; the name itself when it does not appear.
+std::string Interpreter::debug_spelling(const std::string_view text,
+                                        const std::size_t from,
+                                        const std::size_t to,
+                                        const std::string& name) {
+    const auto at = first_mention(text, from, to, name);
+    if (at == std::string_view::npos) {
+        return name;
+    }
+    return std::string(text.substr(at, name.size()));
+}
+
+std::string Interpreter::debug_variable_type(const Scope& scope,
+                                             const std::string& name,
+                                             const Value& value) const {
+    if (const auto fixed = scope.fixed_string_lengths.find(name);
+        fixed != scope.fixed_string_lengths.end()) {
+        return "String * " + std::to_string(fixed->second);
+    }
+    if (scope.variant_variables.contains(name)) {
+        return "Variant/" + debug_type(value);
+    }
+    if (scope.object_variables.contains(name)) {
+        const auto declared = scope.object_class_names.find(name);
+        if (declared != scope.object_class_names.end()) {
+            return debug_class_name(declared->second);
+        }
+        return "Object/" + debug_type(value);
+    }
+    return debug_type(value);
+}
+
+DebugFrame Interpreter::debug_frame() const {
+    DebugFrame frame;
+    frame.scope_index = scopes_.size() - 1U;
+    frame.instance_depth = instance_scopes_.size();
+    frame.procedure = current_procedure_def_;
+    frame.source = source_;
+    return frame;
+}
+
+Interpreter::DebugAccess Interpreter::begin_debug_access(
+    const DebugFrame* frame, const std::string_view text) {
+    DebugAccess saved{snapshot_error(),
+                      source_,
+                      offset_,
+                      execute_,
+                      variant_operand_seen_,
+                      variant_string_seen_,
+                      variant_number_seen_,
+                      debug_scope_,
+                      debug_scope_size_,
+                      {},
+                      current_procedure_def_,
+                      debug_hook_};
+    if (frame != nullptr && frame->scope_index < scopes_.size()) {
+        debug_scope_ = frame->scope_index;
+        debug_scope_size_ = scopes_.size();
+        while (instance_scopes_.size() > frame->instance_depth) {
+            saved.instances.push_back(instance_scopes_.back());
+            instance_scopes_.pop_back();
+        }
+        current_procedure_def_ = frame->procedure;
+    }
     error_ = wfc::Evaluation{};
+    debug_hook_ = nullptr;
     source_ = text;
     offset_ = 0;
     execute_ = true;
+    return saved;
+}
+
+void Interpreter::end_debug_access(DebugAccess saved) {
+    while (!saved.instances.empty()) {
+        instance_scopes_.push_back(saved.instances.back());
+        saved.instances.pop_back();
+    }
+    source_ = saved.source;
+    offset_ = saved.offset;
+    execute_ = saved.execute;
+    variant_operand_seen_ = saved.variant_operand;
+    variant_string_seen_ = saved.variant_string;
+    variant_number_seen_ = saved.variant_number;
+    debug_scope_ = saved.scope;
+    debug_scope_size_ = saved.scope_size;
+    current_procedure_def_ = saved.procedure;
+    debug_hook_ = saved.hook;
+    restore_error(std::move(saved.error));
+}
+
+bool Interpreter::debug_evaluate(const std::string_view expression,
+                                 std::string& shown, const DebugFrame* frame,
+                                 std::string* type) {
+    shown.clear();
+    const std::string text(expression);
+    auto saved = begin_debug_access(frame, text);
     auto value = parse_expression();
     if (value.has_value()) {
         skip_horizontal_whitespace();
@@ -95,20 +333,132 @@ bool Interpreter::debug_evaluate(const std::string_view expression,
         }
     }
     if (value.has_value()) {
-        shown = debug_display(*value);
+        shown = debug_display(*value, 0);
+        if (type != nullptr) {
+            *type = debug_type(*value);
+            // A variable's declared type, when the expression is one.
+            std::string name;
+            for (const char ch : text) {
+                if (ch != ' ' && ch != '\t') {
+                    name.push_back(static_cast<char>(
+                        std::tolower(static_cast<unsigned char>(ch))));
+                }
+            }
+            if (!name.empty() &&
+                std::all_of(name.begin(), name.end(), is_name_char)) {
+                const auto found = find_variable_raw(name);
+                if (found.value != nullptr && found.scope != nullptr) {
+                    *type =
+                        debug_variable_type(*found.scope, name, *found.value);
+                }
+            }
+        }
     } else if (!error_.diagnostic.empty()) {
-        shown = error_.diagnostic;
+        shown = debug_message(error_.diagnostic);
     } else if (shown.empty()) {
         shown = "The expression cannot be evaluated.";
     }
-    source_ = saved_source;
-    offset_ = saved_offset;
-    execute_ = saved_execute;
-    variant_operand_seen_ = saved_variant_operand;
-    variant_string_seen_ = saved_variant_string;
-    variant_number_seen_ = saved_variant_number;
-    restore_error(std::move(saved_error));
+    end_debug_access(std::move(saved));
     return value.has_value();
+}
+
+bool Interpreter::debug_execute(const std::string_view statement,
+                                std::string& message, const DebugFrame* frame) {
+    message.clear();
+    const std::string text(statement);
+    auto saved = begin_debug_access(frame, text);
+    bool done = parse_statement_core();
+    if (done) {
+        skip_horizontal_whitespace();
+        if (!at_end()) {
+            done = false;
+            message = "Only one statement can be run.";
+        }
+    }
+    if (!done && message.empty()) {
+        message = error_.diagnostic.empty()
+                      ? std::string("The statement cannot be run.")
+                      : debug_message(error_.diagnostic);
+    }
+    end_debug_access(std::move(saved));
+    return done;
+}
+
+std::vector<DebugVariable> Interpreter::debug_variables(const Scope& scope,
+                                                        std::string_view text,
+                                                        std::size_t from,
+                                                        std::size_t to) const {
+    struct Entry {
+        std::size_t position;
+        DebugVariable variable;
+    };
+    std::vector<Entry> entries;
+    for (const auto& [name, value] : scope.variables) {
+        if (scope.constants.contains(name) ||
+            name.find('.') != std::string::npos) {
+            continue;
+        }
+        if (const auto declared = scope.object_class_names.find(name);
+            declared != scope.object_class_names.end() &&
+            declared->second.starts_with("wfc")) {
+            continue;  // App, Screen, ...: services, not variables
+        }
+        if (name == "forms") {
+            continue;
+        }
+        const auto at = first_mention(text, from, to, name);
+        Entry entry;
+        entry.position = at;
+        entry.variable.name = at == std::string_view::npos
+                                  ? name
+                                  : std::string(text.substr(at, name.size()));
+        entry.variable.type = debug_variable_type(scope, name, value);
+        entry.variable.value = debug_display(value, 0);
+        entries.push_back(std::move(entry));
+    }
+    std::sort(entries.begin(), entries.end(),
+              [](const Entry& left, const Entry& right) {
+                  if (left.position != right.position) {
+                      return left.position < right.position;
+                  }
+                  return left.variable.name < right.variable.name;
+              });
+    std::vector<DebugVariable> result;
+    result.reserve(entries.size());
+    for (auto& entry : entries) {
+        result.push_back(std::move(entry.variable));
+    }
+    return result;
+}
+
+std::vector<DebugVariable> Interpreter::debug_locals(
+    const DebugFrame& frame) const {
+    if (frame.scope_index == 0 || frame.scope_index >= scopes_.size() ||
+        frame.procedure == nullptr) {
+        return {};
+    }
+    const auto text = frame.source;
+    const auto body = std::min(frame.procedure->body_start, text.size());
+    // From the header line, so the parameters come first.
+    const auto header =
+        body < 2U ? std::string_view::npos : text.rfind('\n', body - 2U);
+    const auto from = header == std::string_view::npos ? 0 : header + 1U;
+    auto result = debug_variables(scopes_[frame.scope_index], text, from,
+                                  frame.procedure->body_end);
+    if (frame.instance_depth > 0 &&
+        frame.instance_depth <= instance_scopes_.size()) {
+        auto* instance = instance_scopes_[frame.instance_depth - 1U];
+        if (instance != nullptr) {
+            const Value me{ObjectInstance{instance->shared_from_this()}};
+            result.push_back({"Me", debug_type(me), debug_display(me, 0)});
+        }
+    }
+    return result;
+}
+
+std::vector<DebugVariable> Interpreter::debug_module_variables() const {
+    return debug_variables(scopes_.front(), main_source_, 0,
+                           main_source_.size());
 }
 
 }  // namespace wfc::detail

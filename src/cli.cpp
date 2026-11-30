@@ -273,10 +273,13 @@ void print_command_help(const std::string& command) {
     } else if (command == "debug") {
         std::cout << "wfc debug <project.vbp | file.bas ...> [run options]\n\n"
                      "Runs the project in the interpreter under a debugger "
-                     "with gdb-style\ncommands read from the terminal: "
-                     "break FILE:LINE, tbreak, delete, info break,\nrun, "
-                     "continue, next, step, finish, backtrace, print EXPR "
-                     "(or ? EXPR),\nquit. See ADR-0013.\n";
+                     "with gdb-style\ncommands read from the terminal "
+                     "('help' at the prompt lists them):\n"
+                     "break, tbreak, watch, delete, info break, run, "
+                     "continue, next, step,\nfinish, backtrace, frame, up, "
+                     "down, print (or ?), whatis, set var,\ninfo locals, "
+                     "info globals, display, undisplay, quit. See "
+                     "ADR-0013.\n";
     } else if (command == "check") {
         std::cout << "wfc check <project.vbp | file.bas ...>\n\n"
                      "Compiles without running. Prints the first error with "

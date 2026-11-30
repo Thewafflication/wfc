@@ -106,6 +106,13 @@ std::optional<int> Session::add_breakpoint(const std::string_view spec,
 }
 
 bool Session::delete_breakpoint(const int id) {
+    const auto watch =
+        std::find_if(watches_.begin(), watches_.end(),
+                     [id](const Watch& item) { return item.id == id; });
+    if (watch != watches_.end()) {
+        watches_.erase(watch);
+        return true;
+    }
     const auto found =
         std::find_if(breakpoints_.begin(), breakpoints_.end(),
                      [id](const Breakpoint& item) { return item.id == id; });
@@ -131,8 +138,9 @@ void Session::add_module(const std::string_view name,
     module.joined = joined;
     std::sort(module.joined.begin(), module.joined.end());
     modules_.push_back(std::move(module));
-    if (frames_.empty()) {
+    if (frames_.empty() && name.empty()) {
         Frame top;
+        top.state.source = text;
         top.name = "(module level)";
         frames_.push_back(top);
     }
@@ -335,7 +343,7 @@ bool Session::statement(detail::Interpreter& interpreter,
     }
     const auto depth = frames_.size();
     bool stop = false;
-    StopReason reason = StopReason::step;
+    Stop details;
     switch (mode_) {
         case Resume::step_into:
             stop = true;
@@ -363,25 +371,74 @@ bool Session::statement(detail::Interpreter& interpreter,
     }
     if (hit != nullptr) {
         stop = true;
-        reason = StopReason::breakpoint;
+        details.reason = StopReason::breakpoint;
+        details.breakpoint = *hit;
+        if (hit->temporary) {
+            delete_breakpoint(hit->id);
+        }
+    }
+    if (!watches_.empty() && check_watches(interpreter, details)) {
+        stop = true;
     }
     if (!stop) {
         return true;
     }
     flush_output(interpreter.program_output(),
                  interpreter.program_debug_output());
-    const Breakpoint copy = hit != nullptr ? *hit : Breakpoint{};
-    if (hit != nullptr && hit->temporary) {
-        delete_breakpoint(hit->id);
-    }
-    mode_ = stopped(interpreter, reason, hit != nullptr ? &copy : nullptr);
+    mode_ = stopped(interpreter, details);
     step_depth_ = frames_.size();
     return mode_ != Resume::quit;
 }
 
+bool Session::check_watches(detail::Interpreter& interpreter, Stop& stop) {
+    for (auto watch = watches_.begin(); watch != watches_.end(); ++watch) {
+        const auto frame = std::find_if(
+            frames_.begin(), frames_.end(), [&](const Frame& item) {
+                return item.serial == watch->frame_serial;
+            });
+        if (frame == frames_.end()) {
+            stop.reason = StopReason::watch_scope;
+            stop.watch = *watch;
+            watches_.erase(watch);
+            return true;
+        }
+        std::string value;
+        if (!interpreter.debug_evaluate(watch->expression, value,
+                                        &frame->state)) {
+            continue;
+        }
+        if (value != watch->value) {
+            stop.reason = StopReason::watch;
+            stop.old_value = watch->value;
+            watch->value = value;
+            ++watch->hits;
+            stop.watch = *watch;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::optional<int> Session::add_watch(detail::Interpreter& interpreter,
+                                      const std::string& expression,
+                                      const Frame& frame, std::string& error) {
+    Watch watch;
+    if (!interpreter.debug_evaluate(expression, watch.value, &frame.state)) {
+        error = watch.value;
+        return std::nullopt;
+    }
+    watch.id = next_breakpoint_++;
+    watch.expression = expression;
+    watch.frame_serial = frame.serial;
+    watches_.push_back(watch);
+    return watch.id;
+}
+
 void Session::enter(const std::string_view text, const std::size_t body_start,
-                    const std::string& name) {
+                    const std::string& name, const detail::DebugFrame& state) {
     Frame frame;
+    frame.state = state;
+    frame.serial = next_serial_++;
     frame.module = text.data();
     frame.offset = body_start;
     std::string shown = name;

@@ -33,13 +33,32 @@ struct Breakpoint final {
 
 // One active call: frame 0 is the outermost.
 struct Frame final {
-    std::string name;      // `Module1.Main`, `Class1.Add`
-    const char* module{};  // the module text running; null for built-ins
-    std::size_t offset{};  // the current statement in that text
-    bool started{};        // a statement of this frame has run
+    std::string name;          // `Module1.Main`, `Class1.Add`
+    const char* module{};      // the module text running; null for built-ins
+    std::size_t offset{};      // the current statement in that text
+    bool started{};            // a statement of this frame has run
+    detail::DebugFrame state;  // where its variables are
+    std::size_t serial{};      // tells calls apart (0: the module level)
 };
 
-enum class StopReason { breakpoint, step, pause };
+// `watch expr`: stops when the value changes, evaluated in the frame it was
+// set in; deleted when that frame returns.
+struct Watch final {
+    int id{};
+    std::string expression;
+    std::string value;
+    std::size_t frame_serial{};
+    std::size_t hits{};
+};
+
+enum class StopReason { breakpoint, step, pause, watch, watch_scope };
+
+struct Stop final {
+    StopReason reason{StopReason::step};
+    Breakpoint breakpoint;  // reason breakpoint
+    Watch watch;            // reason watch (`value` is the new value)
+    std::string old_value;
+};
 
 enum class Resume { run, step_into, step_over, step_out, quit };
 
@@ -51,8 +70,18 @@ public:
     // the file is not part of the program.
     std::optional<int> add_breakpoint(std::string_view spec, bool temporary,
                                       std::string& error);
+    // Breakpoints and watchpoints share one numbering.
     bool delete_breakpoint(int id);
-    void delete_all_breakpoints() { breakpoints_.clear(); }
+    void delete_all_breakpoints() {
+        breakpoints_.clear();
+        watches_.clear();
+    }
+    // While stopped: watches `expression` in `frame`; nullopt with `error`
+    // when it cannot be evaluated there.
+    std::optional<int> add_watch(detail::Interpreter& interpreter,
+                                 const std::string& expression,
+                                 const Frame& frame, std::string& error);
+    [[nodiscard]] const std::vector<Watch>& watches() const { return watches_; }
     [[nodiscard]] const std::vector<Breakpoint>& breakpoints() const {
         return breakpoints_;
     }
@@ -74,13 +103,14 @@ public:
     bool statement(detail::Interpreter& interpreter, std::string_view text,
                    std::size_t offset) override;
     void enter(std::string_view text, std::size_t body_start,
-               const std::string& name) override;
+               const std::string& name,
+               const detail::DebugFrame& frame) override;
     void leave() override;
 
 protected:
     // The program stopped. Returns how to go on.
-    virtual Resume stopped(detail::Interpreter& interpreter, StopReason reason,
-                           const Breakpoint* breakpoint) = 0;
+    virtual Resume stopped(detail::Interpreter& interpreter,
+                           const Stop& stop) = 0;
     // Program output written since the last stop (`debug`: `Debug.Print`).
     virtual void program_output(std::string_view text, bool debug) = 0;
 
@@ -107,7 +137,12 @@ private:
 
     const LoadedProject& project_;
     std::vector<Module> modules_;
+    // A changed watch (or one whose frame returned): true with `stop` set.
+    bool check_watches(detail::Interpreter& interpreter, Stop& stop);
+
     std::vector<Breakpoint> breakpoints_;
+    std::vector<Watch> watches_;
+    std::size_t next_serial_{1};
     int next_breakpoint_{1};
     std::vector<Frame> frames_;
     Resume mode_{Resume::run};

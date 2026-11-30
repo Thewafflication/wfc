@@ -11,6 +11,24 @@
 namespace wfc::detail {
 
 class Interpreter;
+struct ProcedureDef;
+
+// Where a call's variables live, so the debugger can look at a frame other
+// than the innermost one: its scope, the class instances active in it and
+// its procedure. The module level is the default value.
+struct DebugFrame final {
+    std::size_t scope_index{};
+    std::size_t instance_depth{};
+    const ProcedureDef* procedure{};
+    std::string_view source;
+};
+
+// A variable as the Locals window shows it.
+struct DebugVariable final {
+    std::string name;
+    std::string type;
+    std::string value;
+};
 
 class DebugHook {
 public:
@@ -33,9 +51,10 @@ public:
                            std::size_t offset) = 0;
 
     // A procedure's body starts (`body_start` in `text`) and ends. `name` is
-    // the lower-case name the procedure was called by.
+    // the lower-case name the procedure was called by; `frame` says where its
+    // variables are.
     virtual void enter(std::string_view text, std::size_t body_start,
-                       const std::string& name) = 0;
+                       const std::string& name, const DebugFrame& frame) = 0;
     virtual void leave() = 0;
 };
 

@@ -652,15 +652,40 @@ public:
     [[nodiscard]] std::string_view program_debug_output() const noexcept {
         return debug_output_;
     }
-    // Evaluates an expression in the current frame while the program is
-    // stopped, leaving the program's state (position, Err) as it was. True
-    // with the value shown as the Immediate window would; false with the
-    // reason.
+    // While the program is stopped (ADR-0013). `frame` (null: the innermost
+    // call) says whose variables an expression sees; the program's position
+    // and Err are left as they were. debug_evaluate gives the value as the
+    // Immediate window shows it (and its type, when asked), or the reason it
+    // failed; debug_execute runs one statement (`x = 5`).
+    [[nodiscard]] DebugFrame debug_frame() const;
     [[nodiscard]] bool debug_evaluate(std::string_view expression,
-                                      std::string& shown);
-    [[nodiscard]] static std::string debug_display(const Value& value);
+                                      std::string& shown,
+                                      const DebugFrame* frame = nullptr,
+                                      std::string* type = nullptr);
+    [[nodiscard]] bool debug_execute(std::string_view statement,
+                                     std::string& message,
+                                     const DebugFrame* frame = nullptr);
+    [[nodiscard]] std::vector<DebugVariable> debug_locals(
+        const DebugFrame& frame) const;
+    [[nodiscard]] std::vector<DebugVariable> debug_module_variables() const;
+    [[nodiscard]] std::string debug_display(const Value& value,
+                                            int depth) const;
+    [[nodiscard]] std::string debug_type(const Value& value) const;
 
 private:
+    [[nodiscard]] std::string debug_class_name(
+        const std::string& lowered) const;
+    [[nodiscard]] std::string debug_variable_type(const Scope& scope,
+                                                  const std::string& name,
+                                                  const Value& value) const;
+    [[nodiscard]] std::vector<DebugVariable> debug_variables(
+        const Scope& scope, std::string_view text, std::size_t from,
+        std::size_t to) const;
+    [[nodiscard]] static std::string debug_spelling(std::string_view text,
+                                                    std::size_t from,
+                                                    std::size_t to,
+                                                    const std::string& name);
+
     [[nodiscard]] bool at_end() const noexcept;
     [[nodiscard]] char current() const noexcept;
     [[nodiscard]] char peek(const std::size_t ahead) const noexcept;
@@ -1949,6 +1974,24 @@ private:
     [[nodiscard]] bool has_pending_error() const {
         return !error_.diagnostic.empty();
     }
+    // What begin_debug_access changes and end_debug_access puts back.
+    struct DebugAccess {
+        ErrorSnapshot error;
+        std::string_view source;
+        std::size_t offset;
+        bool execute;
+        bool variant_operand;
+        bool variant_string;
+        bool variant_number;
+        std::size_t scope;
+        std::size_t scope_size;
+        std::vector<InstanceData*> instances;
+        const ProcedureDef* procedure;
+        DebugHook* hook;
+    };
+    [[nodiscard]] DebugAccess begin_debug_access(const DebugFrame* frame,
+                                                 std::string_view text);
+    void end_debug_access(DebugAccess saved);
     // `SendKeys keys [, wait]` (REQ-0289).
     [[nodiscard]] bool parse_sendkeys_statement(std::size_t offset);
     // MsgBox / InputBox on the Win32 host; nullopt when not running GUI.
@@ -2515,6 +2558,11 @@ private:
     // "current" definition to restore per returning call.
     const ProcedureDef* current_procedure_def_{};
     DebugHook* debug_hook_{};
+    // While the debugger looks at an outer frame: that frame's index in
+    // scopes_, and the scopes_ size it applies at (a call made by the
+    // expression pushes its own scope, which is then the current one).
+    std::size_t debug_scope_{static_cast<std::size_t>(-1)};
+    std::size_t debug_scope_size_{};
     std::string output_;
     // The text of every message box shown, for the `messages` script command.
     std::vector<std::string> message_log_;

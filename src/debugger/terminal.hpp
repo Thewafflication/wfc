@@ -4,6 +4,7 @@
 
 #include <iosfwd>
 #include <string>
+#include <vector>
 
 #include "session.hpp"
 #include "wfc/evaluator.hpp"
@@ -21,17 +22,26 @@ public:
     int finish(const Evaluation& result);
 
 protected:
-    Resume stopped(detail::Interpreter& interpreter, StopReason reason,
-                   const Breakpoint* breakpoint) override;
+    Resume stopped(detail::Interpreter& interpreter, const Stop& stop) override;
     void program_output(std::string_view text, bool debug) override;
 
 private:
-    // Runs one command that does not resume the program; true when the
-    // command was understood (or reported as wrong), false at `run` etc.
+    // A command read; false at the end of the input.
     bool read_command(std::string& line);
+    // Commands that mean the same before the run and at a stop; false when
+    // the verb is not one of them.
     bool common_command(const std::string& verb, const std::string& rest);
+    // Commands that look at the stopped program; false when the verb is not
+    // one of them.
+    bool inspect_command(detail::Interpreter& interpreter,
+                         const std::vector<const Frame*>& frames,
+                         const std::string& verb, const std::string& rest);
+    void line_start();
     void show_location(const Frame& frame, bool header);
-    void print_value(detail::Interpreter& interpreter, const std::string& expr);
+    void show_frame(const std::vector<const Frame*>& frames, std::size_t index);
+    void show_displays(detail::Interpreter& interpreter, const Frame& frame);
+    void print_value(detail::Interpreter& interpreter, const Frame& frame,
+                     const std::string& expression);
 
     std::istream& in_;
     std::ostream& out_;
@@ -41,6 +51,13 @@ private:
     int value_number_{1};
     std::string last_frame_;
     std::size_t last_depth_{};
+    std::size_t selected_{};  // frame shown by print etc. (0: innermost)
+    struct Display final {
+        int id{};
+        std::string expression;
+    };
+    std::vector<Display> displays_;
+    int next_display_{1};
 };
 
 }  // namespace wfc::debugger

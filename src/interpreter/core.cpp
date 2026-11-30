@@ -8,6 +8,10 @@
 namespace wfc::detail {
 
 Scope& Interpreter::current_scope() noexcept {
+    if (debug_scope_size_ == scopes_.size() && debug_scope_ < scopes_.size())
+        [[unlikely]] {
+        return scopes_[debug_scope_];
+    }
     return scopes_.back();
 }
 
@@ -16,6 +20,10 @@ Scope& Interpreter::module_scope() noexcept {
 }
 
 bool Interpreter::in_procedure() const noexcept {
+    if (debug_scope_size_ == scopes_.size() && debug_scope_ < scopes_.size())
+        [[unlikely]] {
+        return debug_scope_ > 0;
+    }
     return scopes_.size() > 1U;
 }
 

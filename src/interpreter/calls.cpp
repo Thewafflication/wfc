@@ -842,7 +842,8 @@ std::optional<Value> Interpreter::invoke_definition(
     const Integer saved_erl = erl_;
     erl_ = 0;
     if (debug_hook_ != nullptr) {
-        debug_hook_->enter(body_source, definition.body_start, binding_name);
+        debug_hook_->enter(body_source, definition.body_start, binding_name,
+                           debug_frame());
     }
     const bool ran_ok = run_procedure_body(definition.body_end);
     if (debug_hook_ != nullptr) {

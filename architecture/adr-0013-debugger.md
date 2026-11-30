@@ -143,10 +143,12 @@ or on the terminal.
 `run`/`r`, `continue`/`c`, `next`/`n`, `step`/`s`, `finish`, `break`/`b`
 `file:line | line | Proc [if expr]`, `tbreak`, `delete [n]`, `disable n`,
 `enable n`, `info break`, `backtrace`/`bt`, `frame n`/`up`/`down`,
-`print`/`p expr` (also `? expr`), `set var x = expr`, `locals`,
-`watch expr` (shown at every stop), `list`/`l`, `catch error all|unhandled|none`,
-`quit`/`q`. Commands come from stdin, so a test pipes a script in and
-compares the transcript.
+`print`/`p expr` (also `? expr`), `whatis expr`, `set var statement`,
+`info locals`, `info globals`, `display expr` (shown at every stop),
+`undisplay`, `watch expr` (stops when the value changes, as gdb's
+watchpoints do; deleted when its procedure returns), `list`/`l`,
+`catch error all|unhandled|none`, `quit`/`q`. Commands come from stdin, so
+a test pipes a script in and compares the transcript.
 
 ### 5. Native programs (phase 2)
 
@@ -235,8 +237,23 @@ This section lists each landed step and what is left.
   with a `.gdb` command script and the `.expected` transcript
   (`TC-ADR0013-debugger-*`).
   Left from step 1: `Next`/`Loop`/`Wend` lines do not stop (the loop
-  statement runs them without a statement of their own); `print` sees only
-  the innermost frame (`frame`/`up`/`down` come with step 2).
+  statement runs them without a statement of their own).
+- **Phase 1, step 2 (2026-11-30).** `frame`, `up`, `down` select a frame;
+  `print`, `whatis`, `set var`, `display` and `watch` work in the selected
+  frame. The hook's `enter` passes a `DebugFrame` (scope index, instance
+  depth, procedure); the interpreter evaluates in an outer frame by making
+  `current_scope()` return that frame's scope while `scopes_` has the size it
+  had at the stop (a call the expression makes pushes its own scope as
+  usual) and by setting the deeper instances aside; scopes are never moved,
+  since suspended C++ frames hold references to them. `info locals` lists
+  the frame's variables in the order they are first written in the
+  procedure (parameters first) plus `Me`; `info globals` the module-level
+  variables with their types. Values show VB6 types: `Variant/Integer`,
+  `String * 4`, `Long(1 To 3)`, a UDT as `{X = 3, Y = 4}`, a class instance
+  as `Counter {mTotal = 12}` (three levels deep), controls and COM objects
+  as `<Type>`. Watchpoints are evaluated at each line's first statement and
+  report the old and new value at the statement after the change. Test:
+  `tests/debugger/03-inspect`.
 
 ## References
 
