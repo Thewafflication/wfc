@@ -310,10 +310,18 @@ This section lists each landed step and what is left.
   function, its code range in the image and the code offset where each line
   starts (`NativeImage::functions`; in memory only, not in the image file).
   The machine code is unchanged. Test: `wfc_debug_info_tests`
-  (`TC-ADR0013-debug-info`). Left for phase 2: unwind data for the
-  generated code, the code in a PE section of the built program, the PDB
-  writer, locals and types; the x86 and ARM64 back ends record no lines
-  yet.
+  (`TC-ADR0013-debug-info`).
+- **Phase 2, step 2 (2026-11-30).** Unwind data. The x64 back end appends
+  an UNWIND_INFO per function (the prologue `push rbp; mov rbp, rsp; sub
+  rsp, frame` with RBP as the frame register) and a RUNTIME_FUNCTION table
+  to the image; the image file (version 2) says where the table lies, and
+  the loader registers it with `RtlAddFunctionTable`, so stack walks,
+  debuggers and exceptions pass through generated frames. The test unwinds
+  a frame of a generated function with `RtlVirtualUnwind`. Left for phase 2:
+  the code in a PE section of the built program (whose exception directory
+  must then hold these entries, since a dynamic table does not apply to
+  addresses inside a loaded image), the PDB writer, locals and types; the
+  x86 and ARM64 back ends record no lines or unwind data yet.
 
 ## References
 

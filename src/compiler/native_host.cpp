@@ -3101,6 +3101,30 @@ int run_native_image(const NativeImage& image, std::string& error,
         return -1;
     }
     FlushInstructionCache(GetCurrentProcess(), memory, image.bytes.size());
+#if defined(_M_X64)
+    // Unwind data of the generated functions (ADR-0013): debuggers, stack
+    // walks and exceptions can pass through the program's frames.
+    auto* const unwind =
+        image.unwind_count != 0U
+            ? reinterpret_cast<PRUNTIME_FUNCTION>(
+                  static_cast<std::uint8_t*>(memory) + image.unwind_table)
+            : nullptr;
+    if (unwind != nullptr &&
+        RtlAddFunctionTable(unwind, static_cast<DWORD>(image.unwind_count),
+                            reinterpret_cast<DWORD64>(memory)) == FALSE) {
+        // The program still runs; only unwinding through it is lost.
+    }
+    const auto release = [&] {
+        if (unwind != nullptr) {
+            RtlDeleteFunctionTable(unwind);
+        }
+        VirtualFree(memory, 0, MEM_RELEASE);
+    };
+#else
+    const auto release = [&] {
+        VirtualFree(memory, 0, MEM_RELEASE);
+    };
+#endif
     g_error = ErrorState{};
     g_column = 0;
     g_image_base = static_cast<std::uint8_t*>(memory);
@@ -3114,7 +3138,7 @@ int run_native_image(const NativeImage& image, std::string& error,
         wfc::detail::NativeError problem;
         if (!engine().start(*setup, problem)) {
             error = problem.description;
-            VirtualFree(memory, 0, MEM_RELEASE);
+            release();
             return -1;
         }
         wfc::detail::g_native_hooks = &g_form_hooks;
@@ -3166,7 +3190,7 @@ int run_native_image(const NativeImage& image, std::string& error,
     g_engine.reset();
     g_engine.reset();
     g_error.pending = nullptr;
-    VirtualFree(memory, 0, MEM_RELEASE);
+    release();
     return code;
 #else
     static_cast<void>(image);

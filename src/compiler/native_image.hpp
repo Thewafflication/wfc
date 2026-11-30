@@ -64,6 +64,12 @@ struct NativeImage final {
     // The library functions of the `variant_call` service (lower case, as
     // the program names them).
     std::vector<std::string> library_calls;
+    // x64: where the RUNTIME_FUNCTION entries of the generated functions lie
+    // (offsets from the image's start, which is their base), and how many;
+    // the loader registers them so debuggers and exceptions can unwind
+    // through the program (ADR-0013). 0 entries on other architectures.
+    std::size_t unwind_table{};
+    std::size_t unwind_count{};
     // Debug information (x64 back end; not part of the file).
     std::vector<ImageFunction> functions;
 };

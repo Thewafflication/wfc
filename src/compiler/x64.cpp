@@ -90,6 +90,7 @@ public:
         }
         auto class_table = patch_class_records(
             image_, program_, string_offsets_, function_starts);
+        emit_unwind_data(debug_functions, frames_);
         BackEndResult result;
         result.image.classes = std::move(class_table);
         result.image.architecture = Architecture::x64;
@@ -99,6 +100,8 @@ public:
         result.image.error_flag = flag_offset_;
         result.image.bytes = std::move(image_);
         result.image.functions = std::move(debug_functions);
+        result.image.unwind_table = unwind_table_;
+        result.image.unwind_count = unwind_count_;
         return result;
     }
 
@@ -486,6 +489,7 @@ private:
         state_.outgoing = 32 + 8 * std::max(0, max_arguments - 4);
         const std::int32_t frame = static_cast<std::int32_t>(
             (8 * function.slot_count + state_.outgoing + 15) & ~15);
+        frames_.push_back(static_cast<std::uint32_t>(frame));
         // prologue
         byte(0x55);                 // push rbp
         bytes({0x48, 0x89, 0xE5});  // mov rbp, rsp
@@ -525,6 +529,64 @@ private:
         // Every function ends with `ret`; the stubs follow it.
         emit_stubs(function);
         patch_labels();
+    }
+
+    // The x64 unwind data of every function (ADR-0013): each prologue is
+    // `push rbp` (1 byte), `mov rbp, rsp` (3), `sub rsp, frame` (7), so an
+    // UNWIND_INFO with RBP as the frame register describes it; then one
+    // RUNTIME_FUNCTION per function, relative to the image's start.
+    void emit_unwind_data(const std::vector<ImageFunction>& functions,
+                          const std::vector<std::uint32_t>& frames) {
+        constexpr std::uint8_t kPrologue = 11;
+        constexpr std::uint8_t kRbp = 5;
+        while (image_.size() % 4U != 0U) {
+            byte(0xCC);
+        }
+        std::vector<std::size_t> infos;
+        for (std::size_t i = 0; i < functions.size(); ++i) {
+            infos.push_back(image_.size());
+            const auto frame = frames[i];
+            // Unwind codes, latest operation first.
+            std::vector<std::uint16_t> codes;
+            const auto code = [](const std::uint8_t offset,
+                                 const std::uint8_t op,
+                                 const std::uint8_t info) {
+                return static_cast<std::uint16_t>(offset |
+                                                  ((op | (info << 4U)) << 8U));
+            };
+            if (frame <= 128U) {
+                codes.push_back(
+                    code(kPrologue, 2,  // UWOP_ALLOC_SMALL
+                         static_cast<std::uint8_t>(frame / 8U - 1U)));
+            } else if (frame <= 524280U) {
+                codes.push_back(code(kPrologue, 1, 0));  // UWOP_ALLOC_LARGE
+                codes.push_back(static_cast<std::uint16_t>(frame / 8U));
+            } else {
+                codes.push_back(code(kPrologue, 1, 1));
+                codes.push_back(static_cast<std::uint16_t>(frame & 0xFFFFU));
+                codes.push_back(static_cast<std::uint16_t>(frame >> 16U));
+            }
+            codes.push_back(code(4, 3, 0));     // UWOP_SET_FPREG
+            codes.push_back(code(1, 0, kRbp));  // UWOP_PUSH_NONVOL rbp
+            byte(1);                            // version 1, no flags
+            byte(kPrologue);
+            byte(static_cast<std::uint8_t>(codes.size()));
+            byte(kRbp);  // frame register RBP, offset 0
+            if (codes.size() % 2U != 0U) {
+                codes.push_back(0);
+            }
+            for (const auto item : codes) {
+                byte(static_cast<std::uint8_t>(item & 0xFFU));
+                byte(static_cast<std::uint8_t>(item >> 8U));
+            }
+        }
+        unwind_table_ = image_.size();
+        unwind_count_ = functions.size();
+        for (std::size_t i = 0; i < functions.size(); ++i) {
+            dword(static_cast<std::uint32_t>(functions[i].start));
+            dword(static_cast<std::uint32_t>(functions[i].end));
+            dword(static_cast<std::uint32_t>(infos[i]));
+        }
     }
 
     // A new line starts at the current code offset (ADR-0013).
@@ -888,6 +950,9 @@ private:
     // ADR-0013: the line table of the function being emitted, and where it
     // starts.
     std::vector<ImageLine>* lines_{};
+    std::vector<std::uint32_t> frames_;  // each function's frame size
+    std::size_t unwind_table_{};
+    std::size_t unwind_count_{};
     std::size_t function_start_{};
     std::size_t limit_offset_{};
     std::size_t globals_offset_{};

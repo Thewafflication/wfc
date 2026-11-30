@@ -3712,7 +3712,7 @@ static const unsigned char* find_image(const unsigned char* all, size_t size,
     return NULL;
 }
 
-#define IMAGE_VERSION 1U
+#define IMAGE_VERSION 2U
 #define RUNTIME_API_VERSION 2U
 #define ARCHITECTURE_X86 0U
 
@@ -3740,7 +3740,9 @@ static void run_image(const unsigned char* bytes, size_t size) {
     if (!skip(&cursor, 8U) || !take(&cursor, &version, 4U) ||
         !take(&cursor, &architecture, 4U) || !take(&cursor, &api, 4U) ||
         !take(&cursor, &table_count, 8U) || !take(&cursor, &entry, 8U) ||
-        !take(&cursor, &flag, 8U) || !take(&cursor, &classes, 4U) ||
+        !take(&cursor, &flag, 8U) ||
+        /* the x64 unwind table's place and size: none on x86 */
+        !skip(&cursor, 16U) || !take(&cursor, &classes, 4U) ||
         memcmp(bytes, "WFCNATIV", 8U) != 0 || version != IMAGE_VERSION ||
         api != RUNTIME_API_VERSION || architecture != ARCHITECTURE_X86 ||
         table_count != SERVICE_COUNT) {

@@ -1,12 +1,18 @@
 // Debug information of native programs (ADR-0013, phase 2): the line tables
 // the x64 back end records for each generated function.
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "../src/compiler/compile.hpp"
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -127,11 +133,81 @@ void test_class_methods() {
     }
 }
 
+// The unwind data of the generated functions: the loader registers it, and
+// RtlVirtualUnwind steps out of a function's frame to its caller.
+void test_unwind_data() {
+    constexpr std::string_view source =
+        "Sub Main()\n"
+        "    Print Twice(4)\n"
+        "End Sub\n"
+        "Function Twice(ByVal n As Long) As Long\n"
+        "    Dim a(1 To 40) As Long\n"
+        "    Twice = n * 2\n"
+        "End Function\n";
+    const auto result =
+        wfc::compiler::compile_source(source, wfc::compiler::Architecture::x64);
+    expect(result.error.empty(), "compiles: " + result.error);
+    if (!result.error.empty()) {
+        return;
+    }
+    const auto& image = result.image;
+    expect(image.unwind_count == image.functions.size(),
+           "one unwind entry per function");
+    expect(
+        image.unwind_table % 4U == 0U &&
+            image.unwind_table + 12U * image.unwind_count <= image.bytes.size(),
+        "the unwind table lies in the image");
+#if defined(_M_X64)
+    const auto* twice = find(image, "Twice");
+    if (twice == nullptr) {
+        expect(false, "Twice recorded");
+        return;
+    }
+    auto* memory = static_cast<std::uint8_t*>(VirtualAlloc(
+        nullptr, image.bytes.size(), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    std::memcpy(memory, image.bytes.data(), image.bytes.size());
+    auto* table =
+        reinterpret_cast<PRUNTIME_FUNCTION>(memory + image.unwind_table);
+    expect(RtlAddFunctionTable(table, static_cast<DWORD>(image.unwind_count),
+                               reinterpret_cast<DWORD64>(memory)) != FALSE,
+           "the table registers");
+    const auto pc = reinterpret_cast<DWORD64>(memory + twice->start + 20U);
+    DWORD64 base = 0;
+    auto* entry = RtlLookupFunctionEntry(pc, &base, nullptr);
+    expect(entry != nullptr && base == reinterpret_cast<DWORD64>(memory) &&
+               entry->BeginAddress == twice->start,
+           "a pc inside Twice finds Twice's entry");
+    if (entry != nullptr) {
+        // A frame as Twice's prologue leaves it: [rbp] the caller's rbp,
+        // [rbp + 8] the return address, rsp below the locals.
+        std::uint64_t stack[512] = {};
+        auto* const rbp = &stack[400];
+        rbp[0] = 0x1234;
+        rbp[1] = 0xABCDEF;
+        CONTEXT context{};
+        context.Rip = pc;
+        context.Rbp = reinterpret_cast<DWORD64>(rbp);
+        context.Rsp = reinterpret_cast<DWORD64>(&stack[8]);
+        void* handler_data = nullptr;
+        DWORD64 establisher = 0;
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, pc, entry, &context,
+                         &handler_data, &establisher, nullptr);
+        expect(context.Rip == 0xABCDEF, "unwinding returns to the caller");
+        expect(context.Rbp == 0x1234, "unwinding restores rbp");
+        expect(context.Rsp == reinterpret_cast<DWORD64>(rbp + 2),
+               "unwinding pops the frame");
+    }
+    RtlDeleteFunctionTable(table);
+    VirtualFree(memory, 0, MEM_RELEASE);
+#endif
+}
+
 }  // namespace
 
 int main() {
     test_line_tables();
     test_class_methods();
+    test_unwind_data();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;
