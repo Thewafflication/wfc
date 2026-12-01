@@ -1277,6 +1277,18 @@ int NativeEngine::var_type(const Value& value) {
     if (std::holds_alternative<Byte>(value)) {
         return 17;
     }
+    if (const auto* array = std::get_if<ArrayValue>(&value)) {
+        // vbArray Or the element type, as the interpreter's VarType.
+        if (array->is_variant_element) {
+            return 12 + 8192;
+        }
+        if (array->is_object_element) {
+            return 9 + 8192;
+        }
+        return static_cast<int>(element_vartype_code(
+                   array_element_default(array->element_type_index))) +
+               8192;
+    }
     return 9;  // an object reference, Nothing included
 }
 
