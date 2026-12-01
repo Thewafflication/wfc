@@ -1643,8 +1643,12 @@ inline constexpr std::string_view kAdoCommandSource =
     R"VB(Private cn As Object
 Public CommandText As String
 Public CommandType As Long
+Public CommandTimeout As Long
 Public Prepared As Boolean
 Private ps As Object
+Private Sub Class_Initialize()
+CommandTimeout = 30
+End Sub
 Public Property Get ActiveConnection() As Object
 Set ActiveConnection = cn
 End Property
