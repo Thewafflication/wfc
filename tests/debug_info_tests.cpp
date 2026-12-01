@@ -12,9 +12,13 @@
 
 #include "../src/compiler/code_dll.hpp"
 #include "../src/compiler/compile.hpp"
+#include "../src/compiler/pdb_writer.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
+// clang-format off
+#include <dbghelp.h>
+// clang-format on
 #endif
 
 namespace {
@@ -261,6 +265,137 @@ void test_code_dll() {
 #endif
 }
 
+// The PDB: dbghelp (the library of WinDbg and cdb) loads it for the code DLL
+// and maps addresses to procedure names and source lines.
+void test_pdb() {
+    constexpr std::string_view source =
+        "Sub Main()\n"                               // 1
+        "    Dim total As Long\n"                    // 2
+        "    total = Twice(4)\n"                     // 3
+        "    Print total\n"                          // 4
+        "End Sub\n"                                  // 5
+        "Function Twice(ByVal n As Long) As Long\n"  // 6
+        "    Dim k As Long\n"                        // 7
+        "    k = n + 1\n"                            // 8
+        "    Twice = k * 2\n"                        // 9
+        "End Function\n";                            // 10
+    const auto result =
+        wfc::compiler::compile_source(source, wfc::compiler::Architecture::x64);
+    expect(result.error.empty(), "compiles: " + result.error);
+    if (!result.error.empty()) {
+        return;
+    }
+#if defined(_M_X64)
+    const auto folder = std::filesystem::temp_directory_path() /
+                        ("wfc-pdb-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ignored;
+    std::filesystem::create_directories(folder, ignored);
+    const auto dll_path = folder / "__wfc_code.dll";
+    const auto pdb_path = folder / "program.pdb";
+    const auto source_path = (folder / "Module1.bas").string();
+    const auto identity = wfc::compiler::new_pdb_identity(pdb_path.string());
+    const auto dll = wfc::compiler::write_code_dll(result.image, &identity);
+    const auto pdb = wfc::compiler::write_pdb(
+        result.image, identity,
+        [&](const std::string& module, const std::uint32_t line) {
+            return wfc::compiler::SourcePlace{
+                module.empty() ? source_path : std::string{}, line};
+        });
+    expect(!pdb.empty() && pdb.size() % 4096U == 0U,
+           "the PDB is whole MSF blocks");
+    {
+        std::ofstream out(dll_path, std::ios::binary);
+        out.write(dll.data(), static_cast<std::streamsize>(dll.size()));
+        std::ofstream pdb_out(pdb_path, std::ios::binary);
+        pdb_out.write(pdb.data(), static_cast<std::streamsize>(pdb.size()));
+    }
+    HMODULE module = LoadLibraryExW(dll_path.wstring().c_str(), nullptr,
+                                    LOAD_WITH_ALTERED_SEARCH_PATH);
+    expect(module != nullptr, "Windows loads the code DLL with its PDB");
+    const HANDLE process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME |
+                  SYMOPT_FAIL_CRITICAL_ERRORS);
+    const bool initialized = SymInitialize(process, nullptr, FALSE) != FALSE;
+    expect(initialized, "dbghelp starts");
+    if (module != nullptr && initialized) {
+        const auto base = reinterpret_cast<DWORD64>(module);
+        const DWORD64 loaded =
+            SymLoadModuleExW(process, nullptr, dll_path.wstring().c_str(),
+                             nullptr, base, 0, nullptr, 0);
+        expect(loaded == base, "dbghelp loads the module");
+        IMAGEHLP_MODULEW64 info{};
+        info.SizeOfStruct = sizeof(info);
+        expect(SymGetModuleInfoW64(process, base, &info) != FALSE &&
+                   info.SymType == SymPdb,
+               "dbghelp finds and accepts the PDB");
+        // Every line of the line tables maps back to itself.
+        for (const auto& function : result.image.functions) {
+            for (const auto& entry : function.lines) {
+                IMAGEHLP_LINE64 probe{};
+                probe.SizeOfStruct = sizeof(probe);
+                DWORD skipped = 0;
+                const DWORD64 address = base + wfc::compiler::kCodeDllImageRva +
+                                        function.start + entry.offset;
+                expect(SymGetLineFromAddr64(process, address, &skipped,
+                                            &probe) != FALSE &&
+                           probe.LineNumber == entry.line,
+                       function.name + " +" + std::to_string(entry.offset) +
+                           " maps to line " + std::to_string(entry.line));
+            }
+        }
+        // Procedures are found by name (the public and global symbols).
+        alignas(SYMBOL_INFO) char by_name[sizeof(SYMBOL_INFO) + 256] = {};
+        auto* named = reinterpret_cast<SYMBOL_INFO*>(by_name);
+        named->SizeOfStruct = sizeof(SYMBOL_INFO);
+        named->MaxNameLen = 255;
+        expect(SymFromName(process, "Twice", named) != FALSE &&
+                   named->Address > base,
+               "Twice is found by name");
+        const auto* twice = find(result.image, "Twice");
+        if (twice != nullptr && info.SymType == SymPdb) {
+            // An address in the code of line 9.
+            std::uint32_t offset = 0;
+            for (const auto& entry : twice->lines) {
+                if (entry.line == 9) {
+                    offset = entry.offset;
+                }
+            }
+            expect(offset != 0, "Twice has code for line 9");
+            const DWORD64 address = base + wfc::compiler::kCodeDllImageRva +
+                                    twice->start + offset + 1U;
+            IMAGEHLP_LINE64 line{};
+            line.SizeOfStruct = sizeof(line);
+            DWORD displacement = 0;
+            const bool found =
+                SymGetLineFromAddr64(process, address, &displacement, &line) !=
+                FALSE;
+            expect(found && line.LineNumber == 9,
+                   "the address maps to line 9 (got " +
+                       std::to_string(found ? line.LineNumber : 0) + ")");
+            expect(found && std::string(line.FileName) == source_path,
+                   "the address maps to Module1.bas");
+            alignas(SYMBOL_INFO) char storage[sizeof(SYMBOL_INFO) + 256] = {};
+            auto* symbol = reinterpret_cast<SYMBOL_INFO*>(storage);
+            symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+            symbol->MaxNameLen = 255;
+            DWORD64 symbol_displacement = 0;
+            expect(SymFromAddr(process, address, &symbol_displacement,
+                               symbol) != FALSE &&
+                       std::string(symbol->Name) == "Twice",
+                   "the address is in the procedure Twice");
+        }
+        SymUnloadModule64(process, base);
+    }
+    if (initialized) {
+        SymCleanup(process);
+    }
+    if (module != nullptr) {
+        FreeLibrary(module);
+    }
+    std::filesystem::remove_all(folder, ignored);
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -268,6 +403,7 @@ int main() {
     test_class_methods();
     test_unwind_data();
     test_code_dll();
+    test_pdb();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;

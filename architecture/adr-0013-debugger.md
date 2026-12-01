@@ -180,12 +180,12 @@ a test pipes a script in and compares the transcript.
    64-bit integer named `Currency`, `String` a `BSTR`-like pointer to
    `wchar_t`, Variant a 16-byte structure, objects and arrays opaque
    pointers, UDTs `LF_STRUCTURE`s with their fields.
-3. The image's debug directory gets an `RSDS` entry naming the PDB with its
-   GUID and age, so Visual Studio, WinDbg and cdb load it as usual. `wfc build
-   --pdb` (default on for `--debug` builds; the release form is decided in
-   phase 2).
-4. Checked with `llvm-pdbutil` (if present) and with cdb/WinDbg once one is
-   installed; cdb is not installed today.
+3. The code DLL's debug directory has an `RSDS` entry naming the PDB with
+   its GUID and age, so Visual Studio, WinDbg and cdb load it as usual.
+   `wfc build --pdb` writes `PROGRAM.pdb` beside the program (x64); without
+   it no PDB is written.
+4. Checked with dbghelp (the library of WinDbg and cdb) in the tests and
+   with DIA (what Visual Studio reads) by hand; cdb is not installed here.
 5. Whether `wfc debug` should also drive native exes through the Windows
    debugging API and that PDB is decided with the owner after phase 2 lands.
 
@@ -338,6 +338,26 @@ This section lists each landed step and what is left.
   it. Test: `wfc_debug_info_tests` loads such a DLL, finds the image at its
   place and a generated function through the module's own exception
   directory.
+- **Phase 2, step 4 (2026-12-01).** The PDB. `src/compiler/pdb_writer.cpp`
+  writes an MSF 7.00 file: the PDB info stream (GUID, age, `/names`), empty
+  TPI and IPI, the DBI stream (a module `wfc` and a `* Linker *` module with
+  the section's `S_SECTION`, one section contribution, the section map, the
+  source files, the section header), the `/names` string table, global
+  (`S_PROCREF`) and public (`S_PUB32`) symbols with their hash tables, and
+  the module stream: `S_OBJNAME`, `S_COMPILE3`, an `S_GPROC32`/`S_END` per
+  procedure (`Proc`, or `Class.Member` for a class or form), then the C13
+  file checksums and line tables. Lines map to the project's files through
+  its module spans and class files. `wfc build --pdb` writes it and names it
+  in the code DLL. A pitfall found on the way: the section map's last,
+  absolute entry must have frame 0 (as MSVC writes it); with another frame
+  DIA takes it for a section covering every address and every lookup by
+  RVA fails (dbghelp then failed at random). Tests:
+  `wfc_debug_info_tests` loads a DLL and its PDB with dbghelp, maps every
+  line-table address back to its line and finds procedures by name;
+  `TC-ADR0013-build-pdb` builds a program with `--pdb`. Left for phase 2:
+  locals and their types (`S_REGREL32` on RBP, CodeView types for the VB
+  types), and the owner's decision on driving native programs from
+  `wfc debug`.
 
 ## References
 

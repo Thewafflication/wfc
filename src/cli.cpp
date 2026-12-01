@@ -69,6 +69,7 @@ constexpr Option kOptions[] = {
     {"--write-typelib", 1},
     {"--native-image", 1},
     {"--native-code", 1},
+    {"--pdb", 0},
     {"--eval", 1},
     {"--class", 2},
     {"-Embedding", 0},
@@ -240,6 +241,9 @@ void print_help() {
            "  --link static       one file with the whole runtime "
            "(default)\n"
            "  --link dynamic       a small program that loads wfcrt.dll\n"
+           "  --pdb                x64: write PROGRAM.pdb beside the program "
+           "for Visual\n"
+           "                       Studio, WinDbg and cdb (ADR-0013)\n"
            "  --bundle             with --link dynamic: copy the runtime "
            "libraries\n"
            "                       next to the program\n"

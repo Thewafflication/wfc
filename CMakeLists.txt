@@ -68,6 +68,8 @@ target_sources(
     src/compiler/code_dll.cpp
     src/compiler/code_dll.hpp
     src/compiler/image_io.hpp
+    src/compiler/pdb_writer.cpp
+    src/compiler/pdb_writer.hpp
     src/compiler/native_image.hpp
     src/compiler/parser.cpp
     src/compiler/parser.hpp
@@ -781,7 +783,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   # ADR-0013 phase 2: line tables and the PDB of native programs.
   add_executable(wfc_debug_info_tests tests/debug_info_tests.cpp)
   target_compile_features(wfc_debug_info_tests PRIVATE cxx_std_20)
-  target_link_libraries(wfc_debug_info_tests PRIVATE wfc_frontend)
+  target_link_libraries(wfc_debug_info_tests PRIVATE wfc_frontend dbghelp)
   wfc_enable_strict_warnings(wfc_debug_info_tests)
   add_test(NAME TC-ADR0013-debug-info COMMAND wfc_debug_info_tests)
   set_tests_properties(TC-ADR0013-debug-info PROPERTIES LABELS "unit;debugger")
@@ -3310,6 +3312,25 @@ Print v.x & q.x]=]
       PROPERTIES LABELS "integration;mp-0010;package"
     )
     add_dependencies(wfc wfc_runtime wfcl)
+
+    # `wfc build --pdb` writes the PDB of the program's code (ADR-0013).
+    if(
+      CMAKE_SIZEOF_VOID_P EQUAL 8
+      AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64"
+    )
+      add_test(
+        NAME TC-ADR0013-build-pdb
+        COMMAND
+          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+          "-DPROJECT=${cli_fixtures}/native-default/Native.vbp"
+          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/build-pdb" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_pdb_test.cmake"
+      )
+      set_tests_properties(
+        TC-ADR0013-build-pdb
+        PROPERTIES LABELS "integration;package;debugger"
+      )
+    endif()
 
     # The install script lays out the files and versioned libraries, and a
     # dynamically linked program finds its runtime there.

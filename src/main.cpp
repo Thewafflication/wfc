@@ -23,6 +23,7 @@
 #include "compiler/compile.hpp"
 #include "compiler/image_io.hpp"
 #include "compiler/native_host.hpp"
+#include "compiler/pdb_writer.hpp"
 #include "compiler/small_runtime.hpp"
 #include "crash.hpp"
 #include "debugger/dap.hpp"
@@ -84,6 +85,14 @@ std::string project_location(const wfc::LoadedProject& project,
 namespace {
 
 int run(int argument_count, const char* const arguments[]);
+
+// The text in lower case (names of modules and classes).
+std::string lower(std::string text) {
+    for (auto& ch : text) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return text;
+}
 
 // `wfc debug --dap` (ADR-0013): the client's connection and its launch
 // request, for run().
@@ -530,6 +539,7 @@ int build_package(const int argument_count, const char* const arguments[]) {
     bool dynamic = false;
     bool bundle = false;
     bool console_only = false;
+    bool pdb = false;  // --pdb: a PDB beside the program (ADR-0013)
     // --target: win2000 (the small runtime, or an error), host (the runtime of
     // this wfc), or by default the small runtime when it can be used.
     enum class Target { automatic, win2000, host };
@@ -547,6 +557,8 @@ int build_package(const int argument_count, const char* const arguments[]) {
             options.emplace_back("--fullscreen");
         } else if (argument == "--console") {
             console_only = true;
+        } else if (argument == "--pdb") {
+            pdb = true;
         } else if (argument == "--native") {
             native = true;
         } else if (argument == "--interpret") {
@@ -694,7 +706,60 @@ int build_package(const int argument_count, const char* const arguments[]) {
             options.emplace_back("@__wfc_native.bin");
             // x64: the code also as a DLL of its own, which debuggers see as
             // a module (ADR-0013).
-            auto dll = wfc::compiler::write_code_dll(prepared->image);
+            std::optional<wfc::compiler::PdbIdentity> identity;
+            if (pdb && prepared->image.architecture ==
+                           wfc::compiler::Architecture::x64) {
+                auto pdb_path = output;
+                pdb_path.replace_extension(".pdb");
+                identity = wfc::compiler::new_pdb_identity(pdb_path.string());
+                const auto& loaded = prepared->project;
+                // A line of the compiled text: the standard modules are one
+                // text (their spans say where each file starts), a class or
+                // form is its own file.
+                const auto place = [&](const std::string& module,
+                                       const std::uint32_t line) {
+                    wfc::compiler::SourcePlace where;
+                    if (module.empty()) {
+                        for (const auto& span : loaded.module_spans) {
+                            if (span.first_line <= line) {
+                                where.file = span.file;
+                                where.line = static_cast<std::uint32_t>(
+                                    line - span.first_line + 1U);
+                            }
+                        }
+                    } else {
+                        for (std::size_t c = 0; c < loaded.class_names.size();
+                             ++c) {
+                            if (lower(loaded.class_names[c]) == lower(module) &&
+                                c < loaded.class_files.size()) {
+                                where.file = loaded.class_files[c];
+                                where.line = line;
+                            }
+                        }
+                    }
+                    if (!where.file.empty()) {
+                        std::error_code ignored;
+                        where.file =
+                            std::filesystem::absolute(where.file, ignored)
+                                .lexically_normal()
+                                .make_preferred()
+                                .string();
+                    }
+                    return where;
+                };
+                const auto written =
+                    wfc::compiler::write_pdb(prepared->image, *identity, place);
+                std::ofstream out(pdb_path, std::ios::binary | std::ios::trunc);
+                out.write(written.data(),
+                          static_cast<std::streamsize>(written.size()));
+                if (written.empty() || !out.good()) {
+                    std::cerr << "wfc: error: cannot write "
+                              << pdb_path.string() << '\n';
+                    return 1;
+                }
+            }
+            auto dll = wfc::compiler::write_code_dll(
+                prepared->image, identity ? &*identity : nullptr);
             if (!dll.empty()) {
                 extra.emplace_back("__wfc_code.dll", std::move(dll));
                 options.emplace_back("--native-code");
