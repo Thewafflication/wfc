@@ -359,6 +359,15 @@ struct Parameter final {
     bool is_double{};  // a ByVal Single or Double
 };
 
+// A variable a debugger shows (ADR-0013): its name, the slot that holds it
+// (for a ByRef parameter, the slot that holds its address) and its CodeView
+// type (a built-in type index).
+struct DebugLocal final {
+    std::string name;
+    std::int64_t slot{};
+    std::uint32_t codeview_type{};
+};
+
 struct Function final {
     std::string name;
     // ADR-0013: the class or form whose text holds the procedure (empty: the
@@ -367,6 +376,7 @@ struct Function final {
     std::string module;
     std::string spelling;
     std::uint32_t line{};  // the procedure's header line (0: none)
+    std::vector<DebugLocal> locals;
     std::vector<Parameter> parameters;
     int slot_count{};
     int result_slot{-1};   // -1 for a Sub

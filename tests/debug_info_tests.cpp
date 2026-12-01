@@ -351,6 +351,35 @@ void test_pdb() {
         expect(SymFromName(process, "Twice", named) != FALSE &&
                    named->Address > base,
                "Twice is found by name");
+        // Twice's locals, relative to RBP, at an address inside it.
+        if (const auto* inside = find(result.image, "Twice")) {
+            IMAGEHLP_STACK_FRAME frame{};
+            frame.InstructionOffset =
+                base + wfc::compiler::kCodeDllImageRva + inside->start + 20U;
+            SymSetContext(process, &frame, nullptr);
+            struct Seen {
+                std::vector<std::string> names;
+                bool relative{true};
+            } seen;
+            SymEnumSymbols(
+                process, 0, nullptr,
+                [](PSYMBOL_INFO symbol, ULONG, PVOID context) -> BOOL {
+                    auto* found = static_cast<Seen*>(context);
+                    found->names.emplace_back(symbol->Name);
+                    found->relative = found->relative &&
+                                      (symbol->Flags & SYMFLAG_REGREL) != 0 &&
+                                      symbol->Register == 334;  // RBP
+                    return TRUE;
+                },
+                &seen);
+            const auto has = [&](const char* name) {
+                return std::find(seen.names.begin(), seen.names.end(), name) !=
+                       seen.names.end();
+            };
+            expect(has("n") && has("k") && has("twice"),
+                   "Twice's locals n, k and its result are listed");
+            expect(seen.relative, "the locals lie relative to RBP");
+        }
         const auto* twice = find(result.image, "Twice");
         if (twice != nullptr && info.SymType == SymPdb) {
             // An address in the code of line 9.

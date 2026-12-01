@@ -3,8 +3,8 @@
 **Content type:** Architecture decision record
 
 **Status:** Accepted by the owner (2026-11-30); phase 1 (interpreter) done
-except repainting Win32/text forms at a stop; phase 2 (native PDB) not
-started
+except repainting Win32/text forms at a stop; phase 2 (native PDB, x64):
+lines, procedures and scalar locals done
 
 **Date:** 2026-11-30
 
@@ -354,10 +354,20 @@ This section lists each landed step and what is left.
   RVA fails (dbghelp then failed at random). Tests:
   `wfc_debug_info_tests` loads a DLL and its PDB with dbghelp, maps every
   line-table address back to its line and finds procedures by name;
-  `TC-ADR0013-build-pdb` builds a program with `--pdb`. Left for phase 2:
-  locals and their types (`S_REGREL32` on RBP, CodeView types for the VB
-  types), and the owner's decision on driving native programs from
-  `wfc debug`.
+  `TC-ADR0013-build-pdb` builds a program with `--pdb`.
+- **Phase 2, step 5 (2026-12-01).** Locals. Lowering records each
+  procedure's variables (name, slot, CodeView type) and the x64 back end
+  their offsets from RBP; the PDB has an `S_REGREL32` for each inside its
+  procedure. Types are built-in CodeView types: Boolean and Integer
+  `T_SHORT`, Byte `T_UCHAR`, Long `T_INT4`, Single `T_REAL32`, Double
+  `T_REAL64`; a ByRef scalar is the matching 64-bit pointer type; a String,
+  Variant, object or array shows as its handle (`T_64PVOID`). The test
+  lists a procedure's locals with dbghelp at an address inside it. Names
+  are in lower case (the compiler keeps no spelling for them). Left:
+  String text and UDT fields need TPI type records (`LF_STRUCTURE` for the
+  runtime's string block and for each UDT), module-level variables have no
+  `S_GDATA32` yet, and the x86 and ARM64 back ends record no debug data;
+  then the owner's decision on driving native programs from `wfc debug`.
 
 ## References
 

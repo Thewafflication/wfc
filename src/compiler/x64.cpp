@@ -78,6 +78,10 @@ public:
             if (function.line != 0) {
                 debug.lines.push_back({0, function.line});
             }
+            for (const auto& local : function.locals) {
+                debug.locals.push_back(
+                    {local.name, slot_disp(local.slot), local.codeview_type});
+            }
             emit_function(function, call_fixups);
             lines_ = nullptr;
             debug.end = image_.size();

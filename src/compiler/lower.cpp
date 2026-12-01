@@ -1502,8 +1502,68 @@ private:
         for (const auto& record : owned_records_) {
             release_record(record);
         }
+        record_debug_locals(function);
         builder.ret();
         builder_ = nullptr;
+    }
+
+    // The variables a debugger shows, with their CodeView types (ADR-0013):
+    // the scalars by value, a ByRef scalar as a pointer, and a String,
+    // Variant, object or array as the handle it is. Records are left out.
+    void record_debug_locals(ir::Function& function) const {
+        const auto codeview = [](const Variable& variable,
+                                 const bool by_reference) -> std::uint32_t {
+            if (variable.is_array) {
+                return 0x0603U;  // T_64PVOID: the handle
+            }
+            std::uint32_t type = 0;
+            switch (variable.type) {
+                case VbType::boolean:
+                case VbType::integer:
+                    type = 0x0011;  // T_SHORT
+                    break;
+                case VbType::byte:
+                    type = 0x0020;  // T_UCHAR
+                    break;
+                case VbType::long_integer:
+                    type = 0x0074;  // T_INT4
+                    break;
+                case VbType::single_precision:
+                    type = 0x0040;  // T_REAL32
+                    break;
+                case VbType::double_precision:
+                    type = 0x0041;  // T_REAL64
+                    break;
+                case VbType::string:
+                case VbType::variant:
+                case VbType::object:
+                    return 0x0603;  // T_64PVOID: the handle
+                default:
+                    return 0;
+            }
+            // A pointer to a built-in type: mode 6 (64-bit near) in bits 8-10.
+            return by_reference ? (type | 0x0600U) : type;
+        };
+        const auto add = [&](const std::string& name,
+                             const Variable& variable) {
+            const auto kind = variable.operand.kind;
+            if (kind != ir::OperandKind::slot &&
+                kind != ir::OperandKind::indirect) {
+                return;
+            }
+            const auto type =
+                codeview(variable, kind == ir::OperandKind::indirect);
+            if (type != 0) {
+                function.locals.push_back({name, variable.operand.value, type});
+            }
+        };
+        for (const auto& [name, variable] : locals_) {
+            add(name, variable);
+        }
+        if (result_variable_) {
+            add(current_ != nullptr ? current_->name : function.name,
+                *result_variable_);
+        }
     }
 
     // ----- Error handling --------------------------------------------------

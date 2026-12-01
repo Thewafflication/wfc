@@ -38,6 +38,13 @@ struct ImageLine final {
     std::uint32_t line{};
 };
 
+// A local of a generated function: where it lies from the frame pointer.
+struct ImageLocal final {
+    std::string name;
+    std::int32_t frame_offset{};  // from RBP (x64)
+    std::uint32_t codeview_type{};
+};
+
 struct ImageFunction final {
     std::string name;      // the compiler's name (`class.method`)
     std::string module;    // the class or form; empty for standard modules
@@ -45,6 +52,7 @@ struct ImageFunction final {
     std::size_t start{};
     std::size_t end{};
     std::vector<ImageLine> lines;
+    std::vector<ImageLocal> locals;
 };
 
 struct NativeImage final {

@@ -369,6 +369,14 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
         procedures.push_back({name, section_offset(function.start),
                               static_cast<std::uint32_t>(symbols.size())});
         record(symbols, 0x1110, data);  // S_GPROC32
+        for (const auto& local : function.locals) {
+            Buffer variable;
+            variable.u32(static_cast<std::uint32_t>(local.frame_offset));
+            variable.u32(local.codeview_type);
+            variable.u16(334);  // CV_AMD64_RBP
+            variable.text(local.name);
+            record(symbols, 0x1111, variable);  // S_REGREL32
+        }
         symbols.put32(end_at, static_cast<std::uint32_t>(symbols.size()));
         record(symbols, 0x0006, Buffer{});  // S_END
 
