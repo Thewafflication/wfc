@@ -4,9 +4,9 @@
 
 **Milestone or work package:** MP-0009 — Native compilation (`0.9.0`)
 
-**Status:** Drafted, awaiting the owner's decision on the deferrals below
+**Status:** Every exit criterion met (2026-11-30); awaiting the owner's closeout decision
 
-**Completion date:** 2026-10-28 (construction); the closeout decision is the owner's
+**Completion date:** 2026-10-28 (native compiler), 2026-11-18 (VBRUN helpers), 2026-11-30 (legacy x86 corpus); the closeout decision is the owner's
 
 **Inherited baseline:** MP-0008 closeout (`MP-0008-closeout.md`), release `0.8.0`
 
@@ -71,8 +71,8 @@ project, and the packaged program loads that code.
 | The MP-0008 corpus built natively | Complete | `TC-MP0009-native-vb6games-*`, `TC-MP0009-native-package-*` |
 | Packaging of native outputs | Complete for `--build --native` (the interpreter stays the default of `--build`) | `TC-MP0009-native-package-*` |
 | Execution-speed measurements | Complete (table above) | This record |
-| `REQ-0100`–`REQ-0104` helper behavior and signatures, `REQ-0105` exports bound to the helpers | **Not done** (see Deferred) | `wfcvbrun.dll` exports stay stubs |
-| Legacy x86 binary corpus resolves its runtime imports on x86 | Not started: needs an approved corpus | Roadmap gate |
+| `REQ-0100`–`REQ-0104` helper behavior and signatures, `REQ-0105` exports bound to the helpers | Complete (2026-11-18): all 635 exports of `lib/wfc-vbrun` are implemented from the disassembly of MSVBVM60 6.00.9848 and called by tests; the object and p-code engines are deferred (see Deferred) | `lib/wfc-vbrun` `REQ-0002`–`REQ-0007` (the old `REQ-0099`–`REQ-0105`, `docs/id-map.md`), `requirements/implementation-status.md`, MP-0010 work log #57 and #59 |
+| Legacy x86 binary corpus resolves its runtime imports on x86 | Complete (2026-11-30): the owner approved a corpus of programs compiled with `VB6.EXE /make`; eight run with WFC's `msvbvm60.dll` and print what the original runtime prints | `wfc-vbrun-TC-0046-legacy` (x86 CI), work log #46 |
 
 ## Exit Criteria
 
@@ -80,8 +80,8 @@ project, and the packaged program loads that code.
 | --- | --- | --- | --- |
 | Native applications pass the compiler/runtime corpus on x86, x64 and ARM64 | CI: `TC-MP0009-native-*` on all six jobs | Required | Pass |
 | The MP-0008 project corpus builds natively | `TC-MP0009-native-vb6games-*`, `TC-MP0009-native-package-*` | Required | Pass |
-| Helper signatures and behavior of `REQ-0100`–`REQ-0104` | Tests | Required | **Not met** (deferral proposed below) |
-| The approved legacy x86 binary corpus resolves its runtime imports on x86 | Tests | Roadmap gate | Not started |
+| Helper signatures and behavior of `REQ-0100`–`REQ-0104` | Tests | Required | Pass (call cases and unit tests of `lib/wfc-vbrun`, all architectures in CI) |
+| The approved legacy x86 binary corpus resolves its runtime imports on x86 | Tests | Roadmap gate | Pass (`wfc-vbrun-TC-0046-legacy`, x86) |
 
 ## Variances
 
@@ -99,20 +99,19 @@ project, and the packaged program loads that code.
 
 | Item | Impact | Owner | Target milestone or release | Compensating control | Approval |
 | --- | --- | --- | --- | --- | --- |
-| Behavior of the `REQ-0100`–`REQ-0105` helpers and exports of `wfcvbrun.dll` (the `MSVBVM60` runtime entry points) | The DLL exports names and ordinals only; no program calls the helpers | Project maintainer | Needs probes of a VB6 reference machine for the signatures | The native compiler does not use the DLL; the shared runtime implements the behavior | Pending |
-| Approved legacy x86 binary corpus | The roadmap gate stays open | Project maintainer | Before 1.0 | None | Pending |
-| Behavioral probes against a VB6 reference machine | Behavior rests on the interpreter's tests | Project maintainer | Before 1.0 | Interpreter tests | Pending (carried from MP-0008) |
+| The object and p-code engines of `REQ-0100` (a compiled program's own classes and forms, predeclared instances, `App` and `Screen`, p-code) | A legacy binary that starts with a form, creates its own classes or was compiled to p-code does not run on `msvbvm60.dll` | Project maintainer | Not planned (the library's compatibility profile) | WFC compiles the same programs from source; `COMPATIBILITY.md` of `lib/wfc-vbrun` | Approved 2026-11-18 (compatibility profile of the library's `REQ-0002`) |
 | Items carried from MP-0008 (`MSCOMCTL` persistence, ImageList `Draw`, ListView hover, printer dialog, `AddressOf` callbacks, floating-point `Declare` arguments) | Some programs differ | Project maintainer | MP-0010 | Tests of the supported subset | Pending |
 
 ## Closeout Decision
 
-- **Decision:** Not yet made. Proposed: complete with the deferrals above, once
-  the owner accepts the deferral of `REQ-0100`–`REQ-0105`.
+- **Decision:** Not yet made. Proposed: complete with the deferrals above
+  (2026-11-30: every exit criterion is met).
 - **Approver:** Project maintainer
-- **Rationale:** Every code objective of the plan is met and verified by CI on
-  all three architectures; the one requirement group that is not met needs
-  information (signatures from a VB6 reference machine) that does not exist in
-  this project.
+- **Rationale:** Every objective and exit criterion of the plan is met and
+  verified: the native compiler by CI on all three architectures, the VBRUN
+  helpers by call cases and unit tests measured against MSVBVM60, and the
+  legacy corpus by programs compiled with Visual Basic 6 running on WFC's
+  `msvbvm60.dll` on x86.
 - **Next review or release action:** the owner's decision; then the `0.9.0`
   release (tag and signed packages) and `MP-0010`.
 

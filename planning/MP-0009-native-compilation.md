@@ -1,7 +1,7 @@
 # MP-0009 — Native Compilation
 
 **Content type:** Milestone work plan  
-**Status:** Construction complete; closeout drafted (`MP-0009-closeout.md`), awaiting the owner  
+**Status:** Every exit criterion met (2026-11-30); closeout record (`MP-0009-closeout.md`) awaits the owner's decision  
 **Target baseline:** 0.9.0  
 **Planned period:** 2026-10-20 through milestone closeout  
 **Inherited baseline:** MP-0008 closeout (`MP-0008-closeout.md`), `master` at the `0.8.0` release  
@@ -131,13 +131,14 @@ option, and reverting an increment is a normal Git change.
 | --- | --- | --- | --- |
 | Native applications pass the compiler/runtime corpus on x86, x64 and ARM64 | CI | Required | Pass |
 | The MP-0008 project corpus builds natively | Acceptance tests | Required | Pass |
-| Helper signatures and behavior of `REQ-0100`–`REQ-0104` | Tests | Required | Not started |
-| The approved legacy x86 binary corpus resolves its runtime imports on x86 | Tests | Roadmap gate | Not started (needs an approved corpus) |
+| Helper signatures and behavior of `REQ-0100`–`REQ-0104` | Tests | Required | Pass: `lib/wfc-vbrun` implements all 635 exports, each called by a test (library `REQ-0002`–`REQ-0006`, see `docs/id-map.md`; MP-0010 work log #59) |
+| The approved legacy x86 binary corpus resolves its runtime imports on x86 | Tests | Roadmap gate | Pass: the eight programs of `lib/wfc-vbrun/tests/legacy` (`wfc-vbrun-TC-0046-legacy`, x86 CI) |
 
 ## Deferred Objectives
 
-Proposed in the closeout record: `REQ-0100`�`REQ-0105` helper behavior and
-`wfcvbrun.dll` exports bound to helpers; the legacy x86 binary corpus.
+The object and p-code engines of `REQ-0100` (the owner approved their
+deferral as the library's compatibility profile on 2026-11-18); see the
+closeout record.
 
 ## Change Control
 

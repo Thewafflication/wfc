@@ -24,7 +24,9 @@
 
 MP-0009 — Native Compilation (`0.9.0`), per the
 [MP-0009 plan](MP-0009-native-compilation.md) and the
-[roadmap](roadmap-1.0.md). The plan awaits approval; no code has started.
+[roadmap](roadmap-1.0.md). Every exit criterion is met (2026-11-30); the
+[closeout record](MP-0009-closeout.md) awaits the owner's decision, then
+the `0.9.0` release.
 
 Distribution and libraries (started 2026-10-29, owner request): see the
 [MP-0010 plan](MP-0010-distribution-and-libraries.md): the installer under
