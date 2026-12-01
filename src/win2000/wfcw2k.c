@@ -550,15 +550,19 @@ static int32_t string_instr(int32_t start, const RtString* text,
     int32_t have = length_of(text);
     int32_t want = length_of(pattern);
     int32_t at;
+    /* Measured: an empty text gives 0, an empty pattern the start. */
+    if (have == 0) {
+        return 0;
+    }
+    if (want == 0) {
+        return start;
+    }
     if (start < 1) {
         raise_error(5);
         return 0;
     }
     if (start > have) {
         return 0;
-    }
-    if (want == 0) {
-        return start;
     }
     for (at = start - 1; at + want <= have; ++at) {
         if (memcmp(text->data + at, pattern->data, (size_t)want) == 0) {

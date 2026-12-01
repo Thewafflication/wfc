@@ -3939,7 +3939,13 @@ private:
             }
             if (const auto* builtin = find_builtin(name);
                 builtin != nullptr && !any_omitted) {
-                return lower_builtin(*builtin, arguments, at);
+                Value value = lower_builtin(*builtin, arguments, at);
+                if (suffix == '$' && builtin->result == VbType::string &&
+                    value.type == VbType::variant) {
+                    // `LTrim$(Null)` is error 94: the result is a String.
+                    value = from_variant(value, VbType::string, at);
+                }
+                return value;
             }
             if (is_special_builtin(name) && !any_omitted) {
                 return lower_special_builtin(name, arguments, at);
@@ -4993,11 +4999,16 @@ private:
         if (!plain) {
             // Numbers, Variants or objects: the library converts them.
             std::vector<Value> boxed;
+            bool maybe_null = false;
             for (const auto& value : lowered) {
+                maybe_null = maybe_null || value.type == VbType::variant;
                 boxed.push_back(to_variant(default_value(value, at), at));
             }
-            return from_variant(emit_library_call("instr", boxed, at),
-                                VbType::long_integer, at);
+            Value found = emit_library_call("instr", boxed, at);
+            // A Null argument gives Null, so a Variant argument keeps the
+            // Variant result.
+            return maybe_null ? found
+                              : from_variant(found, VbType::long_integer, at);
         }
         if (arguments.size() == 3U) {
             passed.push_back(to_long(lowered[0], at).operand);
@@ -5035,6 +5046,12 @@ private:
             Value result = math_value(ir::MathFunction::absolute, value);
             result.type = value.type;
             return result;
+        }
+        if (value.type == VbType::integer &&
+            value.operand.kind == ir::OperandKind::immediate &&
+            value.operand.value == -32768) {
+            // Measured: Abs(-32768) is the Long 32768, not an overflow.
+            return Value{ir::immediate(32768), VbType::long_integer};
         }
         const VbType type = arithmetic_type(value.type);
         Value result;
@@ -6229,6 +6246,7 @@ private:
             {"and", ir::VariantOp::logical_and},
             {"or", ir::VariantOp::logical_or},
             {"xor", ir::VariantOp::logical_xor},
+            {"like", ir::VariantOp::like},
         };
         const auto found = codes.find(op);
         if (found == codes.end()) {
@@ -6242,8 +6260,10 @@ private:
         result.operand = new_owned_variant();
         // A comparison follows the Option Compare of the module (bits 11
         // and 12: given, and Text).
-        const bool comparison = found->second >= ir::VariantOp::equal &&
-                                found->second <= ir::VariantOp::greater_equal;
+        const bool comparison =
+            (found->second >= ir::VariantOp::equal &&
+             found->second <= ir::VariantOp::greater_equal) ||
+            found->second == ir::VariantOp::like;
         const auto flags =
             static_cast<std::int64_t>(found->second) |
             (left.type == VbType::variant && !left_typed ? 0x100 : 0) |
@@ -7157,6 +7177,11 @@ private:
         }
         const bool is_comparison = op == "=" || op == "<>" || op == "<" ||
                                    op == ">" || op == "<=" || op == ">=";
+        if (op == "like" &&
+            (left.type == VbType::variant || right.type == VbType::variant)) {
+            // A Null operand gives Null: the runtime matches the Variants.
+            return variant_operation(op, left, right, expression.at);
+        }
         if (op == "like") {
             const auto text = to_string_value(left, expression.at);
             const auto pattern = to_string_value(right, expression.at);

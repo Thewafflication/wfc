@@ -131,6 +131,8 @@ public:
     [[nodiscard]] static bool like(const std::string& text,
                                    const std::string& pattern,
                                    bool fold = false);
+    // Whether a Like pattern is valid (error 93 otherwise).
+    [[nodiscard]] static bool like_pattern_valid(const std::string& pattern);
     // The default member of an object (the value itself for other values).
     [[nodiscard]] std::optional<Value> default_value(const Value& value,
                                                      NativeError& error);

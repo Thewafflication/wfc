@@ -284,6 +284,16 @@ private:
         if (!real && (peek() == '!' || peek() == '#')) {
             real = true;
         }
+        if (!real && !token.currency_literal && peek() != '&') {
+            // Digits beyond a Long are a Double, as in VB6 (`2147483648`).
+            const auto first = token.text.find_first_not_of('0');
+            const std::string_view digits =
+                first == std::string::npos
+                    ? std::string_view{}
+                    : std::string_view(token.text).substr(first);
+            real = digits.size() > 10U ||
+                   (digits.size() == 10U && digits > "2147483647");
+        }
         if (real) {
             token.kind = TokenKind::real;
             if (peek() == '!') {

@@ -336,6 +336,7 @@ enum class VariantOp : int {
     logical_xor = 16,
     equivalence = 17,
     implication = 18,
+    like = 19,
 };
 
 // The functions of the `math_function` service.

@@ -117,6 +117,20 @@ inline int _dupenv_s(char** buffer, std::size_t* length, const char* name) {
     return 0;
 }
 
+// <io.h>: glibc has no text mode, so binary mode is the only one.
+#ifndef _O_BINARY
+#define _O_BINARY 0
+#endif
+inline int _fileno(std::FILE* file) {
+    return fileno(file);
+}
+inline int _isatty(const int handle) {
+    return isatty(handle);
+}
+inline int _setmode(int, const int mode) {
+    return mode;
+}
+
 inline int fopen_s(std::FILE** file, const char* path, const char* mode) {
     *file = std::fopen(path, mode);
     return *file == nullptr ? errno : 0;

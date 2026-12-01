@@ -3,7 +3,9 @@
 #include "wfc/version.hpp"
 
 #include <fcntl.h>
+#ifndef __WINE__
 #include <io.h>
+#endif
 
 #include <cctype>
 #include <cstdio>

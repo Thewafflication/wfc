@@ -184,6 +184,8 @@ struct NativeSupport {
                                          right_variant, op, 0U);
         } else if (op == "&") {
             result = concatenate(in, left, right);
+        } else if (op == "like") {
+            result = like_operation(in, left, right, error);
         } else {
             in.set_error("WFC0010", "unknown operator", 0U);
         }
@@ -194,6 +196,32 @@ struct NativeSupport {
             take_error(in, error);
         }
         return result;
+    }
+
+    // `text Like pattern` of Variants: Null gives Null, an invalid pattern is
+    // error 93 (for a text that is not empty).
+    static std::optional<Value> like_operation(Interpreter& in,
+                                               const Value& left,
+                                               const Value& right,
+                                               NativeError& error) {
+        if (is_null(left) || is_null(right)) {
+            return Value{Null{}};
+        }
+        const auto text = to_text(in, left, error);
+        if (!text.has_value()) {
+            return std::nullopt;
+        }
+        const auto mask = to_text(in, right, error);
+        if (!mask.has_value()) {
+            return std::nullopt;
+        }
+        if (!text->empty() && !Interpreter::like_pattern_valid(*mask)) {
+            static_cast<void>(in.raise_runtime(
+                93, Interpreter::vb_error_description(93), 0U));
+            return std::nullopt;
+        }
+        return Value{
+            Interpreter::like_match(*text, *mask, in.option_compare_text_)};
     }
 
     static std::optional<Value> select_case_test(
@@ -859,6 +887,10 @@ struct NativeSupport {
         return Interpreter::like_match(text, pattern, fold);
     }
 
+    static bool like_pattern_valid(const std::string& pattern) {
+        return Interpreter::like_pattern_valid(pattern);
+    }
+
     static bool resolve_default(Interpreter& in, Value& value) {
         return in.resolve_default_value(value, 0U);
     }
@@ -1080,6 +1112,10 @@ void NativeEngine::randomize(const bool has_seed, const double seed,
 bool NativeEngine::like(const std::string& text, const std::string& pattern,
                         const bool fold) {
     return NativeSupport::like(text, pattern, fold);
+}
+
+bool NativeEngine::like_pattern_valid(const std::string& pattern) {
+    return NativeSupport::like_pattern_valid(pattern);
 }
 
 std::optional<Value> NativeEngine::default_value(const Value& value,

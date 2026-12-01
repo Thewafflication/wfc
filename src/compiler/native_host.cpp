@@ -368,6 +368,13 @@ std::int32_t string_compare(const RtString* a, const RtString* b) {
 [[nodiscard]] wfc::detail::NativeEngine& engine();
 
 std::int32_t string_like(const RtString* text, const RtString* pattern) {
+    // A list must be closed and a range go up (measured: error 93, for any
+    // text but an empty one).
+    if (length_of(text) != 0 && !wfc::detail::NativeEngine::like_pattern_valid(
+                                    std::string(view_of(pattern)))) {
+        raise_error(93);
+        return 0;
+    }
     return wfc::detail::NativeEngine::like(std::string(view_of(text)),
                                            std::string(view_of(pattern)),
                                            engine().text_compare())
@@ -590,6 +597,15 @@ RtString* string_from_boolean(const std::int32_t value) {
 
 std::int32_t string_instr(const std::int32_t start, const RtString* text,
                           const RtString* pattern) {
+    // Measured (argument probe): an empty text gives 0 and an empty pattern
+    // gives the start, whatever the start; only then is a start below 1
+    // refused.
+    if (length_of(text) == 0) {
+        return 0;
+    }
+    if (length_of(pattern) == 0) {
+        return start;
+    }
     if (start < 1) {
         raise_error(5);
         return 0;
@@ -607,9 +623,6 @@ std::int32_t string_instr(const std::int32_t start, const RtString* text,
     const auto content = view_of(text);
     if (static_cast<std::size_t>(start) > content.size()) {
         return 0;
-    }
-    if (length_of(pattern) == 0) {
-        return start;
     }
     const auto at =
         content.find(view_of(pattern), static_cast<std::size_t>(start - 1));
@@ -636,7 +649,14 @@ void print_double(const double value, const std::int32_t digits) {
 
 RtString* string_from_double(const double value, const std::int32_t digits,
                              const std::int32_t sign_space) {
-    const auto text = format_float(value, digits);
+    auto text = format_float(value, digits);
+    if (sign_space != 0) {
+        // Str writes no 0 before the point: " .5", "-.4" (measured).
+        const std::size_t zero = text.starts_with("-0.") ? 1U : 0U;
+        if (text.compare(zero, 2, "0.") == 0) {
+            text.erase(zero, 1);
+        }
+    }
     return make_string(sign_space != 0 && value >= 0 ? " " + text : text);
 }
 
@@ -677,7 +697,8 @@ double math_function(const std::int32_t which, const double value) {
                 raise_error(6);
                 return 0;
             }
-            return result;
+            // Measured: an underflow to a subnormal number is 0 (Exp(-745)).
+            return std::fpclassify(result) == FP_SUBNORMAL ? 0.0 : result;
         }
         case ir::MathFunction::floor:
             return std::floor(value);
@@ -1309,8 +1330,8 @@ void variant_addref(RtVariant* handle) {
 RtVariant* variant_binary(const std::int32_t op, const RtVariant* a,
                           const RtVariant* b) {
     static const char* const names[] = {
-        "+", "-", "*",  "/",  "\\",  "mod", "&",   "^",   "=",  "<>",
-        "<", ">", "<=", ">=", "and", "or",  "xor", "eqv", "imp"};
+        "+", "-", "*",  "/",  "\\",  "mod", "&",   "^",   "=",   "<>",
+        "<", ">", "<=", ">=", "and", "or",  "xor", "eqv", "imp", "like"};
     wfc::detail::NativeError problem;
     // Bits 8 and 9 say that an operand is a Variant of the program; bit 10
     // that the comparison is a Select Case's (its own rules, see
