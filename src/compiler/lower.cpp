@@ -2046,6 +2046,9 @@ private:
             return found->second;
         }
         if (current_ != nullptr && !class_index_.contains(name)) {
+            if (explicit_at(at)) {
+                fail("variable '" + name + "' is not defined", at);
+            }
             // Visual Basic declares a variable by its first use.
             return declare_implicit(name);
         }
@@ -3334,6 +3337,24 @@ private:
             return true;
         }
         for (const auto& [first, last] : options_.text_compare_lines) {
+            if (at.line >= first && at.line <= last) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether the code at `at` is under `Option Explicit`, which belongs to
+    // one module of the program.
+    [[nodiscard]] bool explicit_at(const Position at) const {
+        if (current_class_ >= 0) {
+            return classes_[static_cast<std::size_t>(current_class_)]
+                .module->option_explicit;
+        }
+        if (module_.option_explicit) {
+            return true;
+        }
+        for (const auto& [first, last] : options_.explicit_lines) {
             if (at.line >= first && at.line <= last) {
                 return true;
             }

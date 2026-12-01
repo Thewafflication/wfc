@@ -1,0 +1,4 @@
+Type=Exe
+Module=Loose; Loose.bas
+Module=Strict; Strict.bas
+Startup="Sub Main"

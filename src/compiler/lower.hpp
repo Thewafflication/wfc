@@ -26,6 +26,8 @@ struct LowerOptions final {
     bool has_forms{};  // the program ends by running the forms
     // Lines (1-based, inclusive) of the modules with `Option Compare Text`.
     std::vector<std::pair<std::size_t, std::size_t>> text_compare_lines;
+    // ... and of those with `Option Explicit`.
+    std::vector<std::pair<std::size_t, std::size_t>> explicit_lines;
     std::string startup_form;
 };
 

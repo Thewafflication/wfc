@@ -3262,6 +3262,20 @@ Print v.x & q.x]=]
     3
     "-DERR_MATCHES=expected a type name"
   )
+  # Option Explicit belongs to its module: compiled code refuses a name the
+  # module does not declare, and another module may still declare by use.
+  add_cli_test(
+    option-explicit-mixed
+    "--native;${cli_fixtures}/option-explicit/Mixed.vbp"
+    0
+    "-DOUT_MATCHES=4"
+  )
+  add_cli_test(
+    option-explicit-undeclared
+    "check;${cli_fixtures}/option-explicit/Undeclared.vbp"
+    3
+    "-DERR_MATCHES=variable 'doubled' is not defined"
+  )
   add_cli_test(libs "libs" 0 "-DOUT_MATCHES=wfcmswinsck.*wfcvbrun")
   if(WIN32)
     # A fault inside wfc says so (WFC_CRASH_TEST makes one on purpose).

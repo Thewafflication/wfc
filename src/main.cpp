@@ -354,6 +354,16 @@ int prepare_native(const int argument_count, const char* const arguments[],
             project.type_libraries, everything);
     }
     info.text_compare_lines = project.option_compare_text_lines;
+    for (const auto& [begin_at, end_at] : project.option_explicit_ranges) {
+        // The byte range of a module with `Option Explicit`, as lines.
+        const auto line_at = [&project](const std::size_t at) {
+            const auto begin = project.module_source.begin();
+            return static_cast<std::size_t>(std::count(
+                       begin, begin + static_cast<std::ptrdiff_t>(at), '\n')) +
+                   1U;
+        };
+        info.explicit_lines.emplace_back(line_at(begin_at), line_at(end_at));
+    }
     options.vb6_print_spacing = true;
     options.app_properties = project.app_properties;
     options.per_module_option_explicit = project.per_module_option_explicit;

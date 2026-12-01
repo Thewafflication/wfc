@@ -209,6 +209,7 @@ private:
 
     void option_statement(Module& module) {
         if (accept_word("explicit")) {
+            module.option_explicit = true;
             expect_end_of_statement();
             return;
         }
