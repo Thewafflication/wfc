@@ -22,13 +22,7 @@
 
 ## Active Milestone
 
-MP-0009 — Native Compilation (`0.9.0`), per the
-[MP-0009 plan](MP-0009-native-compilation.md) and the
-[roadmap](roadmap-1.0.md). Every exit criterion is met (2026-11-30); the
-[closeout record](MP-0009-closeout.md) awaits the owner's decision, then
-the `0.9.0` release.
-
-Distribution and libraries (started 2026-10-29, owner request): see the
+MP-0010 — Distribution and libraries (started 2026-10-29, owner request): see the
 [MP-0010 plan](MP-0010-distribution-and-libraries.md): the installer under
 `C:\wfc`, versioned libraries, static or dynamic linking, the command line.
 
@@ -60,6 +54,10 @@ Closed milestones:
   machine code and reference-machine probes deferred; the first release
   (`0.8.0`) follows; see the [closeout record](MP-0008-closeout.md),
   [plan](MP-0008-project-compatibility.md) and [work log](work-log-mp-0008.md).
+- MP-0009 — Native Compilation (`0.9.0`), closed 2026-12-01 with the object
+  and p-code engines of `msvbvm60.dll` deferred; the `0.9.0` release follows;
+  see the [closeout record](MP-0009-closeout.md),
+  [plan](MP-0009-native-compilation.md) and [work log](work-log-mp-0009.md).
 
 The [language requirements index](../requirements/language/README.md) is the
 authoritative list of what has been specified and implemented, `REQ-0069`

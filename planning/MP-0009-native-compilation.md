@@ -1,7 +1,7 @@
 # MP-0009 — Native Compilation
 
 **Content type:** Milestone work plan  
-**Status:** Every exit criterion met (2026-11-30); closeout record (`MP-0009-closeout.md`) awaits the owner's decision  
+**Status:** Complete (with documented deferrals), closed 2026-12-01; see `MP-0009-closeout.md`  
 **Target baseline:** 0.9.0  
 **Planned period:** 2026-10-20 through milestone closeout  
 **Inherited baseline:** MP-0008 closeout (`MP-0008-closeout.md`), `master` at the `0.8.0` release  

@@ -4,9 +4,9 @@
 
 **Milestone or work package:** MP-0009 — Native compilation (`0.9.0`)
 
-**Status:** Every exit criterion met (2026-11-30); awaiting the owner's closeout decision
+**Status:** Complete (with documented deferrals), closed 2026-12-01
 
-**Completion date:** 2026-10-28 (native compiler), 2026-11-18 (VBRUN helpers), 2026-11-30 (legacy x86 corpus); the closeout decision is the owner's
+**Completion date:** 2026-10-28 (native compiler), 2026-11-18 (VBRUN helpers), 2026-11-30 (legacy x86 corpus); closed by the owner 2026-12-01
 
 **Inherited baseline:** MP-0008 closeout (`MP-0008-closeout.md`), release `0.8.0`
 
@@ -104,16 +104,15 @@ project, and the packaged program loads that code.
 
 ## Closeout Decision
 
-- **Decision:** Not yet made. Proposed: complete with the deferrals above
-  (2026-11-30: every exit criterion is met).
+- **Decision:** Complete with documented deferrals (the owner, 2026-12-01).
 - **Approver:** Project maintainer
 - **Rationale:** Every objective and exit criterion of the plan is met and
   verified: the native compiler by CI on all three architectures, the VBRUN
   helpers by call cases and unit tests measured against MSVBVM60, and the
   legacy corpus by programs compiled with Visual Basic 6 running on WFC's
   `msvbvm60.dll` on x86.
-- **Next review or release action:** the owner's decision; then the `0.9.0`
-  release (tag and signed packages) and `MP-0010`.
+- **Next review or release action:** release `wfc-vbrun` with the legacy
+  corpus fixes, then `0.9.0` (tag and signed packages); then `MP-0010`.
 
 ## References
 
