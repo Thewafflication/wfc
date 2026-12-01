@@ -186,8 +186,8 @@ a test pipes a script in and compares the transcript.
    it no PDB is written.
 4. Checked with dbghelp (the library of WinDbg and cdb) in the tests and
    with DIA (what Visual Studio reads) by hand; cdb is not installed here.
-5. Whether `wfc debug` should also drive native exes through the Windows
-   debugging API and that PDB is decided with the owner after phase 2 lands.
+5. `wfc debug` does not drive native programs (owner, 2026-12-01); native
+   programs are debugged with Visual Studio, WinDbg or cdb and their PDB.
 
 ## Consequences
 
@@ -366,8 +366,12 @@ This section lists each landed step and what is left.
   are in lower case (the compiler keeps no spelling for them). Left:
   String text and UDT fields need TPI type records (`LF_STRUCTURE` for the
   runtime's string block and for each UDT), module-level variables have no
-  `S_GDATA32` yet, and the x86 and ARM64 back ends record no debug data;
-  then the owner's decision on driving native programs from `wfc debug`.
+  `S_GDATA32` yet, and the x86 and ARM64 back ends record no debug data.
+- **Owner's decision (2026-12-01):** `wfc debug` does not drive native
+  programs for now. Native programs are debugged with Visual Studio,
+  WinDbg or cdb and the PDB of `wfc build --pdb`; `wfc debug` stays on the
+  interpreter. The next native work is the PDB's type records (String
+  text, UDT fields) and module-level variables.
 
 ## References
 
