@@ -4436,9 +4436,13 @@ private:
         const bool is_element =
             argument.kind == ExprKind::call && find_array(argument.text);
         // Anything but a Variant place goes to a Variant parameter through a
-        // temporary.
+        // temporary; so does a whole array (a ParamArray too), which the
+        // Variant then holds.
         const bool through_temporary =
-            type == VbType::variant && place_type_of(argument) != type;
+            type == VbType::variant &&
+            (place_type_of(argument) != type ||
+             (argument.kind == ExprKind::name &&
+              find_array(argument.text).has_value()));
         int argument_cls = -1;
         const bool record_member =
             argument.kind == ExprKind::member_call &&
