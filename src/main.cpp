@@ -17,6 +17,7 @@
 #include <vector>
 #include "cli.hpp"
 #include "com_server.hpp"
+#include "compiler/code_dll.hpp"
 #include "compiler/compile.hpp"
 #include "compiler/image_io.hpp"
 #include "compiler/native_host.hpp"
@@ -210,6 +211,8 @@ struct PreparedNative final {
     bool quiet_compile{false};
     // The architecture to compile for; the one this wfc runs on when empty.
     std::optional<wfc::compiler::Architecture> target;
+    // `--native-code`: the DLL that holds the image's code (ADR-0013).
+    std::string code_dll;
 };
 
 // Loads the project and makes everything a native run needs: the compiled
@@ -229,6 +232,8 @@ int prepare_native(const int argument_count, const char* const arguments[],
         const std::string_view argument = arguments[i];
         if (argument == "--native-image" && i + 1 < argument_count) {
             image_file = arguments[++i];
+        } else if (argument == "--native-code" && i + 1 < argument_count) {
+            prepared.code_dll = arguments[++i];
         } else if (argument == "--gui") {
             options.ui_mode = "win32";
         } else if (argument == "--text-ui") {
@@ -466,8 +471,8 @@ int run_native(const int argument_count, const char* const arguments[],
         return failure;
     }
     std::string problem;
-    const int code = wfc::compiler::run_native_image(prepared->image, problem,
-                                                     &prepared->setup);
+    const int code = wfc::compiler::run_native_image(
+        prepared->image, problem, &prepared->setup, prepared->code_dll);
     if (!problem.empty()) {
         std::cerr << problem << '\n';
         return 2;
@@ -685,6 +690,14 @@ int build_package(const int argument_count, const char* const arguments[]) {
                                wfc::compiler::serialize_image(prepared->image));
             options.emplace_back("--native-image");
             options.emplace_back("@__wfc_native.bin");
+            // x64: the code also as a DLL of its own, which debuggers see as
+            // a module (ADR-0013).
+            auto dll = wfc::compiler::write_code_dll(prepared->image);
+            if (!dll.empty()) {
+                extra.emplace_back("__wfc_code.dll", std::move(dll));
+                options.emplace_back("--native-code");
+                options.emplace_back("@__wfc_code.dll");
+            }
         }
     }
     // Static: the program is a copy of this wfc. Dynamic: a copy of the small

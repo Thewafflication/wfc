@@ -65,6 +65,8 @@ target_sources(
     src/compiler/native_host.cpp
     src/compiler/native_host.hpp
     src/compiler/image_io.cpp
+    src/compiler/code_dll.cpp
+    src/compiler/code_dll.hpp
     src/compiler/image_io.hpp
     src/compiler/native_image.hpp
     src/compiler/parser.cpp

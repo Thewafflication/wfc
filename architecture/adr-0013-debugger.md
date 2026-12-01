@@ -153,12 +153,22 @@ a test pipes a script in and compares the transcript.
 
 ### 5. Native programs (phase 2)
 
-1. **The generated code lives in a PE section.** `wfc build` adds a `.wfc`
-   section (read, write, execute: the entry table is patched in place) to the
-   runtime image and the loader runs the code there instead of copying it to
-   `VirtualAlloc` memory; the relative addressing of the image (ADR-0008) is
-   unchanged. With `--link dynamic` the small program carries the section and
-   the runtime stays in `wfcrt.dll` with its own symbols.
+1. **The generated code lives in a DLL of its own** (revised in phase 2,
+   step 3; first planned as a `.wfc` section of the runtime image). The
+   runtime is built with Control Flow Guard, so code in a new section of
+   the runtime image would not be a valid target of the runtime's
+   indirect calls into the program (its entry, class methods, event
+   handlers), and its exception directory would have to be merged with
+   the runtime's. `wfc build` (x64) instead writes the image as a small
+   DLL, `__wfc_code.dll`, with one read/write/execute section holding the
+   image unchanged, its own exception directory and a debug directory for
+   the PDB; it is not built with Control Flow Guard, so all of it is a
+   valid call target. The program carries it in its payload (`--native-code
+   @__wfc_code.dll`); the loader maps it with `LoadLibraryEx`, checks that
+   it holds the image, and fills the entry table in place. The relative
+   addressing of the image (ADR-0008) is unchanged and nothing is
+   relocated. The program is still one file; debuggers see the code as the
+   module `__wfc_code.dll`.
 2. **The compiler emits CodeView into a PDB** written by WFC itself (MSF
    container, PDB/TPI/IPI/DBI streams, a module stream with `S_GPROC32`,
    `S_REGREL32` locals and `DEBUG_S_LINES` line tables against the source
@@ -322,6 +332,12 @@ This section lists each landed step and what is left.
   must then hold these entries, since a dynamic table does not apply to
   addresses inside a loaded image), the PDB writer, locals and types; the
   x86 and ARM64 back ends record no lines or unwind data yet.
+- **Phase 2, step 3 (2026-12-01).** The code DLL (decision 5.1 as
+  revised): `src/compiler/code_dll.cpp` writes it, `wfc build` carries it
+  for x64 programs, and `run_native_image` runs the code where Windows maps
+  it. Test: `wfc_debug_info_tests` loads such a DLL, finds the image at its
+  place and a generated function through the module's own exception
+  directory.
 
 ## References
 

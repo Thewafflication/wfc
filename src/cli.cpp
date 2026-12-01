@@ -68,6 +68,7 @@ constexpr Option kOptions[] = {
     {"--unregister", 0},
     {"--write-typelib", 1},
     {"--native-image", 1},
+    {"--native-code", 1},
     {"--eval", 1},
     {"--class", 2},
     {"-Embedding", 0},

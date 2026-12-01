@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "../src/compiler/code_dll.hpp"
 #include "../src/compiler/compile.hpp"
 
 #ifdef _WIN32
@@ -202,12 +205,69 @@ void test_unwind_data() {
 #endif
 }
 
+// The code as a DLL of its own: Windows loads it, the code lies where the
+// image says, and the module's exception directory covers the functions.
+void test_code_dll() {
+    constexpr std::string_view source =
+        "Sub Main()\n"
+        "    Print Twice(4)\n"
+        "End Sub\n"
+        "Function Twice(ByVal n As Long) As Long\n"
+        "    Twice = n * 2\n"
+        "End Function\n";
+    const auto result =
+        wfc::compiler::compile_source(source, wfc::compiler::Architecture::x64);
+    expect(result.error.empty(), "compiles: " + result.error);
+    if (!result.error.empty()) {
+        return;
+    }
+    const auto dll = wfc::compiler::write_code_dll(result.image);
+    expect(!dll.empty() && dll.size() % 0x200U == 0U,
+           "an x64 image makes a DLL of whole file blocks");
+#if defined(_M_X64)
+    const auto path =
+        std::filesystem::temp_directory_path() /
+        ("wfc-code-" + std::to_string(GetCurrentProcessId()) + ".dll");
+    {
+        std::ofstream out(path, std::ios::binary);
+        out.write(dll.data(), static_cast<std::streamsize>(dll.size()));
+    }
+    HMODULE module = LoadLibraryExW(path.wstring().c_str(), nullptr,
+                                    LOAD_WITH_ALTERED_SEARCH_PATH);
+    expect(module != nullptr, "Windows loads the code DLL");
+    if (module != nullptr) {
+        const auto* base = reinterpret_cast<const std::uint8_t*>(module);
+        const auto* code = base + wfc::compiler::kCodeDllImageRva;
+        expect(std::memcmp(code, result.image.bytes.data(),
+                           result.image.bytes.size()) == 0,
+               "the image lies at its place in the DLL");
+        const auto* twice = find(result.image, "Twice");
+        if (twice != nullptr) {
+            const auto pc =
+                reinterpret_cast<DWORD64>(code + twice->start + 20U);
+            DWORD64 found_base = 0;
+            const auto* entry =
+                RtlLookupFunctionEntry(pc, &found_base, nullptr);
+            expect(entry != nullptr &&
+                       found_base == reinterpret_cast<DWORD64>(module) &&
+                       entry->BeginAddress ==
+                           wfc::compiler::kCodeDllImageRva + twice->start,
+                   "the module's exception directory finds Twice");
+        }
+        FreeLibrary(module);
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+#endif
+}
+
 }  // namespace
 
 int main() {
     test_line_tables();
     test_class_methods();
     test_unwind_data();
+    test_code_dll();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;

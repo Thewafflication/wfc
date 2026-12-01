@@ -1,5 +1,6 @@
 #include "native_host.hpp"
 
+#include "code_dll.hpp"
 #include "library.hpp"
 
 #include "../interpreter/native_engine.hpp"
@@ -11,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string_view>
@@ -2948,7 +2950,8 @@ template <typename Function>
 }  // namespace
 
 int run_native_image(const NativeImage& image, std::string& error,
-                     const wfc::detail::EngineSetup* setup) {
+                     const wfc::detail::EngineSetup* setup,
+                     const std::string& code_dll) {
 #ifdef _WIN32
     if (image.architecture != host_architecture()) {
         error = "the image was made for another architecture";
@@ -2959,13 +2962,33 @@ int run_native_image(const NativeImage& image, std::string& error,
         error = "the image does not match the runtime entry table";
         return -1;
     }
-    void* memory = VirtualAlloc(nullptr, image.bytes.size(),
-                                MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (memory == nullptr) {
-        error = "cannot allocate memory for the program";
-        return -1;
+    // The code: in its own DLL (the image's bytes, with the exception and
+    // debug directories that debuggers read), or copied to fresh memory.
+    void* memory = nullptr;
+    if (!code_dll.empty()) {
+        const std::wstring path = std::filesystem::path(code_dll).wstring();
+        HMODULE module = LoadLibraryExW(path.c_str(), nullptr,
+                                        LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (module == nullptr) {
+            error = "cannot load the program's code (" + code_dll + ")";
+            return -1;
+        }
+        memory = reinterpret_cast<std::uint8_t*>(module) + kCodeDllImageRva;
+        if (std::memcmp(static_cast<std::uint8_t*>(memory) + count * 8U,
+                        image.bytes.data() + count * 8U,
+                        image.bytes.size() - count * 8U) != 0) {
+            error = "the program's code does not match its image";
+            return -1;
+        }
+    } else {
+        memory = VirtualAlloc(nullptr, image.bytes.size(),
+                              MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (memory == nullptr) {
+            error = "cannot allocate memory for the program";
+            return -1;
+        }
+        std::memcpy(memory, image.bytes.data(), image.bytes.size());
     }
-    std::memcpy(memory, image.bytes.data(), image.bytes.size());
     // The entry table: one pointer per service.
     void* table[count] = {
         address_of(&print_number),
@@ -3104,8 +3127,9 @@ int run_native_image(const NativeImage& image, std::string& error,
 #if defined(_M_X64)
     // Unwind data of the generated functions (ADR-0013): debuggers, stack
     // walks and exceptions can pass through the program's frames.
+    // (A DLL's own exception directory covers its code.)
     auto* const unwind =
-        image.unwind_count != 0U
+        image.unwind_count != 0U && code_dll.empty()
             ? reinterpret_cast<PRUNTIME_FUNCTION>(
                   static_cast<std::uint8_t*>(memory) + image.unwind_table)
             : nullptr;
@@ -3118,11 +3142,15 @@ int run_native_image(const NativeImage& image, std::string& error,
         if (unwind != nullptr) {
             RtlDeleteFunctionTable(unwind);
         }
-        VirtualFree(memory, 0, MEM_RELEASE);
+        if (code_dll.empty()) {
+            VirtualFree(memory, 0, MEM_RELEASE);
+        }
     };
 #else
     const auto release = [&] {
-        VirtualFree(memory, 0, MEM_RELEASE);
+        if (code_dll.empty()) {
+            VirtualFree(memory, 0, MEM_RELEASE);
+        }
     };
 #endif
     g_error = ErrorState{};
