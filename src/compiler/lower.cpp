@@ -4976,13 +4976,14 @@ private:
 
     [[nodiscard]] Value lower_instr(const std::vector<ExprPtr>& arguments,
                                     const Position at) {
-        if (arguments.size() < 2U || arguments.size() > 3U) {
-            fail("InStr takes 2 or 3 arguments", at);
+        if (arguments.size() < 2U || arguments.size() > 4U) {
+            fail("InStr takes 2 to 4 arguments", at);
         }
         std::vector<Operand> passed;
         std::size_t next = 0;
         std::vector<Value> lowered;
-        bool plain = !text_compare_at(at);
+        // A comparison argument (the fourth) goes to the library too.
+        bool plain = arguments.size() < 4U && !text_compare_at(at);
         for (std::size_t i = 0; i < arguments.size(); ++i) {
             lowered.push_back(lower_expression(*arguments[i]));
             const bool is_start = arguments.size() == 3U && i == 0;
