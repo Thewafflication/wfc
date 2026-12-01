@@ -122,4 +122,5 @@ that identifies the resulting form or source-compatibility limitation.
 
 ## Implementation Record
 
-Not implemented.
+Implemented as a drawing surface over the spooler and GDI; behavior in
+REQ-0321.

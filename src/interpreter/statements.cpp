@@ -1500,7 +1500,6 @@ bool Interpreter::at_statement_end() const noexcept {
 
 bool Interpreter::parse_print_statement() {
     InstanceData* const surface = std::exchange(print_surface_, nullptr);
-    InstanceData* const printer = std::exchange(printer_target_, nullptr);
     if (!allow_identifiers_) {
         // The expression-only `Print <expression>` entry point keeps its
         // original single-expression grammar.
@@ -1529,8 +1528,7 @@ bool Interpreter::parse_print_statement() {
     // A PDS program that uses the text screen prints on it, item by item
     // (ADR-0011).
     const bool to_screen = execute_ && !to_file && surface == nullptr &&
-                           printer == nullptr && !discard_print_ &&
-                           pds::active();
+                           !discard_print_ && pds::active();
     // The print column (0-based) the next item lands in: after any text an
     // earlier `Print ...;` left on the current console line, then `text`.
     const auto print_column = [&]() -> std::size_t {
@@ -1790,19 +1788,6 @@ bool Interpreter::parse_print_statement() {
     }
     if (surface != nullptr) {
         return form_print(*surface, text, newline);
-    }
-    if (printer != nullptr) {
-        auto& document = printer->fields.variables["mdoc"];
-        std::string spooled;
-        if (const auto* held = std::get_if<std::string>(&document)) {
-            spooled = *held;
-        }
-        spooled += text;
-        if (newline) {
-            spooled.push_back('\n');
-        }
-        document = Value{spooled};
-        return true;
     }
     if (has_output_line_ && !output_line_open_) {
         output_.push_back('\n');

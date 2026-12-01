@@ -34,6 +34,7 @@
 #include <wfc/mswinsck/states.hpp>
 #include <wfc/mswinsck/winsock_io.hpp>
 #include "../ui/control_tables.hpp"
+#include "../ui/printer_device.hpp"
 #include "pictures.hpp"
 #ifdef _WIN32
 #include "../ui/win32_host.hpp"
@@ -391,6 +392,10 @@ public:
     Value extender{Nothing{}};
     Value inner{Nothing{}};
     ui::WindowId embedded{ui::kNoWindow};  // the window of an OLE object
+    // A Printer object (REQ-0321): the device it prints on, and whether
+    // drawing on it failed since the document started.
+    std::shared_ptr<ui::PrinterDevice> printer;
+    bool printer_failed{false};
     [[nodiscard]] bool is_activex() const {
         return class_key == "activexcontrol";
     }
@@ -2281,7 +2286,8 @@ struct FormSupport {
     // ----- Drawing surfaces (forms and picture boxes) -------------------
 
     [[nodiscard]] static bool is_surface(const ControlObject& object) {
-        return object.is_form || object.class_key == "picturebox";
+        return object.is_form || object.class_key == "picturebox" ||
+               object.printer != nullptr;
     }
 
     // The drawable area in twips.
@@ -2301,6 +2307,9 @@ struct FormSupport {
                    : 60.0;
     }
     [[nodiscard]] static double client_width(const ControlObject& object) {
+        if (object.printer != nullptr) {
+            return std::max(object.printer->page_width(), 1.0);
+        }
         if (!object.is_form) {
             return std::max(number_of(object, "width") - border_inset(object),
                             1.0);
@@ -2309,6 +2318,9 @@ struct FormSupport {
                         number_of(object, "width"));
     }
     [[nodiscard]] static double client_height(const ControlObject& object) {
+        if (object.printer != nullptr) {
+            return std::max(object.printer->page_height(), 1.0);
+        }
         if (!object.is_form) {
             return std::max(number_of(object, "height") - border_inset(object),
                             1.0);
@@ -2442,6 +2454,12 @@ struct FormSupport {
 
     static void draw_op(Interpreter& in, ControlObject& surface,
                         const ui::DrawOp& operation) {
+        if (surface.printer != nullptr) {
+            if (!surface.printer->draw(operation)) {
+                surface.printer_failed = true;
+            }
+            return;
+        }
         if (surface.window != ui::kNoWindow) {
             runtime(in).host->draw(surface.window, operation);
         }
@@ -2469,6 +2487,17 @@ struct FormSupport {
             static_cast<int>(number_of(surface, "drawstyle"));
         operation.font = font_of(surface);
         return operation;
+    }
+
+    // The size of `text` in twips on the surface.
+    [[nodiscard]] static ui::TextMetrics measure(Interpreter& in,
+                                                 const ControlObject& surface,
+                                                 const std::string& text,
+                                                 const ui::FontSpec& font) {
+        if (surface.printer != nullptr) {
+            return surface.printer->measure_text(text, font);
+        }
+        return runtime(in).host->measure_text(surface.window, text, font);
     }
 
     // Text at CurrentX/CurrentY; advances the current position.
@@ -2499,8 +2528,7 @@ struct FormSupport {
                 operation.y1 = to_twips_y(surface, current_y);
                 operation.text = line;
                 operation.back_color = color_of(surface, "backcolor");
-                const auto metrics =
-                    state.host->measure_text(surface.window, line, font);
+                const auto metrics = measure(in, surface, line, font);
                 if (!line.empty()) {
                     program_draw(in, surface, operation);
                 }
@@ -2520,6 +2548,10 @@ struct FormSupport {
         }
         surface.values["currentx"] = Value{static_cast<float>(current_x)};
         surface.values["currenty"] = Value{static_cast<float>(current_y)};
+        if (surface.printer != nullptr) {
+            surface.printer->print_text(text, newline);
+            return true;
+        }
         // The headless host also echoes printed text to the console, so
         // scripted runs can be checked from their output.
         if (state.headless != nullptr) {
@@ -2642,8 +2674,8 @@ struct FormSupport {
                 failure = NativeFailure{450, "Wrong number of arguments"};
                 return true;
             }
-            const auto metrics = runtime(in).host->measure_text(
-                surface.window, text_of(arguments[0].value), font_of(surface));
+            const auto metrics = measure(
+                in, surface, text_of(arguments[0].value), font_of(surface));
             result = Value{static_cast<float>(
                 member == "textwidth" ? from_twips_x(surface, metrics.width) -
                                             from_twips_x(surface, 0.0)
@@ -2700,7 +2732,8 @@ struct FormSupport {
             };
             ui::DrawOp operation;
             operation.kind = "picture";
-            operation.picture = host_picture(in, *picture);
+            operation.picture =
+                surface.printer != nullptr ? 0 : host_picture(in, *picture);
             operation.x1 = x;
             operation.y1 = y;
             operation.x2 = width_of(3, natural_width);
@@ -2711,6 +2744,12 @@ struct FormSupport {
                 operation.source_y = height_of(6, 0.0);
                 operation.source_width = width_of(7, natural_width);
                 operation.source_height = height_of(8, natural_height);
+            }
+            if (surface.printer != nullptr) {
+                if (!surface.printer->draw_picture(picture->bytes, operation)) {
+                    surface.printer_failed = true;
+                }
+                return true;
             }
             program_draw(in, surface, operation);
             return true;
@@ -2731,6 +2770,207 @@ struct FormSupport {
             };
             result = Value{
                 static_cast<float>(value * unit(from_mode) / unit(to_mode))};
+            return true;
+        }
+        return false;
+    }
+
+    // ----- The Printer object (REQ-0321) ---------------------------------
+
+    // Whether `Printer` and `Printers` reach the system's printers: a
+    // program shown in real windows or on the text screen does; headless and
+    // scripted runs (the tests) print on the virtual printer. WFC_PRINTER set
+    // to "system" or "virtual" decides instead.
+    [[nodiscard]] static bool system_printing(const Interpreter& in) {
+        const std::string choice =
+            lower_text(Interpreter::environment_variable("WFC_PRINTER"));
+        if (choice == "virtual") {
+            return false;
+        }
+        if (choice == "system") {
+            return true;
+        }
+        return (in.ui_mode_ == "win32" || in.ui_mode_ == "text") &&
+               in.ui_script_.empty();
+    }
+
+    // The file WFC_PRINTER_OUTPUT names, which documents are written to
+    // instead of the printer's port (a PDF with "Microsoft Print to PDF").
+    [[nodiscard]] static std::string printer_output() {
+        return Interpreter::environment_variable("WFC_PRINTER_OUTPUT");
+    }
+
+    // The name a print job has in the queue: App.Title, as in VB6.
+    [[nodiscard]] static std::string document_name(const Interpreter& in) {
+        const auto title = in.app_properties_.find("title");
+        return title != in.app_properties_.end() && !title->second.empty()
+                   ? title->second
+                   : std::string{"WFC"};
+    }
+
+    // `PrintForm`: the form's image on the current page of the Printer, which
+    // then moves to a new page. The virtual printer notes the form instead.
+    [[nodiscard]] static bool print_form(Interpreter& in, ControlObject& form,
+                                         NativeFailure& failure) {
+        const auto global = in.find_variable("printer");
+        ControlObject* printer =
+            global.value != nullptr ? control_of(*global.value) : nullptr;
+        if (printer == nullptr || printer->printer == nullptr) {
+            return true;
+        }
+        ui::PrinterDevice& device = *printer->printer;
+        const double width = client_width(form);
+        const double height = client_height(form);
+        if (device.hdc() == 0) {
+            device.print_text(
+                "[form " + form.display_name + " " +
+                    std::to_string(static_cast<long>(width)) + "x" +
+                    std::to_string(static_cast<long>(height)) + " twips]",
+                true);
+            return true;
+        }
+        const std::string bytes =
+            form.window != ui::kNoWindow
+                ? runtime(in).host->surface_image(form.window)
+                : std::string{};
+        ui::DrawOp operation;
+        operation.kind = "picture";
+        operation.x2 = width;
+        operation.y2 = height;
+        if ((!bytes.empty() && !device.draw_picture(bytes, operation)) ||
+            !device.new_page()) {
+            failure = NativeFailure{482, "Printer error"};
+        }
+        printer_home(*printer);
+        return true;
+    }
+
+    [[nodiscard]] static const ui::PrinterSetting* printer_setting(
+        const std::string& member) {
+        static const std::map<std::string, ui::PrinterSetting> settings = {
+            {"copies", ui::PrinterSetting::copies},
+            {"orientation", ui::PrinterSetting::orientation},
+            {"papersize", ui::PrinterSetting::paper_size},
+            {"paperbin", ui::PrinterSetting::paper_bin},
+            {"colormode", ui::PrinterSetting::color_mode},
+            {"duplex", ui::PrinterSetting::duplex},
+            {"printquality", ui::PrinterSetting::print_quality},
+            {"zoom", ui::PrinterSetting::zoom}};
+        const auto found = settings.find(member);
+        return found == settings.end() ? nullptr : &found->second;
+    }
+
+    // A new page or document starts at the top-left corner.
+    static void printer_home(ControlObject& self) {
+        const Scale scale = scale_of(self);
+        self.values["currentx"] = Value{static_cast<float>(scale.left)};
+        self.values["currenty"] = Value{static_cast<float>(scale.top)};
+    }
+
+    // The members of a Printer that are not those of a drawing surface;
+    // false for the others.
+    [[nodiscard]] static bool printer_get(Interpreter& in, ControlObject& self,
+                                          const std::string& member,
+                                          std::vector<CallArgument>& arguments,
+                                          Value& result,
+                                          NativeFailure& failure) {
+        ui::PrinterDevice& device = *self.printer;
+        if (member == "devicename") {
+            result = Value{device.info().name};
+        } else if (member == "drivername") {
+            result = Value{device.info().driver};
+        } else if (member == "port") {
+            result = Value{device.info().port};
+        } else if (member == "hdc") {
+            result = Value{static_cast<Integer>(device.hdc())};
+        } else if (member == "page") {
+            result = Value{static_cast<Int16>(device.page())};
+        } else if (member == "width" || member == "height") {
+            result = Value{static_cast<Integer>(
+                std::lround(member == "width" ? device.paper_width()
+                                              : device.paper_height()))};
+        } else if (member == "twipsperpixelx") {
+            result = Value{static_cast<float>(1440.0 / device.dpi_x())};
+        } else if (member == "twipsperpixely") {
+            result = Value{static_cast<float>(1440.0 / device.dpi_y())};
+        } else if (const auto* setting = printer_setting(member)) {
+            const long value = device.setting(*setting);
+            result = member == "zoom" ? Value{static_cast<Integer>(value)}
+                                      : Value{static_cast<Int16>(value)};
+        } else if (member == "fontcount") {
+            result = Value{static_cast<Int16>(device.fonts().size())};
+        } else if (member == "fonts") {
+            const auto names = device.fonts();
+            const auto index = arguments.size() == 1U
+                                   ? whole_value(arguments[0].value)
+                                   : std::nullopt;
+            if (!index.has_value() || *index < 0 ||
+                static_cast<std::size_t>(*index) >= names.size()) {
+                failure = NativeFailure{381, "Invalid property array index"};
+                return true;
+            }
+            result = Value{names[static_cast<std::size_t>(*index)]};
+        } else if (member == "newpage") {
+            result = Value{Empty{}};
+            if (!device.new_page() || self.printer_failed) {
+                failure = NativeFailure{482, "Printer error"};
+            }
+            printer_home(self);
+        } else if (member == "enddoc") {
+            result = Value{Empty{}};
+            std::vector<std::string> echo;
+            const bool done = device.end_doc(echo);
+            // The virtual printer shows what it printed in the debug output.
+            for (const auto& line : echo) {
+                in.debug_output_ += "[Printer] " + line + "\n";
+            }
+            if (!done || std::exchange(self.printer_failed, false)) {
+                failure = NativeFailure{482, "Printer error"};
+            }
+            printer_home(self);
+        } else if (member == "killdoc") {
+            result = Value{Empty{}};
+            device.kill_doc();
+            self.printer_failed = false;
+            printer_home(self);
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    [[nodiscard]] static bool printer_put(ControlObject& self,
+                                          const std::string& member,
+                                          const Value& value,
+                                          NativeFailure& failure) {
+        ui::PrinterDevice& device = *self.printer;
+        if (const auto* setting = printer_setting(member)) {
+            const auto whole = whole_value(value);
+            if (!whole.has_value()) {
+                failure = NativeFailure{13, "Type mismatch"};
+            } else if (!device.set_setting(*setting, *whole)) {
+                failure = NativeFailure{380, "Invalid property value"};
+            }
+            return true;
+        }
+        if (member == "width" || member == "height") {
+            if (!is_number(value)) {
+                failure = NativeFailure{13, "Type mismatch"};
+                return true;
+            }
+            const double size = as_double(value);
+            if (!device.set_paper(
+                    member == "width" ? size : device.paper_width(),
+                    member == "height" ? size : device.paper_height())) {
+                failure = NativeFailure{380, "Invalid property value"};
+            }
+            return true;
+        }
+        if (member == "devicename" || member == "drivername" ||
+            member == "port" || member == "page" || member == "hdc" ||
+            member == "twipsperpixelx" || member == "twipsperpixely" ||
+            member == "fontcount") {
+            failure = NativeFailure{383, "Property is read-only"};
             return true;
         }
         return false;
@@ -3618,28 +3858,8 @@ struct FormSupport {
             runtime(in).host->arrange(self.window, mode);
             return true;
         }
-        if (member == "printform" && self.is_form &&
-            in.class_definitions_.contains("wfcprinter")) {
-            // The form's image goes to the virtual printer as a marker line.
-            const auto printer = in.find_variable("printer");
-            const auto* held = printer.value != nullptr
-                                   ? std::get_if<ObjectInstance>(printer.value)
-                                   : nullptr;
-            if (held != nullptr && held->data != nullptr) {
-                auto& document = held->data->fields.variables["mdoc"];
-                std::string spooled;
-                if (const auto* text = std::get_if<std::string>(&document)) {
-                    spooled = *text;
-                }
-                spooled +=
-                    "[form " + self.display_name + " " +
-                    std::to_string(static_cast<long>(client_width(self))) +
-                    "x" +
-                    std::to_string(static_cast<long>(client_height(self))) +
-                    " twips]\n";
-                document = Value{spooled};
-            }
-            return true;
+        if (member == "printform" && self.is_form) {
+            return print_form(in, self, failure);
         }
         if (member == "printform" || member == "arrange" ||
             member == "whatsthismode" || member == "showwhatsthis" ||
@@ -5514,6 +5734,11 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
     if (!FormSupport::touch(in, *this, failure)) {
         return true;
     }
+    if (printer != nullptr &&
+        FormSupport::printer_get(in, *this, member, arguments, result,
+                                 failure)) {
+        return true;
+    }
     if (is_form && g_native_hooks != nullptr) {
         if (const auto owner = self.lock();
             owner != nullptr && g_native_hooks->has(*owner, member)) {
@@ -5670,6 +5895,10 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
                         std::vector<CallArgument>& arguments,
                         const Value& value, NativeFailure& failure) {
     if (!FormSupport::touch(in, *this, failure)) {
+        return true;
+    }
+    if (printer != nullptr &&
+        FormSupport::printer_put(*this, member, value, failure)) {
         return true;
     }
     if (is_form && g_native_hooks != nullptr) {
@@ -7010,6 +7239,125 @@ Value Interpreter::form_active(const int what) {
 
 std::shared_ptr<NativeObject> make_forms_collection() {
     return std::make_shared<FormsCollection>();
+}
+
+namespace {
+
+// The printers `Printers` lists.
+[[nodiscard]] std::vector<ui::PrinterInfo> printer_list(Interpreter& in) {
+    if (FormSupport::system_printing(in)) {
+        return ui::system_printers();
+    }
+    return {ui::make_virtual_printer()->info()};
+}
+
+// A Printer object printing on `info` (the virtual printer when the system
+// cannot open it).
+[[nodiscard]] Value make_printer_object(Interpreter& in,
+                                        const ui::PrinterInfo& info) {
+    std::shared_ptr<ui::PrinterDevice> device;
+    if (FormSupport::system_printing(in)) {
+        device = ui::make_system_printer(info, FormSupport::printer_output());
+    }
+    if (device == nullptr) {
+        device = ui::make_virtual_printer();
+    }
+    device->set_document_name(FormSupport::document_name(in));
+    auto holder = std::make_shared<InstanceData>();
+    holder->class_name = "wfcnative";
+    auto object = std::make_shared<ControlObject>(
+        ui::find_control_class("Printer"), "Printer", -1L, false);
+    object->self = holder;
+    object->printer = std::move(device);
+    object->values["fontname"] = Value{std::string{"Arial"}};
+    object->values["fontsize"] = Value{8.25F};
+    object->values["fonttransparent"] = Value{true};
+    object->values["scalemode"] = Value{Int16{1}};
+    object->values["drawwidth"] = Value{Int16{1}};
+    object->values["drawmode"] = Value{Int16{13}};
+    object->values["fillstyle"] = Value{Int16{1}};
+    object->values["forecolor"] = Value{Integer{0}};
+    object->values["fillcolor"] = Value{Integer{0}};
+    object->values["currentx"] = Value{0.0F};
+    object->values["currenty"] = Value{0.0F};
+    object->values["trackdefault"] = Value{true};
+    holder->native = std::move(object);
+    return Value{ObjectInstance{std::move(holder)}};
+}
+
+// The `Printers` collection: a Printer object for each installed printer.
+class PrintersCollection final : public NativeObject {
+public:
+    [[nodiscard]] std::string type_name() const override { return "Printers"; }
+    [[nodiscard]] bool has_member(const std::string& member) const override {
+        return member == "count" || member == "item" || member == "_default";
+    }
+    [[nodiscard]] bool get(Interpreter& in, const std::string& member,
+                           std::vector<CallArgument>& arguments, Value& result,
+                           NativeFailure& failure) override {
+        fill(in);
+        if (member == "count") {
+            result = Value{static_cast<Integer>(printers_.size())};
+            return true;
+        }
+        if (member == "item" || member == "_default") {
+            const auto wanted = arguments.size() == 1U
+                                    ? whole_value(arguments[0].value)
+                                    : std::nullopt;
+            if (!wanted.has_value() || *wanted < 0 ||
+                static_cast<std::size_t>(*wanted) >= printers_.size()) {
+                failure = NativeFailure{9, "Subscript out of range"};
+                return true;
+            }
+            result = printers_[static_cast<std::size_t>(*wanted)];
+            return true;
+        }
+        return false;
+    }
+    [[nodiscard]] bool put(Interpreter&, const std::string&,
+                           std::vector<CallArgument>&, const Value&,
+                           NativeFailure&) override {
+        return false;
+    }
+    [[nodiscard]] bool enumerate(Interpreter& in,
+                                 std::vector<Value>& items) override {
+        fill(in);
+        items = printers_;
+        return true;
+    }
+
+private:
+    void fill(Interpreter& in) {
+        if (filled_) {
+            return;
+        }
+        filled_ = true;
+        for (const auto& info : printer_list(in)) {
+            printers_.push_back(make_printer_object(in, info));
+        }
+    }
+
+    bool filled_{false};
+    std::vector<Value> printers_;
+};
+
+}  // namespace
+
+Value make_default_printer(Interpreter& in) {
+    ui::PrinterInfo info = ui::make_virtual_printer()->info();
+    if (FormSupport::system_printing(in)) {
+        info = ui::PrinterInfo{ui::system_default_printer(), {}, {}};
+        for (const auto& known : ui::system_printers()) {
+            if (known.name == info.name) {
+                info = known;
+            }
+        }
+    }
+    return make_printer_object(in, info);
+}
+
+std::shared_ptr<NativeObject> make_printers_collection() {
+    return std::make_shared<PrintersCollection>();
 }
 
 namespace {

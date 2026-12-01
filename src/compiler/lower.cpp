@@ -6036,6 +6036,16 @@ private:
         if (value.type != VbType::object && value.type != VbType::variant) {
             fail("Set needs an object", statement.at);
         }
+        if (target.kind == ExprKind::name && !has_variable(target.text) &&
+            target.text == "printer" &&
+            options_.host_globals.contains(target.text)) {
+            // `Set Printer = Printers(i)`: the shared runtime's Printer.
+            EngineArgument argument;
+            argument.value = value;
+            static_cast<void>(emit_engine_statement(
+                "Set " + target.text + " = wfcarg0", {argument}, statement.at));
+            return;
+        }
         if (target.kind == ExprKind::member ||
             target.kind == ExprKind::member_call) {
             if (!is_record_place(*target.operands[0])) {

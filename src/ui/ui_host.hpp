@@ -116,6 +116,27 @@ struct FontDialogRequest {
     long color{0};
     long flags{0};
 };
+// The printer dialog (ShowPrinter, REQ-0321). The flags are the Common
+// Dialog's cdlPD values, which are PRINTDLG's.
+struct PrinterDialogRequest {
+    long flags{0};
+    long copies{1};
+    long from_page{0};
+    long to_page{0};
+    long min_page{0};
+    long max_page{0};
+    long orientation{1};
+    std::string device;  // the printer to show selected; empty: the default
+};
+struct PrinterDialogResult {
+    std::string device;
+    long flags{0};
+    long copies{1};
+    long from_page{0};
+    long to_page{0};
+    long orientation{1};
+    std::intptr_t hdc{0};  // with cdlPDReturnDC; the program owns it
+};
 
 struct CommonItem {
     std::string text;
@@ -345,6 +366,13 @@ public:
     }
     [[nodiscard]] virtual std::optional<FontDialogRequest> font_dialog(
         WindowId owner, const FontDialogRequest& request, bool& supported) {
+        static_cast<void>(owner);
+        static_cast<void>(request);
+        supported = false;
+        return std::nullopt;
+    }
+    [[nodiscard]] virtual std::optional<PrinterDialogResult> printer_dialog(
+        WindowId owner, const PrinterDialogRequest& request, bool& supported) {
         static_cast<void>(owner);
         static_cast<void>(request);
         supported = false;

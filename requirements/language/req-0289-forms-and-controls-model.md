@@ -172,13 +172,8 @@ implemented.
 
 ## Printer and Printers
 
-`Printer` is a virtual printer (`DeviceName` "WFC Virtual Printer", Letter paper,
-`Orientation`, `Copies`, `Page`, font properties, `TextWidth`/`TextHeight`
-estimates). `Printer.Print` accepts the full Print statement syntax and spools
-text; `NewPage` starts the next page; `EndDoc` writes the document to the
-Immediate output as `[Printer]` lines (with `-- new page --` markers) and
-`KillDoc` discards it. `Printers.Count` is 1 and `Printers(0)` is `Printer`.
-Graphics methods on the printer and `PrintForm` are not implemented in the Win32 host.
+`Printer` and `Printers` reach the Windows printers, or the virtual printer
+("WFC Virtual Printer") in headless and scripted runs; see REQ-0321.
 
 ## OLE drag and drop (headless model)
 
@@ -252,7 +247,7 @@ separately.
 
 ## Known limits (extended later in MP-0004)
 
-OLE drag and drop, printer graphics, `PrintForm`, and
+OLE drag and drop and
 MDI menu merging are not yet implemented.
 
 ## Verification

@@ -1,0 +1,22 @@
+Printer Printers 1 
+each WFC Virtual Printer WFCPRN FILE:
+ 12240  15840  12240  15840 
+ 2.4  2.4  0 
+inches 8.5  11 
+pixels 816  1056 
+user 0  100  200 
+text 400  240 
+after; 1220  1440 
+after line 0  1680 
+line 10  10 
+page 2  0  0 
+landscape 2  15840  12240 
+A4 9  11906  16838 
+custom 256  7200  16838 
+job 3  50  2  3 -1  1 
+bad orientation 380 Invalid property value
+bad copies 380 
+page is read-only 383 
+fontTrueArial 0 
+ended 1 
+set WFC Virtual PrinterFalse

@@ -119,8 +119,12 @@ target_sources(
     src/ui/control_tables.hpp
     src/ui/frm_parser.cpp
     src/ui/frm_parser.hpp
+    src/ui/gdi_draw.cpp
+    src/ui/gdi_draw.hpp
     src/ui/headless_host.cpp
     src/ui/headless_host.hpp
+    src/ui/printer_device.cpp
+    src/ui/printer_device.hpp
     src/ui/text_host.cpp
     src/ui/text_host.hpp
     src/ui/text_host_dialogs.cpp

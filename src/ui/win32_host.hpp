@@ -80,6 +80,9 @@ public:
     [[nodiscard]] std::optional<long> color_dialog(WindowId owner, long initial,
                                                    long flags,
                                                    bool& supported) override;
+    [[nodiscard]] std::optional<PrinterDialogResult> printer_dialog(
+        WindowId owner, const PrinterDialogRequest& request,
+        bool& supported) override;
     [[nodiscard]] std::optional<FontDialogRequest> font_dialog(
         WindowId owner, const FontDialogRequest& request,
         bool& supported) override;

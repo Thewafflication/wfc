@@ -84,8 +84,22 @@ VariableLookup Interpreter::find_variable_raw(const std::string& name) {
         module.object_variables.insert(name);
         return {&module.variables.at(name), &module};
     }
+    if (name == "printer" || name == "printers") {
+        // The default printer and the installed printers (REQ-0321).
+        Value created =
+            name == "printer" ? make_default_printer(*this) : Value{Nothing{}};
+        if (name == "printers") {
+            auto data = std::make_shared<InstanceData>();
+            data->class_name = "wfcnative";
+            data->native = make_printers_collection();
+            created = Value{ObjectInstance{std::move(data)}};
+        }
+        module.variables.emplace(name, std::move(created));
+        module.object_variables.insert(name);
+        return {&module.variables.at(name), &module};
+    }
     if ((name == "app" || name == "clipboard" || name == "screen" ||
-         name == "printer" || name == "printers" || name == "licenses") &&
+         name == "licenses") &&
         class_definitions_.contains("wfc" + name)) {
         // The global service objects: predeclared instances of built-in
         // classes, created on first use unless the program declares its own.

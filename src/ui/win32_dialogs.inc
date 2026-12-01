@@ -95,3 +95,95 @@ std::optional<FontDialogRequest> Win32Host::font_dialog(
     result.color = static_cast<long>(dialog.rgbColors);
     return result;
 }
+
+// The Print dialog (ShowPrinter, REQ-0321): the program's printer shown
+// selected, the chosen printer and settings returned.
+std::optional<PrinterDialogResult> Win32Host::printer_dialog(
+    const WindowId owner, const PrinterDialogRequest& request,
+    bool& supported) {
+    supported = true;
+    const auto* entry = find(owner);
+    PRINTDLGW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = entry != nullptr ? entry->hwnd : nullptr;
+    // Hooks and templates need a module of the program's: never passed.
+    constexpr DWORD kCustom =
+        PD_ENABLEPRINTHOOK | PD_ENABLESETUPHOOK | PD_ENABLEPRINTTEMPLATE |
+        PD_ENABLESETUPTEMPLATE | PD_ENABLEPRINTTEMPLATEHANDLE |
+        PD_ENABLESETUPTEMPLATEHANDLE;
+    dialog.Flags = static_cast<DWORD>(request.flags) & ~kCustom;
+    dialog.nCopies = static_cast<WORD>(std::max(request.copies, 1L));
+    dialog.nFromPage = static_cast<WORD>(request.from_page);
+    dialog.nToPage = static_cast<WORD>(request.to_page);
+    dialog.nMinPage = static_cast<WORD>(request.min_page);
+    dialog.nMaxPage = static_cast<WORD>(
+        request.max_page > 0 ? request.max_page : 0xFFFF);
+    if (!request.device.empty()) {
+        // DEVNAMES and a DEVMODE naming the printer select it.
+        const std::wstring device = widen(request.device);
+        const std::size_t chars = device.size() + 1U;
+        dialog.hDevNames = GlobalAlloc(
+            GMEM_MOVEABLE | GMEM_ZEROINIT,
+            sizeof(DEVNAMES) + (chars + 2U) * sizeof(wchar_t));
+        if (dialog.hDevNames != nullptr) {
+            auto* names = static_cast<DEVNAMES*>(GlobalLock(dialog.hDevNames));
+            auto* text = reinterpret_cast<wchar_t*>(names + 1);
+            const auto base = static_cast<WORD>(sizeof(DEVNAMES) /
+                                                sizeof(wchar_t));
+            names->wDriverOffset = static_cast<WORD>(base + chars);
+            names->wDeviceOffset = base;
+            names->wOutputOffset = static_cast<WORD>(base + chars + 1U);
+            std::copy(device.begin(), device.end(), text);
+            GlobalUnlock(dialog.hDevNames);
+        }
+        dialog.hDevMode =
+            GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(DEVMODEW));
+        if (dialog.hDevMode != nullptr) {
+            auto* mode = static_cast<DEVMODEW*>(GlobalLock(dialog.hDevMode));
+            std::copy_n(device.begin(),
+                        std::min<std::size_t>(device.size(), CCHDEVICENAME - 1),
+                        mode->dmDeviceName);
+            mode->dmSpecVersion = DM_SPECVERSION;
+            mode->dmSize = sizeof(DEVMODEW);
+            mode->dmFields = DM_ORIENTATION | DM_COPIES;
+            mode->dmOrientation = static_cast<short>(request.orientation);
+            mode->dmCopies = static_cast<short>(std::max(request.copies, 1L));
+            GlobalUnlock(dialog.hDevMode);
+        }
+    }
+    const BOOL accepted = PrintDlgW(&dialog);
+    std::optional<PrinterDialogResult> result;
+    if (accepted != FALSE) {
+        result.emplace();
+        result->flags = static_cast<long>(dialog.Flags);
+        result->copies = dialog.nCopies;
+        result->from_page = dialog.nFromPage;
+        result->to_page = dialog.nToPage;
+        result->hdc = reinterpret_cast<std::intptr_t>(dialog.hDC);
+        if (dialog.hDevNames != nullptr) {
+            const auto* names =
+                static_cast<const DEVNAMES*>(GlobalLock(dialog.hDevNames));
+            result->device = narrow(std::wstring(
+                reinterpret_cast<const wchar_t*>(names) + names->wDeviceOffset));
+            GlobalUnlock(dialog.hDevNames);
+        }
+        if (dialog.hDevMode != nullptr) {
+            const auto* mode =
+                static_cast<const DEVMODEW*>(GlobalLock(dialog.hDevMode));
+            if ((mode->dmFields & DM_ORIENTATION) != 0) {
+                result->orientation = mode->dmOrientation;
+            }
+            if ((mode->dmFields & DM_COPIES) != 0) {
+                result->copies = std::max<long>(result->copies, mode->dmCopies);
+            }
+            GlobalUnlock(dialog.hDevMode);
+        }
+    }
+    if (dialog.hDevNames != nullptr) {
+        GlobalFree(dialog.hDevNames);
+    }
+    if (dialog.hDevMode != nullptr) {
+        GlobalFree(dialog.hDevMode);
+    }
+    return result;
+}

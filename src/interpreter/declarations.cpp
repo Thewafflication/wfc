@@ -1624,11 +1624,6 @@ void Interpreter::scan_builtin_classes() {
             class_sources_.push_back({"PropertyBag", kPropertyBagSource});
         }
     }
-    if (any_source_mentions("printer", true) ||
-        any_source_mentions("printers", true)) {
-        class_sources_.push_back({"WfcPrinter", kPrinterSource});
-        class_sources_.push_back({"WfcPrinters", kPrintersSource});
-    }
     if (needs_object("screen")) {
         class_sources_.push_back({"WfcScreen", kScreenSource});
     }

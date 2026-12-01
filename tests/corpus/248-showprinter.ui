@@ -1,0 +1,5 @@
+answer printer WFC Virtual Printer,3,2
+answer printer cancel
+answer printer No Such Printer
+click Form1.Command1
+close Form1

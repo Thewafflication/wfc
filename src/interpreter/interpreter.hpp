@@ -397,6 +397,11 @@ struct NativeObject {
 // The global `Forms` collection of loaded forms (forms.cpp).
 [[nodiscard]] std::shared_ptr<NativeObject> make_forms_collection();
 
+// The global `Printer` (the default printer) and `Printers` objects
+// (REQ-0321; forms.cpp).
+[[nodiscard]] Value make_default_printer(Interpreter& in);
+[[nodiscard]] std::shared_ptr<NativeObject> make_printers_collection();
+
 // A live COM Automation object (an `IDispatch`), held by an instance created
 // with `CreateObject`/`GetObject` or returned by one (REQ-0286).
 struct ComObject {
@@ -2049,7 +2054,6 @@ private:
     // The surface the Print statement being parsed draws on, or null for the
     // console.
     InstanceData* print_surface_{nullptr};
-    InstanceData* printer_target_{nullptr};
     // The next scripted answer for a `msgbox` or `inputbox` dialog.
     [[nodiscard]] std::optional<std::string> form_dialog_answer(
         const std::string& kind);
