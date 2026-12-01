@@ -251,8 +251,10 @@ wrapper_registry() {
     SafeArrayGetVartype(array, &element_type);
     const UINT dimensions = SafeArrayGetDim(array);
     ArrayValue result{};
-    result.is_variant_element = true;
-    result.element_type_index = Value{Empty{}}.index();
+    // SAFEARRAY(VT_UI1) comes back as a Byte(); anything else as Variants.
+    result.is_variant_element = element_type != VT_UI1;
+    result.element_type_index =
+        element_type == VT_UI1 ? Value{Byte{}}.index() : Value{Empty{}}.index();
     std::vector<std::pair<LONG, LONG>> bounds;
     std::size_t total = 1U;
     for (UINT d = 1; d <= dimensions; ++d) {
@@ -517,25 +519,37 @@ wrapper_registry() {
                 lows[d] = low;
             }
         }
+        // A Byte() goes as SAFEARRAY(VT_UI1), the binary data of COM.
+        const bool bytes = !array->is_variant_element &&
+                           !array->is_object_element &&
+                           array->element_type_index == Value{Byte{}}.index();
+        const auto element_type =
+            static_cast<VARTYPE>(bytes ? VT_UI1 : VT_VARIANT);
         SAFEARRAY* created = SafeArrayCreate(
-            VT_VARIANT, static_cast<UINT>(dimensions), bounds.data());
+            element_type, static_cast<UINT>(dimensions), bounds.data());
         if (created == nullptr) {
             return false;
         }
         std::vector<LONG> position = lows;
         for (const auto& element : array->elements) {
-            VARIANT converted;
-            if (!value_to_variant(element, converted)) {
-                VariantClear(&converted);
-                SafeArrayDestroy(created);
-                return false;
-            }
             std::vector<LONG> api_index(dimensions);
             for (std::size_t d = 0; d < dimensions; ++d) {
                 api_index[dimensions - 1U - d] = position[d];
             }
-            SafeArrayPutElement(created, api_index.data(), &converted);
-            VariantClear(&converted);
+            if (bytes) {
+                const auto* held = std::get_if<Byte>(&element);
+                Byte one = held != nullptr ? *held : Byte{};
+                SafeArrayPutElement(created, api_index.data(), &one);
+            } else {
+                VARIANT converted;
+                if (!value_to_variant(element, converted)) {
+                    VariantClear(&converted);
+                    SafeArrayDestroy(created);
+                    return false;
+                }
+                SafeArrayPutElement(created, api_index.data(), &converted);
+                VariantClear(&converted);
+            }
             for (std::size_t d = dimensions; d-- > 0U;) {
                 const LONG high =
                     array->dimensions.empty()
@@ -549,7 +563,7 @@ wrapper_registry() {
                 position[d] = lows[d];
             }
         }
-        out.vt = VT_ARRAY | VT_VARIANT;
+        out.vt = static_cast<VARTYPE>(VT_ARRAY | element_type);
         out.parray = created;
         return true;
     }
