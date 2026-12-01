@@ -1449,6 +1449,14 @@ std::optional<Value> Interpreter::parse_member_access_after_dot(
                 } else if (std::holds_alternative<ArrayValue>(*held)) {
                     return parse_array_index(*held);
                 }
+                if (!execute_) {
+                    // A not-taken branch: the getter returned only a
+                    // placeholder, so parse through the parentheses.
+                    if (!parse_call_argument_list().has_value()) {
+                        return std::nullopt;
+                    }
+                    return Value{Empty{}};
+                }
                 set_error("WFC0135", "unknown member", member_offset);
                 return std::nullopt;
             }
