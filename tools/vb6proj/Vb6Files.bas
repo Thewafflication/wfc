@@ -60,9 +60,8 @@ End Type
 ' ---------------------------------------------------------------------------
 ' Bytes and numbers
 
-' The bytes of the file read last. They live here rather than being passed
-' around: wfc copies an array argument on every call. (wfc's compiler
-' cannot Get into an array yet, so wfc runs this program interpreted.)
+' The bytes of the file read last, for ByteAt, WordAt, DWordAt and the
+' readers.
 Private buffer() As Byte
 
 ' Reads a whole file into the buffer that ByteAt, WordAt and the readers

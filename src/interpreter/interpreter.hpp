@@ -470,6 +470,9 @@ struct CallArgument {
     // way of handing a buffer to the API: `Call F(bytes(0), n)`).
     ArrayValue* element_array{};
     std::size_t element_index{};
+    // A whole array variable passed without a copy: `value` is empty and
+    // the elements are still in *byref_target (see parse_call_argument).
+    bool lent_array{};
 };
 
 // What a native program gives the forms of the engine: the code of a form is
@@ -1709,7 +1712,11 @@ private:
     // a possible ByRef target; anything else (a literal, an operator
     // expression, `Not x`, `arr(i)`, an intrinsic/procedure call, ...)
     // parses as an ordinary expression with no write-back target.
-    [[nodiscard]] std::optional<CallArgument> parse_call_argument();
+    // With `defer_arrays`, a bare array variable is not copied: the
+    // argument names it (lent_array) and invoke_definition lends it to a
+    // ByRef array parameter or copies it then.
+    [[nodiscard]] std::optional<CallArgument> parse_call_argument(
+        bool defer_arrays = false);
 
     // Runs statements from the current offset_ until reaching `body_end`
     // (a procedure's own "End Sub"/"End Function" position, as recorded by
@@ -2517,6 +2524,20 @@ private:
     std::deque<std::string> udt_sources_;
     std::vector<std::string> udt_names_;
     bool bare_call_arguments_{};
+    // The next parse_call_argument_list is for a procedure of the program:
+    // bare array arguments are left where they are (see lent_array).
+    bool defer_array_arguments_{};
+    // Arrays lent to a ByRef array parameter while the procedure runs: the
+    // caller's variable (empty meanwhile) and the parameter that holds the
+    // elements. A lookup of the caller's variable reaches the parameter.
+    // An alias is a second parameter given the same array: it reaches the
+    // first and gives nothing back.
+    struct LentArray {
+        Value* variable{};
+        Value* parameter{};
+        bool alias{};
+    };
+    std::vector<LentArray> lent_arrays_;
     bool udt_array_{};
     std::size_t fixed_string_length_{};
     std::optional<Value> app_instance_;

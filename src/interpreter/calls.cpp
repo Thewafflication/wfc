@@ -229,7 +229,8 @@ std::optional<Value> Interpreter::instantiate_class(
     return Value{ObjectInstance{std::move(instance)}};
 }
 
-std::optional<CallArgument> Interpreter::parse_call_argument() {
+std::optional<CallArgument> Interpreter::parse_call_argument(
+    const bool defer_arrays) {
     skip_horizontal_whitespace();
     if (!at_end() && is_identifier_start(current())) {
         // `name:=value`
@@ -240,7 +241,7 @@ std::optional<CallArgument> Interpreter::parse_call_argument() {
         if (argument_name.has_value() && name_type_character == '\0' &&
             !at_end() && current() == ':' && peek(1) == '=') {
             offset_ += 2;
-            auto named = parse_call_argument();
+            auto named = parse_call_argument(defer_arrays);
             if (named.has_value()) {
                 named->name = std::move(*argument_name);
             }
@@ -253,6 +254,21 @@ std::optional<CallArgument> Interpreter::parse_call_argument() {
         char type_character{};
         auto identifier = parse_identifier(&type_character);
         skip_horizontal_whitespace();
+        if (identifier.has_value() && !at_end() && current() == '(') {
+            // `F(bytes())`: the whole array, as `F(bytes)`.
+            std::size_t look = offset_ + 1U;
+            while (look < source_.size() &&
+                   (source_[look] == ' ' || source_[look] == '\t')) {
+                ++look;
+            }
+            const auto variable = find_variable(*identifier);
+            if (look < source_.size() && source_[look] == ')' &&
+                variable.value != nullptr &&
+                std::holds_alternative<ArrayValue>(*variable.value)) {
+                offset_ = look + 1U;
+                skip_horizontal_whitespace();
+            }
+        }
         const bool bare_candidate =
             type_character == '\0' &&
             (at_end() || current() == ',' || current() == ')' ||
@@ -265,6 +281,13 @@ std::optional<CallArgument> Interpreter::parse_call_argument() {
                 // A fixed-length String goes to a procedure as a copy: what
                 // the procedure does to it does not come back.
                 return CallArgument{*variable.value, nullptr};
+            }
+            if (variable.value != nullptr && defer_arrays && execute_ &&
+                std::holds_alternative<ArrayValue>(*variable.value)) {
+                // Not copied: a ByRef array parameter borrows the elements.
+                CallArgument lent{Value{Empty{}}, variable.value};
+                lent.lent_array = true;
+                return lent;
             }
             if (variable.value != nullptr) {
                 CallArgument bare{*variable.value, variable.value};
@@ -347,6 +370,8 @@ Interpreter::parse_call_argument_list() {
     // REQ-0243: `Name a, b` / `obj.Method a, b` (no parentheses).
     const bool bare_arguments = bare_call_arguments_;
     bare_call_arguments_ = false;
+    const bool defer_arrays = defer_array_arguments_;
+    defer_array_arguments_ = false;
     skip_horizontal_whitespace();
     if (bare_arguments) {
         std::vector<CallArgument> arguments;
@@ -357,7 +382,7 @@ Interpreter::parse_call_argument_list() {
                 argument = CallArgument{Value{Empty{}}, nullptr,
                                         true};  // omitted slot
             } else {
-                argument = parse_call_argument();
+                argument = parse_call_argument(defer_arrays);
             }
             if (!argument.has_value()) {
                 return std::nullopt;
@@ -382,7 +407,7 @@ Interpreter::parse_call_argument_list() {
             if (!at_end() && (current() == ',' || current() == ')')) {
                 argument = CallArgument{Value{Empty{}}, nullptr, true};
             } else {
-                argument = parse_call_argument();
+                argument = parse_call_argument(defer_arrays);
             }
             if (!argument.has_value()) {
                 return std::nullopt;
@@ -410,6 +435,15 @@ std::optional<Value> Interpreter::invoke_definition(
     // range rather than a fixed number; a trailing ParamArray removes
     // the upper bound entirely (every argument from its position
     // onward is collected into it, including zero of them).
+    const auto copy_lent = [](CallArgument& argument) {
+        if (argument.lent_array) {
+            argument.value = *argument.byref_target;
+            argument.lent_array = false;
+        }
+    };
+    if (definition.is_external || !execute_) {
+        std::for_each(arguments.begin(), arguments.end(), copy_lent);
+    }
     if (definition.is_external) {
         if (!execute_) {
             return Value{Empty{}};
@@ -529,6 +563,20 @@ std::optional<Value> Interpreter::invoke_definition(
         !parameters.empty() && parameters.back().is_param_array;
     const std::size_t fixed_and_optional_count =
         has_param_array ? parameters.size() - 1U : parameters.size();
+    // A whole array lent to a ByRef array parameter is moved there, not
+    // copied; anything else gets a copy of it as before.
+    for (std::size_t index = 0U; index < arguments.size(); ++index) {
+        auto& argument = arguments[index];
+        if (!argument.lent_array) {
+            continue;
+        }
+        const bool lendable = index < fixed_and_optional_count &&
+                              parameters[index].is_array_parameter &&
+                              !parameters[index].by_val;
+        if (!lendable) {
+            copy_lent(argument);
+        }
+    }
     std::size_t required_count = fixed_and_optional_count;
     for (std::size_t index = 0U; index < fixed_and_optional_count; ++index) {
         if (parameters[index].is_optional) {
@@ -684,7 +732,8 @@ std::optional<Value> Interpreter::invoke_definition(
             continue;
         }
         if (parameter.is_array_parameter) {
-            const auto* array = std::get_if<ArrayValue>(&argument.value);
+            const auto* array = std::get_if<ArrayValue>(
+                argument.lent_array ? argument.byref_target : &argument.value);
             // REQ-0215: a Variant-/Object-element array parameter
             // matches only an argument array of that same element
             // kind (never a fixed-scalar-typed one, and vice versa);
@@ -708,7 +757,7 @@ std::optional<Value> Interpreter::invoke_definition(
             }
             // An array that is not a variable (a function result such as
             // `Show Split(s)`) is a temporary the procedure may change
-            // freely.
+            // freely. A lent array moves in once the frame is in place.
             frame.variables.emplace(parameter.name, std::move(argument.value));
             continue;
         }
@@ -832,6 +881,28 @@ std::optional<Value> Interpreter::invoke_definition(
     }
 
     scopes_.push_back(std::move(frame));
+    const std::size_t lent_before = lent_arrays_.size();
+    for (std::size_t index = 0U;
+         index < std::min(arguments.size(), fixed_and_optional_count);
+         ++index) {
+        if (!arguments[index].lent_array) {
+            continue;
+        }
+        Value& slot = scopes_.back().variables.at(parameters[index].name);
+        const auto earlier = std::find_if(
+            lent_arrays_.begin() + static_cast<std::ptrdiff_t>(lent_before),
+            lent_arrays_.end(), [&](const LentArray& lent) {
+                return lent.variable == arguments[index].byref_target;
+            });
+        if (earlier != lent_arrays_.end()) {
+            // The same array given twice: this parameter is the other one.
+            lent_arrays_.push_back(LentArray{&slot, earlier->parameter, true});
+            continue;
+        }
+        slot = std::move(*arguments[index].byref_target);
+        lent_arrays_.push_back(
+            LentArray{arguments[index].byref_target, &slot, false});
+    }
     if (instance != nullptr) {
         instance_scopes_.push_back(instance);
     }
@@ -860,6 +931,14 @@ std::optional<Value> Interpreter::invoke_definition(
     const bool ran_ok = run_procedure_body(definition.body_end);
     if (debug_hook_ != nullptr) {
         debug_hook_->leave();
+    }
+    // The lent arrays go back to the caller's variables, changed or not.
+    while (lent_arrays_.size() > lent_before) {
+        const auto& lent = lent_arrays_.back();
+        if (!lent.alias) {
+            *lent.variable = std::move(*lent.parameter);
+        }
+        lent_arrays_.pop_back();
     }
     erl_ = saved_erl;
     variant_operand_seen_ = saved_variant_operand;
@@ -915,6 +994,7 @@ std::optional<Value> Interpreter::invoke_definition(
              ++index) {
             const auto& parameter = parameters[index];
             if (parameter.by_val || arguments[index].byref_target == nullptr ||
+                arguments[index].lent_array ||
                 (parameter.is_variant && arguments[index].typed_target)) {
                 continue;
             }
@@ -985,6 +1065,7 @@ std::optional<Value> Interpreter::invoke_definition(
             continue;
         }
         if (!parameter.by_val && arguments[index].byref_target != nullptr &&
+            !arguments[index].lent_array &&
             !(parameter.is_variant && arguments[index].typed_target)) {
             // REQ-0228: an object-typed ByRef parameter makes this
             // write-back reachable for an ObjectInstance for the first
@@ -1081,6 +1162,7 @@ std::optional<Value> Interpreter::call_procedure(
                   identifier_offset);
         return std::nullopt;
     }
+    defer_array_arguments_ = true;
     auto arguments = parse_call_argument_list();
     if (!arguments.has_value()) {
         return std::nullopt;
@@ -1202,6 +1284,7 @@ std::optional<Value> Interpreter::call_class_method(
                   member_offset);
         return std::nullopt;
     }
+    defer_array_arguments_ = true;
     auto arguments = parse_call_argument_list();
     if (!arguments.has_value()) {
         return std::nullopt;

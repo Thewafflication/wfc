@@ -71,14 +71,17 @@ records) and `src/interpreter/resources.cpp` (`.res`).
 
 ## Consequences
 
-- wfc runs vb6proj interpreted. The compiler can't `Get` into an array yet
-  (`lower.cpp`: "this variable cannot be read from a file here"), so wfc
-  falls back to the interpreter by itself, and `wfc build` carries the
-  project for the interpreter.
+- wfc compiles vb6proj to machine code. Slice 1 ran interpreted: the
+  compiler could not `Get` into an array ("this variable cannot be read from
+  a file here"), so wfc fell back to the interpreter. Since 2026-12-02 it
+  reads a whole array (corpus 250), and `wfc tools/vb6proj/vb6proj.vbp`
+  runs native code.
 - vb6proj keeps the bytes of the file it reads in one module-level array
-  (`ByteAt`, `WordAt`, `DWordAt`), never passing them as an argument. wfc
-  copies an array argument on every call: 8 ms per call for a 34 KB
-  `Byte` array in the 0.8.31 release.
+  (`ByteAt`, `WordAt`, `DWordAt`). In slice 1 wfc's interpreter copied an
+  array passed ByRef on every call (8 ms per call for a 34 KB `Byte` array
+  in the 0.8.31 release, 3-5 ms in 0.9.0); native code never did, but
+  vb6proj ran interpreted. Since 2026-12-02 the interpreter lends the
+  array to the parameter (0.01 ms per call, corpus 254).
 - `wfc <project>` runs a project in the project's folder, so arguments
   given to `wfc tools/vb6proj/vb6proj.vbp -- ...` must be full paths. A
   built `vb6proj.exe` takes relative paths.

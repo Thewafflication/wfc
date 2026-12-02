@@ -29,6 +29,13 @@ bool Interpreter::in_procedure() const noexcept {
 
 VariableLookup Interpreter::find_variable(const std::string& name) {
     auto found = find_variable_raw(name);
+    // An array lent to a ByRef parameter is reached where it is now.
+    // Oldest first: an array lent on again is reached in the latest callee.
+    for (const auto& lent : lent_arrays_) {
+        if (lent.variable == found.value) {
+            found.value = lent.parameter;
+        }
+    }
     if (found.value != nullptr && execute_ &&
         !found.scope->auto_new_variables.empty() &&
         found.scope->auto_new_variables.contains(name) &&
