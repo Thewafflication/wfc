@@ -431,6 +431,10 @@ public:
     // Dispatches queued system messages without delivering events to the
     // caller (they stay queued), so painting is up to date.
     virtual void pump() {}
+    // Paints what needs painting and takes no input (ADR-0013): a debugger
+    // calls it while the program is stopped, as VB6's break mode leaves the
+    // forms drawn but deaf.
+    virtual void repaint() {}
     // Saves an image of the window (with its child controls) as a PNG file;
     // false when the host cannot (the headless host has no pixels).
     [[nodiscard]] virtual bool capture(WindowId window,

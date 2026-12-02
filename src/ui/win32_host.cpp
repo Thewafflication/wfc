@@ -2129,6 +2129,15 @@ void Win32Host::arrange(const WindowId mdi_form, const long mode) {
     }
 }
 
+void Win32Host::repaint() {
+    // Only the paint messages: the windows paint from their persistent
+    // surfaces and the controls draw themselves; clicks and keys wait.
+    MSG message;
+    while (PeekMessageW(&message, nullptr, WM_PAINT, WM_PAINT, PM_REMOVE)) {
+        DispatchMessageW(&message);
+    }
+}
+
 void Win32Host::pump() {
     MSG message;
     while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {

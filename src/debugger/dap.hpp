@@ -2,6 +2,7 @@
 // (ADR-0013), so VS Code and other DAP clients can debug a program.
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <iosfwd>
@@ -30,6 +31,10 @@ public:
     // The next request; with `wait`, blocks for it. nullopt when there is
     // none (or the input ended).
     std::optional<Json> next(bool wait);
+    // The next request, waiting at most `timeout`; nullopt when none came
+    // (`closed()` says whether the input ended).
+    std::optional<Json> next_for(std::chrono::milliseconds timeout);
+    [[nodiscard]] bool closed();
     // The command of the next request without taking it; empty when none.
     [[nodiscard]] std::string peek();
     // Waits for the first request with this command, leaving the others in

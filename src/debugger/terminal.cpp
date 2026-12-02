@@ -1,8 +1,10 @@
 #include "terminal.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <future>
 #include <initializer_list>
 #include <istream>
 #include <ostream>
@@ -70,11 +72,25 @@ Terminal::Terminal(const LoadedProject& project, std::istream& in,
                    std::ostream& out, const bool prompt)
     : Session(project), in_(in), out_(out), prompt_(prompt) {}
 
-bool Terminal::read_command(std::string& line) {
+bool Terminal::read_command(std::string& line,
+                            detail::Interpreter* const interpreter) {
     if (prompt_) {
         out_ << "(wfc) " << std::flush;
     }
-    if (!std::getline(in_, line)) {
+    bool read = false;
+    if (interpreter != nullptr && interpreter->debug_has_windows()) {
+        auto pending = std::async(std::launch::async, [&] {
+            return static_cast<bool>(std::getline(in_, line));
+        });
+        while (pending.wait_for(std::chrono::milliseconds(50)) !=
+               std::future_status::ready) {
+            interpreter->debug_repaint();
+        }
+        read = pending.get();
+    } else {
+        read = static_cast<bool>(std::getline(in_, line));
+    }
+    if (!read) {
         quit_ = true;
         return false;
     }
@@ -463,7 +479,7 @@ Resume Terminal::stopped(detail::Interpreter& interpreter, const Stop& stop) {
     }
     show_displays(interpreter, frame);
     std::string line;
-    while (read_command(line)) {
+    while (read_command(line, &interpreter)) {
         if (line.empty()) {
             continue;
         }

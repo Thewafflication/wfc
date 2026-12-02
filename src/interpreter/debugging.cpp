@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdlib>
 
+#include "forms.hpp"
 #include "interpreter.hpp"
 
 namespace wfc::detail {
@@ -628,6 +629,21 @@ std::vector<DebugVariable> Interpreter::debug_children(
         }
     }
     return children;
+}
+
+}  // namespace wfc::detail
+
+namespace wfc::detail {
+
+bool Interpreter::debug_has_windows() const {
+    return forms_ != nullptr && forms_->host != nullptr &&
+           forms_->headless == nullptr;
+}
+
+void Interpreter::debug_repaint() {
+    if (debug_has_windows()) {
+        forms_->host->repaint();
+    }
 }
 
 }  // namespace wfc::detail

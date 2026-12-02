@@ -2,8 +2,8 @@
 
 **Content type:** Architecture decision record
 
-**Status:** Accepted by the owner (2026-11-30); phase 1 (interpreter) done
-except repainting Win32/text forms at a stop; phase 2 (native PDB):
+**Status:** Accepted by the owner (2026-11-30); phase 1 (interpreter)
+done; phase 2 (native PDB):
 lines, procedures, locals, types and module variables done (x64, x86,
 ARM64)
 
@@ -410,6 +410,16 @@ This section lists each landed step and what is left.
   frames; `TC-ADR0013-build-pdb` now runs on every architecture in GitHub
   Actions. Not checked here: running x86 and ARM64 code from the DLL and
   unwinding ARM64 frames, which only the GitHub Actions runners do.
+- **Phase 1, step 7 (2026-12-02).** Forms repaint at a stop. `UiHost`
+  has `repaint()`: the Win32 host dispatches only `WM_PAINT` (each window
+  paints from its persistent surface and the controls draw themselves; no
+  VB code runs, and clicks and keys stay queued until the program goes on),
+  as VB6's break mode leaves the forms drawn but deaf. While stopped, the
+  terminal reads the command on a thread and the DAP server waits for
+  requests in 50 ms steps, calling `repaint()` in between. Text-mode forms
+  need nothing: the console keeps its contents. Test: the Win32 host test
+  paints an invalidated form with `repaint()` and finds a posted key still
+  queued.
 - **Owner's decision (2026-12-01):** `wfc debug` does not drive native
   programs for now. Native programs are debugged with Visual Studio,
   WinDbg or cdb and the PDB of `wfc build --pdb`; `wfc debug` stays on the

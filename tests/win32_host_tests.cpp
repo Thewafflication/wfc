@@ -77,6 +77,19 @@ int main() {
     expect(host.text(button) == "Go", "caption round trip");
     expect(host.bounds(button).width == 1200, "bounds round trip");
 
+    // repaint (ADR-0013) paints and leaves input waiting: a key posted to the
+    // form is still in the queue afterwards.
+    InvalidateRect(host.handle_of(form), nullptr, TRUE);
+    PostMessageW(host.handle_of(form), WM_KEYDOWN, VK_SPACE, 0);
+    host.repaint();
+    MSG waiting;
+    expect(PeekMessageW(&waiting, host.handle_of(form), WM_KEYDOWN, WM_KEYDOWN,
+                        PM_NOREMOVE) != FALSE,
+           "repaint leaves input queued");
+    expect(GetUpdateRect(host.handle_of(form), nullptr, FALSE) == FALSE,
+           "repaint paints the invalid form");
+    host.pump();
+
     UiEvent event;
     SendMessageW(host.handle_of(button), BM_CLICK, 0, 0);
     expect(wait_for(host, "Click", event) && event.window == button,

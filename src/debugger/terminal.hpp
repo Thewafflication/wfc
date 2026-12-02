@@ -26,8 +26,10 @@ protected:
     void program_output(std::string_view text, bool debug) override;
 
 private:
-    // A command read; false at the end of the input.
-    bool read_command(std::string& line);
+    // A command read; false at the end of the input. With `interpreter`,
+    // the program's windows keep painting while the command is typed.
+    bool read_command(std::string& line,
+                      detail::Interpreter* interpreter = nullptr);
     // Commands that mean the same before the run and at a stop; false when
     // the verb is not one of them.
     bool common_command(const std::string& verb, const std::string& rest);

@@ -108,6 +108,24 @@ std::optional<Json> DapConnection::next(const bool wait) {
     return message;
 }
 
+std::optional<Json> DapConnection::next_for(
+    const std::chrono::milliseconds timeout) {
+    std::unique_lock lock(mutex_);
+    arrived_.wait_for(lock, timeout,
+                      [this] { return !queue_.empty() || closed_; });
+    if (queue_.empty()) {
+        return std::nullopt;
+    }
+    auto message = std::move(queue_.front());
+    queue_.pop_front();
+    return message;
+}
+
+bool DapConnection::closed() {
+    const std::lock_guard lock(mutex_);
+    return closed_ && queue_.empty();
+}
+
 std::string DapConnection::peek() {
     const std::lock_guard lock(mutex_);
     return queue_.empty() ? std::string{}
@@ -558,7 +576,21 @@ Resume DapServer::stopped(detail::Interpreter& interpreter, const Stop& stop) {
         body.set("hitBreakpointIds", Json::array().push(stop.breakpoint.id));
     }
     connection_.event("stopped", std::move(body));
-    while (auto request = connection_.next(true)) {
+    // The requests of the stop; the program's windows keep painting while
+    // none comes.
+    const auto next = [&]() -> std::optional<Json> {
+        while (true) {
+            if (auto request =
+                    connection_.next_for(std::chrono::milliseconds(50))) {
+                return request;
+            }
+            if (connection_.closed()) {
+                return std::nullopt;
+            }
+            interpreter.debug_repaint();
+        }
+    };
+    while (auto request = next()) {
         const auto& command = (*request)["command"].as_string();
         const auto resume = [&](const Resume mode) {
             auto answer = Json::object();

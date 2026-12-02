@@ -679,6 +679,10 @@ public:
     [[nodiscard]] std::vector<DebugVariable> debug_locals(
         const DebugFrame& frame) const;
     [[nodiscard]] std::vector<DebugVariable> debug_module_variables() const;
+    // The program's forms are in windows that need painting while it is
+    // stopped; debug_repaint paints them (no input is taken).
+    [[nodiscard]] bool debug_has_windows() const;
+    void debug_repaint();
     // The fields or elements of the value of `root` in `frame`, reached
     // through `steps` (members' `step`s); empty when it has none.
     [[nodiscard]] std::vector<DebugVariable> debug_children(
