@@ -1,0 +1,11 @@
+extract @WORK@/Form1.frm Form1.Icon @WORK@/icon.bin
+extract @WORK@/Form1.frm Picture1.Picture @WORK@/picture.bin
+replace @WORK@/Form1.frm Picture1.Picture @WORK@/icon.bin
+replace @WORK@/Form1.frm List1.List @WORK@/edit/List.txt
+replace @WORK@/Form1.frm List1.ItemData @WORK@/edit/ItemData.txt
+replace @WORK@/Form1.frm Label1.Caption @WORK@/edit/Caption.txt
+show @WORK@/Form1.frm
+check @WORK@/Sample.vbp
+replace @WORK@/Form1.frm List1.ItemData @WORK@/edit/BadItemData.txt
+replace @WORK@/Form1.frm Picture1.Picture @WORK@/picture.bin
+show @WORK@/Form1.frx

@@ -1,0 +1,13 @@
+error: Form1.frm keeps no Form1.Picture in a binary file
+error: the layout of Designer1.dsx is not known
+error: Broken.frx:0100: the offset is past the end of the file
+error: missing.bin cannot be read
+error: Nope.frm: no form file
+error: Sample.vbw is not a kind of file a project holds
+error: Nope.bas does not exist
+error: Form1.frm is in the project already
+error: Nope.frm is not in the project
+error: Sample.vbg: no project file
+same Form1.frx
+same Form1.frm
+same Sample.vbp

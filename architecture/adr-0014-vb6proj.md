@@ -3,7 +3,7 @@
 **Content type:** Architecture decision record
 
 **Status:** Accepted by the owner (2026-12-02); slice 1 (read-only, every
-format) done
+format) and slice 2 (editing binary records and project members) done
 
 **Date:** 2026-12-02
 
@@ -59,6 +59,15 @@ records) and `src/interpreter/resources.cpp` (`.res`).
    opened the file for writing too, so read-only files (Program Files)
    failed with error 70. It now opens them read-only; a missing file is
    error 53.
+7. **Slice 2 edits by splicing bytes** (owner: start slice 2). A file is read
+   whole as a String, one character per byte (`Get` of a String in Binary
+   mode), and only the bytes an edit concerns change; the result is written
+   beside the file and then takes its place. `replace` writes the new record
+   in the old one's place, moves the records after it, and rewrites only the
+   offset digits of their references in the form file (in VB6's form: upper
+   case, at least four digits). The contents a record holds are exchanged as
+   files in the form `extract` writes them, so extract then replace gives the
+   same bytes back.
 
 ## Consequences
 
@@ -101,12 +110,37 @@ and a damaged form, project and resource file
 runs the program on its own. `TC-MP0010-cli-command-*` test `Command$`.
 Corpus case 249 tests `Access Read`.
 
+Slice 2 (2026-12-02):
+
+| Command | Does |
+| --- | --- |
+| `extract <form> <Object.Property> <file>` | writes what the record holds: a picture's image file, a text, a list's items or ItemData's values one per line (CR LF), another record's bytes |
+| `replace <form> <Object.Property> <file>` | sets the record from such a file; moves the later records and their offsets in the form file |
+| `add <project.vbp> <file>` | adds a member after the members of its kind (`Module` and `Class` take the module's `VB_Name`); a `.res` becomes the project's resource file |
+| `remove <project.vbp> <file>` | removes the member's line; the file itself stays |
+
+`<form>` may be the form-like file or its binary companion; a control in an
+array is named with its index (`Option1(1).Picture`). A member path that is
+not absolute is taken relative to the project's folder. Edits refuse a
+record whose layout is not known (`.dsx`) or that `check` finds damaged,
+and an ItemData line that is not a number, before writing anything.
+
+Round trips: extract then replace of every binary property of every
+vb6games form (401 properties) leaves each `.frm` and `.frx` byte for byte the
+same; so do the `.steps` tests below, and add then remove for `.vbp`.
+
+Tests (slice 2): `tests/vb6proj/cases/<name>.steps` edit a copy of the
+fixtures, run each command, and check with `same <file>` that a file is
+byte for byte the fixture again.
+
 ## Left
 
-- Editing (slice 2): extract a record to a file, replace a record and move
-  the ones after it (rewriting the offsets in the text file), add and remove
-  `.vbp` members and references, with byte-for-byte round trips of unchanged
-  files.
+- Adding and removing references and controls (`Reference=`, `Object=`):
+  needs the type library's GUID and version, read from the library.
+- Removing a binary property (setting a picture to none), and adding one to
+  a property that has none yet: both change the form text beyond an offset.
+- `.vbw` entries of added or removed members (VB6 rewrites the file itself).
+- `Startup` naming a form that `remove` took away is left as it was.
 - The forms front end.
 - `.dca` (designer cache) and the contents of `.dsx` records are shown as
   bytes only; their layouts are not documented.

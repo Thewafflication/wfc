@@ -1,0 +1,18 @@
+Form1.Icon -> icon.bin (image, 1150 bytes)
+Picture1.Picture -> picture.bin (image, 70 bytes)
+Image1.Picture -> image.bin (image, 43 bytes)
+Label1.Caption -> caption.txt (text, 53 characters)
+List1.List -> list.txt (list items)
+List1.ItemData -> data.txt (ItemData values)
+Form1.frx: Form1.Icon (picture) 1162 -> 1162 bytes
+Form1.frx: Picture1.Picture (picture) 82 -> 82 bytes
+Form1.frx: Image1.Picture (picture) 55 -> 55 bytes
+Form1.frx: Label1.Caption (text) 57 -> 57 bytes
+Form1.frx: List1.List (list) 42 -> 42 bytes
+Form1.frx: List1.ItemData (itemdata) 26 -> 26 bytes
+same Form1.frx
+same Form1.frm
+Gauge.ToolboxBitmap -> toolbox.bin (image, 774 bytes)
+Gauge.ctx: Gauge.ToolboxBitmap (picture) 786 -> 786 bytes
+same Gauge.ctx
+same Gauge.ctl

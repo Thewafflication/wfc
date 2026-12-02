@@ -1,0 +1,13 @@
+extract @WORK@/Form1.frm Form1.Picture @WORK@/x.bin
+extract @WORK@/Designer1.dsr Designer1.HTMLDocument @WORK@/x.bin
+extract @WORK@/Broken.frm Image1.Picture @WORK@/x.bin
+replace @WORK@/Form1.frm Picture1.Picture @WORK@/missing.bin
+extract @WORK@/Nope.frm X.Y @WORK@/x.bin
+add @WORK@/Sample.vbp @WORK@/Sample.vbw
+add @WORK@/Sample.vbp @WORK@/Nope.bas
+add @WORK@/Sample.vbp @WORK@/Form1.frm
+remove @WORK@/Sample.vbp @WORK@/Nope.frm
+add @WORK@/Sample.vbg @WORK@/Form1.frm
+same Form1.frx
+same Form1.frm
+same Sample.vbp

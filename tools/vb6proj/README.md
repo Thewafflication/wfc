@@ -3,12 +3,19 @@
 **Content type:** Tool guide
 
 vb6proj looks inside the files of a Visual Basic 6 project, including the
-binary ones. It is written in VB6 and built with wfc (ADR-0014).
+binary ones, and edits them. It is written in VB6 and built with wfc
+(ADR-0014).
 
 ```text
 vb6proj show <file>                   what the file holds
 vb6proj hex <file> [offset [length]]  its bytes (offset and length in hex)
 vb6proj check <project.vbp>           check every member and binary record
+vb6proj extract <form> <Object.Property> <file>
+                                      write what a binary property holds
+vb6proj replace <form> <Object.Property> <file>
+                                      set it from a file
+vb6proj add <project.vbp> <file>      add a member to a project
+vb6proj remove <project.vbp> <file>   remove a member (the file stays)
 ```
 
 `show` takes `.vbp`, `.vbg`, `.vbw`, `.frm`, `.ctl`, `.pag`, `.dob`, `.dsr`,
@@ -62,6 +69,35 @@ Form1.frx: 1424 bytes, 6 records
 
 The columns of a record are its offset (as the `.frm` writes it), its kind,
 its length in bytes (with its 4-byte header) and what it holds.
+
+## Edit
+
+`extract` and `replace` name a property as `show` lists it: `Form1.Icon`,
+`Picture1.Picture`, `Option1(1).Picture` for a control array. `<form>` is
+the `.frm`, `.ctl`, `.pag` or `.dob`, or its binary companion. The file
+holds:
+
+| Record | The file |
+| --- | --- |
+| picture | the image itself (`.bmp`, `.ico`, `.cur`, `.gif`, `.jpg`, ...) |
+| text (`$"..."` property) | the text |
+| `List` | one item per line |
+| `ItemData` | one number per line |
+| anything else | the record's bytes |
+
+```powershell
+vb6proj extract Form1.frm Picture1.Picture logo.bmp
+vb6proj replace Form1.frm Picture1.Picture new-logo.gif
+```
+
+`replace` moves the records after the one it changes and rewrites their
+offsets in the form file; nothing else in either file changes, so extract
+then replace gives the same bytes back.
+
+`add` puts a member after the others of its kind (`Form=`, `Module=Name;
+file`, `Class=`, `UserControl=`, `PropertyPage=`, `UserDocument=`,
+`Designer=`); a `.res` becomes the project's `ResFile32`. A member path that
+is not absolute is relative to the project's folder.
 
 ## Source
 

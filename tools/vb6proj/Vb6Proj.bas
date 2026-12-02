@@ -1,9 +1,14 @@
 Attribute VB_Name = "Vb6Proj"
-' vb6proj: looks inside the files of a Visual Basic 6 project.
+' vb6proj: looks inside the files of a Visual Basic 6 project and edits
+' them.
 '
 '   vb6proj show <file>                   what a project file holds
 '   vb6proj hex <file> [offset [length]]  the bytes, offset in hex
 '   vb6proj check <project.vbp>           every member and binary record
+'   vb6proj extract <form> <Object.Property> <file>
+'   vb6proj replace <form> <Object.Property> <file>
+'   vb6proj add <project.vbp> <file>
+'   vb6proj remove <project.vbp> <file>
 '
 ' Run it built (wfc build vb6proj.vbp -o vb6proj.exe) or through wfc
 ' (wfc vb6proj.vbp -- show C:\path\Form1.frm); wfc runs a project in the
@@ -42,6 +47,18 @@ Sub Main()
         Else
             CheckProject args(1)
         End If
+    Case "extract", "replace"
+        If count < 4 Then
+            ShowUsage
+        Else
+            EditRecord LCase$(args(0)), args(1), args(2), args(3)
+        End If
+    Case "add", "remove"
+        If count < 3 Then
+            ShowUsage
+        Else
+            EditProject LCase$(args(0)), args(1), args(2)
+        End If
     Case "help", "-h", "--help", "/?"
         ShowUsage
     Case Else
@@ -56,6 +73,13 @@ Private Sub ShowUsage()
     Print "  vb6proj show <file>                   what the file holds"
     Print "  vb6proj hex <file> [offset [length]]  its bytes (hex numbers)"
     Print "  vb6proj check <project.vbp>           check every member"
+    Print "  vb6proj extract <form> <Object.Property> <file>"
+    Print "                                        write what a binary"
+    Print "                                        property holds to a file"
+    Print "  vb6proj replace <form> <Object.Property> <file>"
+    Print "                                        set it from a file"
+    Print "  vb6proj add <project.vbp> <file>      add a member"
+    Print "  vb6proj remove <project.vbp> <file>   remove a member"
     Print ""
     Print "files: .vbp .vbg .vbw, .frm .ctl .pag .dob .dsr with their"
     Print ".frx .ctx .pgx .dox .dsx, .res, and any file for hex"
@@ -286,8 +310,14 @@ Private Sub ShowRecords(ByVal path As String, refs() As BinaryReference, _
     Print "binary properties:"
     ReDim files(0 To refCount - 1)
     For i = 0 To refCount - 1
-        Print "  " & refs(i).ObjectName & "." & refs(i).PropertyName & _
-            " -> " & refs(i).FileName & ":" & HexOffset(refs(i).Offset)
+        If Len(refs(i).ObjectIndex) > 0 Then
+            Print "  " & refs(i).ObjectName & "(" & refs(i).ObjectIndex & _
+                ")." & refs(i).PropertyName & " -> " & refs(i).FileName & _
+                ":" & HexOffset(refs(i).Offset)
+        Else
+            Print "  " & refs(i).ObjectName & "." & refs(i).PropertyName & _
+                " -> " & refs(i).FileName & ":" & HexOffset(refs(i).Offset)
+        End If
         known = False
         For j = 0 To fileCount - 1
             If LCase$(files(j)) = LCase$(refs(i).FileName) Then known = True
@@ -494,4 +524,57 @@ Private Sub CheckResources(ByVal file As String, ByVal member As String)
     size = ReadFileBytes(file)
     Call ReadResources(size, entries, problem)
     If Len(problem) > 0 Then Report member & ": " & problem
+End Sub
+
+' ---------------------------------------------------------------------------
+' extract, replace, add, remove
+
+' The form-like file a path names: the form itself, or the one a binary
+' companion belongs to.
+Private Function FormFileFor(ByVal path As String) As String
+    Select Case ExtensionOf(path)
+    Case "frx", "ctx", "pgx", "dox", "dsx"
+        FormFileFor = TextFileFor(path)
+    Case Else
+        FormFileFor = path
+    End Select
+End Function
+
+Private Sub EditRecord(ByVal verb As String, ByVal path As String, _
+                       ByVal target As String, ByVal file As String)
+    Dim formPath As String, problem As String, what As String
+    formPath = FormFileFor(path)
+    If Len(formPath) = 0 Or Not FileExists(formPath) Then
+        Print "error: " & FileTitle(path) & ": no form file"
+        Exit Sub
+    End If
+    If verb = "extract" Then
+        problem = ExtractRecord(formPath, target, file, what)
+        If Len(problem) = 0 Then
+            Print target & " -> " & FileTitle(file) & " (" & what & ")"
+        End If
+    Else
+        problem = ReplaceRecord(formPath, target, file, what)
+        If Len(problem) = 0 Then Print what
+    End If
+    If Len(problem) > 0 Then Print "error: " & problem
+End Sub
+
+Private Sub EditProject(ByVal verb As String, ByVal path As String, _
+                        ByVal member As String)
+    Dim problem As String, what As String
+    If ExtensionOf(path) <> "vbp" Or Not FileExists(path) Then
+        Print "error: " & FileTitle(path) & ": no project file"
+        Exit Sub
+    End If
+    If verb = "add" Then
+        problem = AddMember(path, member, what)
+    Else
+        problem = RemoveMember(path, member, what)
+    End If
+    If Len(problem) > 0 Then
+        Print "error: " & problem
+    Else
+        Print FileTitle(path) & ": " & what
+    End If
 End Sub

@@ -1,0 +1,59 @@
+Form1.Icon -> icon.bin (image, 1150 bytes)
+Picture1.Picture -> picture.bin (image, 70 bytes)
+Form1.frx: Picture1.Picture (picture) 82 -> 1162 bytes; 4 offset(s) moved in Form1.frm
+Form1.frx: List1.List (list) 42 -> 23 bytes; 1 offset(s) moved in Form1.frm
+Form1.frx: List1.ItemData (itemdata) 26 -> 18 bytes
+Form1.frx: Label1.Caption (text) 57 -> 28 bytes; 2 offset(s) moved in Form1.frm
+Form1.frm: form
+objects:
+  Form1 (VB.Form)
+    Picture1 (VB.PictureBox)
+    Frame1 (VB.Frame)
+      List1 (VB.ListBox)
+      Option1(0) (VB.OptionButton)
+      Option1(1) (VB.OptionButton)
+    Label1 (VB.Label)
+    Image1 (VB.Image)
+binary properties:
+  Form1.Icon -> Form1.frx:0000
+  Picture1.Picture -> Form1.frx:048A
+  List1.ItemData -> Form1.frx:097E
+  List1.List -> Form1.frx:0967
+  Label1.Caption -> Form1.frx:094B
+  Image1.Picture -> Form1.frx:0914
+Form1.frx: 2448 bytes, 6 records
+  0000  picture     1162  icon, 1 image(s), first 16x16, 1150 bytes
+  048A  picture     1162  icon, 1 image(s), first 16x16, 1150 bytes
+  0914  picture       55  GIF image 1x1, 43 bytes
+  094B  text          28  24 characters "A caption set by vb6proj"
+  0967  list          23  3 items: "One", "Two", "Three"
+  097E  itemdata      18  3 values: 7, -8, 9
+Sample.vbp:
+  no problems
+error: line 2 of BadItemData.txt is not a number
+Form1.frx: Picture1.Picture (picture) 1162 -> 82 bytes; 4 offset(s) moved in Form1.frm
+Form1.frx: the binary part of Form1.frm
+Form1.frm: form
+objects:
+  Form1 (VB.Form)
+    Picture1 (VB.PictureBox)
+    Frame1 (VB.Frame)
+      List1 (VB.ListBox)
+      Option1(0) (VB.OptionButton)
+      Option1(1) (VB.OptionButton)
+    Label1 (VB.Label)
+    Image1 (VB.Image)
+binary properties:
+  Form1.Icon -> Form1.frx:0000
+  Picture1.Picture -> Form1.frx:048A
+  List1.ItemData -> Form1.frx:0546
+  List1.List -> Form1.frx:052F
+  Label1.Caption -> Form1.frx:0513
+  Image1.Picture -> Form1.frx:04DC
+Form1.frx: 1368 bytes, 6 records
+  0000  picture     1162  icon, 1 image(s), first 16x16, 1150 bytes
+  048A  picture       82  bitmap 2x2, 24 bits, 70 bytes
+  04DC  picture       55  GIF image 1x1, 43 bytes
+  0513  text          28  24 characters "A caption set by vb6proj"
+  052F  list          23  3 items: "One", "Two", "Three"
+  0546  itemdata      18  3 values: 7, -8, 9

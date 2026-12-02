@@ -3,6 +3,13 @@ vb6proj: looks inside the files of a Visual Basic 6 project
   vb6proj show <file>                   what the file holds
   vb6proj hex <file> [offset [length]]  its bytes (hex numbers)
   vb6proj check <project.vbp>           check every member
+  vb6proj extract <form> <Object.Property> <file>
+                                        write what a binary
+                                        property holds to a file
+  vb6proj replace <form> <Object.Property> <file>
+                                        set it from a file
+  vb6proj add <project.vbp> <file>      add a member
+  vb6proj remove <project.vbp> <file>   remove a member
 
 files: .vbp .vbg .vbw, .frm .ctl .pag .dob .dsr with their
 .frx .ctx .pgx .dox .dsx, .res, and any file for hex

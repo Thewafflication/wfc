@@ -3337,11 +3337,13 @@ Print v.x & q.x]=]
 
   # vb6proj, the project-file tool written in VB6 (ADR-0014): each
   # tests/vb6proj/cases/<name>.args runs through wfc; show-project also runs
-  # as a built program (Command$ of a built program).
+  # as a built program (Command$ of a built program). A <name>.steps case
+  # edits a copy of the fixtures.
   file(
     GLOB vb6proj_cases
     CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/cases/*.args"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/cases/*.steps"
   )
   foreach(vb6proj_case IN LISTS vb6proj_cases)
     get_filename_component(vb6proj_name "${vb6proj_case}" NAME_WE)
@@ -3353,6 +3355,7 @@ Print v.x & q.x]=]
       "-DCASE=${vb6proj_case}"
       "-DEXPECTED=${vb6proj_dir}/${vb6proj_name}.expected"
       "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/fixtures"
+      "-DSCRATCH=${CMAKE_BINARY_DIR}/vb6proj-work/${vb6proj_name}"
     )
     add_test(
       NAME TC-ADR0014-vb6proj-${vb6proj_name}

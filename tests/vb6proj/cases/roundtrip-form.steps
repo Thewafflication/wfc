@@ -1,0 +1,18 @@
+extract @WORK@/Form1.frm Form1.Icon @WORK@/icon.bin
+extract @WORK@/Form1.frm Picture1.Picture @WORK@/picture.bin
+extract @WORK@/Form1.frm Image1.Picture @WORK@/image.bin
+extract @WORK@/Form1.frm Label1.Caption @WORK@/caption.txt
+extract @WORK@/Form1.frm List1.List @WORK@/list.txt
+extract @WORK@/Form1.frm List1.ItemData @WORK@/data.txt
+replace @WORK@/Form1.frx Form1.Icon @WORK@/icon.bin
+replace @WORK@/Form1.frx Picture1.Picture @WORK@/picture.bin
+replace @WORK@/Form1.frx Image1.Picture @WORK@/image.bin
+replace @WORK@/Form1.frx Label1.Caption @WORK@/caption.txt
+replace @WORK@/Form1.frx List1.List @WORK@/list.txt
+replace @WORK@/Form1.frx List1.ItemData @WORK@/data.txt
+same Form1.frx
+same Form1.frm
+extract @WORK@/Gauge.ctl Gauge.ToolboxBitmap @WORK@/toolbox.bin
+replace @WORK@/Gauge.ctx Gauge.ToolboxBitmap @WORK@/toolbox.bin
+same Gauge.ctx
+same Gauge.ctl

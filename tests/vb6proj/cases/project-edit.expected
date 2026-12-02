@@ -1,0 +1,59 @@
+Sample.vbp: added Module=Helpers; edit\Helpers.bas
+Sample.vbp: added Form=Broken.frm
+Sample.vbp: resource file Sample.res -> Truncated.res
+Sample.vbp: Visual Basic project
+  type: Exe
+  startup: Sub Main
+  name: Sample
+members:
+  form             Form1.frm
+  form             Broken.frm
+  module           Module1  Module1.bas
+  module           Helpers  edit\Helpers.bas
+  class            Counter  Counter.cls
+  user control     Gauge.ctl
+  property page    GaugePage.pag
+  resources        Truncated.res
+references:
+  library  OLE Automation  {00020430-0000-0000-C000-000000000046} 2.0  C:\Windows\SysWOW64\stdole2.tlb
+  controls MSCOMCTL.OCX  {831FDD16-0C5C-11D2-A9FC-0000F8754DA1} 2.0
+settings:
+  HelpFile = ""
+  Title = "Sample"
+  ExeName32 = "Sample.exe"
+  Command32 = ""
+  HelpContextID = "0"
+  CompatibleMode = "0"
+  MajorVer = 1
+  MinorVer = 2
+  RevisionVer = 3
+  AutoIncrementVer = 0
+  ServerSupportFiles = 0
+  VersionCompanyName = "Example"
+  CompilationType = 0
+  OptimizationType = 0
+  FavorPentiumPro(tm) = 0
+  CodeViewDebugInfo = 0
+  NoAliasing = 0
+  BoundsCheck = 0
+  OverflowCheck = 0
+  FlPointCheck = 0
+  FDIVCheck = 0
+  UnroundedFP = 0
+  StartMode = 0
+  Unattended = 0
+  Retained = 0
+  ThreadPerObject = 0
+  MaxNumberOfThreads = 1
+  [MS Transaction Server] AutoRefresh = 1
+Sample.vbp:
+  problem: Broken.frx:0004: it overlaps the record at 0035
+  problem: Broken.frx:0100: the offset is past the end of the file
+  problem: Broken.frx: the first 4 bytes belong to no property
+  problem: Missing.frx is missing
+  problem: Truncated.res: the resource at 0020 runs past the end of the file
+  5 problem(s)
+Sample.vbp: removed Module=Helpers; edit\Helpers.bas
+Sample.vbp: removed Form=Broken.frm
+Sample.vbp: resource file Truncated.res -> Sample.res
+same Sample.vbp
