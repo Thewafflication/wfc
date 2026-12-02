@@ -4,7 +4,7 @@
 
 **Status:** Accepted by the owner (2026-11-30); phase 1 (interpreter) done
 except repainting Win32/text forms at a stop; phase 2 (native PDB, x64):
-lines, procedures and scalar locals done
+lines, procedures, locals, types and module variables done
 
 **Date:** 2026-11-30
 
@@ -358,20 +358,29 @@ This section lists each landed step and what is left.
 - **Phase 2, step 5 (2026-12-01).** Locals. Lowering records each
   procedure's variables (name, slot, CodeView type) and the x64 back end
   their offsets from RBP; the PDB has an `S_REGREL32` for each inside its
-  procedure. Types are built-in CodeView types: Boolean and Integer
-  `T_SHORT`, Byte `T_UCHAR`, Long `T_INT4`, Single `T_REAL32`, Double
-  `T_REAL64`; a ByRef scalar is the matching 64-bit pointer type; a String,
-  Variant, object or array shows as its handle (`T_64PVOID`). The test
-  lists a procedure's locals with dbghelp at an address inside it. Names
-  are in lower case (the compiler keeps no spelling for them). Left:
-  String text and UDT fields need TPI type records (`LF_STRUCTURE` for the
-  runtime's string block and for each UDT), module-level variables have no
-  `S_GDATA32` yet, and the x86 and ARM64 back ends record no debug data.
+  procedure. The test lists a procedure's locals with dbghelp at an
+  address inside it. Names are in lower case (the compiler keeps no
+  spelling for them).
+- **Phase 2, step 6 (2026-12-01).** Types and module variables. The TPI
+  stream (with its hash stream; without it dbghelp crashes on a TPI that
+  has records) describes: `VBString { int refs; int length; char
+  text[260]; }`, the block a String handle points to, so a String shows its
+  text; an `LF_STRUCTURE` per UDT with its fields (nested UDTs, Strings,
+  fixed arrays inside a record as `LF_ARRAY`); 64-bit `LF_POINTER`s for
+  ByRef parameters. Built-in types: Boolean and Integer `T_SHORT`, Byte
+  `T_UCHAR`, Long `T_INT4`, Single and Double `T_REAL64` (the compiler keeps
+  a Single as a rounded double; step 5 had wrongly said `T_REAL32`); a
+  Variant, object or array is its handle (`T_64PVOID`). Module-level
+  variables are `S_GDATA32` records at their place in the image, in the
+  global symbol hash. Tests: `wfc_debug_info_tests` reads a UDT local's
+  type (name, size, fields), a String local's pointee (`VBString`), a ByRef
+  UDT parameter and module variables with dbghelp. Left: Variant and object
+  contents (they are handles into the runtime), names in their written
+  case, and the x86 and ARM64 back ends.
 - **Owner's decision (2026-12-01):** `wfc debug` does not drive native
   programs for now. Native programs are debugged with Visual Studio,
   WinDbg or cdb and the PDB of `wfc build --pdb`; `wfc debug` stays on the
-  interpreter. The next native work is the PDB's type records (String
-  text, UDT fields) and module-level variables.
+  interpreter.
 
 ## References
 

@@ -42,7 +42,15 @@ struct ImageLine final {
 struct ImageLocal final {
     std::string name;
     std::int32_t frame_offset{};  // from RBP (x64)
-    std::uint32_t codeview_type{};
+    bool by_reference{};
+    ir::DebugType type;
+};
+
+// A module-level variable: where it lies in the image.
+struct ImageGlobal final {
+    std::string name;
+    std::size_t offset{};
+    ir::DebugType type;
 };
 
 struct ImageFunction final {
@@ -80,6 +88,8 @@ struct NativeImage final {
     std::size_t unwind_count{};
     // Debug information (x64 back end; not part of the file).
     std::vector<ImageFunction> functions;
+    std::vector<ir::DebugRecord> records;
+    std::vector<ImageGlobal> globals;
 };
 
 // Version of the entry table layout (the order of `ir::Service`). The loader

@@ -466,6 +466,7 @@ public:
         if (!has_main && !options_.has_forms) {
             fail("the project has no Sub Main", Position{1, 1});
         }
+        record_debug_types();
         if (has_main) {
             program_.entry = main->second.index;
         }
@@ -1507,43 +1508,56 @@ private:
         builder_ = nullptr;
     }
 
-    // The variables a debugger shows, with their CodeView types (ADR-0013):
-    // the scalars by value, a ByRef scalar as a pointer, and a String,
-    // Variant, object or array as the handle it is. Records are left out.
+    // What a variable is for a debugger (ADR-0013): Boolean and Integer are
+    // 16-bit integers, Byte unsigned 8 bits, Long 32 bits, Single and Double
+    // doubles (a Single is kept as a rounded double); a String is its handle
+    // to the runtime's string block; a Variant, object or array its handle.
+    [[nodiscard]] static ir::DebugType debug_type(const VbType type,
+                                                  const bool is_array,
+                                                  const int udt) {
+        ir::DebugType result;
+        if (is_array) {
+            result.builtin = 0x0603;  // T_64PVOID: the array's handle
+            return result;
+        }
+        switch (type) {
+            case VbType::boolean:
+            case VbType::integer:
+                result.builtin = 0x0011;  // T_SHORT
+                break;
+            case VbType::byte:
+                result.builtin = 0x0020;  // T_UCHAR
+                break;
+            case VbType::long_integer:
+                result.builtin = 0x0074;  // T_INT4
+                break;
+            case VbType::single_precision:
+            case VbType::double_precision:
+                result.builtin = 0x0041;  // T_REAL64
+                break;
+            case VbType::string:
+                result.string = true;
+                break;
+            case VbType::variant:
+            case VbType::object:
+                result.builtin = 0x0603;  // T_64PVOID
+                break;
+            case VbType::record:
+                result.record = udt;
+                break;
+            default:
+                break;
+        }
+        return result;
+    }
+
+    [[nodiscard]] static bool known(const ir::DebugType& type) {
+        return type.builtin != 0 || type.string || type.record >= 0;
+    }
+
+    // The variables a debugger shows: the procedure's locals and parameters
+    // (a ByRef one by its address) and a Function's result.
     void record_debug_locals(ir::Function& function) const {
-        const auto codeview = [](const Variable& variable,
-                                 const bool by_reference) -> std::uint32_t {
-            if (variable.is_array) {
-                return 0x0603U;  // T_64PVOID: the handle
-            }
-            std::uint32_t type = 0;
-            switch (variable.type) {
-                case VbType::boolean:
-                case VbType::integer:
-                    type = 0x0011;  // T_SHORT
-                    break;
-                case VbType::byte:
-                    type = 0x0020;  // T_UCHAR
-                    break;
-                case VbType::long_integer:
-                    type = 0x0074;  // T_INT4
-                    break;
-                case VbType::single_precision:
-                    type = 0x0040;  // T_REAL32
-                    break;
-                case VbType::double_precision:
-                    type = 0x0041;  // T_REAL64
-                    break;
-                case VbType::string:
-                case VbType::variant:
-                case VbType::object:
-                    return 0x0603;  // T_64PVOID: the handle
-                default:
-                    return 0;
-            }
-            // A pointer to a built-in type: mode 6 (64-bit near) in bits 8-10.
-            return by_reference ? (type | 0x0600U) : type;
-        };
         const auto add = [&](const std::string& name,
                              const Variable& variable) {
             const auto kind = variable.operand.kind;
@@ -1552,9 +1566,11 @@ private:
                 return;
             }
             const auto type =
-                codeview(variable, kind == ir::OperandKind::indirect);
-            if (type != 0) {
-                function.locals.push_back({name, variable.operand.value, type});
+                debug_type(variable.type, variable.is_array, variable.udt);
+            if (known(type)) {
+                function.locals.push_back({name, variable.operand.value,
+                                           kind == ir::OperandKind::indirect,
+                                           type});
             }
         };
         for (const auto& [name, variable] : locals_) {
@@ -1563,6 +1579,38 @@ private:
         if (result_variable_) {
             add(current_ != nullptr ? current_->name : function.name,
                 *result_variable_);
+        }
+    }
+
+    // The user-defined types (in the order of udts_) and the module-level
+    // variables, for the PDB.
+    void record_debug_types() {
+        for (const auto& info : udts_) {
+            ir::DebugRecord record;
+            record.name = info.name;
+            record.size = info.size;
+            for (const auto& field : info.fields) {
+                auto type = debug_type(field.type, field.dynamic, field.udt);
+                if (field.is_array && !field.dynamic) {
+                    type.count = field.count;
+                }
+                if (known(type)) {
+                    record.fields.push_back({field.name, field.offset, type});
+                }
+            }
+            program_.debug_records.push_back(std::move(record));
+        }
+        for (const auto& [name, variable] : globals_) {
+            if (name.starts_with("wfc") ||
+                variable.operand.kind != ir::OperandKind::global) {
+                continue;
+            }
+            const auto type =
+                debug_type(variable.type, variable.is_array, variable.udt);
+            if (known(type)) {
+                program_.debug_globals.push_back(
+                    {name, variable.operand.value, type});
+            }
         }
     }
 

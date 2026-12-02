@@ -79,8 +79,8 @@ public:
                 debug.lines.push_back({0, function.line});
             }
             for (const auto& local : function.locals) {
-                debug.locals.push_back(
-                    {local.name, slot_disp(local.slot), local.codeview_type});
+                debug.locals.push_back({local.name, slot_disp(local.slot),
+                                        local.by_reference, local.type});
             }
             emit_function(function, call_fixups);
             lines_ = nullptr;
@@ -104,6 +104,11 @@ public:
         result.image.error_flag = flag_offset_;
         result.image.bytes = std::move(image_);
         result.image.functions = std::move(debug_functions);
+        result.image.records = program_.debug_records;
+        for (const auto& global : program_.debug_globals) {
+            result.image.globals.push_back(
+                {global.name, global_offset(global.index), global.type});
+        }
         result.image.unwind_table = unwind_table_;
         result.image.unwind_count = unwind_count_;
         return result;

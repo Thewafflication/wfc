@@ -362,10 +362,41 @@ struct Parameter final {
 // A variable a debugger shows (ADR-0013): its name, the slot that holds it
 // (for a ByRef parameter, the slot that holds its address) and its CodeView
 // type (a built-in type index).
+// What a variable is, for a debugger: a CodeView built-in type, a String
+// handle, a user-defined type (an index into Program::debug_records), and
+// `count` elements of it in place when it is a fixed array inside a record.
+struct DebugType final {
+    std::uint32_t builtin{};
+    bool string{};
+    int record{-1};
+    std::int64_t count{};
+};
+
 struct DebugLocal final {
     std::string name;
     std::int64_t slot{};
-    std::uint32_t codeview_type{};
+    bool by_reference{};  // the slot holds the variable's address
+    DebugType type;
+};
+
+// A user-defined type as a debugger shows it: its fields and their offsets.
+struct DebugField final {
+    std::string name;
+    std::int64_t offset{};
+    DebugType type;
+};
+
+struct DebugRecord final {
+    std::string name;
+    std::int64_t size{};
+    std::vector<DebugField> fields;
+};
+
+// A module-level variable: the first of its global slots.
+struct DebugGlobal final {
+    std::string name;
+    std::int64_t index{};
+    DebugType type;
 };
 
 struct Function final {
@@ -397,6 +428,9 @@ struct Program final {
     std::vector<Global> globals;
     std::vector<std::string> strings;
     int entry{-1};  // the function that starts the program
+    // ADR-0013: the user-defined types and module-level variables.
+    std::vector<DebugRecord> debug_records;
+    std::vector<DebugGlobal> debug_globals;
 };
 
 }  // namespace wfc::compiler::ir

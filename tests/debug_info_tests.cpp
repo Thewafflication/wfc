@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <cwctype>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -267,6 +269,185 @@ void test_code_dll() {
 
 // The PDB: dbghelp (the library of WinDbg and cdb) loads it for the code DLL
 // and maps addresses to procedure names and source lines.
+#if defined(_M_X64)
+// A symbol's type, as dbghelp reads it from the PDB.
+struct TypeView final {
+    std::wstring name;
+    ULONG64 length{};
+    DWORD children{};
+    DWORD tag{};
+    DWORD pointee{};  // for a pointer: the type it points to
+};
+
+TypeView type_view(const HANDLE process, const DWORD64 base,
+                   const ULONG index) {
+    TypeView view;
+    WCHAR* name = nullptr;
+    if (SymGetTypeInfo(process, base, index, TI_GET_SYMNAME, &name) != FALSE &&
+        name != nullptr) {
+        view.name = name;
+        LocalFree(name);
+    }
+    SymGetTypeInfo(process, base, index, TI_GET_LENGTH, &view.length);
+    SymGetTypeInfo(process, base, index, TI_GET_CHILDRENCOUNT, &view.children);
+    SymGetTypeInfo(process, base, index, TI_GET_SYMTAG, &view.tag);
+    SymGetTypeInfo(process, base, index, TI_GET_TYPEID, &view.pointee);
+    return view;
+}
+
+std::wstring lower_case(std::wstring text) {
+    for (auto& ch : text) {
+        ch = static_cast<wchar_t>(std::towlower(ch));
+    }
+    return text;
+}
+#endif
+
+// The types of variables in the PDB: a UDT with its fields, a String as a
+// pointer to the runtime's string block, a ByRef UDT parameter as a pointer,
+// and module-level variables.
+void test_pdb_types() {
+    constexpr std::string_view source =
+        "Type Point\n"
+        "    X As Long\n"
+        "    Y As Integer\n"
+        "    Label As String\n"
+        "    Cells(1 To 3) As Long\n"
+        "End Type\n"
+        "Dim Origin As Point\n"
+        "Dim Title As String\n"
+        "Dim Total As Long\n"
+        "Sub Main()\n"
+        "    Dim p As Point\n"
+        "    Dim s As String\n"
+        "    p.X = 3\n"
+        "    s = \"hi\"\n"
+        "    Total = Area(p)\n"
+        "    Print Total; s\n"
+        "End Sub\n"
+        "Function Area(q As Point) As Long\n"
+        "    Area = q.X * 2\n"
+        "End Function\n";
+    const auto result =
+        wfc::compiler::compile_source(source, wfc::compiler::Architecture::x64);
+    expect(result.error.empty(), "the typed program compiles: " + result.error);
+    if (!result.error.empty()) {
+        return;
+    }
+    expect(result.image.records.size() == 1U &&
+               result.image.records.front().fields.size() == 4U,
+           "the record Point is described with its four fields");
+#if defined(_M_X64)
+    const auto folder = std::filesystem::temp_directory_path() /
+                        ("wfc-types-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ignored;
+    std::filesystem::create_directories(folder, ignored);
+    const auto dll_path = folder / "__wfc_code.dll";
+    const auto pdb_path = folder / "typed.pdb";
+    const auto source_path = (folder / "Typed.bas").string();
+    const auto identity = wfc::compiler::new_pdb_identity(pdb_path.string());
+    const auto dll = wfc::compiler::write_code_dll(result.image, &identity);
+    const auto pdb = wfc::compiler::write_pdb(
+        result.image, identity,
+        [&](const std::string& module, const std::uint32_t line) {
+            return wfc::compiler::SourcePlace{
+                module.empty() ? source_path : std::string{}, line};
+        });
+    {
+        std::ofstream out(dll_path, std::ios::binary);
+        out.write(dll.data(), static_cast<std::streamsize>(dll.size()));
+        std::ofstream pdb_out(pdb_path, std::ios::binary);
+        pdb_out.write(pdb.data(), static_cast<std::streamsize>(pdb.size()));
+    }
+    HMODULE module = LoadLibraryExW(dll_path.wstring().c_str(), nullptr,
+                                    LOAD_WITH_ALTERED_SEARCH_PATH);
+    const HANDLE process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME |
+                  SYMOPT_FAIL_CRITICAL_ERRORS);
+    const bool initialized = SymInitialize(process, nullptr, FALSE) != FALSE;
+    if (module != nullptr && initialized) {
+        const auto base = reinterpret_cast<DWORD64>(module);
+        expect(SymLoadModuleExW(process, nullptr, dll_path.wstring().c_str(),
+                                nullptr, base, 0, nullptr, 0) == base,
+               "dbghelp loads the typed module");
+        // Main's locals.
+        if (const auto* main = find(result.image, "Main")) {
+            IMAGEHLP_STACK_FRAME frame{};
+            frame.InstructionOffset =
+                base + wfc::compiler::kCodeDllImageRva + main->start + 20U;
+            SymSetContext(process, &frame, nullptr);
+            std::map<std::string, ULONG> locals;
+            SymEnumSymbols(
+                process, 0, nullptr,
+                [](PSYMBOL_INFO symbol, ULONG, PVOID context) -> BOOL {
+                    (*static_cast<std::map<std::string, ULONG>*>(
+                        context))[symbol->Name] = symbol->TypeIndex;
+                    return TRUE;
+                },
+                &locals);
+            expect(locals.contains("p") && locals.contains("s"),
+                   "Main's locals p and s are listed");
+            if (locals.contains("p")) {
+                const auto p = type_view(process, base, locals["p"]);
+                expect(lower_case(p.name) == L"point" && p.length == 32U &&
+                           p.children == 4U,
+                       "p is a Point of four fields in 32 bytes");
+            }
+            if (locals.contains("s")) {
+                const auto s = type_view(process, base, locals["s"]);
+                const auto block = type_view(process, base, s.pointee);
+                expect(s.length == 8U && block.name == L"VBString",
+                       "s points to the runtime's string block");
+            }
+        }
+        // Area's ByRef parameter.
+        if (const auto* area = find(result.image, "Area")) {
+            IMAGEHLP_STACK_FRAME frame{};
+            frame.InstructionOffset =
+                base + wfc::compiler::kCodeDllImageRva + area->start + 20U;
+            SymSetContext(process, &frame, nullptr);
+            ULONG q = 0;
+            SymEnumSymbols(
+                process, 0, nullptr,
+                [](PSYMBOL_INFO symbol, ULONG, PVOID context) -> BOOL {
+                    if (std::string_view(symbol->Name) == "q") {
+                        *static_cast<ULONG*>(context) = symbol->TypeIndex;
+                    }
+                    return TRUE;
+                },
+                &q);
+            const auto pointer = type_view(process, base, q);
+            expect(
+                q != 0 && lower_case(
+                              type_view(process, base, pointer.pointee).name) ==
+                              L"point",
+                "the ByRef parameter q points to a Point");
+        }
+        // Module-level variables.
+        alignas(SYMBOL_INFO) char storage[sizeof(SYMBOL_INFO) + 256] = {};
+        auto* global = reinterpret_cast<SYMBOL_INFO*>(storage);
+        global->SizeOfStruct = sizeof(SYMBOL_INFO);
+        global->MaxNameLen = 255;
+        expect(SymFromName(process, "total", global) != FALSE &&
+                   global->Size == 4U,
+               "the module variable Total is a Long in the image");
+        expect(
+            SymFromName(process, "origin", global) != FALSE &&
+                lower_case(type_view(process, base, global->TypeIndex).name) ==
+                    L"point",
+            "the module variable Origin is a Point");
+        SymUnloadModule64(process, base);
+    }
+    if (initialized) {
+        SymCleanup(process);
+    }
+    if (module != nullptr) {
+        FreeLibrary(module);
+    }
+    std::filesystem::remove_all(folder, ignored);
+#endif
+}
+
 void test_pdb() {
     constexpr std::string_view source =
         "Sub Main()\n"                               // 1
@@ -433,6 +614,7 @@ int main() {
     test_unwind_data();
     test_code_dll();
     test_pdb();
+    test_pdb_types();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;

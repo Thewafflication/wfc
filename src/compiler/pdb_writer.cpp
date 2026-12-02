@@ -29,7 +29,8 @@ enum Stream : std::uint16_t {
     kModule = 9,
     kSectionHeaders = 10,
     kLinker = 11,
-    kStreamCount = 12
+    kTpiHash = 12,
+    kStreamCount = 13
 };
 
 class Buffer final {
@@ -195,6 +196,238 @@ void record(Buffer& out, const std::uint16_t kind, const Buffer& data) {
     out.raw(body.bytes().data(), body.size());
 }
 
+// A CodeView numeric leaf: a small value as itself, a larger one tagged.
+void numeric(Buffer& out, const std::uint64_t value) {
+    if (value < 0x8000U) {
+        out.u16(static_cast<std::uint16_t>(value));
+    } else if (value <= 0xFFFFFFFFU) {
+        out.u16(0x8004);  // LF_ULONG
+        out.u32(static_cast<std::uint32_t>(value));
+    } else {
+        out.u16(0x800A);  // LF_UQUADWORD
+        out.u32(static_cast<std::uint32_t>(value));
+        out.u32(static_cast<std::uint32_t>(value >> 32U));
+    }
+}
+
+// Pads a type record (or a member of a field list) to four bytes with the
+// LF_PAD bytes readers skip.
+void pad_leaf(Buffer& out) {
+    while (out.size() % 4U != 0U) {
+        out.u8(static_cast<std::uint8_t>(0xF0U | (4U - out.size() % 4U)));
+    }
+}
+
+// The TPI records of the program's types (ADR-0013): the runtime's string
+// block, the user-defined types, and the pointers and arrays of them.
+class TypeTable final {
+public:
+    explicit TypeTable(const std::vector<ir::DebugRecord>& records) {
+        // struct VBString { int refs; int length; char text[260]; }: what a
+        // String handle points to; the text ends with a NUL.
+        constexpr std::uint64_t kShown = 260;
+        const auto text = array_of(0x0070, kShown);  // T_RCHAR
+        Buffer fields;
+        member(fields, 0x0074, 0, "refs");
+        member(fields, 0x0074, 4, "length");
+        member(fields, text, 8, "text");
+        string_struct_ = structure("VBString", 3, fields, 8U + kShown);
+        string_pointer_ = pointer_to(string_struct_);
+        for (const auto& record : records) {
+            Buffer list;
+            std::uint16_t count = 0;
+            for (const auto& field : record.fields) {
+                member(list, index_of(field.type, false),
+                       static_cast<std::uint64_t>(field.offset), field.name);
+                ++count;
+            }
+            structs_.push_back(
+                structure(record.name, count, list,
+                          static_cast<std::uint64_t>(record.size)));
+            sizes_.push_back(record.size);
+        }
+    }
+
+    // The type index of a variable of `type` (its address when
+    // `by_reference`).
+    std::uint32_t index_of(const ir::DebugType& type, const bool by_reference) {
+        std::uint32_t base = type.builtin;
+        std::uint64_t size = builtin_size(type.builtin);
+        if (type.string) {
+            base = string_pointer_;
+            size = 8;
+        } else if (type.record >= 0) {
+            const auto record = static_cast<std::size_t>(type.record);
+            if (record < structs_.size()) {
+                base = structs_[record];
+                size = static_cast<std::uint64_t>(sizes_[record]);
+            } else {
+                base = 0x0603;  // a record not described yet: its address
+                size = 8;
+            }
+        }
+        if (type.count > 0) {
+            base =
+                array_of(base, size * static_cast<std::uint64_t>(type.count));
+        }
+        if (!by_reference) {
+            return base;
+        }
+        if (base < 0x100U) {
+            return base | 0x0600U;  // a 64-bit pointer to a built-in type
+        }
+        return pointer_to(base);
+    }
+
+    // The TPI stream: its header and the records; `hash_stream` holds the
+    // hashes (hash_stream()).
+    [[nodiscard]] std::string stream(const std::uint16_t hash_stream) const {
+        const auto count = static_cast<std::uint32_t>(hashes_.size());
+        Buffer out;
+        out.u32(20040203U);
+        out.u32(56);
+        out.u32(0x1000);
+        out.u32(next_);
+        out.u32(static_cast<std::uint32_t>(records_.size()));
+        out.u16(hash_stream);
+        out.u16(0xFFFF);  // no auxiliary hash stream
+        out.u32(4);       // hash key size
+        out.u32(kBuckets);
+        out.u32(0);  // hash values: offset, length
+        out.u32(count * 4U);
+        out.u32(count * 4U);  // index offsets: offset, length
+        out.u32(8);
+        out.u32(count * 4U + 8U);  // hash adjusters: none
+        out.u32(0);
+        out.raw(records_.bytes().data(), records_.size());
+        return out.bytes();
+    }
+
+    // The TPI hash stream: each record's hash (a structure's by its name, any
+    // other record's by the CRC-32 of its bytes) and where the first record
+    // lies.
+    [[nodiscard]] std::string hash_stream() const {
+        Buffer out;
+        for (const auto hash : hashes_) {
+            out.u32(hash % kBuckets);
+        }
+        out.u32(0x1000);
+        out.u32(0);
+        return out.bytes();
+    }
+
+private:
+    static std::uint64_t builtin_size(const std::uint32_t type) {
+        switch (type) {
+            case 0x0020:
+            case 0x0070:
+                return 1;
+            case 0x0011:
+                return 2;
+            case 0x0074:
+                return 4;
+            default:
+                return 8;
+        }
+    }
+
+    // CRC-32 (reflected 0xEDB88320) from 0 with no final complement, as
+    // the reference implementation hashes type records.
+    static std::uint32_t crc32(const std::string& bytes) {
+        std::uint32_t crc = 0;
+        for (const char ch : bytes) {
+            crc ^= static_cast<std::uint8_t>(ch);
+            for (int bit = 0; bit < 8; ++bit) {
+                crc = (crc >> 1U) ^ (0xEDB88320U & (0U - (crc & 1U)));
+            }
+        }
+        return crc;
+    }
+
+    std::uint32_t add(const std::uint16_t kind, const Buffer& data,
+                      const std::string& udt_name = {}) {
+        Buffer body;
+        body.u16(kind);
+        body.raw(data.bytes().data(), data.size());
+        while ((body.size() + 2U) % 4U != 0U) {
+            body.u8(static_cast<std::uint8_t>(0xF0U |
+                                              (4U - (body.size() + 2U) % 4U)));
+        }
+        Buffer whole;
+        whole.u16(static_cast<std::uint16_t>(body.size()));
+        whole.raw(body.bytes().data(), body.size());
+        hashes_.push_back(udt_name.empty() ? crc32(whole.bytes())
+                                           : hash_v1(udt_name));
+        records_.raw(whole.bytes().data(), whole.size());
+        return next_++;
+    }
+
+    static void member(Buffer& list, const std::uint32_t type,
+                       const std::uint64_t offset, const std::string& name) {
+        list.u16(0x150D);  // LF_MEMBER
+        list.u16(3);       // public
+        list.u32(type);
+        numeric(list, offset);
+        list.text(name);
+        pad_leaf(list);
+    }
+
+    std::uint32_t structure(const std::string& name, const std::uint16_t count,
+                            const Buffer& fields, const std::uint64_t size) {
+        const auto list = add(0x1203, fields);  // LF_FIELDLIST
+        Buffer data;
+        data.u16(count);
+        data.u16(0);  // properties
+        data.u32(list);
+        data.u32(0);  // derived from
+        data.u32(0);  // vtable shape
+        numeric(data, size);
+        data.text(name);
+        return add(0x1505, data, name);  // LF_STRUCTURE
+    }
+
+    std::uint32_t pointer_to(const std::uint32_t type) {
+        const auto found = pointers_.find(type);
+        if (found != pointers_.end()) {
+            return found->second;
+        }
+        Buffer data;
+        data.u32(type);
+        data.u32(0x0CU | (8U << 13U));         // a 64-bit pointer of 8 bytes
+        const auto index = add(0x1002, data);  // LF_POINTER
+        pointers_.emplace(type, index);
+        return index;
+    }
+
+    std::uint32_t array_of(const std::uint32_t element,
+                           const std::uint64_t bytes) {
+        const auto key = std::make_pair(element, bytes);
+        const auto found = arrays_.find(key);
+        if (found != arrays_.end()) {
+            return found->second;
+        }
+        Buffer data;
+        data.u32(element);
+        data.u32(0x0023);  // indexed by T_UQUAD
+        numeric(data, bytes);
+        data.text("");
+        const auto index = add(0x1503, data);  // LF_ARRAY
+        arrays_.emplace(key, index);
+        return index;
+    }
+
+    static constexpr std::uint32_t kBuckets = 0x3FFFF;
+    Buffer records_;
+    std::vector<std::uint32_t> hashes_;
+    std::uint32_t next_{0x1000};
+    std::uint32_t string_struct_{};
+    std::uint32_t string_pointer_{};
+    std::vector<std::uint32_t> structs_;
+    std::vector<std::int64_t> sizes_;
+    std::map<std::uint32_t, std::uint32_t> pointers_;
+    std::map<std::pair<std::uint32_t, std::uint64_t>, std::uint32_t> arrays_;
+};
+
 // The data of an S_COMPILE3 record: the language (CV_CFL_C 0, CV_CFL_LINK
 // 7), AMD64, and WFC as the compiler.
 Buffer compile_record(const std::uint32_t language) {
@@ -315,6 +548,7 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
     std::memcpy(&characteristics, dll.data() + kSectionHeader + 36U, 4U);
 
     StringTable names;
+    TypeTable types(image.records);
     // The module stream: symbols, then the C13 line information.
     Buffer symbols;
     symbols.u32(4);  // CV_SIGNATURE_C13
@@ -372,7 +606,7 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
         for (const auto& local : function.locals) {
             Buffer variable;
             variable.u32(static_cast<std::uint32_t>(local.frame_offset));
-            variable.u32(local.codeview_type);
+            variable.u32(types.index_of(local.type, local.by_reference));
             variable.u16(334);  // CV_AMD64_RBP
             variable.text(local.name);
             record(symbols, 0x1111, variable);  // S_REGREL32
@@ -670,6 +904,16 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
         record(records, 0x1125, data);  // S_PROCREF
         global_symbols.emplace_back(procedure.name, at);
     }
+    for (const auto& global : image.globals) {
+        Buffer data;
+        data.u32(types.index_of(global.type, false));
+        data.u32(static_cast<std::uint32_t>(global.offset));
+        data.u16(1);
+        data.text(global.name);
+        const auto at = static_cast<std::uint32_t>(records.size());
+        record(records, 0x110D, data);  // S_GDATA32
+        global_symbols.emplace_back(global.name, at);
+    }
     std::sort(by_address.begin(), by_address.end());
     const std::string globals = gsi_hash(global_symbols);
     const std::string public_hash = gsi_hash(public_symbols);
@@ -689,7 +933,8 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
 
     std::vector<std::string> streams(kStreamCount);
     streams[kInfo] = info.bytes();
-    streams[kTpi] = type_stream();
+    streams[kTpi] = types.stream(kTpiHash);
+    streams[kTpiHash] = types.hash_stream();
     streams[kDbi] = dbi.bytes();
     streams[kIpi] = type_stream();
     streams[kNames] = names.stream();
