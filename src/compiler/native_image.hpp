@@ -61,6 +61,7 @@ struct ImageFunction final {
     std::size_t end{};
     std::vector<ImageLine> lines;
     std::vector<ImageLocal> locals;
+    bool handles_errors{};  // it has `On Error`
 };
 
 struct NativeImage final {

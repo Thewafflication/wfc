@@ -20,6 +20,8 @@ public:
     [[nodiscard]] bool wait_for_run();
     // Reports how the run ended; returns the exit code of `wfc debug`.
     int finish(const Evaluation& result);
+    // The same for a native run that returned `code`.
+    int finish_native(int code);
 
 protected:
     Resume stopped(Target& target, const Stop& stop) override;

@@ -187,8 +187,10 @@ a test pipes a script in and compares the transcript.
    it no PDB is written.
 4. Checked with dbghelp (the library of WinDbg and cdb) in the tests and
    with DIA (what Visual Studio reads) by hand; cdb is not installed here.
-5. `wfc debug` does not drive native programs (owner, 2026-12-01); native
-   programs are debugged with Visual Studio, WinDbg or cdb and their PDB.
+5. `wfc debug --native` drives native programs too (owner, 2026-12-02,
+   reversing the "not now" of 2026-12-01): in this process, with the debug
+   information the compiler made, so no PDB is needed for it; the PDB
+   stays for Visual Studio, WinDbg and cdb.
 
 ## Consequences
 
@@ -426,6 +428,40 @@ This section lists each landed step and what is left.
   programs for now. Native programs are debugged with Visual Studio,
   WinDbg or cdb and the PDB of `wfc build --pdb`; `wfc debug` stays on the
   interpreter.
+- **Owner's decision (2026-12-02):** `wfc debug` also debugs native
+  programs ("do native debugging now too").
+- **Native, step 1 (2026-12-02).** `wfc debug --native` (x64). The front
+  ends now inspect a `Target` (`src/debugger/target.hpp`): the interpreter
+  is one (`InterpreterTarget`), the native runner another, so the same
+  terminal commands work on both. `NativeDebugger`
+  (`src/debugger/native.cpp`) compiles nothing itself: `wfc debug
+  --native` compiles the program in memory, as `wfc run` does, and runs it
+  in this process with the debugger attached (`NativeDebugHook` of
+  `run_native_image`). Breakpoints are int3 bytes at the line starts of the
+  line tables, caught by a vectored exception handler; the breakpoint's
+  byte is put back, the session decides (the same `Session::consider` as
+  for the interpreter: breakpoints, conditions, hit counts, logpoints,
+  stepping by frame depth, watchpoints), then the trap flag steps past the
+  instruction and the int3 goes back. While stepping or watching every line
+  start is armed. The stack is walked with `RtlVirtualUnwind` (the unwind
+  data of the generated code and of the runtime), so calls made through the
+  runtime (class methods, events) are frames too. Values are read from the
+  frames the compiler described (RBP offsets, types): scalars, Strings,
+  Variants (the box's Value, shown by the interpreter's display), UDTs,
+  class objects (and `Me` and its fields in a method), fixed and runtime
+  arrays; a path (`p.X`, `c.Items`) is read directly, and any other
+  expression is evaluated by a helper interpreter (with Option Explicit)
+  over the frame's values. `set var` sets numeric variables. Run-time
+  errors break at the failing line (`catch error`: an error is handled when
+  a procedure on the stack has `On Error`). Tests:
+  `tests/debugger/NN-name.native.gdb` (01, 02, 03: the interpreter's
+  scripts on the compiled program). Differences from the interpreter: the
+  native compiler does not compile `Stop`, and `Debug.Assert` is not
+  compiled to a check, so neither breaks; a loop's test and step belong to
+  its `For`/`Do` line (the compiled code has no `Next` statement of its
+  own); locals are listed alphabetically; `set var` takes numbers only.
+  Left: `wfc debug --native --dap` (native `Print` writes to stdout, which
+  the DAP stream uses), x86 and ARM64.
 
 ## References
 

@@ -666,3 +666,24 @@ bool Interpreter::debug_loop_end(const std::string_view keyword) {
 }
 
 }  // namespace wfc::detail
+
+namespace wfc::detail {
+
+void Interpreter::debug_bind(const std::string& lowered_name, Value value,
+                             const bool variant) {
+    auto& scope = scopes_.front();
+    scope.variables[lowered_name] = std::move(value);
+    if (variant) {
+        scope.variant_variables.insert(lowered_name);
+    } else {
+        scope.variant_variables.erase(lowered_name);
+    }
+}
+
+void Interpreter::debug_unbind_all() {
+    auto& scope = scopes_.front();
+    scope.variables.clear();
+    scope.variant_variables.clear();
+}
+
+}  // namespace wfc::detail

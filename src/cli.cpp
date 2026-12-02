@@ -287,6 +287,8 @@ void print_command_help(const std::string& command) {
                      "continue, next, step,\nfinish, backtrace, frame, up, "
                      "down, print (or ?), whatis, set var,\ninfo locals, "
                      "info globals, display, undisplay, quit.\n\n"
+                     "wfc debug --native debugs the program compiled to "
+                     "machine code (x64) with\nthe same commands.\n\n"
                      "wfc debug --dap serves the Debug Adapter Protocol on "
                      "stdin and stdout for\nVS Code and other editors; the "
                      "launch request names the program. See\nADR-0013.\n";
@@ -613,9 +615,13 @@ std::optional<int> dispatch(std::vector<std::string>& arguments) {
         } else if (first == "check") {
             arguments[1] = "--check";
         } else if (first == "debug") {
-            // The interpreter, with the debugger (ADR-0013).
+            // The interpreter, with the debugger (ADR-0013); with --native
+            // the program compiled to machine code.
             arguments.erase(arguments.begin() + 1);
-            arguments.emplace_back("--interpret");
+            if (std::find(arguments.begin(), arguments.end(), "--native") ==
+                arguments.end()) {
+                arguments.emplace_back("--interpret");
+            }
             arguments.emplace_back("--debug");
         }
     }

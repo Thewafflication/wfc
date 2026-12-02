@@ -28,6 +28,7 @@
 #include "compiler/small_runtime.hpp"
 #include "crash.hpp"
 #include "debugger/dap.hpp"
+#include "debugger/native.hpp"
 #include "debugger/terminal.hpp"
 #include "interpreter/native_engine.hpp"
 #include "package.hpp"
@@ -93,6 +94,43 @@ std::string lower(std::string text) {
         ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     }
     return text;
+}
+
+// A line of a project's compiled text and its file (ADR-0013): the standard
+// modules are one text (their spans say where each file starts), a class or
+// form is its own file. `absolute` makes the path absolute (for a PDB);
+// otherwise it is the project's own name of the file (the debugger's).
+wfc::compiler::PlaceOfLine place_of(const wfc::LoadedProject& loaded,
+                                    const bool absolute) {
+    return [&loaded, absolute](const std::string& module,
+                               const std::uint32_t line) {
+        wfc::compiler::SourcePlace where;
+        if (module.empty()) {
+            for (const auto& span : loaded.module_spans) {
+                if (span.first_line <= line) {
+                    where.file = span.file;
+                    where.line =
+                        static_cast<std::uint32_t>(line - span.first_line + 1U);
+                }
+            }
+        } else {
+            for (std::size_t c = 0; c < loaded.class_names.size(); ++c) {
+                if (lower(loaded.class_names[c]) == lower(module) &&
+                    c < loaded.class_files.size()) {
+                    where.file = loaded.class_files[c];
+                    where.line = line;
+                }
+            }
+        }
+        if (absolute && !where.file.empty()) {
+            std::error_code ignored;
+            where.file = std::filesystem::absolute(where.file, ignored)
+                             .lexically_normal()
+                             .make_preferred()
+                             .string();
+        }
+        return where;
+    };
 }
 
 // `wfc debug --dap` (ADR-0013): the client's connection and its launch
@@ -713,40 +751,7 @@ int build_package(const int argument_count, const char* const arguments[]) {
                 pdb_path.replace_extension(".pdb");
                 identity = wfc::compiler::new_pdb_identity(pdb_path.string());
                 const auto& loaded = prepared->project;
-                // A line of the compiled text: the standard modules are one
-                // text (their spans say where each file starts), a class or
-                // form is its own file.
-                const auto place = [&](const std::string& module,
-                                       const std::uint32_t line) {
-                    wfc::compiler::SourcePlace where;
-                    if (module.empty()) {
-                        for (const auto& span : loaded.module_spans) {
-                            if (span.first_line <= line) {
-                                where.file = span.file;
-                                where.line = static_cast<std::uint32_t>(
-                                    line - span.first_line + 1U);
-                            }
-                        }
-                    } else {
-                        for (std::size_t c = 0; c < loaded.class_names.size();
-                             ++c) {
-                            if (lower(loaded.class_names[c]) == lower(module) &&
-                                c < loaded.class_files.size()) {
-                                where.file = loaded.class_files[c];
-                                where.line = line;
-                            }
-                        }
-                    }
-                    if (!where.file.empty()) {
-                        std::error_code ignored;
-                        where.file =
-                            std::filesystem::absolute(where.file, ignored)
-                                .lexically_normal()
-                                .make_preferred()
-                                .string();
-                    }
-                    return where;
-                };
+                const auto place = place_of(loaded, true);
                 const auto written =
                     wfc::compiler::write_pdb(prepared->image, *identity, place);
                 std::ofstream out(pdb_path, std::ios::binary | std::ios::trunc);
@@ -892,11 +897,58 @@ int debug_adapter(const char* const program_name) {
     return run(3, forwarded);
 }
 
+// `wfc debug --native` (ADR-0013): the program compiled to machine code
+// runs in this process under the terminal debugger (x64).
+int debug_native(const int argument_count, const char* const arguments[]) {
+    std::vector<const char*> forwarded;
+    for (int i = 0; i < argument_count; ++i) {
+        const std::string_view argument = arguments[i];
+        if (argument != "--debug" && argument != "--native") {
+            forwarded.push_back(arguments[i]);
+        }
+    }
+    auto prepared = std::make_unique<PreparedNative>();
+    if (const int failure = prepare_native(static_cast<int>(forwarded.size()),
+                                           forwarded.data(), 1, *prepared);
+        failure != 0) {
+        return failure;
+    }
+    if (prepared->image.architecture != wfc::compiler::Architecture::x64) {
+        std::cerr << "wfc: error: native debugging needs an x64 wfc; use "
+                     "wfc debug (the interpreter) or a PDB\n";
+        return 2;
+    }
+    wfc::debugger::Terminal terminal(prepared->project, std::cin, std::cout,
+                                     _isatty(_fileno(stdin)) != 0);
+    if (!terminal.wait_for_run()) {
+        return 0;
+    }
+    wfc::debugger::NativeDebugger debugger(terminal, prepared->image,
+                                           place_of(prepared->project, false));
+    std::string problem;
+    const int code = wfc::compiler::run_native_image(
+        prepared->image, problem, &prepared->setup, {}, &debugger);
+    std::cout.flush();
+    if (!problem.empty()) {
+        std::cerr << problem << '\n';
+        return 2;
+    }
+    return terminal.finish_native(code);
+}
+
 int run_command(const int argument_count, const char* const arguments[]) {
+    bool debug = false;
+    bool native = false;
     for (int i = 1; i < argument_count; ++i) {
-        if (std::string_view(arguments[i]) == "--dap") {
+        const std::string_view argument = arguments[i];
+        if (argument == "--dap") {
             return debug_adapter(arguments[0]);
         }
+        debug = debug || argument == "--debug";
+        native = native || argument == "--native";
+    }
+    if (debug && native) {
+        return debug_native(argument_count, arguments);
     }
     if (argument_count >= 2 && std::string_view(arguments[1]) == "--build") {
         return build_package(argument_count, arguments);

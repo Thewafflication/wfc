@@ -372,6 +372,8 @@ struct DebugType final {
     int record{-1};
     int object_class{-1};  // an object of a class: Program::debug_classes
     std::int64_t count{};
+    // A handle to the runtime's array of elements of this type.
+    bool array{};
 };
 
 struct DebugLocal final {
@@ -411,6 +413,7 @@ struct Function final {
     std::string spelling;
     std::uint32_t line{};  // the procedure's header line (0: none)
     std::vector<DebugLocal> locals;
+    bool handles_errors{};  // it has `On Error`
     std::vector<Parameter> parameters;
     int slot_count{};
     int result_slot{-1};   // -1 for a Sub

@@ -14,6 +14,21 @@ struct EngineSetup;
 
 namespace wfc::compiler {
 
+// A debugger of native code in this process (ADR-0013): told where the code
+// is before it runs and before it goes away.
+class NativeDebugHook {
+public:
+    NativeDebugHook() = default;
+    NativeDebugHook(const NativeDebugHook&) = delete;
+    NativeDebugHook& operator=(const NativeDebugHook&) = delete;
+    virtual ~NativeDebugHook() = default;
+    virtual void loaded(std::uint8_t* base) = 0;
+    virtual void unloaded() = 0;
+    // A run-time error is raised (before any handler takes it).
+    virtual void error_raised(std::int32_t number,
+                              const std::string& description) = 0;
+};
+
 // Runs the image on this machine and returns the program's exit code. `error`
 // is set (and -1 returned) when the image cannot be loaded. `setup` is what
 // the engine needs for the forms of the project (null for none). With
@@ -22,6 +37,6 @@ namespace wfc::compiler {
 [[nodiscard]] int run_native_image(
     const NativeImage& image, std::string& error,
     const wfc::detail::EngineSetup* setup = nullptr,
-    const std::string& code_dll = {});
+    const std::string& code_dll = {}, NativeDebugHook* debug = nullptr);
 
 }  // namespace wfc::compiler

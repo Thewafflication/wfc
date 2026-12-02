@@ -519,6 +519,16 @@ Resume Terminal::stopped(Target& target, const Stop& stop) {
     return Resume::quit;  // end of input
 }
 
+int Terminal::finish_native(const int code) {
+    line_start();
+    if (code == 0) {
+        out_ << "[Program exited normally]\n";
+    } else {
+        out_ << "[Program exited with code " << code << "]\n";
+    }
+    return code;
+}
+
 int Terminal::finish(const Evaluation& result) {
     flush_output(result.success ? std::string_view(result.output)
                                 : std::string_view(result.partial_output),

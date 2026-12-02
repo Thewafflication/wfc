@@ -682,6 +682,12 @@ public:
     // The program's forms are in windows that need painting while it is
     // stopped; debug_repaint paints them (no input is taken).
     [[nodiscard]] bool debug_has_windows() const;
+    // Module-level names bound to values from elsewhere (a native frame), so
+    // debug_evaluate sees them; debug_unbind_all forgets them.
+    void debug_bind(const std::string& lowered_name, Value value, bool variant);
+    void debug_unbind_all();
+    // Undeclared names are errors, not Empty (Option Explicit).
+    void debug_strict() noexcept { strict_declarations_ = true; }
     void debug_repaint();
     // The fields or elements of the value of `root` in `frame`, reached
     // through `steps` (members' `step`s); empty when it has none.

@@ -444,7 +444,25 @@ std::string Session::module_name(const std::string& file) const {
     return file_stem(file);
 }
 
+bool Session::names_procedure(const std::string& spec,
+                              const std::string& name) const {
+    const auto full = lowered(name);
+    const auto wanted = lowered(spec);
+    return full == wanted ||
+           (full.size() > wanted.size() && full.ends_with("." + wanted));
+}
+
+std::string Session::procedure_name(const std::string& module,
+                                    const std::string& spelling,
+                                    const std::string& file) const {
+    const auto owner = module.empty() ? module_name(file) : module;
+    return owner + "." + spelling;
+}
+
 Location Session::location_of(const Frame& frame) const {
+    if (frame.module == nullptr && frame.place.line != 0) {
+        return frame.place;  // a frame of native code
+    }
     if (const auto* module = find_module(frame.module)) {
         return location(*module, frame.offset);
     }
@@ -454,7 +472,9 @@ Location Session::location_of(const Frame& frame) const {
 std::vector<const Frame*> Session::visible_frames() const {
     std::vector<const Frame*> visible;
     for (auto frame = frames_.rbegin(); frame != frames_.rend(); ++frame) {
-        if (!frame->started || find_module(frame->module) == nullptr) {
+        const bool native = frame->module == nullptr && frame->place.line != 0;
+        if (!frame->started ||
+            (!native && find_module(frame->module) == nullptr)) {
             continue;
         }
         // Not the `Call Main` a project adds after its modules' text.
@@ -529,6 +549,30 @@ bool Session::on_statement(Target& target, const std::string_view text,
     if (!begins_line(*module, offset) || declares(*module, offset)) {
         return true;
     }
+    return consider(target, location(*module, offset));
+}
+
+bool Session::on_native_line(Target& target, std::vector<Frame> frames,
+                             const bool entry) {
+    frames_ = std::move(frames);
+    if (frames_.empty()) {
+        return true;
+    }
+    auto& frame = frames_.back();
+    if (entry) {
+        for (const auto& breakpoint : breakpoints_) {
+            if (!breakpoint.function.empty() &&
+                names_procedure(breakpoint.function, frame.name)) {
+                frame.entry_breakpoint = breakpoint.id;
+                break;
+            }
+        }
+    }
+    return consider(target, frame.place);
+}
+
+bool Session::consider(Target& target, const Location& where) {
+    auto& frame = frames_.back();
     if (!running(target)) {
         mode_ = Resume::quit;
         return false;
@@ -562,7 +606,6 @@ bool Session::on_statement(Target& target, const std::string_view text,
         }
     }
     if (hit == nullptr && !breakpoints_.empty()) {
-        const auto where = location(*module, offset);
         for (auto& breakpoint : breakpoints_) {
             if (breakpoint.function.empty() && breakpoint.line == where.line &&
                 breakpoint.file == where.file &&
@@ -594,8 +637,7 @@ bool Session::on_statement(Target& target, const std::string_view text,
     }
     // Not the `Call Main` a project adds after its modules' text: no line of
     // a file to show.
-    if (const auto where = location(*module, offset);
-        where.file.empty() || where.line > line_count(where.file)) {
+    if (where.file.empty() || where.line > line_count(where.file)) {
         return true;
     }
     flush_output(target.output(), target.debug_output());
@@ -722,6 +764,21 @@ bool Session::on_break(Target& target, const std::string_view text,
         frame.offset = offset;
         frame.started = true;
     }
+    return report(target, kind, message);
+}
+
+bool Session::on_native_break(Target& target, std::vector<Frame> frames,
+                              const detail::DebugBreak kind,
+                              const std::string& message) {
+    if (frames.empty()) {
+        return true;
+    }
+    frames_ = std::move(frames);
+    return report(target, kind, message);
+}
+
+bool Session::report(Target& target, const detail::DebugBreak kind,
+                     const std::string& message) {
     Stop details;
     details.message = message;
     details.reason =

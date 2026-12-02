@@ -1,0 +1,23 @@
+Breakpoint 1 at 02-class-error.bas:7
+Breakpoint 2 at 02-class-counter.cls:11
+
+Breakpoint 2, Counter.Bump () at 02-class-counter.cls:11
+11	    mTotal = mTotal + amount
+$1 = 0
+$2 = 5
+#0  Counter.Bump () at 02-class-counter.cls:11
+#1  Module1.Main () at 02-class-error.bas:6
+Module1.Main () at 02-class-error.bas:7
+7	    c.Bump 7
+8	    Print "count"; c.Total
+WFC0015: undeclared variable
+Counter.Total () at 02-class-counter.cls:15
+15	    Total = mTotal
+#0  Counter.Total () at 02-class-counter.cls:15
+#1  Module1.Main () at 02-class-error.bas:8
+count 12 
+
+Run-time error '11': Division by zero
+Module1.Main () at 02-class-error.bas:9
+9	    Print 1 / (c.Total - 12)
+[Program exited with code 1]

@@ -270,6 +270,9 @@ struct ErrorState final {
 
 ErrorState g_error;
 
+// The debugger of the program that runs (ADR-0013), or null.
+NativeDebugHook* g_debug = nullptr;
+
 // Records a run-time error and marks it pending. The caller returns at once;
 // generated code sees the flag and goes to the procedure's handler.
 void raise_error(const std::int32_t number) {
@@ -280,6 +283,9 @@ void raise_error(const std::int32_t number) {
     g_error.help_context = 0;
     if (g_error.pending != nullptr) {
         *g_error.pending = 1;
+    }
+    if (g_debug != nullptr) {
+        g_debug->error_raised(number, g_error.description);
     }
 }
 
@@ -2972,7 +2978,7 @@ template <typename Function>
 
 int run_native_image(const NativeImage& image, std::string& error,
                      const wfc::detail::EngineSetup* setup,
-                     const std::string& code_dll) {
+                     const std::string& code_dll, NativeDebugHook* debug) {
 #ifdef _WIN32
     if (image.architecture != host_architecture()) {
         error = "the image was made for another architecture";
@@ -3216,7 +3222,12 @@ int run_native_image(const NativeImage& image, std::string& error,
         static_cast<std::uint8_t*>(memory) + image.error_flag);
     const auto entry = reinterpret_cast<EntryFunction>(
         static_cast<std::uint8_t*>(memory) + image.entry);
+    if (debug != nullptr) {
+        debug->loaded(static_cast<std::uint8_t*>(memory));
+    }
+    g_debug = debug;
     entry();
+    g_debug = nullptr;
     if (*g_error.pending != 0 && wfc::detail::pds::active()) {
         // A PDS program ends with BRUN71's message (ADR-0011).
         flush_engine_output();
@@ -3239,6 +3250,9 @@ int run_native_image(const NativeImage& image, std::string& error,
     g_engine.reset();
     g_engine.reset();
     g_error.pending = nullptr;
+    if (debug != nullptr) {
+        debug->unloaded();
+    }
     release();
     return code;
 #else

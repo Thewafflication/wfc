@@ -323,6 +323,11 @@ public:
     // The type index of a variable of `type` (its address when
     // `by_reference`).
     std::uint32_t index_of(const ir::DebugType& type, const bool by_reference) {
+        if (type.array) {
+            // The handle to the runtime's array.
+            return by_reference ? pointer_to(pointer_mode(0x0003))
+                                : pointer_mode(0x0003);
+        }
         std::uint32_t base = type.builtin;
         std::uint64_t size = builtin_size(type.builtin);
         if (type.string) {

@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -42,11 +43,16 @@ struct Breakpoint final {
 
 // One active call: frame 0 is the outermost.
 struct Frame final {
-    std::string name;          // `Module1.Main`, `Class1.Add`
-    const char* module{};      // the module text running; null for built-ins
-    std::size_t offset{};      // the current statement in that text
-    bool started{};            // a statement of this frame has run
-    int entry_breakpoint{};    // a function breakpoint to stop at first
+    std::string name;        // `Module1.Main`, `Class1.Add`
+    const char* module{};    // the module text running; null for built-ins
+    std::size_t offset{};    // the current statement in that text
+    bool started{};          // a statement of this frame has run
+    int entry_breakpoint{};  // a function breakpoint to stop at first
+    // A frame of native code (ADR-0013): its place, its frame pointer and
+    // its function in the image.
+    Location place;
+    std::uintptr_t native_frame{};
+    int native_function{-1};
     detail::DebugFrame state;  // where its variables are
     std::size_t serial{};      // tells calls apart (0: the module level)
 };
@@ -153,6 +159,27 @@ public:
     // is about to run; the program asks to break there.
     bool on_statement(Target& target, std::string_view text,
                       std::size_t offset);
+    // A line of native code is about to run: `frames` are the calls,
+    // outermost first, each with its place; `entry` when the line is its
+    // procedure's first. False ends the program.
+    bool on_native_line(Target& target, std::vector<Frame> frames, bool entry);
+    // Native code asks to break (a run-time error) with these calls.
+    bool on_native_break(Target& target, std::vector<Frame> frames,
+                         detail::DebugBreak kind, const std::string& message);
+    // Whether every line must report (stepping, pausing or watching).
+    [[nodiscard]] bool wants_every_line() const {
+        return mode_ == Resume::step_into || mode_ == Resume::step_over ||
+               mode_ == Resume::step_out || pause_requested_ ||
+               !watches_.empty();
+    }
+    // `Module.Proc` for a procedure of a standard module (named after its
+    // file) or `Class.Member`.
+    [[nodiscard]] std::string procedure_name(const std::string& module,
+                                             const std::string& spelling,
+                                             const std::string& file) const;
+    // Whether a procedure breakpoint `spec` names the procedure `name`.
+    [[nodiscard]] bool names_procedure(const std::string& spec,
+                                       const std::string& name) const;
     bool on_break(Target& target, std::string_view text, std::size_t offset,
                   detail::DebugBreak kind, const std::string& message);
     [[nodiscard]] bool breaks_on_error(bool handled) const override;
@@ -191,6 +218,11 @@ private:
     std::vector<Module> modules_;
     // A changed watch (or one whose frame returned): true with `stop` set.
     bool check_watches(Target& target, Stop& stop);
+    // Stops for `Stop`, an assertion or an error.
+    bool report(Target& target, detail::DebugBreak kind,
+                const std::string& message);
+    // Whether to stop at a statement at `where` of the innermost frame.
+    bool consider(Target& target, const Location& where);
     // A breakpoint reached: whether it stops (enabled, its condition True,
     // no hits left to ignore); a failed condition stops with `message`.
     bool takes(Target& target, Breakpoint& breakpoint, std::string& message);

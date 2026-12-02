@@ -1,0 +1,22 @@
+Breakpoint 1 at 01-break-step.bas:14
+Num  Type        Enb  Hits  What
+1    breakpoint  y    0     01-break-step.bas:14
+
+Breakpoint 1, 01-break-step.Add () at 01-break-step.bas:14
+14	    sum = a + b
+#0  01-break-step.Add () at 01-break-step.bas:14
+#1  01-break-step.Main () at 01-break-step.bas:7
+$1 = 0
+$2 = 1
+$3 = "a0"
+15	    Add = sum
+$4 = 1
+Run till exit from #0  01-break-step.Add () at 01-break-step.bas:15
+01-break-step.Main () at 01-break-step.bas:6
+6	    For i = 1 To 3
+$5 = 1
+7	        total = Add(total, i)
+01-break-step.Add () at 01-break-step.bas:14
+14	    sum = a + b
+total 6 
+[Program exited normally]

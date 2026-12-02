@@ -211,6 +211,7 @@ public:
         return ir::slot(function_.slot_count++);
     }
     [[nodiscard]] std::size_t position() const { return function_.code.size(); }
+    [[nodiscard]] ir::Function& function() { return function_; }
     // Gives the instructions from `first` on that have no line yet `line`.
     void mark_line(const std::size_t first, const std::size_t line) {
         for (auto i = first; i < function_.code.size(); ++i) {
@@ -1525,7 +1526,9 @@ private:
                                            const int udt) const {
         ir::DebugType result;
         if (is_array) {
-            result.builtin = 0x0603;  // T_64PVOID: the array's handle
+            // The handle to an array of elements of the type.
+            result = debug_type(type, false, udt);
+            result.array = true;
             return result;
         }
         switch (type) {
@@ -1592,6 +1595,12 @@ private:
                                            type});
             }
         };
+        if (current_class_ >= 0 && me_.kind == ir::OperandKind::slot &&
+            !classes_[static_cast<std::size_t>(current_class_)].is_form) {
+            ir::DebugType me;
+            me.object_class = current_class_;
+            function.locals.push_back({"Me", me_.value, false, me});
+        }
         for (const auto& [name, variable] : locals_) {
             const auto spelled = spellings_.find(name);
             add(spelled != spellings_.end() && !spelled->second.empty()
@@ -1695,6 +1704,7 @@ private:
     void setup_error_handling(const Procedure& procedure,
                               FunctionBuilder& builder) {
         uses_errors_ = contains_on_error(procedure.body);
+        builder.function().handles_errors = uses_errors_;
         start_labels_.clear();
         end_labels_.clear();
         handler_labels_.clear();

@@ -1,0 +1,110 @@
+// `wfc debug --native` (ADR-0013): debugs a program compiled to x64 machine
+// code in this process. Breakpoints are int3 bytes at the starts of lines
+// (from the line tables the compiler made), caught by a vectored exception
+// handler; the stack is walked with the unwind data of the generated code;
+// values are read from the frames the compiler described.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "../compiler/native_host.hpp"
+#include "../compiler/pdb_writer.hpp"
+#include "session.hpp"
+#include "target.hpp"
+
+namespace wfc::detail {
+class Interpreter;
+}
+
+namespace wfc::debugger {
+
+namespace ir = compiler::ir;
+
+class NativeDebugger final : public compiler::NativeDebugHook, public Target {
+public:
+    // `session` is the front end; `place` maps a line of a module's text to
+    // its file, as the session names the files.
+    NativeDebugger(Session& session, const compiler::NativeImage& image,
+                   compiler::PlaceOfLine place);
+    ~NativeDebugger() override;
+
+    // NativeDebugHook
+    void loaded(std::uint8_t* base) override;
+    void unloaded() override;
+    void error_raised(std::int32_t number,
+                      const std::string& description) override;
+
+    // Target
+    bool evaluate(std::string_view expression, std::string& shown,
+                  const Frame* frame, std::string* type) override;
+    bool execute(std::string_view statement, std::string& message,
+                 const Frame* frame) override;
+    std::vector<detail::DebugVariable> locals(const Frame& frame) override;
+    std::vector<detail::DebugVariable> globals() override;
+    std::vector<detail::DebugVariable> children(
+        std::string_view root, const std::vector<std::string>& steps,
+        const Frame* frame) override;
+    std::string_view output() override { return {}; }  // printed as it runs
+    std::string_view debug_output() override { return {}; }
+    bool has_windows() override { return false; }
+    void repaint() override {}
+
+    // The program was ended from the debugger (`quit`).
+    [[nodiscard]] bool quit() const { return quit_; }
+
+private:
+    // A place where a line's code starts.
+    struct Site final {
+        std::size_t offset{};  // in the image
+        int function{};
+        Location where;
+        bool entry{};  // the procedure's first line
+    };
+    // A variable of a frame (or a module variable): where it lies and what
+    // it is.
+    struct Slot final {
+        std::string name;
+        const std::uint8_t* address{};
+        ir::DebugType type;
+    };
+
+    friend long native_debug_exception(void* pointers);
+    long on_exception(void* pointers);
+    std::vector<Frame> walk(const void* context);
+    void arm();
+    void write_byte(std::size_t offset, std::uint8_t value);
+    // The session's name of a generated function (`Module1.Main`).
+    [[nodiscard]] std::string frame_name(std::size_t function) const;
+
+    [[nodiscard]] std::vector<Slot> slots_of(const Frame* frame) const;
+    [[nodiscard]] const Slot* find_slot(const std::vector<Slot>& slots,
+                                        std::string_view name) const;
+    [[nodiscard]] std::string type_name(const ir::DebugType& type) const;
+    [[nodiscard]] std::string show(const std::uint8_t* address,
+                                   const ir::DebugType& type, int depth) const;
+    [[nodiscard]] bool expandable(const std::uint8_t* address,
+                                  const ir::DebugType& type) const;
+    // Binds the frame's scalar, String and Variant values in the helper
+    // interpreter, so expressions can be evaluated over them.
+    void bind(const std::vector<Slot>& slots);
+
+    Session& session_;
+    const compiler::NativeImage& image_;
+    compiler::PlaceOfLine place_;
+    std::uint8_t* base_{};
+    void* handler_{};
+    std::vector<Site> sites_;
+    std::map<std::size_t, std::size_t> site_at_;  // offset -> sites_ index
+    std::map<std::size_t, std::uint8_t> armed_;   // offset -> saved byte
+    std::size_t rearm_{static_cast<std::size_t>(-1)};
+    bool quit_{};
+    std::unique_ptr<detail::Interpreter> helper_;
+};
+
+}  // namespace wfc::debugger

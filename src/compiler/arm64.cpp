@@ -106,6 +106,7 @@ public:
             debug.name = function.name;
             debug.module = function.module;
             debug.spelling = function.spelling;
+            debug.handles_errors = function.handles_errors;
             debug.start = image_.size();
             lines_ = &debug.lines;
             function_start_ = image_.size();

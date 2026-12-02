@@ -46,6 +46,8 @@ target_sources(
     src/debugger/dap.hpp
     src/debugger/json.cpp
     src/debugger/json.hpp
+    src/debugger/native.cpp
+    src/debugger/native.hpp
     src/debugger/session.cpp
     src/debugger/session.hpp
     src/debugger/target.hpp
@@ -2793,20 +2795,36 @@ Print v.x & q.x]=]
   foreach(commands_file IN LISTS wfc_debugger_cases)
     get_filename_component(case_name "${commands_file}" NAME_WE)
     get_filename_component(case_dir "${commands_file}" DIRECTORY)
+    get_filename_component(case_full "${commands_file}" NAME)
+    # NN-name.native.gdb: the same program debugged as machine code (x64).
+    set(case_native "")
+    set(case_test "${case_name}")
+    set(case_expected "${case_dir}/${case_name}.expected")
+    if(case_full MATCHES "\\.native\\.gdb$")
+      if(
+        NOT CMAKE_SIZEOF_VOID_P EQUAL 8
+        OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64"
+      )
+        continue()
+      endif()
+      set(case_native "-DNATIVE=1")
+      set(case_test "${case_name}-native")
+      set(case_expected "${case_dir}/${case_name}.native.expected")
+    endif()
     set(case_input "${case_dir}/${case_name}.bas")
     if(EXISTS "${case_dir}/${case_name}.vbp")
       set(case_input "${case_dir}/${case_name}.vbp")
     endif()
     add_test(
-      NAME TC-ADR0013-debugger-${case_name}
+      NAME TC-ADR0013-debugger-${case_test}
       COMMAND
         "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>" "-DINPUT=${case_input}"
-        "-DCOMMANDS=${commands_file}"
-        "-DEXPECTED=${case_dir}/${case_name}.expected" -P
+        "-DCOMMANDS=${commands_file}" ${case_native}
+        "-DEXPECTED=${case_expected}" -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/run_debugger_case.cmake"
     )
     set_tests_properties(
-      TC-ADR0013-debugger-${case_name}
+      TC-ADR0013-debugger-${case_test}
       PROPERTIES LABELS "integration;debugger"
     )
   endforeach()
