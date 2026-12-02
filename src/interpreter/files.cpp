@@ -1607,13 +1607,26 @@ std::optional<Value> Interpreter::evaluate_file_function(
         if (file == nullptr) {
             return std::nullopt;
         }
-        if (file->mode != 1) {
+        // Input and Binary files (VB6 reads n bytes of a Binary file from
+        // its current position).
+        if (file->mode != 1 && file->mode != 4) {
             static_cast<void>(raise_runtime(54, "Bad file mode", offset));
             return std::nullopt;
+        }
+        if (file->mode == 4) {
+            // A read after a write needs the position set again.
+            std::fseek(file->handle, std::ftell(file->handle), SEEK_SET);
+            file->hit_end = false;
         }
         std::string text;
         for (Integer i = 0; i < *length; ++i) {
             const int c = std::fgetc(file->handle);
+            if (c == EOF && file->mode == 4) {
+                // Measured in VB6: a Binary file gives the bytes it has, with
+                // no error, and EOF turns True.
+                file->hit_end = true;
+                break;
+            }
             if (c == EOF) {
                 static_cast<void>(
                     raise_runtime(62, "Input past end of file", offset));
