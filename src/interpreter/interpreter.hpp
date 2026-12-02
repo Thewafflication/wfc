@@ -702,6 +702,10 @@ private:
     [[nodiscard]] std::vector<DebugVariable> debug_variables(
         const Scope& scope, std::string_view text, std::size_t from,
         std::size_t to) const;
+    // Under a debugger, the `Next`, `Loop` or `Wend` that closes a running
+    // loop is a statement of its own (each pass stops there when stepping,
+    // as in VB6). False ends the program.
+    [[nodiscard]] bool debug_loop_end(std::string_view keyword);
     // `Debug.Assert condition` under a debugger.
     [[nodiscard]] bool parse_debug_assert(std::size_t statement_offset);
     // An `On Error` of an active procedure will take a run-time error.

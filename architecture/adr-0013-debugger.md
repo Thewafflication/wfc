@@ -248,8 +248,7 @@ This section lists each landed step and what is left.
   the first on a line do not stop. Tests: `tests/debugger/NN-name.bas|vbp`
   with a `.gdb` command script and the `.expected` transcript
   (`TC-ADR0013-debugger-*`).
-  Left from step 1: `Next`/`Loop`/`Wend` lines do not stop (the loop
-  statement runs them without a statement of their own).
+  (`Next`/`Loop`/`Wend` lines stop since phase 1, step 8.)
 - **Phase 1, step 2 (2026-11-30).** `frame`, `up`, `down` select a frame;
   `print`, `whatis`, `set var`, `display` and `watch` work in the selected
   frame. The hook's `enter` passes a `DebugFrame` (scope index, instance
@@ -309,10 +308,7 @@ This section lists each landed step and what is left.
   `tests/debugger/07-form-events` (the headless host, scripted clicks and
   typing). The VS Code extension is `tools/vscode-wfc` (plain JavaScript,
   no build step): debug type `wfc`, F5 on a `.bas`/`.vbp`, `wfc.path`.
-  Left: with the Win32 and text hosts the windows do not repaint while the
-  program is stopped. Pumping only paint messages would run `Paint` event
-  code at a stop, which VB6's break mode does not do; a later step can
-  repaint from the hosts' own buffers instead.
+  (Forms repaint at a stop since phase 1, step 7.)
 - **Phase 2, step 1 (2026-11-30).** Line tables. Each IR instruction carries
   the line of the statement it came from (a statement nested in a block
   keeps its own line; the block's own code gets the block's), and each IR
@@ -420,6 +416,12 @@ This section lists each landed step and what is left.
   need nothing: the console keeps its contents. Test: the Win32 host test
   paints an invalidated form with `repaint()` and finds a posted key still
   queued.
+- **Phase 1, step 8 (2026-12-02).** The `Next`, `Loop` or `Wend` that
+  closes a running loop is reported to the debugger as a statement of its
+  own (`Interpreter::debug_loop_end`), so stepping stops on it at every
+  pass and a breakpoint can be set on it, as in VB6. The transcripts of
+  `01-break-step` (finish returns to `Next i`) and `03-inspect` (the
+  watchpoint reports the change at `Next k`) changed accordingly.
 - **Owner's decision (2026-12-01):** `wfc debug` does not drive native
   programs for now. Native programs are debugged with Visual Studio,
   WinDbg or cdb and the PDB of `wfc build --pdb`; `wfc debug` stays on the

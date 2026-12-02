@@ -2432,6 +2432,9 @@ bool Interpreter::parse_while_body(std::size_t& continuation_offset) {
             set_error("WFC0032", "expected Wend", offset_);
             return false;
         }
+        if (!debug_loop_end("wend")) {
+            return false;
+        }
         if (consume_keyword("wend")) {
             continuation_offset = offset_;
             return true;
@@ -2662,6 +2665,9 @@ bool Interpreter::parse_do_body(std::size_t& continuation_offset) {
         skip_program_leading_trivia();
         if (at_end()) {
             set_error("WFC0037", "expected Loop", offset_);
+            return false;
+        }
+        if (!debug_loop_end("loop")) {
             return false;
         }
         if (consume_keyword("loop")) {
@@ -3140,6 +3146,9 @@ bool Interpreter::parse_for_body(const std::string_view identifier,
         skip_program_leading_trivia();
         if (at_end()) {
             set_error("WFC0046", "expected Next", offset_);
+            return false;
+        }
+        if (!debug_loop_end("next")) {
             return false;
         }
         if (consume_keyword("next")) {

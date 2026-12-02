@@ -12,11 +12,11 @@ $3 = "a0"
 15	    Add = sum
 $4 = 1
 Run till exit from #0  01-break-step.Add () at 01-break-step.bas:15
-01-break-step.Main () at 01-break-step.bas:7
-7	        total = Add(total, i)
+01-break-step.Main () at 01-break-step.bas:8
+8	    Next i
 $5 = 1
+7	        total = Add(total, i)
 01-break-step.Add () at 01-break-step.bas:14
 14	    sum = a + b
-15	    Add = sum
 total 6 
 [Program exited normally]

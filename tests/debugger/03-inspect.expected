@@ -31,9 +31,9 @@ Watchpoint 2: pt.X
 
 Old value = 3
 New value = 4
-Shapes.Scale () at 03-inspect.bas:30
-30	        pt.X = pt.X + 1
-1: k = 2
+Shapes.Scale () at 03-inspect.bas:31
+31	    Next k
+1: k = 1
 Num  Type        Enb  Hits  What
 2    watchpoint  y    1     pt.X
 
@@ -41,17 +41,17 @@ Watchpoint 2: pt.X
 
 Old value = 4
 New value = 5
-Shapes.Scale () at 03-inspect.bas:30
-30	        pt.X = pt.X + 1
-1: k = 3
+Shapes.Scale () at 03-inspect.bas:31
+31	    Next k
+1: k = 2
 
 Watchpoint 2: pt.X
 
 Old value = 5
 New value = 6
-Shapes.Scale () at 03-inspect.bas:32
-32	    Scale = pt.X * pt.Y
-1: k = 4
+Shapes.Scale () at 03-inspect.bas:31
+31	    Next k
+1: k = 3
 
 Watchpoint 2 deleted because the program has left the procedure in
 which its expression is valid.

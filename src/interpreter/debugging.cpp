@@ -647,3 +647,22 @@ void Interpreter::debug_repaint() {
 }
 
 }  // namespace wfc::detail
+
+namespace wfc::detail {
+
+bool Interpreter::debug_loop_end(const std::string_view keyword) {
+    if (debug_hook_ == nullptr || !execute_) {
+        return true;
+    }
+    const auto at = offset_;
+    const bool closes = consume_keyword(keyword);
+    offset_ = at;
+    if (closes && !debug_hook_->statement(*this, source_, at)) {
+        end_requested_ = true;
+        set_error("WFC0998", "program ended", at);
+        return false;
+    }
+    return true;
+}
+
+}  // namespace wfc::detail
