@@ -84,6 +84,15 @@ std::string quoted(const std::string& text) {
     return result + "\"";
 }
 
+#if defined(_M_ARM64)
+// brk #0xF000: Windows reports it as a breakpoint, with the PC on it.
+constexpr std::size_t kBreakSize = 4;
+constexpr std::uint32_t kBreakCode = 0xD43E0000U;
+#else
+constexpr std::size_t kBreakSize = 1;
+constexpr std::uint32_t kBreakCode = 0xCCU;  // int3
+#endif
+
 template <class T>
 T read(const std::uint8_t* address) {
     T value{};
@@ -158,7 +167,7 @@ void NativeDebugger::unloaded() {
         handler_ = nullptr;
     }
     for (const auto& [offset, saved] : armed_) {
-        base_[offset] = saved;
+        write_code(offset, saved);
     }
     armed_.clear();
     if (g_active == this) {
@@ -177,8 +186,7 @@ void NativeDebugger::interrupt() {
     }
     for (const auto& site : sites_) {
         if (site.offset != rearm_ && !armed_.contains(site.offset)) {
-            armed_[site.offset] = base_[site.offset];
-            write_byte(site.offset, 0xCC);
+            arm_site(site.offset);
         }
     }
 }
@@ -186,7 +194,7 @@ void NativeDebugger::interrupt() {
 void NativeDebugger::error_raised(const std::int32_t number,
                                   const std::string& description) {
     const std::lock_guard guard(lock_);
-#if defined(_M_X64)
+#ifdef _WIN32
     CONTEXT context{};
     RtlCaptureContext(&context);
     auto frames = walk(&context);
@@ -220,7 +228,7 @@ void NativeDebugger::error_raised(const std::int32_t number,
 
 void NativeDebugger::statement_break(const bool assertion) {
     const std::lock_guard guard(lock_);
-#if defined(_M_X64)
+#ifdef _WIN32
     CONTEXT context{};
     RtlCaptureContext(&context);
     auto frames = walk(&context);
@@ -239,18 +247,41 @@ void NativeDebugger::statement_break(const bool assertion) {
 #endif
 }
 
-void NativeDebugger::write_byte(const std::size_t offset,
-                                const std::uint8_t value) {
-    base_[offset] = value;
+void NativeDebugger::write_code(const std::size_t offset,
+                                const std::uint32_t value) {
+    std::memcpy(base_ + offset, &value, kBreakSize);
 #ifdef _WIN32
-    FlushInstructionCache(GetCurrentProcess(), base_ + offset, 1);
+    FlushInstructionCache(GetCurrentProcess(), base_ + offset, kBreakSize);
 #endif
+}
+
+void NativeDebugger::arm_site(const std::size_t offset) {
+    std::uint32_t saved = 0;
+    std::memcpy(&saved, base_ + offset, kBreakSize);
+    armed_[offset] = saved;
+    write_code(offset, kBreakCode);
+}
+
+int NativeDebugger::function_at(const std::size_t offset) const {
+    for (std::size_t f = 0; f < image_.functions.size(); ++f) {
+        const auto& function = image_.functions[f];
+        if (offset >= function.start && offset < function.end) {
+            return static_cast<int>(f);
+        }
+    }
+    return -1;
 }
 
 // The int3 bytes wanted now: the line breakpoints, the first lines of the
 // procedures with a breakpoint, and every line while the session steps or
 // watches.
 void NativeDebugger::arm() {
+#if defined(_M_ARM64)
+    if (rearm_ != static_cast<std::size_t>(-1)) {
+        arm_site(rearm_);  // the program has moved past it
+        rearm_ = static_cast<std::size_t>(-1);
+    }
+#endif
     std::set<std::size_t> wanted;
     const bool every = session_.wants_every_line();
     for (std::size_t i = 0; i < sites_.size(); ++i) {
@@ -276,7 +307,7 @@ void NativeDebugger::arm() {
     }
     for (auto item = armed_.begin(); item != armed_.end();) {
         if (!wanted.contains(item->first)) {
-            write_byte(item->first, item->second);
+            write_code(item->first, item->second);
             item = armed_.erase(item);
         } else {
             ++item;
@@ -286,8 +317,7 @@ void NativeDebugger::arm() {
         if (offset == rearm_ || armed_.contains(offset)) {
             continue;
         }
-        armed_[offset] = base_[offset];
-        write_byte(offset, 0xCC);
+        arm_site(offset);
     }
 }
 
@@ -313,10 +343,11 @@ long NativeDebugger::on_exception(void* pointers) {
     if (code == EXCEPTION_SINGLE_STEP &&
         rearm_ != static_cast<std::size_t>(-1)) {
         // Past the instruction the breakpoint stood on: back in place.
-        armed_[rearm_] = base_[rearm_];
-        write_byte(rearm_, 0xCC);
+        arm_site(rearm_);
         rearm_ = static_cast<std::size_t>(-1);
+#if !defined(_M_ARM64)
         context->EFlags &= ~0x100U;
+#endif
         return EXCEPTION_CONTINUE_EXECUTION;
     }
     if (code != EXCEPTION_BREAKPOINT) {
@@ -332,10 +363,14 @@ long NativeDebugger::on_exception(void* pointers) {
     if (armed == armed_.end()) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    write_byte(offset, armed->second);
+    write_code(offset, armed->second);
     armed_.erase(armed);
 #if defined(_M_X64)
     context->Rip = reinterpret_cast<DWORD64>(address);
+#elif defined(_M_ARM64)
+    context->Pc = reinterpret_cast<DWORD64>(address);
+#elif defined(_M_IX86)
+    context->Eip = reinterpret_cast<DWORD>(address);
 #endif
     const auto& site = sites_[site_at_.at(offset)];
     auto frames = walk(context);
@@ -348,7 +383,7 @@ long NativeDebugger::on_exception(void* pointers) {
     arm();
     // The breakpoint stays: step past its instruction, then put it back.
     if (armed_.contains(offset)) {
-        write_byte(offset, armed_[offset]);
+        write_code(offset, armed_[offset]);
         armed_.erase(offset);
     }
     bool keep = session_.wants_every_line();
@@ -359,7 +394,17 @@ long NativeDebugger::on_exception(void* pointers) {
     }
     if (keep) {
         rearm_ = offset;
+#if defined(_M_ARM64)
+        // No trap flag: every other line start is armed, and the first one
+        // the program reaches puts this breakpoint back (`arm`).
+        for (const auto& other : sites_) {
+            if (other.offset != offset && !armed_.contains(other.offset)) {
+                arm_site(other.offset);
+            }
+        }
+#else
         context->EFlags |= 0x100U;
+#endif
     }
     return EXCEPTION_CONTINUE_EXECUTION;
 }
@@ -368,55 +413,157 @@ long NativeDebugger::on_exception(void* pointers) {
 // procedure, its place and its frame pointer.
 std::vector<Frame> NativeDebugger::walk(const void* start) {
     std::vector<Frame> frames;
-#if defined(_M_X64)
-    CONTEXT context = *static_cast<const CONTEXT*>(start);
-    bool innermost = true;
-    for (int depth = 0; depth < 512 && context.Rip != 0; ++depth) {
-        const auto pc = static_cast<std::uintptr_t>(context.Rip);
-        const auto base = reinterpret_cast<std::uintptr_t>(base_);
-        if (pc >= base && pc < base + image_.bytes.size()) {
-            const auto at = pc - base;
-            for (std::size_t f = 0; f < image_.functions.size(); ++f) {
-                const auto& function = image_.functions[f];
-                if (at < function.start || at >= function.end) {
-                    continue;
-                }
-                // A return address follows its call: its line is the one
-                // before it.
-                const auto inside = at - function.start - (innermost ? 0 : 1);
-                std::uint32_t line = 0;
-                for (const auto& entry : function.lines) {
-                    if (entry.offset <= inside) {
-                        line = entry.line;
-                    }
-                }
-                const auto where = place_(function.module, line);
-                Frame frame;
-                frame.name = frame_name(f);
-                frame.place = Location{where.file, where.line};
-                frame.started = true;
-                frame.serial = static_cast<std::size_t>(context.Rbp);
-                frame.native_frame = static_cast<std::uintptr_t>(context.Rbp);
-                frame.native_function = static_cast<int>(f);
-                frames.push_back(std::move(frame));
-                break;
+    const auto base = reinterpret_cast<std::uintptr_t>(base_);
+    // A frame of generated code at `pc` with frame pointer `fp`. A return
+    // address follows its call: its line is the one before it.
+    const auto record = [&](const std::uintptr_t pc, const std::uintptr_t fp,
+                            const bool innermost) {
+        if (pc < base || pc >= base + image_.bytes.size()) {
+            return false;
+        }
+        const auto at = static_cast<std::size_t>(pc - base);
+        const int f = function_at(at);
+        if (f < 0) {
+            return false;
+        }
+        const auto& function = image_.functions[static_cast<std::size_t>(f)];
+        const auto inside = at - function.start - (innermost ? 0 : 1);
+        std::uint32_t line = 0;
+        for (const auto& entry : function.lines) {
+            if (entry.offset <= inside) {
+                line = entry.line;
             }
         }
+        const auto where = place_(function.module, line);
+        Frame frame;
+        frame.name = frame_name(static_cast<std::size_t>(f));
+        frame.place = Location{where.file, where.line};
+        frame.started = true;
+        frame.serial = static_cast<std::size_t>(fp);
+        frame.native_frame = fp;
+        frame.native_function = f;
+        frames.push_back(std::move(frame));
+        return true;
+    };
+    static_cast<void>(record);
+#if defined(_M_X64) || defined(_M_ARM64)
+    // Generated code has unwind data (x64 UNWIND_INFO, ARM64 .xdata), so
+    // the system unwinds through it and through the runtime alike.
+    CONTEXT context = *static_cast<const CONTEXT*>(start);
+#if defined(_M_X64)
+    auto& pc = context.Rip;
+    auto& fp = context.Rbp;
+#else
+    auto& pc = context.Pc;
+    auto& fp = context.Fp;
+#endif
+    bool innermost = true;
+    for (int depth = 0; depth < 512 && pc != 0; ++depth) {
+        record(static_cast<std::uintptr_t>(pc), static_cast<std::uintptr_t>(fp),
+               innermost);
         innermost = false;
         DWORD64 image_base = 0;
-        auto* const entry =
-            RtlLookupFunctionEntry(context.Rip, &image_base, nullptr);
+        auto* const entry = RtlLookupFunctionEntry(pc, &image_base, nullptr);
         if (entry == nullptr) {
-            // A leaf: the return address is at the top of the stack.
-            context.Rip = read<DWORD64>(
+            // A leaf: the return address is at the top of the stack (x64)
+            // or in the link register (ARM64).
+#if defined(_M_X64)
+            pc = read<DWORD64>(
                 reinterpret_cast<const std::uint8_t*>(context.Rsp));
             context.Rsp += 8;
+#else
+            if (pc == context.Lr) {
+                break;
+            }
+            pc = context.Lr;
+#endif
             continue;
         }
         void* handler_data = nullptr;
         DWORD64 establisher = 0;
-        RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, context.Rip, entry,
-                         &context, &handler_data, &establisher, nullptr);
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, pc, entry, &context,
+                         &handler_data, &establisher, nullptr);
+    }
+#elif defined(_M_IX86)
+    // x86 has no unwind data. Generated code keeps an EBP chain
+    // (`push ebp; mov ebp, esp; sub esp, frame`); the runtime may not. Past
+    // runtime code the walk finds the next return address into generated
+    // code on the stack, and that frame's EBP from the call's `add esp,
+    // pushed` and the prologue's frame size.
+    const auto* const context = static_cast<const CONTEXT*>(start);
+    const auto stack_top = reinterpret_cast<std::uintptr_t>(
+        reinterpret_cast<const NT_TIB*>(NtCurrentTeb())->StackBase);
+    const auto* const code = base_;
+    const auto size = image_.bytes.size();
+    const auto frame_size = [&](const int f) -> std::int64_t {
+        auto at = image_.functions[static_cast<std::size_t>(f)].start;
+        if (at + 3U > size || code[at] != 0x55 || code[at + 1U] != 0x8B ||
+            code[at + 2U] != 0xEC) {
+            return -1;
+        }
+        at += 3U;
+        while (at + 7U <= size && code[at] == 0x85 && code[at + 1U] == 0x84 &&
+               code[at + 2U] == 0x24) {
+            at += 7U;  // test [esp - n], eax: a stack probe
+        }
+        if (at + 6U > size || code[at] != 0x81 || code[at + 1U] != 0xEC) {
+            return -1;
+        }
+        return read<std::uint32_t>(code + at + 2U);
+    };
+    // Whether `value` is the address after a call in generated code.
+    const auto returns_into = [&](const std::uintptr_t value) {
+        if (value < base + 6U || value >= base + size) {
+            return false;
+        }
+        const auto at = static_cast<std::size_t>(value - base);
+        return function_at(at) >= 0 &&
+               (code[at - 5U] == 0xE8 ||
+                (code[at - 6U] == 0xFF && code[at - 5U] == 0x93));
+    };
+    std::uintptr_t pc = context->Eip;
+    std::uintptr_t fp = context->Ebp;
+    std::uintptr_t sp = context->Esp;
+    bool innermost = true;
+    for (int depth = 0; depth < 512 && pc != 0; ++depth) {
+        if (fp >= sp && fp + 8U <= stack_top && record(pc, fp, innermost)) {
+            innermost = false;
+            const auto* const frame = reinterpret_cast<const std::uint8_t*>(fp);
+            sp = fp + 8U;
+            pc = read<std::uint32_t>(frame + 4);
+            fp = read<std::uint32_t>(frame);
+            continue;
+        }
+        innermost = false;
+        bool found = false;
+        for (auto slot = (sp + 3U) & ~std::uintptr_t{3}; slot + 4U <= stack_top;
+             slot += 4U) {
+            const auto value = read<std::uint32_t>(
+                reinterpret_cast<const std::uint8_t*>(slot));
+            if (!returns_into(value)) {
+                continue;
+            }
+            const auto at = static_cast<std::size_t>(value - base);
+            const auto frame = frame_size(function_at(at));
+            if (frame < 0) {
+                continue;
+            }
+            std::uint32_t pushed = 0;
+            if (at + 6U <= size && code[at] == 0x81 && code[at + 1U] == 0xC4) {
+                pushed = read<std::uint32_t>(code + at + 2U);  // add esp, n
+            } else if (at + 3U <= size && code[at] == 0x83 &&
+                       code[at + 1U] == 0xC4) {
+                pushed = code[at + 2U];
+            }
+            pc = value;
+            sp = slot + 4U;
+            fp = sp + pushed + static_cast<std::uintptr_t>(frame);
+            found = true;
+            break;
+        }
+        if (!found) {
+            break;
+        }
     }
 #endif
     std::reverse(frames.begin(), frames.end());

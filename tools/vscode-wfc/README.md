@@ -36,6 +36,6 @@ Open a `.bas` or `.vbp` file and press F5, or add a launch configuration:
 
 The program runs in the interpreter; its `Print` output appears in the
 Debug Console. With `"native": true` the program is compiled to machine
-code (x64) and debugged as such, with the same breakpoints, stepping and
+code (for the machine wfc runs on) and debugged as such, with the same breakpoints, stepping and
 variables. A program built with `wfc build --pdb` can also be debugged in
 Visual Studio, WinDbg or cdb with its PDB.

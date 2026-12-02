@@ -1,8 +1,9 @@
-// `wfc debug --native` (ADR-0013): debugs a program compiled to x64 machine
-// code in this process. Breakpoints are int3 bytes at the starts of lines
-// (from the line tables the compiler made), caught by a vectored exception
-// handler; the stack is walked with the unwind data of the generated code;
-// values are read from the frames the compiler described.
+// `wfc debug --native` (ADR-0013): debugs a program compiled to machine code
+// (x64, x86 or ARM64) in this process. Breakpoints are int3 (brk on ARM64)
+// at the starts of lines (from the line tables the compiler made), caught by
+// a vectored exception handler; the stack is walked with the unwind data of
+// the generated code (x86: its EBP chain); values are read from the frames
+// the compiler described.
 #pragma once
 
 #include <cstddef>
@@ -84,7 +85,12 @@ private:
     long on_exception(void* pointers);
     std::vector<Frame> walk(const void* context);
     void arm();
-    void write_byte(std::size_t offset, std::uint8_t value);
+    // A breakpoint instruction at a line start (int3, or brk on ARM64),
+    // and the code it replaced put back.
+    void arm_site(std::size_t offset);
+    void write_code(std::size_t offset, std::uint32_t value);
+    // The generated function whose code holds `offset`, or -1.
+    [[nodiscard]] int function_at(std::size_t offset) const;
     // The session's name of a generated function (`Module1.Main`).
     [[nodiscard]] std::string frame_name(std::size_t function) const;
 
@@ -112,7 +118,7 @@ private:
     void* handler_{};
     std::vector<Site> sites_;
     std::map<std::size_t, std::size_t> site_at_;  // offset -> sites_ index
-    std::map<std::size_t, std::uint8_t> armed_;   // offset -> saved byte
+    std::map<std::size_t, std::uint32_t> armed_;  // offset -> saved code
     std::size_t rearm_{static_cast<std::size_t>(-1)};
     bool quit_{};
     std::unique_ptr<detail::Interpreter> helper_;

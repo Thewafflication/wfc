@@ -468,9 +468,7 @@ This section lists each landed step and what is left.
   program is stopped: the lock is held then); the next line then takes the
   request. `set var` (and `setVariable`) also sets a numeric field
   (`p.Y`). Test: `tests/debugger/08-dap-native.dap` (05's requests on the
-  compiled program; x64 only). Left: native debugging of x86 and ARM64
-  programs (their back ends have the debug information; the runner's
-  breakpoints, stepping and stack walks are x64 code).
+  compiled program).
 - **Native, step 3 (2026-12-02).** `Stop` and `Debug.Assert` in native
   code. `Stop` compiles to the `stop_statement` service and a False
   `Debug.Assert` condition to `assertion_failed` (entries 123 and 124 of
@@ -478,6 +476,22 @@ This section lists each landed step and what is left.
   messages; without one `Stop` ends the program, as the interpreter does,
   and a failed assertion does nothing. Test:
   `tests/debugger/04-breaks.native.gdb`.
+- **Native, step 4 (2026-12-02).** Native debugging of x86 and ARM64
+  programs, in a wfc of that architecture. Breakpoints are `int3` on x86
+  and `brk #0xF000` (four bytes) on ARM64. x86 steps past a breakpoint
+  with the trap flag, as x64 does; ARM64 has none in user mode, so after
+  a breakpoint that stays the debugger arms every other line start, and
+  the first one the program reaches puts the breakpoint back (a loop on
+  one line that reaches no other line start runs on without it). ARM64
+  walks the stack with the system unwinder over the code's `.xdata`, as
+  x64 does. x86 has no unwind data: in generated code the walk follows
+  the EBP chain; past runtime code (an error raised in a service, a
+  procedure called back from the runtime) it finds the next return
+  address into generated code on the stack (after a `call rel32` or
+  `call [ebx + n]`) and that frame's EBP from the call's `add esp, n` and
+  the prologue's frame size. The native test cases (`*.native.gdb`,
+  `08-dap-native`) run on every Windows architecture; x86 and ARM64 are
+  checked in CI only.
 
 ## References
 

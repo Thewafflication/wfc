@@ -2796,15 +2796,12 @@ Print v.x & q.x]=]
     get_filename_component(case_name "${commands_file}" NAME_WE)
     get_filename_component(case_dir "${commands_file}" DIRECTORY)
     get_filename_component(case_full "${commands_file}" NAME)
-    # NN-name.native.gdb: the same program debugged as machine code (x64).
+    # NN-name.native.gdb: the same program debugged as machine code.
     set(case_native "")
     set(case_test "${case_name}")
     set(case_expected "${case_dir}/${case_name}.expected")
     if(case_full MATCHES "\\.native\\.gdb$")
-      if(
-        NOT CMAKE_SIZEOF_VOID_P EQUAL 8
-        OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64"
-      )
+      if(NOT WIN32)
         continue()
       endif()
       set(case_native "-DNATIVE=1")
@@ -2839,15 +2836,8 @@ Print v.x & q.x]=]
   foreach(script_file IN LISTS wfc_dap_cases)
     get_filename_component(case_name "${script_file}" NAME_WE)
     get_filename_component(case_dir "${script_file}" DIRECTORY)
-    # A session of a native program (`"native": true`): x64 only.
-    if(
-      case_name MATCHES "-native$"
-      AND
-        (
-          NOT CMAKE_SIZEOF_VOID_P EQUAL 8
-          OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64"
-        )
-    )
+    # A session of a native program (`"native": true`): Windows only.
+    if(case_name MATCHES "-native$" AND NOT WIN32)
       continue()
     endif()
     add_test(

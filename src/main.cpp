@@ -904,7 +904,7 @@ private:
 };
 
 // `wfc debug --dap` with `"native": true` in the launch request: the program
-// compiled to machine code, debugged through the protocol (x64).
+// compiled to machine code, debugged through the protocol.
 int debug_native_dap(const char* const program_name,
                      const std::string& program) {
     const char* const arguments[] = {program_name, program.c_str()};
@@ -913,11 +913,6 @@ int debug_native_dap(const char* const program_name,
         failure != 0) {
         g_dap_connection->fail(g_dap_launch, "the program does not compile");
         return failure;
-    }
-    if (prepared->image.architecture != wfc::compiler::Architecture::x64) {
-        g_dap_connection->fail(g_dap_launch,
-                               "native debugging needs an x64 wfc");
-        return 2;
     }
     wfc::debugger::DapServer server(prepared->project, *g_dap_connection,
                                     g_dap_launch);
@@ -974,7 +969,7 @@ int debug_adapter(const char* const program_name) {
 }
 
 // `wfc debug --native` (ADR-0013): the program compiled to machine code
-// runs in this process under the terminal debugger (x64).
+// runs in this process under the terminal debugger.
 int debug_native(const int argument_count, const char* const arguments[]) {
     std::vector<const char*> forwarded;
     for (int i = 0; i < argument_count; ++i) {
@@ -988,11 +983,6 @@ int debug_native(const int argument_count, const char* const arguments[]) {
                                            forwarded.data(), 1, *prepared);
         failure != 0) {
         return failure;
-    }
-    if (prepared->image.architecture != wfc::compiler::Architecture::x64) {
-        std::cerr << "wfc: error: native debugging needs an x64 wfc; use "
-                     "wfc debug (the interpreter) or a PDB\n";
-        return 2;
     }
     wfc::debugger::Terminal terminal(prepared->project, std::cin, std::cout,
                                      _isatty(_fileno(stdin)) != 0);

@@ -51,7 +51,7 @@
               },
               "native": {
                 "type": "boolean",
-                "description": "Debug the program compiled to machine code (x64) instead of in the interpreter.",
+                "description": "Debug the program compiled to machine code instead of in the interpreter.",
                 "default": false
               }
             }
