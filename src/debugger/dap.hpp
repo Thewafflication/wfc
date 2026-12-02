@@ -73,16 +73,16 @@ public:
     int finish(const Evaluation& result);
 
 protected:
-    Resume stopped(detail::Interpreter& interpreter, const Stop& stop) override;
+    Resume stopped(Target& target, const Stop& stop) override;
     void program_output(std::string_view text, bool debug) override;
-    bool running(detail::Interpreter& interpreter) override;
+    bool running(Target& target) override;
 
 private:
     // A variables reference: a frame's locals or the module's variables, or
     // the members of a value (an expression and the steps into it).
     struct Reference final {
         enum class Kind { locals, globals, members } kind{};
-        detail::DebugFrame frame;
+        Frame frame;
         std::string root;
         std::vector<std::string> steps;
         std::string expression;  // what `setVariable` assigns to
@@ -94,10 +94,10 @@ private:
     void stack_trace(const Json& request,
                      const std::vector<const Frame*>& frames);
     void scopes(const Json& request, const std::vector<const Frame*>& frames);
-    void variables(detail::Interpreter& interpreter, const Json& request);
-    void evaluate(detail::Interpreter& interpreter, const Json& request,
+    void variables(Target& target, const Json& request);
+    void evaluate(Target& target, const Json& request,
                   const std::vector<const Frame*>& frames);
-    void set_variable(detail::Interpreter& interpreter, const Json& request);
+    void set_variable(Target& target, const Json& request);
     [[nodiscard]] Json source_of(const std::string& file) const;
     int reference(Reference reference);
 

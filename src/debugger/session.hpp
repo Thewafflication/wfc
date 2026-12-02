@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../interpreter/debug_hook.hpp"
+#include "target.hpp"
 #include "wfc/evaluator.hpp"
 #include "wfc/project.hpp"
 
@@ -114,8 +115,7 @@ public:
     }
     // While stopped: watches `expression` in `frame`; nullopt with `error`
     // when it cannot be evaluated there.
-    std::optional<int> add_watch(detail::Interpreter& interpreter,
-                                 const std::string& expression,
+    std::optional<int> add_watch(Target& target, const std::string& expression,
                                  const Frame& frame, std::string& error);
     [[nodiscard]] const std::vector<Watch>& watches() const { return watches_; }
     [[nodiscard]] const std::vector<Breakpoint>& breakpoints() const {
@@ -148,18 +148,24 @@ public:
     bool break_here(detail::Interpreter& interpreter, std::string_view text,
                     std::size_t offset, detail::DebugBreak kind,
                     const std::string& message) override;
+
+    // The same for any target: a statement at `offset` of a module's text
+    // is about to run; the program asks to break there.
+    bool on_statement(Target& target, std::string_view text,
+                      std::size_t offset);
+    bool on_break(Target& target, std::string_view text, std::size_t offset,
+                  detail::DebugBreak kind, const std::string& message);
     [[nodiscard]] bool breaks_on_error(bool handled) const override;
 
 protected:
     // The program stopped. Returns how to go on.
-    virtual Resume stopped(detail::Interpreter& interpreter,
-                           const Stop& stop) = 0;
+    virtual Resume stopped(Target& target, const Stop& stop) = 0;
     // Program output written since the last stop (`debug`: `Debug.Print`
     // and logpoints).
     virtual void program_output(std::string_view text, bool debug) = 0;
     // At each line while the program runs: a front end handles what may
     // come in meanwhile. False ends the program.
-    virtual bool running(detail::Interpreter& /*interpreter*/) { return true; }
+    virtual bool running(Target& /*target*/) { return true; }
 
     // Output not yet passed to program_output.
     void flush_output(std::string_view output, std::string_view debug_output);
@@ -184,16 +190,14 @@ private:
     const LoadedProject& project_;
     std::vector<Module> modules_;
     // A changed watch (or one whose frame returned): true with `stop` set.
-    bool check_watches(detail::Interpreter& interpreter, Stop& stop);
+    bool check_watches(Target& target, Stop& stop);
     // A breakpoint reached: whether it stops (enabled, its condition True,
     // no hits left to ignore); a failed condition stops with `message`.
-    bool takes(detail::Interpreter& interpreter, Breakpoint& breakpoint,
-               std::string& message);
+    bool takes(Target& target, Breakpoint& breakpoint, std::string& message);
     ErrorBreak error_break_{ErrorBreak::unhandled};
     std::atomic<bool> pause_requested_{false};
     // A logpoint's message with each `{expr}` replaced by its value.
-    std::string log_text(detail::Interpreter& interpreter,
-                         const std::string& message);
+    std::string log_text(Target& target, const std::string& message);
 
     std::vector<Breakpoint> breakpoints_;
     std::vector<Watch> watches_;

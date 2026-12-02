@@ -6,6 +6,7 @@
 #include <fstream>
 
 #include "../interpreter/interpreter.hpp"
+#include "target.hpp"
 
 namespace wfc::debugger {
 
@@ -26,6 +27,47 @@ bool is_space(const char ch) {
 bool is_name_char(const char ch) {
     return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_';
 }
+
+// The interpreter as a debugging target: each frame's variables are where
+// its DebugFrame says.
+class InterpreterTarget final : public Target {
+public:
+    explicit InterpreterTarget(detail::Interpreter& interpreter)
+        : in_(interpreter) {}
+
+    bool evaluate(const std::string_view expression, std::string& shown,
+                  const Frame* frame, std::string* type) override {
+        return in_.debug_evaluate(expression, shown,
+                                  frame != nullptr ? &frame->state : nullptr,
+                                  type);
+    }
+    bool execute(const std::string_view statement, std::string& message,
+                 const Frame* frame) override {
+        return in_.debug_execute(statement, message,
+                                 frame != nullptr ? &frame->state : nullptr);
+    }
+    std::vector<detail::DebugVariable> locals(const Frame& frame) override {
+        return in_.debug_locals(frame.state);
+    }
+    std::vector<detail::DebugVariable> globals() override {
+        return in_.debug_module_variables();
+    }
+    std::vector<detail::DebugVariable> children(
+        const std::string_view root, const std::vector<std::string>& steps,
+        const Frame* frame) override {
+        return in_.debug_children(root, steps,
+                                  frame != nullptr ? &frame->state : nullptr);
+    }
+    std::string_view output() override { return in_.program_output(); }
+    std::string_view debug_output() override {
+        return in_.program_debug_output();
+    }
+    bool has_windows() override { return in_.debug_has_windows(); }
+    void repaint() override { in_.debug_repaint(); }
+
+private:
+    detail::Interpreter& in_;
+};
 
 std::string file_stem(const std::string& file) {
     return std::filesystem::path(file).stem().string();
@@ -146,15 +188,15 @@ Breakpoint* Session::find_breakpoint(const int id) {
     return nullptr;
 }
 
-bool Session::takes(detail::Interpreter& interpreter, Breakpoint& breakpoint,
+bool Session::takes(Target& target, Breakpoint& breakpoint,
                     std::string& message) {
     if (!breakpoint.enabled) {
         return false;
     }
     if (!breakpoint.condition.empty()) {
         std::string shown;
-        if (!interpreter.debug_evaluate("CBool(" + breakpoint.condition + ")",
-                                        shown, &frames_.back().state)) {
+        if (!target.evaluate("CBool(" + breakpoint.condition + ")", shown,
+                             &frames_.back())) {
             message = "Error in testing condition for breakpoint " +
                       std::to_string(breakpoint.id) + ": " + shown;
             return true;
@@ -209,8 +251,7 @@ void Session::clear_function_breakpoints() {
     });
 }
 
-std::string Session::log_text(detail::Interpreter& interpreter,
-                              const std::string& message) {
+std::string Session::log_text(Target& target, const std::string& message) {
     std::string text;
     for (std::size_t i = 0; i < message.size(); ++i) {
         const auto close = message.find('}', i);
@@ -219,9 +260,8 @@ std::string Session::log_text(detail::Interpreter& interpreter,
             continue;
         }
         std::string shown;
-        static_cast<void>(
-            interpreter.debug_evaluate(message.substr(i + 1U, close - i - 1U),
-                                       shown, &frames_.back().state));
+        static_cast<void>(target.evaluate(
+            message.substr(i + 1U, close - i - 1U), shown, &frames_.back()));
         if (shown.size() >= 2U && shown.front() == '"' && shown.back() == '"') {
             shown = shown.substr(1, shown.size() - 2U);
         }
@@ -472,6 +512,12 @@ void Session::flush_output(const std::string_view output,
 
 bool Session::statement(detail::Interpreter& interpreter,
                         const std::string_view text, const std::size_t offset) {
+    InterpreterTarget target(interpreter);
+    return on_statement(target, text, offset);
+}
+
+bool Session::on_statement(Target& target, const std::string_view text,
+                           const std::size_t offset) {
     const auto* const module = find_module(text.data());
     if (module == nullptr || frames_.empty()) {
         return true;  // a built-in class written in VB
@@ -483,7 +529,7 @@ bool Session::statement(detail::Interpreter& interpreter,
     if (!begins_line(*module, offset) || declares(*module, offset)) {
         return true;
     }
-    if (!running(interpreter)) {
+    if (!running(target)) {
         mode_ = Resume::quit;
         return false;
     }
@@ -511,7 +557,7 @@ bool Session::statement(detail::Interpreter& interpreter,
     if (frame.entry_breakpoint != 0) {
         auto* const entry = find_breakpoint(frame.entry_breakpoint);
         frame.entry_breakpoint = 0;
-        if (entry != nullptr && takes(interpreter, *entry, details.message)) {
+        if (entry != nullptr && takes(target, *entry, details.message)) {
             hit = entry;
         }
     }
@@ -520,16 +566,15 @@ bool Session::statement(detail::Interpreter& interpreter,
         for (auto& breakpoint : breakpoints_) {
             if (breakpoint.function.empty() && breakpoint.line == where.line &&
                 breakpoint.file == where.file &&
-                takes(interpreter, breakpoint, details.message)) {
+                takes(target, breakpoint, details.message)) {
                 hit = &breakpoint;
                 break;
             }
         }
     }
     if (hit != nullptr && !hit->log_message.empty()) {
-        const auto logged = log_text(interpreter, hit->log_message) + "\n";
-        flush_output(interpreter.program_output(),
-                     interpreter.program_debug_output());
+        const auto logged = log_text(target, hit->log_message) + "\n";
+        flush_output(target.output(), target.debug_output());
         program_output(logged, true);
         hit = nullptr;
     }
@@ -541,7 +586,7 @@ bool Session::statement(detail::Interpreter& interpreter,
             delete_breakpoint(hit->id);
         }
     }
-    if (!watches_.empty() && check_watches(interpreter, details)) {
+    if (!watches_.empty() && check_watches(target, details)) {
         stop = true;
     }
     if (!stop) {
@@ -553,14 +598,13 @@ bool Session::statement(detail::Interpreter& interpreter,
         where.file.empty() || where.line > line_count(where.file)) {
         return true;
     }
-    flush_output(interpreter.program_output(),
-                 interpreter.program_debug_output());
-    mode_ = stopped(interpreter, details);
+    flush_output(target.output(), target.debug_output());
+    mode_ = stopped(target, details);
     step_depth_ = frames_.size();
     return mode_ != Resume::quit;
 }
 
-bool Session::check_watches(detail::Interpreter& interpreter, Stop& stop) {
+bool Session::check_watches(Target& target, Stop& stop) {
     for (auto watch = watches_.begin(); watch != watches_.end(); ++watch) {
         const auto frame = std::find_if(
             frames_.begin(), frames_.end(), [&](const Frame& item) {
@@ -573,8 +617,7 @@ bool Session::check_watches(detail::Interpreter& interpreter, Stop& stop) {
             return true;
         }
         std::string value;
-        if (!interpreter.debug_evaluate(watch->expression, value,
-                                        &frame->state)) {
+        if (!target.evaluate(watch->expression, value, &*frame)) {
             continue;
         }
         if (value != watch->value) {
@@ -589,11 +632,11 @@ bool Session::check_watches(detail::Interpreter& interpreter, Stop& stop) {
     return false;
 }
 
-std::optional<int> Session::add_watch(detail::Interpreter& interpreter,
+std::optional<int> Session::add_watch(Target& target,
                                       const std::string& expression,
                                       const Frame& frame, std::string& error) {
     Watch watch;
-    if (!interpreter.debug_evaluate(expression, watch.value, &frame.state)) {
+    if (!target.evaluate(expression, watch.value, &frame)) {
         error = watch.value;
         return std::nullopt;
     }
@@ -666,6 +709,13 @@ bool Session::break_here(detail::Interpreter& interpreter,
                          const std::string_view text, const std::size_t offset,
                          const detail::DebugBreak kind,
                          const std::string& message) {
+    InterpreterTarget target(interpreter);
+    return on_break(target, text, offset, kind, message);
+}
+
+bool Session::on_break(Target& target, const std::string_view text,
+                       const std::size_t offset, const detail::DebugBreak kind,
+                       const std::string& message) {
     if (!frames_.empty() && find_module(text.data()) != nullptr) {
         auto& frame = frames_.back();
         frame.module = text.data();
@@ -678,9 +728,8 @@ bool Session::break_here(detail::Interpreter& interpreter,
         kind == detail::DebugBreak::stop_statement ? StopReason::stop_statement
         : kind == detail::DebugBreak::assertion    ? StopReason::assertion
                                                    : StopReason::error;
-    flush_output(interpreter.program_output(),
-                 interpreter.program_debug_output());
-    mode_ = stopped(interpreter, details);
+    flush_output(target.output(), target.debug_output());
+    mode_ = stopped(target, details);
     step_depth_ = frames_.size();
     return mode_ != Resume::quit;
 }

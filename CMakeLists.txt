@@ -48,6 +48,7 @@ target_sources(
     src/debugger/json.hpp
     src/debugger/session.cpp
     src/debugger/session.hpp
+    src/debugger/target.hpp
     src/debugger/terminal.cpp
     src/debugger/terminal.hpp
     src/com_server.cpp

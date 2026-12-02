@@ -4,7 +4,7 @@
 #include <istream>
 #include <ostream>
 
-#include "../interpreter/interpreter.hpp"
+#include "target.hpp"
 
 namespace wfc::debugger {
 
@@ -329,7 +329,7 @@ bool DapServer::configure() {
     return false;
 }
 
-bool DapServer::running(detail::Interpreter& /*interpreter*/) {
+bool DapServer::running(Target& /*target*/) {
     while (true) {
         const auto command = connection_.peek();
         if (command == "pause") {
@@ -390,7 +390,7 @@ void DapServer::scopes(const Json& request,
         connection_.fail(request, "No such frame.");
         return;
     }
-    const auto& state = frames[static_cast<std::size_t>(id) - 1U]->state;
+    const auto& state = *frames[static_cast<std::size_t>(id) - 1U];
     auto locals = Json::object();
     locals.set("name", "Locals");
     locals.set("presentationHint", "locals");
@@ -408,8 +408,7 @@ void DapServer::scopes(const Json& request,
     connection_.respond(request, std::move(body));
 }
 
-void DapServer::variables(detail::Interpreter& interpreter,
-                          const Json& request) {
+void DapServer::variables(Target& target, const Json& request) {
     const auto id = request["arguments"]["variablesReference"].as_integer();
     if (id < 1 || static_cast<std::size_t>(id) > references_.size()) {
         connection_.fail(request, "No such variables reference.");
@@ -419,14 +418,13 @@ void DapServer::variables(detail::Interpreter& interpreter,
     std::vector<detail::DebugVariable> found;
     switch (parent.kind) {
         case Reference::Kind::locals:
-            found = interpreter.debug_locals(parent.frame);
+            found = target.locals(parent.frame);
             break;
         case Reference::Kind::globals:
-            found = interpreter.debug_module_variables();
+            found = target.globals();
             break;
         case Reference::Kind::members:
-            found = interpreter.debug_children(parent.root, parent.steps,
-                                               &parent.frame);
+            found = target.children(parent.root, parent.steps, &parent.frame);
             break;
     }
     auto list = Json::array();
@@ -454,7 +452,7 @@ void DapServer::variables(detail::Interpreter& interpreter,
     connection_.respond(request, std::move(body));
 }
 
-void DapServer::evaluate(detail::Interpreter& interpreter, const Json& request,
+void DapServer::evaluate(Target& target, const Json& request,
                          const std::vector<const Frame*>& frames) {
     const auto& arguments = request["arguments"];
     auto expression = trimmed(arguments["expression"].as_string());
@@ -463,14 +461,14 @@ void DapServer::evaluate(detail::Interpreter& interpreter, const Json& request,
         connection_.fail(request, "No such frame.");
         return;
     }
-    const auto& state = frames[static_cast<std::size_t>(id) - 1U]->state;
+    const auto& state = *frames[static_cast<std::size_t>(id) - 1U];
     const bool repl = arguments["context"].as_string() == "repl";
     if (repl && !expression.empty() && expression.front() == '?') {
         expression = trimmed(expression.substr(1));
     } else if (repl && expression.find('=') != std::string::npos) {
         // As in the Immediate window: `x = 5` assigns.
         std::string message;
-        if (!interpreter.debug_execute(expression, message, &state)) {
+        if (!target.execute(expression, message, &state)) {
             connection_.fail(request, message);
             return;
         }
@@ -482,12 +480,11 @@ void DapServer::evaluate(detail::Interpreter& interpreter, const Json& request,
     }
     std::string shown;
     std::string type;
-    if (!interpreter.debug_evaluate(expression, shown, &state, &type)) {
+    if (!target.evaluate(expression, shown, &state, &type)) {
         connection_.fail(request, shown);
         return;
     }
-    const bool expandable =
-        !interpreter.debug_children(expression, {}, &state).empty();
+    const bool expandable = !target.children(expression, {}, &state).empty();
     auto body = Json::object();
     body.set("result", shown);
     body.set("type", type);
@@ -500,8 +497,7 @@ void DapServer::evaluate(detail::Interpreter& interpreter, const Json& request,
     connection_.respond(request, std::move(body));
 }
 
-void DapServer::set_variable(detail::Interpreter& interpreter,
-                             const Json& request) {
+void DapServer::set_variable(Target& target, const Json& request) {
     const auto& arguments = request["arguments"];
     const auto id = arguments["variablesReference"].as_integer();
     if (id < 1 || static_cast<std::size_t>(id) > references_.size()) {
@@ -510,38 +506,36 @@ void DapServer::set_variable(detail::Interpreter& interpreter,
     }
     const auto parent = references_[static_cast<std::size_t>(id) - 1U];
     const auto& name = arguments["name"].as_string();
-    std::string target = name;
+    std::string assigned = name;
     if (parent.kind == Reference::Kind::members) {
-        target.clear();
-        for (const auto& child : interpreter.debug_children(
-                 parent.root, parent.steps, &parent.frame)) {
+        assigned.clear();
+        for (const auto& child :
+             target.children(parent.root, parent.steps, &parent.frame)) {
             if (child.name == name) {
-                target = parent.expression + child.suffix;
+                assigned = parent.expression + child.suffix;
             }
         }
-        if (target.empty()) {
+        if (assigned.empty()) {
             connection_.fail(request, "No such member.");
             return;
         }
     }
     std::string message;
-    if (!interpreter.debug_execute(
-            target + " = " + arguments["value"].as_string(), message,
-            &parent.frame)) {
+    if (!target.execute(assigned + " = " + arguments["value"].as_string(),
+                        message, &parent.frame)) {
         connection_.fail(request, message);
         return;
     }
     std::string shown;
     std::string type;
-    static_cast<void>(
-        interpreter.debug_evaluate(target, shown, &parent.frame, &type));
+    static_cast<void>(target.evaluate(assigned, shown, &parent.frame, &type));
     auto body = Json::object();
     body.set("value", shown);
     body.set("type", type);
     connection_.respond(request, std::move(body));
 }
 
-Resume DapServer::stopped(detail::Interpreter& interpreter, const Stop& stop) {
+Resume DapServer::stopped(Target& target, const Stop& stop) {
     references_.clear();
     const auto frames = visible_frames();
     if (frames.empty()) {
@@ -587,7 +581,7 @@ Resume DapServer::stopped(detail::Interpreter& interpreter, const Stop& stop) {
             if (connection_.closed()) {
                 return std::nullopt;
             }
-            interpreter.debug_repaint();
+            target.repaint();
         }
     };
     while (auto request = next()) {
@@ -630,11 +624,11 @@ Resume DapServer::stopped(detail::Interpreter& interpreter, const Stop& stop) {
         } else if (command == "scopes") {
             scopes(*request, frames);
         } else if (command == "variables") {
-            variables(interpreter, *request);
+            variables(target, *request);
         } else if (command == "evaluate") {
-            evaluate(interpreter, *request, frames);
+            evaluate(target, *request, frames);
         } else if (command == "setVariable") {
-            set_variable(interpreter, *request);
+            set_variable(target, *request);
         } else if (command == "pause") {
             connection_.respond(*request);
         } else {

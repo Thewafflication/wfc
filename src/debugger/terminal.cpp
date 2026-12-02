@@ -9,7 +9,7 @@
 #include <istream>
 #include <ostream>
 
-#include "../interpreter/interpreter.hpp"
+#include "target.hpp"
 
 namespace wfc::debugger {
 
@@ -72,19 +72,18 @@ Terminal::Terminal(const LoadedProject& project, std::istream& in,
                    std::ostream& out, const bool prompt)
     : Session(project), in_(in), out_(out), prompt_(prompt) {}
 
-bool Terminal::read_command(std::string& line,
-                            detail::Interpreter* const interpreter) {
+bool Terminal::read_command(std::string& line, Target* const target) {
     if (prompt_) {
         out_ << "(wfc) " << std::flush;
     }
     bool read = false;
-    if (interpreter != nullptr && interpreter->debug_has_windows()) {
+    if (target != nullptr && target->has_windows()) {
         auto pending = std::async(std::launch::async, [&] {
             return static_cast<bool>(std::getline(in_, line));
         });
         while (pending.wait_for(std::chrono::milliseconds(50)) !=
                std::future_status::ready) {
-            interpreter->debug_repaint();
+            target->repaint();
         }
         read = pending.get();
     } else {
@@ -267,33 +266,31 @@ void Terminal::show_frame(const std::vector<const Frame*>& frames,
     out_ << where.line << '\t' << source_line(where) << '\n';
 }
 
-void Terminal::show_displays(detail::Interpreter& interpreter,
-                             const Frame& frame) {
+void Terminal::show_displays(Target& target, const Frame& frame) {
     for (const auto& display : displays_) {
         std::string shown;
-        if (interpreter.debug_evaluate(display.expression, shown,
-                                       &frame.state)) {
+        if (target.evaluate(display.expression, shown, &frame)) {
             out_ << display.id << ": " << display.expression << " = " << shown
                  << '\n';
         }
     }
 }
 
-void Terminal::print_value(detail::Interpreter& interpreter, const Frame& frame,
+void Terminal::print_value(Target& target, const Frame& frame,
                            const std::string& expression) {
     if (expression.empty()) {
         out_ << "Argument required (expression to compute).\n";
         return;
     }
     std::string shown;
-    if (interpreter.debug_evaluate(expression, shown, &frame.state)) {
+    if (target.evaluate(expression, shown, &frame)) {
         out_ << '$' << value_number_++ << " = " << shown << '\n';
     } else {
         out_ << shown << '\n';
     }
 }
 
-bool Terminal::inspect_command(detail::Interpreter& interpreter,
+bool Terminal::inspect_command(Target& target,
                                const std::vector<const Frame*>& frames,
                                const std::string& verb,
                                const std::string& rest) {
@@ -307,12 +304,12 @@ bool Terminal::inspect_command(detail::Interpreter& interpreter,
         return true;
     }
     if (is_any(verb, {"frame", "f", "up", "down"})) {
-        std::size_t target = selected_;
+        std::size_t chosen = selected_;
         const auto count =
             rest.empty() ? 1U
                          : static_cast<std::size_t>(std::atoi(rest.c_str()));
         if (verb == "up") {
-            target = std::min(selected_ + count, frames.size() - 1U);
+            chosen = std::min(selected_ + count, frames.size() - 1U);
             if (selected_ + 1U >= frames.size()) {
                 out_ << "Initial frame selected; you cannot go up.\n";
                 return true;
@@ -323,26 +320,26 @@ bool Terminal::inspect_command(detail::Interpreter& interpreter,
                         "down.\n";
                 return true;
             }
-            target = selected_ >= count ? selected_ - count : 0;
+            chosen = selected_ >= count ? selected_ - count : 0;
         } else if (!rest.empty()) {
-            target = static_cast<std::size_t>(std::atoi(rest.c_str()));
-            if (target >= frames.size()) {
+            chosen = static_cast<std::size_t>(std::atoi(rest.c_str()));
+            if (chosen >= frames.size()) {
                 out_ << "No frame at level " << rest << ".\n";
                 return true;
             }
         }
-        selected_ = target;
+        selected_ = chosen;
         show_frame(frames, selected_);
         return true;
     }
     if (is_any(verb, {"print", "p", "?", "inspect"})) {
-        print_value(interpreter, frame, rest);
+        print_value(target, frame, rest);
         return true;
     }
     if (verb == "whatis" || verb == "ptype") {
         std::string shown;
         std::string type;
-        if (interpreter.debug_evaluate(rest, shown, &frame.state, &type)) {
+        if (target.evaluate(rest, shown, &frame, &type)) {
             out_ << "type = " << type << '\n';
         } else {
             out_ << shown << '\n';
@@ -356,13 +353,13 @@ bool Terminal::inspect_command(detail::Interpreter& interpreter,
             statement = trimmed(statement.substr(statement.find(' ')));
         }
         std::string message;
-        if (!interpreter.debug_execute(statement, message, &frame.state)) {
+        if (!target.execute(statement, message, &frame)) {
             out_ << message << '\n';
         }
         return true;
     }
     if (is_any(verb, {"info", "i"}) && is_any(rest, {"locals", "args"})) {
-        const auto locals = interpreter.debug_locals(frame.state);
+        const auto locals = target.locals(frame);
         if (locals.empty()) {
             out_ << "No locals.\n";
         }
@@ -372,7 +369,7 @@ bool Terminal::inspect_command(detail::Interpreter& interpreter,
         return true;
     }
     if (is_any(verb, {"info", "i"}) && is_any(rest, {"globals", "variables"})) {
-        const auto globals = interpreter.debug_module_variables();
+        const auto globals = target.globals();
         if (globals.empty()) {
             out_ << "No module variables.\n";
         }
@@ -384,7 +381,7 @@ bool Terminal::inspect_command(detail::Interpreter& interpreter,
     }
     if (verb == "watch") {
         std::string error;
-        const auto id = add_watch(interpreter, rest, frame, error);
+        const auto id = add_watch(target, rest, frame, error);
         if (!id.has_value()) {
             out_ << error << '\n';
         } else {
@@ -394,12 +391,12 @@ bool Terminal::inspect_command(detail::Interpreter& interpreter,
     }
     if (verb == "display") {
         if (rest.empty()) {
-            show_displays(interpreter, frame);
+            show_displays(target, frame);
             return true;
         }
         displays_.push_back({next_display_++, rest});
         std::string shown;
-        if (interpreter.debug_evaluate(rest, shown, &frame.state)) {
+        if (target.evaluate(rest, shown, &frame)) {
             out_ << displays_.back().id << ": " << rest << " = " << shown
                  << '\n';
         } else {
@@ -420,7 +417,7 @@ bool Terminal::inspect_command(detail::Interpreter& interpreter,
     return false;
 }
 
-Resume Terminal::stopped(detail::Interpreter& interpreter, const Stop& stop) {
+Resume Terminal::stopped(Target& target, const Stop& stop) {
     const auto frames = visible_frames();
     if (frames.empty()) {
         return Resume::run;
@@ -477,9 +474,9 @@ Resume Terminal::stopped(detail::Interpreter& interpreter, const Stop& stop) {
             show_location(frame, changed);
             break;
     }
-    show_displays(interpreter, frame);
+    show_displays(target, frame);
     std::string line;
-    while (read_command(line, &interpreter)) {
+    while (read_command(line, &target)) {
         if (line.empty()) {
             continue;
         }
@@ -513,7 +510,7 @@ Resume Terminal::stopped(detail::Interpreter& interpreter, const Stop& stop) {
             out_ << "The program is already running.\n";
             continue;
         }
-        if (inspect_command(interpreter, frames, verb, rest) ||
+        if (inspect_command(target, frames, verb, rest) ||
             common_command(verb, rest)) {
             continue;
         }
