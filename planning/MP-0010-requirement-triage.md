@@ -34,10 +34,10 @@ Sizes: **XS** about a day, **S** two or three days, **M** about a week,
 | `lib/wfc-vbrun` | 6 | 0 | 0 | 1 | 7 |
 | `lib/wfc-mscomctl` | 9 | 25 | 2 | 0 | 36 |
 | `lib/wfc-mscomctl2` | 1 | 4 | 2 | 0 | 7 |
-| `lib/wfc-comdlg32` | 2 | 4 | 0 | 0 | 6 |
+| `lib/wfc-comdlg32` | 1 | 4 | 1 | 0 | 6 |
 | `lib/wfc-mswinsck` | 1 | 1 | 0 | 0 | 2 |
 | `lib/wfc-brun71` | 0 | 0 | 0 | 11 | 11 |
-| **All** | **56** | **46** | **50** | **14** | **166** |
+| **All** | **55** | **46** | **51** | **14** | **166** |
 
 Of the 46 B rows in `requirements/`, 26 are the VBA API contracts
 (`REQ-0069`–`REQ-0094`), which share one small work package: every member
@@ -102,6 +102,15 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
 | D1 | Verification bar for behaviour requirements (the 46 A\* rows) | WFC conformance tests suffice; add VB6 probes only for intrinsic-control defaults and event order, which run headless with `VB6.EXE /make` | Accepted as recommended (owner, 2026-12-02) |
 | D2 | The B and C calls of this table and of the profile-level items | As proposed | Accepted as proposed (owner, 2026-12-02); per-monitor DPI and the WFC control in a foreign container are C, accessibility and `wfc-adodb` requirements are B |
 | D3 | The two documents named MP-0010 | Close `MP-0010-distribution-and-libraries.md` as a completed side plan without a milestone number and carry its open items into the 0.10.0 plan | Accepted (owner, 2026-12-02): renamed `distribution-and-libraries.md`, closed; open items are WP-9 of `MP-0010-compatibility-closure.md` |
+
+## Progress
+
+- **WP-1 (2026-12-02):** the 37 class A requirements of this repository and
+  18 of the libraries are `Implemented`: `wfc-vbrun` 6 (`1aef4e0`),
+  `wfc-mscomctl` 9 (`9683ef1`), `wfc-mscomctl2` 1 (`9f281ba`),
+  `wfc-comdlg32` 1 (`6d80fcc`), `wfc-mswinsck` 1 (`2f4616b`). Checking the
+  evidence moved `wfc-comdlg32` `REQ-0002` from A to B: its member table is
+  written by hand and nothing compares it with the type library (WP-2).
 
 ## Requirement Rows
 
@@ -281,7 +290,7 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | Requirement | Title | Class | Evidence found | Gap | Left |
 | --- | --- | --- | --- | --- | --- |
 | `wfc-comdlg32 REQ-0001` | The library DLL exports, versions and registers | A | library DLL, version, registration tests | - | - |
-| `wfc-comdlg32 REQ-0002` | The member table of the CommonDialog class | A | generated member table | - | - |
+| `wfc-comdlg32 REQ-0002` | The member table of the CommonDialog class | B | hand-written table `src/comdlg32_tables.cpp`; structure tested by `TC-0002` | the table is not compared with `comdlg32-1.2-type-library.json` (corrected from A during WP-1) | XS |
 | `wfc-comdlg32 REQ-0003` | FileTitle and FilterIndex rules | A* | `control-probe-3` (152 lines) | 11 known differences | - |
 | `wfc-comdlg32 REQ-0004` | Cancel and the error numbers of the dialogs | A* | `control-probe-3` | 11 known differences | - |
 | `wfc-comdlg32 REQ-0005` | Scripted answers stand for the choice of the user | A* | scripted answers in the headless host | - | - |
