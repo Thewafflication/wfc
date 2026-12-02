@@ -1,5 +1,10 @@
 #include "pdb_writer.hpp"
 
+#include <new>
+#include <string>
+
+#include "../interpreter/vb_value.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -218,11 +223,58 @@ void pad_leaf(Buffer& out) {
     }
 }
 
+// Where the runtime's boxed Variant keeps its parts (ADR-0013): a box is
+// `{ int32 refs; Value value; }`, and Value is a std::variant whose bytes
+// this build of WFC (the runtime's own) lays out. The alternative's index
+// is found by comparing two values that differ only in it.
+struct VariantLayout final {
+    std::uint64_t value{};  // where the Value starts in the box
+    std::uint64_t index{};  // where its index lies in the box
+    std::uint64_t size{};   // the box's size
+    bool text{};            // std::string is the MSVC layout: 16 bytes of
+                            // short text, then the size and the capacity
+};
+
+struct VariantBox final {
+    std::int32_t refs;
+    wfc::detail::Value value;
+};
+
+VariantLayout variant_layout() {
+    using wfc::detail::Value;
+    VariantLayout layout;
+    layout.value = offsetof(VariantBox, value);
+    layout.size = sizeof(VariantBox);
+    alignas(Value) unsigned char first[sizeof(Value)] = {};
+    alignas(Value) unsigned char second[sizeof(Value)] = {};
+    auto* a = new (first) Value(wfc::detail::Empty{});
+    auto* b = new (second) Value(wfc::detail::Null{});
+    for (std::size_t i = 0; i < sizeof(Value); ++i) {
+        if (first[i] != second[i]) {
+            layout.index = layout.value + i;
+            break;
+        }
+    }
+    a->~Value();
+    b->~Value();
+#if defined(_MSC_VER)
+    layout.text = sizeof(std::string) == 32U;
+#endif
+    return layout;
+}
+
 // The TPI records of the program's types (ADR-0013): the runtime's string
 // block, the user-defined types, and the pointers and arrays of them.
 class TypeTable final {
 public:
-    explicit TypeTable(const std::vector<ir::DebugRecord>& records) {
+    TypeTable(const std::vector<ir::DebugRecord>& records,
+              const std::vector<ir::DebugRecord>& classes) {
+        // Classes first as forward references, so a field may point to its
+        // own class (debuggers find the definition by the name).
+        for (const auto& item : classes) {
+            class_refs_.push_back(item.opaque ? 0U : forward(item.name));
+        }
+        variant_pointer_ = pointer_to(variant_struct());
         // struct VBString { int refs; int length; char text[260]; }: what a
         // String handle points to; the text ends with a NUL.
         constexpr std::uint64_t kShown = 260;
@@ -246,6 +298,21 @@ public:
                           static_cast<std::uint64_t>(record.size)));
             sizes_.push_back(record.size);
         }
+        for (const auto& item : classes) {
+            if (item.opaque) {
+                continue;
+            }
+            Buffer list;
+            std::uint16_t count = 1;
+            member(list, array_of(0x0020, 24), 0, "header");  // the runtime's
+            for (const auto& field : item.fields) {
+                member(list, index_of(field.type, false),
+                       static_cast<std::uint64_t>(field.offset), field.name);
+                ++count;
+            }
+            static_cast<void>(structure(item.name, count, list,
+                                        static_cast<std::uint64_t>(item.size)));
+        }
     }
 
     // The type index of a variable of `type` (its address when
@@ -255,6 +322,15 @@ public:
         std::uint64_t size = builtin_size(type.builtin);
         if (type.string) {
             base = string_pointer_;
+            size = 8;
+        } else if (type.variant) {
+            base = variant_pointer_;
+            size = 8;
+        } else if (type.object_class >= 0) {
+            const auto item = static_cast<std::size_t>(type.object_class);
+            base = item < class_refs_.size() && class_refs_[item] != 0U
+                       ? pointer_to(class_refs_[item])
+                       : 0x0603U;
             size = 8;
         } else if (type.record >= 0) {
             const auto record = static_cast<std::size_t>(type.record);
@@ -362,6 +438,68 @@ private:
         return next_++;
     }
 
+    // A forward reference to a structure defined later.
+    std::uint32_t forward(const std::string& name) {
+        Buffer data;
+        data.u16(0);
+        data.u16(0x0080);  // forward reference
+        data.u32(0);
+        data.u32(0);
+        data.u32(0);
+        numeric(data, 0);
+        data.text(name);
+        return add(0x1505, data);  // LF_STRUCTURE
+    }
+
+    // struct VBVariant: the box a Variant handle points to. `kind` says which
+    // alternative it holds (an enum of the runtime's alternatives); the
+    // scalar alternatives overlay one another where the value lies.
+    std::uint32_t variant_struct() {
+        const auto layout = variant_layout();
+        static constexpr const char* kKinds[] = {
+            "Long",    "String", "Boolean", "Double",  "Single",  "Currency",
+            "Decimal", "Empty",  "Null",    "Integer", "Nothing", "Array",
+            "Object",  "Date",   "Byte",    "Error"};
+        Buffer enumerators;
+        std::uint16_t kinds = 0;
+        for (const char* kind : kKinds) {
+            enumerators.u16(0x1502);  // LF_ENUMERATE
+            enumerators.u16(3);
+            numeric(enumerators, kinds++);
+            enumerators.text(kind);
+            pad_leaf(enumerators);
+        }
+        const auto list = add(0x1203, enumerators);
+        Buffer data;
+        data.u16(kinds);
+        data.u16(0);
+        data.u32(0x0020);  // underlying type: unsigned char
+        data.u32(list);
+        data.text("VBVariantKind");
+        const auto kind_type = add(0x1507, data);  // LF_ENUM
+        Buffer fields;
+        std::uint16_t count = 0;
+        const auto at = layout.value;
+        member(fields, 0x0074, 0, "refs");
+        member(fields, kind_type, layout.index, "kind");
+        member(fields, 0x0074, at, "Long");
+        member(fields, 0x0011, at, "Integer");
+        member(fields, 0x0030, at, "Boolean");  // T_BOOL08
+        member(fields, 0x0041, at, "Double");
+        member(fields, 0x0040, at, "Single");
+        member(fields, 0x0076, at, "Currency");  // scaled by 10000
+        member(fields, 0x0041, at, "Date");
+        member(fields, 0x0020, at, "Byte");
+        member(fields, 0x0074, at, "Error");
+        count = 11;
+        if (layout.text) {
+            member(fields, array_of(0x0070, 16), at, "String");
+            member(fields, 0x0023, at + 16U, "StringLength");
+            count += 2;
+        }
+        return structure("VBVariant", count, fields, layout.size);
+    }
+
     static void member(Buffer& list, const std::uint32_t type,
                        const std::uint64_t offset, const std::string& name) {
         list.u16(0x150D);  // LF_MEMBER
@@ -422,6 +560,8 @@ private:
     std::uint32_t next_{0x1000};
     std::uint32_t string_struct_{};
     std::uint32_t string_pointer_{};
+    std::uint32_t variant_pointer_{};
+    std::vector<std::uint32_t> class_refs_;  // 0 for an opaque class
     std::vector<std::uint32_t> structs_;
     std::vector<std::int64_t> sizes_;
     std::map<std::uint32_t, std::uint32_t> pointers_;
@@ -548,7 +688,7 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
     std::memcpy(&characteristics, dll.data() + kSectionHeader + 36U, 4U);
 
     StringTable names;
-    TypeTable types(image.records);
+    TypeTable types(image.records, image.object_types);
     // The module stream: symbols, then the C13 line information.
     Buffer symbols;
     symbols.u32(4);  // CV_SIGNATURE_C13

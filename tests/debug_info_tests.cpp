@@ -306,6 +306,112 @@ std::wstring lower_case(std::wstring text) {
 // The types of variables in the PDB: a UDT with its fields, a String as a
 // pointer to the runtime's string block, a ByRef UDT parameter as a pointer,
 // and module-level variables.
+// Objects and Variants: an object of a class points to a structure of its
+// fields (after the runtime's header), a Variant to the runtime's box.
+void test_pdb_objects() {
+    constexpr std::string_view module =
+        "Sub Main()\n"
+        "    Dim c As New Counter\n"
+        "    Dim v As Variant\n"
+        "    v = 42\n"
+        "    c.Total = 7\n"
+        "    Print c.Total; v\n"
+        "End Sub\n";
+    const std::vector<wfc::compiler::ClassSource> classes{
+        {"Counter",
+         "Public Total As Long\n"
+         "Public Label As String\n"
+         "Public Following As Counter\n",
+         false,
+         {}}};
+    const auto result = wfc::compiler::compile_project(
+        module, classes, wfc::compiler::Architecture::x64);
+    expect(result.error.empty(), "the class program compiles: " + result.error);
+    if (!result.error.empty()) {
+        return;
+    }
+    expect(result.image.object_types.size() == 1U &&
+               result.image.object_types.front().fields.size() == 3U &&
+               result.image.object_types.front().fields.front().offset == 24,
+           "the class Counter is described: three fields after the header");
+#if defined(_M_X64)
+    const auto folder =
+        std::filesystem::temp_directory_path() /
+        ("wfc-objects-" + std::to_string(GetCurrentProcessId()));
+    std::error_code ignored;
+    std::filesystem::create_directories(folder, ignored);
+    const auto dll_path = folder / "__wfc_code.dll";
+    const auto pdb_path = folder / "objects.pdb";
+    const auto identity = wfc::compiler::new_pdb_identity(pdb_path.string());
+    const auto dll = wfc::compiler::write_code_dll(result.image, &identity);
+    const auto pdb = wfc::compiler::write_pdb(
+        result.image, identity,
+        [&](const std::string& owner, const std::uint32_t line) {
+            return wfc::compiler::SourcePlace{
+                (folder / (owner.empty() ? "Main.bas" : owner + ".cls"))
+                    .string(),
+                line};
+        });
+    {
+        std::ofstream out(dll_path, std::ios::binary);
+        out.write(dll.data(), static_cast<std::streamsize>(dll.size()));
+        std::ofstream pdb_out(pdb_path, std::ios::binary);
+        pdb_out.write(pdb.data(), static_cast<std::streamsize>(pdb.size()));
+    }
+    HMODULE loaded = LoadLibraryExW(dll_path.wstring().c_str(), nullptr,
+                                    LOAD_WITH_ALTERED_SEARCH_PATH);
+    const HANDLE process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME |
+                  SYMOPT_FAIL_CRITICAL_ERRORS);
+    const bool initialized = SymInitialize(process, nullptr, FALSE) != FALSE;
+    const auto* main = find(result.image, "Main");
+    if (loaded != nullptr && initialized && main != nullptr) {
+        const auto base = reinterpret_cast<DWORD64>(loaded);
+        expect(SymLoadModuleExW(process, nullptr, dll_path.wstring().c_str(),
+                                nullptr, base, 0, nullptr, 0) == base,
+               "dbghelp loads the module with classes");
+        IMAGEHLP_STACK_FRAME frame{};
+        frame.InstructionOffset =
+            base + wfc::compiler::kCodeDllImageRva + main->start + 20U;
+        SymSetContext(process, &frame, nullptr);
+        std::map<std::string, ULONG> locals;
+        SymEnumSymbols(
+            process, 0, nullptr,
+            [](PSYMBOL_INFO symbol, ULONG, PVOID context) -> BOOL {
+                (*static_cast<std::map<std::string, ULONG>*>(
+                    context))[symbol->Name] = symbol->TypeIndex;
+                return TRUE;
+            },
+            &locals);
+        if (locals.contains("c")) {
+            const auto pointer = type_view(process, base, locals["c"]);
+            const auto object = type_view(process, base, pointer.pointee);
+            expect(object.name == L"Counter" && object.length == 48U &&
+                       object.children == 4U,
+                   "c points to a Counter: the header and three fields");
+        } else {
+            expect(false, "Main's local c is listed");
+        }
+        if (locals.contains("v")) {
+            const auto pointer = type_view(process, base, locals["v"]);
+            const auto box = type_view(process, base, pointer.pointee);
+            expect(box.name == L"VBVariant" && box.children >= 11U,
+                   "v points to the runtime's Variant box");
+        } else {
+            expect(false, "Main's local v is listed");
+        }
+        SymUnloadModule64(process, base);
+    }
+    if (initialized) {
+        SymCleanup(process);
+    }
+    if (loaded != nullptr) {
+        FreeLibrary(loaded);
+    }
+    std::filesystem::remove_all(folder, ignored);
+#endif
+}
+
 void test_pdb_types() {
     constexpr std::string_view source =
         "Type Point\n"
@@ -428,11 +534,11 @@ void test_pdb_types() {
         auto* global = reinterpret_cast<SYMBOL_INFO*>(storage);
         global->SizeOfStruct = sizeof(SYMBOL_INFO);
         global->MaxNameLen = 255;
-        expect(SymFromName(process, "total", global) != FALSE &&
+        expect(SymFromName(process, "Total", global) != FALSE &&
                    global->Size == 4U,
                "the module variable Total is a Long in the image");
         expect(
-            SymFromName(process, "origin", global) != FALSE &&
+            SymFromName(process, "Origin", global) != FALSE &&
                 lower_case(type_view(process, base, global->TypeIndex).name) ==
                     L"point",
             "the module variable Origin is a Point");
@@ -557,7 +663,7 @@ void test_pdb() {
                 return std::find(seen.names.begin(), seen.names.end(), name) !=
                        seen.names.end();
             };
-            expect(has("n") && has("k") && has("twice"),
+            expect(has("n") && has("k") && has("Twice"),
                    "Twice's locals n, k and its result are listed");
             expect(seen.relative, "the locals lie relative to RBP");
         }
@@ -615,6 +721,7 @@ int main() {
     test_code_dll();
     test_pdb();
     test_pdb_types();
+    test_pdb_objects();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;

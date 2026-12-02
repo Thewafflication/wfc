@@ -89,6 +89,7 @@ struct NativeImage final {
     // Debug information (x64 back end; not part of the file).
     std::vector<ImageFunction> functions;
     std::vector<ir::DebugRecord> records;
+    std::vector<ir::DebugRecord> object_types;  // the classes
     std::vector<ImageGlobal> globals;
 };
 

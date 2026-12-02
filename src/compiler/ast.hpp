@@ -134,6 +134,7 @@ struct ArrayBound final {
 
 struct Declaration final {
     std::string name;           // lower-case
+    std::string spelling;       // as written (for debuggers, ADR-0013)
     VbType type{VbType::none};  // none: no type given (a Variant)
     bool type_given{};
     std::string type_name;  // the user-defined type, when type is record
@@ -177,6 +178,7 @@ struct Stmt final {
 
 struct Parameter final {
     std::string name;
+    std::string spelling;                 // as written
     bool is_optional{};                   // `Optional`
     std::shared_ptr<Expr> default_value;  // `= constant`, null for none
     std::string type_name;      // the user-defined type, when type is record
@@ -205,7 +207,8 @@ struct Procedure final {
 };
 
 struct FieldDecl final {
-    std::string name;  // lower-case
+    std::string name;      // lower-case
+    std::string spelling;  // as written
     VbType type{VbType::none};
     std::string type_name;
     int fixed_length{};              // `String * n`
@@ -216,7 +219,8 @@ struct FieldDecl final {
 };
 
 struct TypeDecl final {
-    std::string name;  // lower-case
+    std::string name;      // lower-case
+    std::string spelling;  // as written
     std::vector<FieldDecl> fields;
     Position at;
 };

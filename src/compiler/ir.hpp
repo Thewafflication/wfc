@@ -368,7 +368,9 @@ struct Parameter final {
 struct DebugType final {
     std::uint32_t builtin{};
     bool string{};
+    bool variant{};  // a Variant handle (the runtime's boxed value)
     int record{-1};
+    int object_class{-1};  // an object of a class: Program::debug_classes
     std::int64_t count{};
 };
 
@@ -390,6 +392,7 @@ struct DebugRecord final {
     std::string name;
     std::int64_t size{};
     std::vector<DebugField> fields;
+    bool opaque{};  // its layout is the runtime's (a form): a plain handle
 };
 
 // A module-level variable: the first of its global slots.
@@ -431,6 +434,9 @@ struct Program final {
     // ADR-0013: the user-defined types and module-level variables.
     std::vector<DebugRecord> debug_records;
     std::vector<DebugGlobal> debug_globals;
+    // The classes in the order of `classes`: an instance is the runtime's
+    // object header followed by the fields.
+    std::vector<DebugRecord> debug_classes;
 };
 
 }  // namespace wfc::compiler::ir

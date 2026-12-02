@@ -371,6 +371,7 @@ private:
         declaration.at = here();
         const std::string spelled = current().text;
         declaration.name = without_suffix(spelled);
+        declaration.spelling = without_suffix(current().spelling);
         const VbType by_suffix = suffix_type(spelled);
         advance();
         if (is_symbol("(")) {
@@ -643,6 +644,7 @@ private:
             fail("expected the name of the type");
         }
         type.name = current().text;
+        type.spelling = current().spelling;
         advance();
         expect_end_of_statement();
         while (!(is_word("end") && ahead(1).kind == TokenKind::identifier &&
@@ -657,6 +659,7 @@ private:
             }
             const std::string spelled = current().text;
             field.name = without_suffix(spelled);
+            field.spelling = without_suffix(current().spelling);
             const VbType by_suffix = suffix_type(spelled);
             advance();
             if (is_symbol("(")) {
@@ -830,6 +833,7 @@ private:
         }
         const std::string spelled = current().text;
         result.name = without_suffix(spelled);
+        result.spelling = without_suffix(current().spelling);
         result.type = suffix_type(spelled);
         advance();
         if (is_symbol("(")) {

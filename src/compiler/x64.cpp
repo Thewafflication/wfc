@@ -105,6 +105,7 @@ public:
         result.image.bytes = std::move(image_);
         result.image.functions = std::move(debug_functions);
         result.image.records = program_.debug_records;
+        result.image.object_types = program_.debug_classes;
         for (const auto& global : program_.debug_globals) {
             result.image.globals.push_back(
                 {global.name, global_offset(global.index), global.type});

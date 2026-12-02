@@ -374,9 +374,22 @@ This section lists each landed step and what is left.
   variables are `S_GDATA32` records at their place in the image, in the
   global symbol hash. Tests: `wfc_debug_info_tests` reads a UDT local's
   type (name, size, fields), a String local's pointee (`VBString`), a ByRef
-  UDT parameter and module variables with dbghelp. Left: Variant and object
-  contents (they are handles into the runtime), names in their written
-  case, and the x86 and ARM64 back ends.
+  UDT parameter and module variables with dbghelp.
+- **Phase 2, step 7 (2026-12-02).** Names as written, objects and Variants.
+  The parser keeps each declaration's, parameter's, UDT's and field's
+  spelling, so locals, module variables, results, UDTs and fields have
+  their written names in the PDB. An object of a class the program
+  declares points to a structure named after the class: the runtime's
+  24-byte header, then the fields at their offsets; classes are first
+  declared as forward references, so a field may hold its own class. A
+  generic `Object`, a form or a control stays a handle. A Variant points
+  to `VBVariant`, the runtime's box `{ refs; Value }`: the PDB writer
+  measures where this build's `std::variant` keeps its alternative index
+  (by comparing two values that differ only in it) and describes it as
+  `kind` (an enum of the alternatives: Long, String, Boolean, ...),
+  overlaid by the scalar alternatives at the value's place, and, where
+  `std::string` has the MSVC release layout, its short text. Tests read a
+  class object's structure and a Variant's box with dbghelp.
 - **Owner's decision (2026-12-01):** `wfc debug` does not drive native
   programs for now. Native programs are debugged with Visual Studio,
   WinDbg or cdb and the PDB of `wfc build --pdb`; `wfc debug` stays on the

@@ -78,6 +78,7 @@ constexpr std::int64_t kArrayMark = 0x20000000;  // a dynamic array handle
 
 struct FieldInfo final {
     std::string name;
+    std::string spelling;  // as written (debuggers)
     VbType type{VbType::none};
     int udt{-1};
     std::int64_t offset{};
@@ -95,6 +96,7 @@ struct FieldInfo final {
 
 struct UdtInfo final {
     std::string name;
+    std::string spelling;
     std::vector<FieldInfo> fields;
     std::int64_t size{};  // a multiple of 8
     // Offsets of the String handles inside, nested records included.
@@ -577,10 +579,12 @@ private:
             }
             UdtInfo info;
             info.name = declaration.name;
+            info.spelling = declaration.spelling;
             std::int64_t offset = 0;
             for (const auto& field : declaration.fields) {
                 FieldInfo entry;
                 entry.name = field.name;
+                entry.spelling = field.spelling;
                 entry.type = field.type;
                 if (field.type == VbType::variant) {
                     entry.coerce = coerce_kind(field.type_name);
@@ -898,6 +902,7 @@ private:
                 variable.coerce = coerce_kind(declaration.type_name);
             }
             globals_[declaration.name] = variable;
+            global_spellings_[declaration.name] = declaration.spelling;
             if (declaration.type == VbType::object) {
                 global_objects_.push_back(variable.operand);
             }
@@ -1099,6 +1104,7 @@ private:
                 }
                 FieldInfo entry;
                 entry.name = field_name;
+                entry.spelling = declaration.spelling;
                 entry.type = declaration.type;
                 entry.is_array = declaration.is_array;
                 entry.is_public = declaration.is_public;
@@ -1402,6 +1408,7 @@ private:
         FunctionBuilder builder(function);
         builder_ = &builder;
         locals_.clear();
+        spellings_.clear();
         loops_.clear();
         owned_slots_.clear();
         owned_records_.clear();
@@ -1422,6 +1429,7 @@ private:
                      procedure.at);
             }
             const auto index = function.slot_count++;
+            spellings_[parameter.name] = parameter.spelling;
             locals_[parameter.name] = Variable{
                 parameter.by_value ? ir::slot(index) : ir::indirect(index),
                 parameter.type, parameter.is_array,
@@ -1512,9 +1520,9 @@ private:
     // 16-bit integers, Byte unsigned 8 bits, Long 32 bits, Single and Double
     // doubles (a Single is kept as a rounded double); a String is its handle
     // to the runtime's string block; a Variant, object or array its handle.
-    [[nodiscard]] static ir::DebugType debug_type(const VbType type,
-                                                  const bool is_array,
-                                                  const int udt) {
+    [[nodiscard]] ir::DebugType debug_type(const VbType type,
+                                           const bool is_array,
+                                           const int udt) const {
         ir::DebugType result;
         if (is_array) {
             result.builtin = 0x0603;  // T_64PVOID: the array's handle
@@ -1539,8 +1547,18 @@ private:
                 result.string = true;
                 break;
             case VbType::variant:
+                result.variant = true;
+                break;
             case VbType::object:
-                result.builtin = 0x0603;  // T_64PVOID
+                // An object of a class the program declares: its fields;
+                // otherwise (Object, a form, a control) the handle.
+                if (udt >= 0 &&
+                    static_cast<std::size_t>(udt) < classes_.size() &&
+                    !classes_[static_cast<std::size_t>(udt)].is_form) {
+                    result.object_class = udt;
+                } else {
+                    result.builtin = 0x0603;  // T_64PVOID
+                }
                 break;
             case VbType::record:
                 result.record = udt;
@@ -1552,7 +1570,8 @@ private:
     }
 
     [[nodiscard]] static bool known(const ir::DebugType& type) {
-        return type.builtin != 0 || type.string || type.record >= 0;
+        return type.builtin != 0 || type.string || type.variant ||
+               type.record >= 0 || type.object_class >= 0;
     }
 
     // The variables a debugger shows: the procedure's locals and parameters
@@ -1574,10 +1593,14 @@ private:
             }
         };
         for (const auto& [name, variable] : locals_) {
-            add(name, variable);
+            const auto spelled = spellings_.find(name);
+            add(spelled != spellings_.end() && !spelled->second.empty()
+                    ? spelled->second
+                    : name,
+                variable);
         }
         if (result_variable_) {
-            add(current_ != nullptr ? current_->name : function.name,
+            add(current_ != nullptr ? current_->spelling : function.name,
                 *result_variable_);
         }
     }
@@ -1587,7 +1610,7 @@ private:
     void record_debug_types() {
         for (const auto& info : udts_) {
             ir::DebugRecord record;
-            record.name = info.name;
+            record.name = info.spelling.empty() ? info.name : info.spelling;
             record.size = info.size;
             for (const auto& field : info.fields) {
                 auto type = debug_type(field.type, field.dynamic, field.udt);
@@ -1595,10 +1618,32 @@ private:
                     type.count = field.count;
                 }
                 if (known(type)) {
-                    record.fields.push_back({field.name, field.offset, type});
+                    record.fields.push_back(
+                        {field.spelling.empty() ? field.name : field.spelling,
+                         field.offset, type});
                 }
             }
             program_.debug_records.push_back(std::move(record));
+        }
+        for (const auto& info : classes_) {
+            ir::DebugRecord record;
+            record.name = info.module->display_name.empty()
+                              ? info.name
+                              : info.module->display_name;
+            record.size = ir::kObjectHeader + info.layout.size;
+            record.opaque = info.is_form;
+            for (const auto& field : info.layout.fields) {
+                if (field.name.starts_with("static:")) {
+                    continue;  // a method's Static variable
+                }
+                auto type = debug_type(field.type, field.is_array, field.udt);
+                if (known(type)) {
+                    record.fields.push_back(
+                        {field.spelling.empty() ? field.name : field.spelling,
+                         ir::kObjectHeader + field.offset, type});
+                }
+            }
+            program_.debug_classes.push_back(std::move(record));
         }
         for (const auto& [name, variable] : globals_) {
             if (name.starts_with("wfc") ||
@@ -1607,9 +1652,14 @@ private:
             }
             const auto type =
                 debug_type(variable.type, variable.is_array, variable.udt);
+            const auto spelled = global_spellings_.find(name);
             if (known(type)) {
                 program_.debug_globals.push_back(
-                    {name, variable.operand.value, type});
+                    {spelled != global_spellings_.end() &&
+                             !spelled->second.empty()
+                         ? spelled->second
+                         : name,
+                     variable.operand.value, type});
             }
         }
     }
@@ -1895,6 +1945,7 @@ private:
 
     void declare_local(const Declaration& declaration) {
         require_type(declaration);
+        spellings_[declaration.name] = declaration.spelling;
         if (locals_.contains(declaration.name) ||
             (result_variable_.has_value() &&
              declaration.name == current_->name)) {
@@ -7512,6 +7563,10 @@ private:
     int current_class_{-1};
     ir::Program program_;
     std::map<std::string, Variable> globals_;
+    // Names as written, for debuggers (ADR-0013): the procedure's locals and
+    // parameters, and the module-level variables.
+    std::map<std::string, std::string> spellings_;
+    std::map<std::string, std::string> global_spellings_;
     std::map<std::string, Signature> signatures_;
     std::map<std::string, Signature>
         module_setters_;  // Property Let of a module
