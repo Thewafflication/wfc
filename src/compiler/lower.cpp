@@ -3409,7 +3409,13 @@ private:
     // The argument of an array parameter: the address of the array variable.
     [[nodiscard]] Operand array_argument(const Expr& argument,
                                          const VbType type) {
-        if (argument.kind != ExprKind::name && type != VbType::record) {
+        // `F(bytes())` names the whole array, as `F(bytes)` does.
+        const bool whole =
+            argument.kind == ExprKind::name ||
+            (argument.kind == ExprKind::call && argument.operands.empty() &&
+             !argument.parenthesized && has_variable(argument.text) &&
+             find_variable(argument.text, argument.at).is_array);
+        if (!whole && type != VbType::record) {
             // `Show inv.Items`: a Variant that holds an array (the result of
             // a call), copied into an array for the call.
             const auto held = lower_expression(argument);
@@ -3423,7 +3429,7 @@ private:
                 return address_of(slot);
             }
         }
-        if (argument.kind != ExprKind::name) {
+        if (!whole) {
             fail("an array argument must be the name of an array", argument.at);
         }
         const auto variable = find_variable(argument.text, argument.at);
@@ -6618,6 +6624,29 @@ private:
         std::optional<Value> value;  // already lowered (a record's value)
     };
 
+    // `bytes` or `bytes()` naming a whole one-dimensional array whose
+    // elements the runtime holds with the same width as on disk (Byte,
+    // Integer, Long, Boolean, Double); nothing for anything else.
+    [[nodiscard]] std::optional<Variable> whole_array_of(const Expr& expression,
+                                                         const Position at) {
+        const bool bare =
+            expression.kind == ExprKind::name ||
+            (expression.kind == ExprKind::call && expression.operands.empty());
+        if (!bare || expression.parenthesized ||
+            !has_variable(expression.text)) {
+            return std::nullopt;
+        }
+        const auto variable = find_variable(expression.text, at);
+        if (!variable.is_array || (variable.type != VbType::byte &&
+                                   variable.type != VbType::integer &&
+                                   variable.type != VbType::long_integer &&
+                                   variable.type != VbType::boolean &&
+                                   variable.type != VbType::double_precision)) {
+            return std::nullopt;
+        }
+        return variable;
+    }
+
     void lower_engine_statement(const Stmt& statement) {
         std::vector<EngineArgument> list;
         for (std::size_t i = 0; i < statement.items.size(); ++i) {
@@ -6652,8 +6681,37 @@ private:
             Operand pointer;
         };
         std::vector<RecordBack> record_backs;
+        struct ArrayBack final {
+            std::size_t index;
+            Variable variable;
+        };
+        std::vector<ArrayBack> array_backs;
         for (std::size_t i = 0; i < count; ++i) {
             Value boxed;
+            if (!list[i].value.has_value() && list[i].expr != nullptr) {
+                if (const auto array = whole_array_of(*list[i].expr, at)) {
+                    // `Get #f, , bytes()`: the runtime gets the array itself
+                    // (no Variant, so no type tag is read or written), and an
+                    // array that is read gets the elements back.
+                    const auto handle = builder_->new_temp();
+                    builder_->move_wide(handle, array->operand);
+                    boxed.type = VbType::variant;
+                    boxed.operand = new_owned_variant();
+                    builder_->runtime(
+                        Service::array_to_variant,
+                        {handle, ir::immediate(array_type_code(array->type))},
+                        boxed.operand, true);
+                    if (list[i].mode == 'b') {
+                        array_backs.push_back(ArrayBack{i, *array});
+                    }
+                    builder_->move_wide(inputs[count - 1 - i], boxed.operand);
+                    builder_->move_wide(outputs[count - 1 - i],
+                                        ir::immediate(0));
+                    pending_.push_back(Owned{outputs[count - 1 - i],
+                                             Service::variant_release});
+                    continue;
+                }
+            }
             if (!list[i].value.has_value() && list[i].expr != nullptr &&
                 (list[i].mode == 'b' || list[i].mode == 'i') &&
                 place_type_of(*list[i].expr) == VbType::record &&
@@ -6740,6 +6798,13 @@ private:
             builder_->runtime(Service::udt_from_engine,
                               {ir::literal(back.descriptor), back.pointer,
                                outputs[count - 1 - back.index]});
+        }
+        for (const auto& back : array_backs) {
+            builder_->runtime(
+                Service::array_from_variant,
+                {address_of(back.variable.operand),
+                 outputs[count - 1 - back.index],
+                 ir::immediate(element_kind(back.variable.type))});
         }
         for (std::size_t i = 0; i < count; ++i) {
             if (!places[i].has_value()) {

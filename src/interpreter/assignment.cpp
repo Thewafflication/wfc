@@ -186,6 +186,16 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
         if (current() == '(' && result.ptr != nullptr &&
             std::holds_alternative<ArrayValue>(*result.ptr)) {
             auto& array = std::get<ArrayValue>(*result.ptr);
+            // `bytes()`: the whole array (`Get #1, , bytes()`).
+            std::size_t look = offset_ + 1U;
+            while (look < source_.size() &&
+                   (source_[look] == ' ' || source_[look] == '\t')) {
+                ++look;
+            }
+            if (look < source_.size() && source_[look] == ')') {
+                offset_ = look + 1U;
+                continue;
+            }
             advance();
             auto indices = parse_index_list(subscript_dimension_count(array));
             if (!indices.has_value()) {
