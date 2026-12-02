@@ -1,8 +1,12 @@
-# MP-0010: Distribution, Libraries and Command Line
+# Distribution, Libraries and Command Line
 
-**Content type:** Milestone plan
+**Content type:** Side plan (no milestone number)
 
-**Status:** In progress (started on the owner's instruction, 2026-10-29)
+**Status:** Complete, closed 2026-12-02 (started on the owner's instruction,
+2026-10-29). It ran as "MP-0010" beside the roadmap; the owner closed it on
+2026-12-02 so that MP-0010 names the roadmap's `0.10.0` milestone, and its
+open items moved to the
+[MP-0010 plan](MP-0010-compatibility-closure.md) (work package WP-9).
 
 ## Goal
 
@@ -107,7 +111,7 @@ installed wfc), `TC-MP0010-dynamic-package-connect4` and `-pipes`,
 | 2026-11-18 #58 | Drawing follows Visual Basic 6 further, and the Connect 4 game answers faster. With `AutoRedraw` False, `PSet`, `Line`, `Circle`, `Print` and `PaintPicture` show on the screen at once, and `Cls` clears it at once (they showed when the program next waited for input). Each drawing now repaints only the part of the window it touched (GDI reports the area), not the whole window. A picture made of an uncompressed bitmap (what `.Image` gives) is copied straight into a bitmap instead of being parsed by OLE, only images up to 1 MB share a decoded copy, and a decoded image is freed with the last `StdPicture` that uses it: `Set Picture1.Picture = PBBackBuffer.Image` took 57 to 91 ms at 2560x1440 and kept every board in memory (about 20 MB a move); it takes 8 ms. Timed with the game in a real window at 2560x1440, a click to a piece on screen is 48 to 54 ms in a release build (80 to 119 ms in the debug build, which was 121 to 147 ms after #57). Two more differences from VB6, found while timing: `Timer` counted whole seconds and now has the milliseconds; and in native code a `Declare` function without arguments named without parentheses (`t = GetTickCount`) was an empty variable and is now called. | `TC-MP0004-win32-host`, `TC-MP0009-native-77-bare-declare-timer`, `TC-MP0002-corpus-227-bare-declare-timer` |
 | 2026-11-18 #59 | wfc-vbrun audited against the reference and its own documents (submodule commit ef833ca). Every one of the 635 exports is now called by a test; the 19 that had none were checked against MSVBVM60 6.00.9848 with its disassembly and a compiled Visual Basic 6 program. Fixed: `__vbaAryConstruct2` refused an array of records (error 5) and dropped its third argument; it now stores the record information, interface identifier or element type as the reference does. `Error(n)` (`rtcVarFromError`/`rtcBstrFromError`) now gives the error of the moment without an argument, error 6 above 65535 and `Err.Description` for the current number, and leaves the result when it raises. Measured and already right: fixed-length String Get/Put without a record number, Line Input # into a Variant, Reset, Timer, the Variant text comparisons (11 new call cases), the x87 conversions and exception, the stack probe. Documents: REQ-0099 to REQ-0105 have implementation records and test cases (REQ-0099 no longer describes stubs or a bridge); REQ-0100 lists the deferred object and p-code engines, which still need an approved compatibility profile; implementation-status.md has per-requirement totals. Not verified: the x86-only sequences (`__vbaChkstk`, `__vbaFPException`, the CSng/CDbl forms) run in CI only. | `TC-MP0009-vbrun-systemmore`, `-filemisc`, `-regcall`, `-x87`, `TC-MP0009-vbrun-cases-varops` |
 
-## Open
+## Open at closing (moved to MP-0010 WP-9)
 
 - The item collections of wfc-mscomctl (TabStrip, StatusBar, Toolbar, TreeView,
   ListView, ImageList, ImageCombo) move out of the evaluator as designed in

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 ## Statement
 
@@ -29,3 +29,11 @@
 ## Verification
 
 Corpus `197-implicit-loop-variables`, `198-default-property-assignment`.
+
+## Implementation Record
+
+Implemented in the interpreter and the native compiler; verified by corpus
+`197-implicit-loop-variables` and `198-default-property-assignment`.
+
+Status set by the MP-0010 requirement triage
+(`planning/MP-0010-requirement-triage.md`, 2026-12-02).

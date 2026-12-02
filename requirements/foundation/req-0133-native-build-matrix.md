@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** MP-0001 build and target-matrix objectives
 
@@ -47,3 +47,10 @@ and artifact identities. GitHub Actions
 [run 33142252890](https://github.com/Thewafflication/wfc/actions/runs/33142252890)
 configured, built, tested, and retained evidence successfully for all three
 architectures on 2026-08-28 UTC.
+
+Verified: the x86, x64 and ARM64 presets of `CMakePresets.json` are configured
+and built from a clean checkout by GitHub Actions
+(`.github/workflows/build.yml`) on every push.
+
+Status set by the MP-0010 requirement triage
+(`planning/MP-0010-requirement-triage.md`, 2026-12-02).

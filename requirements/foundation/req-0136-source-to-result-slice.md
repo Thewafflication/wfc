@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** MP-0001 feasibility objective
 
@@ -45,3 +45,8 @@ MP-0002 requirements and reference evidence.
 
 Implemented by `wfc_frontend`, the `wfc --eval` command, and the two named CTest
 tests. The current x86 and x64 host executions pass.
+
+Verified by the named CTest tests.
+
+Status set by the MP-0010 requirement triage
+(`planning/MP-0010-requirement-triage.md`, 2026-12-02).

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** MP-0002 core VB/VBA language execution objective
 
@@ -75,3 +75,8 @@ Implemented by `evaluate_program` and its sequential interpreter in
 Procedure scope, deferred by this requirement's Tailoring section, is now
 implemented by `REQ-0202` (module-level `Sub`/`Function` declarations, a
 call stack, `ByVal`/`ByRef` parameters, and local variable scope).
+
+Verified by the named unit and CLI tests.
+
+Status set by the MP-0010 requirement triage
+(`planning/MP-0010-requirement-triage.md`, 2026-12-02).

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** MP-0002 core VB/VBA language execution objective
 
@@ -63,3 +63,8 @@ reference evidence.
 
 Implemented by the precedence parser and typed evaluator in
 `src/evaluator.cpp`, with unit and CLI coverage in the named CTest cases.
+
+Verified by the named unit and CLI tests.
+
+Status set by the MP-0010 requirement triage
+(`planning/MP-0010-requirement-triage.md`, 2026-12-02).

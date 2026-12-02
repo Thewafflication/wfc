@@ -22,9 +22,15 @@
 
 ## Active Milestone
 
-MP-0010 — Distribution and libraries (started 2026-10-29, owner request): see the
-[MP-0010 plan](MP-0010-distribution-and-libraries.md): the installer under
-`C:\wfc`, versioned libraries, static or dynamic linking, the command line.
+MP-0010 — Compatibility Closure Candidate (`0.10.0`), started 2026-12-02: see
+the [MP-0010 plan](MP-0010-compatibility-closure.md) and the
+[requirement triage](MP-0010-requirement-triage.md) it is built from.
+
+The side plan
+[Distribution, Libraries and Command Line](distribution-and-libraries.md) (the
+installer under `C:\wfc`, versioned libraries, static or dynamic linking,
+the command line) ran as "MP-0010" from 2026-10-29 and was closed on
+2026-12-02; its open items moved to the MP-0010 plan.
 
 Closed milestones:
 

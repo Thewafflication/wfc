@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 ## Statement
 
@@ -57,3 +57,12 @@ corpus `239-declare-array-buffer` and native `78-declare-array-buffer`
 (array elements as buffers to `RtlMoveMemory`, `RtlFillMemory` and
 `RtlZeroMemory` across `Byte`, `Integer` and `Long` arrays, and `ByVal`
 elements).
+
+## Implementation Record
+
+Implemented in `src/interpreter/dllcall.cpp` and the native runtime; verified
+by corpus 199 and 239 and native 78. The known limits (floating-point arguments
+on x64/ARM64, `AddressOf`) are MP-0010 WP-5.
+
+Status set by the MP-0010 requirement triage
+(`planning/MP-0010-requirement-triage.md`, 2026-12-02).

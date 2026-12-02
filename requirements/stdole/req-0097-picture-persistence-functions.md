@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed OLE Automation standard type library (`stdole2.tlb`)
 
@@ -51,4 +51,8 @@ compatibility-scope change identifying the affected VB6 features.
 
 ## Implementation Record
 
-Not implemented.
+`LoadPicture` and `SavePicture` are implemented
+(`src/interpreter/pictures.cpp`) and tested by corpus 175 (`REQ-0291`).
+
+Status set by the MP-0010 requirement triage
+(`planning/MP-0010-requirement-triage.md`, 2026-12-02).
