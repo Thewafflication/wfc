@@ -218,6 +218,27 @@ void NativeDebugger::error_raised(const std::int32_t number,
 #endif
 }
 
+void NativeDebugger::statement_break(const bool assertion) {
+    const std::lock_guard guard(lock_);
+#if defined(_M_X64)
+    CONTEXT context{};
+    RtlCaptureContext(&context);
+    auto frames = walk(&context);
+    if (!session_.on_native_break(*this, std::move(frames),
+                                  assertion
+                                      ? detail::DebugBreak::assertion
+                                      : detail::DebugBreak::stop_statement,
+                                  {})) {
+        quit_ = true;
+        std::cout.flush();
+        ExitProcess(0);
+    }
+    arm();
+#else
+    static_cast<void>(assertion);
+#endif
+}
+
 void NativeDebugger::write_byte(const std::size_t offset,
                                 const std::uint8_t value) {
     base_[offset] = value;

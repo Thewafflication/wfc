@@ -27,6 +27,8 @@ public:
     // A run-time error is raised (before any handler takes it).
     virtual void error_raised(std::int32_t number,
                               const std::string& description) = 0;
+    // A `Stop` statement, or a `Debug.Assert` whose condition is False.
+    virtual void statement_break(bool assertion) = 0;
 };
 
 // Runs the image on this machine and returns the program's exit code. `error`

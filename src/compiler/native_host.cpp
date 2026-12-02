@@ -296,6 +296,23 @@ void finish_output();
     std::exit(0);
 }
 
+// `Stop`: the debugger breaks there; without one the program ends, as in
+// the interpreter.
+void stop_statement() {
+    if (g_debug != nullptr) {
+        g_debug->statement_break(false);
+        return;
+    }
+    end_program();
+}
+
+// A False `Debug.Assert`: only a debugger takes note.
+void assertion_failed() {
+    if (g_debug != nullptr) {
+        g_debug->statement_break(true);
+    }
+}
+
 void print_string(const RtString* text) {
     const auto content = view_of(text);
     put(content.data(), content.size());
@@ -3157,6 +3174,8 @@ int run_native_image(const NativeImage& image, std::string& error,
         address_of(&engine_events_attach),
         address_of(&engine_events_detach),
         address_of(&variant_nothing),
+        address_of(&stop_statement),
+        address_of(&assertion_failed),
     };
     std::memcpy(memory, table, sizeof(table));
     DWORD previous = 0;

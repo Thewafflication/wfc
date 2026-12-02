@@ -261,7 +261,11 @@ enum class Service : int {
     engine_events_attach = 120,  // (variant source, sink, prefix literal)
     engine_events_detach = 121,  // (variant source)
     variant_nothing = 122,       // () -> new handle holding Nothing (an Object)
-    count = 123,
+    // `Stop`: breaks under a debugger, ends the program otherwise.
+    stop_statement = 123,  // ()
+    // `Debug.Assert` found its condition False: breaks under a debugger.
+    assertion_failed = 124,  // ()
+    count = 125,
 };
 
 struct Instruction final {

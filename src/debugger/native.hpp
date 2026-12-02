@@ -40,6 +40,7 @@ public:
     void unloaded() override;
     void error_raised(std::int32_t number,
                       const std::string& description) override;
+    void statement_break(bool assertion) override;
 
     // Target
     bool evaluate(std::string_view expression, std::string& shown,

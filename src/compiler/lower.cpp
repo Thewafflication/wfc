@@ -3984,6 +3984,18 @@ private:
             builder_->runtime(Service::end_program, {});
             return;
         }
+        if (statement.text == "stop") {
+            builder_->runtime(Service::stop_statement, {});
+            return;
+        }
+        if (statement.text == "assert") {
+            const int holds = builder_->new_label();
+            const auto condition = lower_condition(*statement.expr);
+            builder_->branch(Opcode::branch_nonzero, condition, holds);
+            builder_->runtime(Service::assertion_failed, {});
+            builder_->place(holds);
+            return;
+        }
         for (auto it = loops_.rbegin(); it != loops_.rend(); ++it) {
             if (it->kind == statement.text) {
                 builder_->jump(it->exit_label);

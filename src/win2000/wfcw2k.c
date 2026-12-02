@@ -262,6 +262,8 @@ static void end_program(void) {
     exit(0);
 }
 
+static void assertion_failed(void) {}
+
 static void unsupported(void) {
     finish_output();
     fputs(
@@ -1542,7 +1544,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 123
+#define SERVICE_COUNT 125
 
 static void* g_table[SERVICE_COUNT];
 
@@ -2103,7 +2105,6 @@ static RtVariant* variant_whole_result(int type, int64_t value) {
     handle->u.l = (int32_t)value;
     return handle;
 }
-
 
 /* ----- Comparisons */
 
@@ -3602,6 +3603,8 @@ static void fill_table(void) {
     g_table[115] = (void*)error_raise_help;
     g_table[116] = (void*)error_help_file;
     g_table[117] = (void*)error_help_context;
+    g_table[123] = (void*)end_program;      /* Stop: no debugger here */
+    g_table[124] = (void*)assertion_failed; /* Debug.Assert: nothing */
 }
 
 /* ----- Finding and loading the program

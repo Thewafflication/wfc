@@ -1,0 +1,44 @@
+Breakpoint 1 at 04-breaks.bas:7
+Breakpoint 2 at Twice
+Num  Type        Enb  Hits  What
+1    breakpoint  y    0     04-breaks.bas:7
+        stop only if i = 3
+2    breakpoint  y    0     Twice
+
+Breakpoint 2, Breaks.Twice () at 04-breaks.bas:18
+18	    Twice = n * 2
+$1 = 1
+#1  Breaks.Main () at 04-breaks.bas:7
+7	        sum = sum + Twice(i)
+$2 = 1
+Will ignore next 1 crossings of breakpoint 1.
+Num  Type        Enb  Hits  What
+1    breakpoint  y    0     04-breaks.bas:7
+        stop only if i > 3
+        will ignore next 1 hits
+2    breakpoint  n    1     Twice
+
+Breakpoint 1, Breaks.Main () at 04-breaks.bas:7
+7	        sum = sum + Twice(i)
+$3 = 5
+sum 30 
+
+Program stopped at a Stop statement.
+Breaks.Main () at 04-breaks.bas:10
+10	    Stop
+
+Debug.Assert failed.
+Breaks.Main () at 04-breaks.bas:12
+12	    Debug.Assert sum > 100
+Break on all run-time errors.
+13	    Print "guarded"; Guarded()
+
+Run-time error '13': Type mismatch
+Breaks.Guarded () at 04-breaks.bas:23
+23	    Guarded = CLng("x")
+guarded-1 
+
+Run-time error '11': Division by zero
+Breaks.Main () at 04-breaks.bas:14
+14	    Print 10 \ (sum - 30)
+[Program exited with code 1]

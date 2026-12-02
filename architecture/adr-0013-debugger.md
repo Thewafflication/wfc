@@ -455,10 +455,8 @@ This section lists each landed step and what is left.
   errors break at the failing line (`catch error`: an error is handled when
   a procedure on the stack has `On Error`). Tests:
   `tests/debugger/NN-name.native.gdb` (01, 02, 03: the interpreter's
-  scripts on the compiled program). Differences from the interpreter: the
-  native compiler does not compile `Stop`, and `Debug.Assert` is not
-  compiled to a check, so neither breaks; a loop's test and step belong to
-  its `For`/`Do` line (the compiled code has no `Next` statement of its
+  scripts on the compiled program). Differences from the interpreter: a
+  loop's test and step belong to its `For`/`Do` line (the compiled code has no `Next` statement of its
   own); locals are listed alphabetically; `set var` takes numbers only.
 - **Native, step 2 (2026-12-02).** Native programs over DAP: a launch
   request with `"native": true` (the VS Code extension's `native` option).
@@ -472,8 +470,14 @@ This section lists each landed step and what is left.
   (`p.Y`). Test: `tests/debugger/08-dap-native.dap` (05's requests on the
   compiled program; x64 only). Left: native debugging of x86 and ARM64
   programs (their back ends have the debug information; the runner's
-  breakpoints, stepping and stack walks are x64 code), and `Stop` and
-  `Debug.Assert`, which the native compiler does not compile to a break.
+  breakpoints, stepping and stack walks are x64 code).
+- **Native, step 3 (2026-12-02).** `Stop` and `Debug.Assert` in native
+  code. `Stop` compiles to the `stop_statement` service and a False
+  `Debug.Assert` condition to `assertion_failed` (entries 123 and 124 of
+  the entry table). Under the debugger both break with the interpreter's
+  messages; without one `Stop` ends the program, as the interpreter does,
+  and a failed assertion does nothing. Test:
+  `tests/debugger/04-breaks.native.gdb`.
 
 ## References
 

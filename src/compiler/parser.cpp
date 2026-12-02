@@ -1191,6 +1191,14 @@ private:
             result->text = "end";
             return result;
         }
+        if (word == "stop") {
+            // Breaks under a debugger, ends the program otherwise
+            // (ADR-0013).
+            auto result = make(StmtKind::exit);
+            advance();
+            result->text = "stop";
+            return result;
+        }
         if (word == "call") {
             advance();
             return call_statement(true);
@@ -1988,8 +1996,18 @@ private:
         return call_statement(false);
     }
 
-    // `Debug.Print items`.
+    // `Debug.Print items` or `Debug.Assert condition`.
     [[nodiscard]] StmtPtr debug_print_statement() {
+        if (ahead(2).text == "assert") {
+            // A False condition breaks under a debugger (ADR-0013).
+            auto result = make(StmtKind::exit);
+            advance();
+            advance();
+            advance();
+            result->text = "assert";
+            result->expr = expression();
+            return result;
+        }
         // The Immediate window shows nothing in a compiled program: the
         // items are evaluated and dropped.
         auto result = make(StmtKind::call);
