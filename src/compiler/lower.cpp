@@ -2587,9 +2587,13 @@ private:
             if (source.type != VbType::variant) {
                 fail("an array can only be assigned an array", statement.at);
             }
+            // A Byte array takes the bytes of a String the Variant holds
+            // (`bytes = StrConv(text, vbFromUnicode)`): element kind 6.
             builder_->runtime(Service::array_from_variant,
                               {address_of(target.operand), source.operand,
-                               ir::immediate(element_kind(target.type))});
+                               ir::immediate(target.type == VbType::byte
+                                                 ? 6
+                                                 : element_kind(target.type))});
             return;
         }
         if (target.is_array && statement.items.empty()) {

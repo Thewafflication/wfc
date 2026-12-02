@@ -274,8 +274,13 @@ struct NativeSupport {
                          "concatenation requires String or Long operands", 0U);
             return std::nullopt;
         }
-        return Value{(left_null ? std::string{} : NativeSupport::render(a)) +
-                     (right_null ? std::string{} : NativeSupport::render(b))};
+        std::string joined =
+            left_null ? std::string{} : NativeSupport::render(a);
+        const auto left_size = joined.size();
+        joined += right_null ? std::string{} : NativeSupport::render(b);
+        // Two lone bytes (ChrB$) that now touch are one character.
+        merge_byte_halves(joined, left_size);
+        return Value{std::move(joined)};
     }
 
     static std::string render(const Value& value) {

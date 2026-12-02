@@ -310,6 +310,10 @@ RtString* string_concat(const RtString* a, const RtString* b) {
     }
     std::string joined(view_of(a));
     joined += view_of(b);
+    // `ChrB$(65) & ChrB$(0)`: two lone bytes that now touch are one
+    // character ("A"), as in the interpreter.
+    wfc::detail::merge_byte_halves(joined,
+                                   static_cast<std::size_t>(length_of(a)));
     return make_string(joined);
 }
 
@@ -2297,10 +2301,22 @@ RtVariant* host_new(const RtString* name) {
     return box(std::move(*result));
 }
 
+void array_from_string(RtArray** variable, const RtString* text);
+
 // `words = Split(text)`: the array a Variant holds becomes the array of the
-// variable (element kind 0 whole numbers, 1 fractions, 2 Strings, 4 Variants).
+// variable (element kind 0 whole numbers, 1 fractions, 2 Strings, 4 Variants;
+// 6 a Byte array, which also takes the bytes of a String).
 void array_from_variant(RtArray** variable, const RtVariant* source,
-                        const std::int32_t kind) {
+                        std::int32_t kind) {
+    if (kind == 6) {
+        kind = 0;
+        if (const auto* text = std::get_if<std::string>(&value_of(source))) {
+            RtString* made = make_string(*text);
+            array_from_string(variable, made);
+            release(made);
+            return;
+        }
+    }
     const auto* held = std::get_if<wfc::detail::ArrayValue>(&value_of(source));
     if (held == nullptr) {
         raise_error(13);
