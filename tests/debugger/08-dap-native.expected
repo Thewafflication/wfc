@@ -1,0 +1,29 @@
+{"type":"response","request_seq":1,"success":true,"command":"initialize","body":{"supportsConfigurationDoneRequest":true,"supportsFunctionBreakpoints":true,"supportsConditionalBreakpoints":true,"supportsHitConditionalBreakpoints":true,"supportsLogPoints":true,"supportsEvaluateForHovers":true,"supportsSetVariable":true,"supportsTerminateRequest":true,"exceptionBreakpointFilters":[{"filter":"all","label":"All errors","default":false},{"filter":"unhandled","label":"Unhandled errors","default":true}]},"seq":1}
+{"type":"event","event":"initialized","body":{},"seq":2}
+{"type":"response","request_seq":2,"success":true,"command":"launch","body":{},"seq":3}
+{"type":"response","request_seq":3,"success":true,"command":"setBreakpoints","body":{"breakpoints":[{"id":1,"verified":true,"line":12},{"id":2,"verified":true,"line":14},{"verified":false,"message":"The file has no such line.","line":40}]},"seq":4}
+{"type":"response","request_seq":4,"success":true,"command":"setExceptionBreakpoints","body":{},"seq":5}
+{"type":"response","request_seq":5,"success":true,"command":"configurationDone","body":{},"seq":6}
+{"type":"response","request_seq":6,"success":true,"command":"threads","body":{"threads":[{"id":1,"name":"main"}]},"seq":7}
+{"type":"event","event":"stopped","body":{"reason":"breakpoint","threadId":1,"allThreadsStopped":true,"hitBreakpointIds":[1]},"seq":8}
+{"type":"response","request_seq":7,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"Dap.Main","source":{"name":"05-dap.bas","path":"<dir>\\05-dap.bas"},"line":12,"column":1}],"totalFrames":1},"seq":9}
+{"type":"response","request_seq":8,"success":true,"command":"scopes","body":{"scopes":[{"name":"Locals","presentationHint":"locals","variablesReference":1,"expensive":false},{"name":"Module","variablesReference":2,"expensive":false}]},"seq":10}
+{"type":"response","request_seq":9,"success":true,"command":"variables","body":{"variables":[{"name":"k","value":"0","type":"Integer","evaluateName":"k","variablesReference":0},{"name":"p","value":"{X = 2, Y = 5}","type":"Point","evaluateName":"p","variablesReference":3},{"name":"total","value":"0","type":"Long","evaluateName":"total","variablesReference":0}]},"seq":11}
+{"type":"response","request_seq":10,"success":true,"command":"variables","body":{"variables":[{"name":"X","value":"2","type":"Long","evaluateName":"p.X","variablesReference":0},{"name":"Y","value":"5","type":"Long","evaluateName":"p.Y","variablesReference":0}]},"seq":12}
+{"type":"response","request_seq":11,"success":true,"command":"setVariable","body":{"value":"7","type":"Long"},"seq":13}
+{"type":"response","request_seq":12,"success":true,"command":"evaluate","body":{"result":"14","type":"Integer","variablesReference":0},"seq":14}
+{"type":"response","request_seq":13,"success":false,"command":"evaluate","message":"WFC0015: undeclared variable","seq":15}
+{"type":"response","request_seq":14,"success":true,"command":"stepIn","body":{},"seq":16}
+{"type":"event","event":"stopped","body":{"reason":"step","threadId":1,"allThreadsStopped":true},"seq":17}
+{"type":"response","request_seq":15,"success":true,"command":"stackTrace","body":{"stackFrames":[{"id":1,"name":"Dap.Area","source":{"name":"05-dap.bas","path":"<dir>\\05-dap.bas"},"line":21,"column":1},{"id":2,"name":"Dap.Main","source":{"name":"05-dap.bas","path":"<dir>\\05-dap.bas"},"line":12,"column":1}],"totalFrames":2},"seq":18}
+{"type":"response","request_seq":16,"success":true,"command":"stepOut","body":{},"seq":19}
+{"type":"event","event":"stopped","body":{"reason":"step","threadId":1,"allThreadsStopped":true},"seq":20}
+{"type":"response","request_seq":17,"success":true,"command":"evaluate","body":{"result":"","variablesReference":0},"seq":21}
+{"type":"response","request_seq":18,"success":true,"command":"continue","body":{"allThreadsContinued":true},"seq":22}
+{"type":"event","event":"output","body":{"category":"console","output":"k is 1\n"},"seq":23}
+{"type":"event","event":"output","body":{"category":"console","output":"k is 2\n"},"seq":24}
+{"type":"event","event":"output","body":{"category":"stdout","output":"total"},"seq":25}
+{"type":"event","event":"output","body":{"category":"stdout","output":" 4 "},"seq":26}
+{"type":"event","event":"output","body":{"category":"stdout","output":"\n"},"seq":27}
+{"type":"event","event":"exited","body":{"exitCode":0},"seq":28}
+{"type":"event","event":"terminated","body":{},"seq":29}

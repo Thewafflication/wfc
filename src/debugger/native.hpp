@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <vector>
@@ -57,6 +58,10 @@ public:
 
     // The program was ended from the debugger (`quit`).
     [[nodiscard]] bool quit() const { return quit_; }
+    // From another thread while the program runs: arms every line, so the
+    // program reaches the session at its next line (a pause, new
+    // breakpoints). Does nothing while the program is stopped.
+    void interrupt();
 
 private:
     // A place where a line's code starts.
@@ -85,6 +90,11 @@ private:
     [[nodiscard]] std::vector<Slot> slots_of(const Frame* frame) const;
     [[nodiscard]] const Slot* find_slot(const std::vector<Slot>& slots,
                                         std::string_view name) const;
+    // A variable or a path into one (`p.X`): where it lies and its type.
+    [[nodiscard]] bool resolve_path(const std::vector<Slot>& slots,
+                                    std::string_view path,
+                                    const std::uint8_t** address,
+                                    ir::DebugType* type) const;
     [[nodiscard]] std::string type_name(const ir::DebugType& type) const;
     [[nodiscard]] std::string show(const std::uint8_t* address,
                                    const ir::DebugType& type, int depth) const;
@@ -105,6 +115,8 @@ private:
     std::size_t rearm_{static_cast<std::size_t>(-1)};
     bool quit_{};
     std::unique_ptr<detail::Interpreter> helper_;
+    // Held while the program is stopped and while bytes change.
+    std::recursive_mutex lock_;
 };
 
 }  // namespace wfc::debugger

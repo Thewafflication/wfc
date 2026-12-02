@@ -85,14 +85,28 @@ void DapConnection::read_loop() {
             break;
         }
         if (auto message = Json::parse(body)) {
-            const std::lock_guard lock(mutex_);
-            queue_.push_back(std::move(*message));
-            arrived_.notify_all();
+            const auto command = (*message)["command"].as_string();
+            std::function<void(const std::string&)> callback;
+            {
+                const std::lock_guard lock(mutex_);
+                queue_.push_back(std::move(*message));
+                callback = on_arrival_;
+                arrived_.notify_all();
+            }
+            if (callback) {
+                callback(command);
+            }
         }
     }
     const std::lock_guard lock(mutex_);
     closed_ = true;
     arrived_.notify_all();
+}
+
+void DapConnection::set_on_arrival(
+    std::function<void(const std::string&)> callback) {
+    const std::lock_guard lock(mutex_);
+    on_arrival_ = std::move(callback);
 }
 
 std::optional<Json> DapConnection::next(const bool wait) {
@@ -663,6 +677,17 @@ int DapServer::finish(const Evaluation& result) {
         body.set("output", text);
         connection_.event("output", std::move(body));
     }
+    return finish_native(code);
+}
+
+void DapServer::native_output(const std::string_view text) {
+    auto body = Json::object();
+    body.set("category", "stdout");
+    body.set("output", text);
+    connection_.event("output", std::move(body));
+}
+
+int DapServer::finish_native(const int code) {
     auto exited = Json::object();
     exited.set("exitCode", code);
     connection_.event("exited", std::move(exited));

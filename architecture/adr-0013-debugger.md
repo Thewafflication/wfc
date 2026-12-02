@@ -460,8 +460,20 @@ This section lists each landed step and what is left.
   compiled to a check, so neither breaks; a loop's test and step belong to
   its `For`/`Do` line (the compiled code has no `Next` statement of its
   own); locals are listed alphabetically; `set var` takes numbers only.
-  Left: `wfc debug --native --dap` (native `Print` writes to stdout, which
-  the DAP stream uses), x86 and ARM64.
+- **Native, step 2 (2026-12-02).** Native programs over DAP: a launch
+  request with `"native": true` (the VS Code extension's `native` option).
+  The protocol keeps its own stream on stdout; while the program runs
+  `std::cout` goes to a buffer that sends `stdout` output events. Native
+  code reaches the session only at armed lines, so a `pause` or a change of
+  breakpoints that arrives while it runs arms every line start from the
+  reader thread (`NativeDebugger::interrupt`, which does nothing while the
+  program is stopped: the lock is held then); the next line then takes the
+  request. `set var` (and `setVariable`) also sets a numeric field
+  (`p.Y`). Test: `tests/debugger/08-dap-native.dap` (05's requests on the
+  compiled program; x64 only). Left: native debugging of x86 and ARM64
+  programs (their back ends have the debug information; the runner's
+  breakpoints, stepping and stack walks are x64 code), and `Stop` and
+  `Debug.Assert`, which the native compiler does not compile to a break.
 
 ## References
 

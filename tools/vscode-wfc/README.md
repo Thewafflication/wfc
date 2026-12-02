@@ -34,6 +34,8 @@ Open a `.bas` or `.vbp` file and press F5, or add a launch configuration:
 }
 ```
 
-The program runs in the interpreter (`--interpret`); its `Print` output
-appears in the Debug Console. Native executables are debugged with their
-PDB instead (ADR-0013, phase 2).
+The program runs in the interpreter; its `Print` output appears in the
+Debug Console. With `"native": true` the program is compiled to machine
+code (x64) and debugged as such, with the same breakpoints, stepping and
+variables. A program built with `wfc build --pdb` can also be debugged in
+Visual Studio, WinDbg or cdb with its PDB.

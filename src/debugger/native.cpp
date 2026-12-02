@@ -170,8 +170,22 @@ void NativeDebugger::unloaded() {
 // A run-time error: breaks where it happened when the session's `catch
 // error` says so (an error is handled when a procedure on the stack has
 // `On Error`).
+void NativeDebugger::interrupt() {
+    std::unique_lock guard(lock_, std::try_to_lock);
+    if (!guard.owns_lock() || base_ == nullptr) {
+        return;  // stopped: the session reads the request itself
+    }
+    for (const auto& site : sites_) {
+        if (site.offset != rearm_ && !armed_.contains(site.offset)) {
+            armed_[site.offset] = base_[site.offset];
+            write_byte(site.offset, 0xCC);
+        }
+    }
+}
+
 void NativeDebugger::error_raised(const std::int32_t number,
                                   const std::string& description) {
+    const std::lock_guard guard(lock_);
 #if defined(_M_X64)
     CONTEXT context{};
     RtlCaptureContext(&context);
@@ -271,6 +285,7 @@ std::string NativeDebugger::frame_name(const std::size_t function) const {
 
 #ifdef _WIN32
 long NativeDebugger::on_exception(void* pointers) {
+    const std::lock_guard guard(lock_);
     auto* const info = static_cast<EXCEPTION_POINTERS*>(pointers);
     const auto code = info->ExceptionRecord->ExceptionCode;
     CONTEXT* const context = info->ContextRecord;
@@ -949,6 +964,63 @@ bool NativeDebugger::evaluate(const std::string_view expression,
     return helper_->debug_evaluate(rewritten, shown, nullptr, type);
 }
 
+bool NativeDebugger::resolve_path(const std::vector<Slot>& slots,
+                                  const std::string_view path,
+                                  const std::uint8_t** address,
+                                  ir::DebugType* type) const {
+    std::vector<std::string> parts;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i <= path.size(); ++i) {
+        if (i == path.size() || path[i] == '.') {
+            parts.emplace_back(path.substr(start, i - start));
+            start = i + 1U;
+        }
+    }
+    const auto* slot = parts.empty() ? nullptr : find_slot(slots, parts[0]);
+    if (slot == nullptr) {
+        return false;
+    }
+    const std::uint8_t* at = slot->address;
+    ir::DebugType of = slot->type;
+    for (std::size_t i = 1; i < parts.size(); ++i) {
+        const std::vector<ir::DebugField>* fields = nullptr;
+        const std::uint8_t* origin = at;
+        if (of.count == 0 && !of.array && of.record >= 0 &&
+            static_cast<std::size_t>(of.record) < image_.records.size()) {
+            fields =
+                &image_.records[static_cast<std::size_t>(of.record)].fields;
+        } else if (of.count == 0 && !of.array && of.object_class >= 0 &&
+                   static_cast<std::size_t>(of.object_class) <
+                       image_.object_types.size()) {
+            origin = pointer_at(at);
+            if (origin != nullptr) {
+                fields = &image_
+                              .object_types[static_cast<std::size_t>(
+                                  of.object_class)]
+                              .fields;
+            }
+        }
+        if (fields == nullptr) {
+            return false;
+        }
+        bool found = false;
+        for (const auto& field : *fields) {
+            if (lowered(field.name) == lowered(parts[i])) {
+                at = origin + field.offset;
+                of = field.type;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+    }
+    *address = at;
+    *type = of;
+    return true;
+}
+
 bool NativeDebugger::execute(const std::string_view statement,
                              std::string& message, const Frame* frame) {
     // `name = expression` for a numeric variable.
@@ -961,11 +1033,13 @@ bool NativeDebugger::execute(const std::string_view statement,
     name.erase(0, name.find_first_not_of(" \t"));
     name.erase(name.find_last_not_of(" \t") + 1U);
     const auto slots = slots_of(frame);
-    const auto* slot = find_slot(slots, name);
-    if (slot == nullptr || slot->type.count > 0 ||
-        (slot->type.builtin != 0x0011 && slot->type.builtin != 0x0020 &&
-         slot->type.builtin != 0x0074 && slot->type.builtin != 0x0041)) {
-        message = "Only a numeric variable can be set in native code.";
+    const std::uint8_t* target_address = nullptr;
+    ir::DebugType target_type;
+    if (!resolve_path(slots, name, &target_address, &target_type) ||
+        target_type.count > 0 || target_type.array ||
+        (target_type.builtin != 0x0011 && target_type.builtin != 0x0020 &&
+         target_type.builtin != 0x0074 && target_type.builtin != 0x0041)) {
+        message = "Only a numeric variable or field can be set in native code.";
         return false;
     }
     std::string shown;
@@ -977,8 +1051,8 @@ bool NativeDebugger::execute(const std::string_view statement,
         return false;
     }
     const double value = std::stod(shown);
-    auto* address = const_cast<std::uint8_t*>(slot->address);
-    switch (slot->type.builtin) {
+    auto* address = const_cast<std::uint8_t*>(target_address);
+    switch (target_type.builtin) {
         case 0x0011: {
             const auto narrow = static_cast<std::int16_t>(value);
             std::memcpy(address, &narrow, sizeof(narrow));

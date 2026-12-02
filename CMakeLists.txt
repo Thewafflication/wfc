@@ -2839,6 +2839,17 @@ Print v.x & q.x]=]
   foreach(script_file IN LISTS wfc_dap_cases)
     get_filename_component(case_name "${script_file}" NAME_WE)
     get_filename_component(case_dir "${script_file}" DIRECTORY)
+    # A session of a native program (`"native": true`): x64 only.
+    if(
+      case_name MATCHES "-native$"
+      AND
+        (
+          NOT CMAKE_SIZEOF_VOID_P EQUAL 8
+          OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64"
+        )
+    )
+      continue()
+    endif()
     add_test(
       NAME TC-ADR0013-dap-${case_name}
       COMMAND

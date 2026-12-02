@@ -5,6 +5,9 @@
 #include <fcntl.h>
 #ifndef __WINE__
 #include <io.h>
+
+#include <functional>
+#include <streambuf>
 #endif
 
 #include <algorithm>
@@ -875,12 +878,82 @@ namespace {
 
 // The command line after the checks of the cli: build, native run, check,
 // project run (compiled when it can be) or the interpreter.
+// A stream buffer that hands what is written to a function (a native
+// program's Print, as DAP output events).
+class ForwardingBuffer final : public std::streambuf {
+public:
+    explicit ForwardingBuffer(std::function<void(std::string_view)> sink)
+        : sink_(std::move(sink)) {}
+
+protected:
+    int_type overflow(const int_type ch) override {
+        if (!traits_type::eq_int_type(ch, traits_type::eof())) {
+            const char one = traits_type::to_char_type(ch);
+            sink_(std::string_view(&one, 1));
+        }
+        return traits_type::not_eof(ch);
+    }
+    std::streamsize xsputn(const char* text,
+                           const std::streamsize count) override {
+        sink_(std::string_view(text, static_cast<std::size_t>(count)));
+        return count;
+    }
+
+private:
+    std::function<void(std::string_view)> sink_;
+};
+
+// `wfc debug --dap` with `"native": true` in the launch request: the program
+// compiled to machine code, debugged through the protocol (x64).
+int debug_native_dap(const char* const program_name,
+                     const std::string& program) {
+    const char* const arguments[] = {program_name, program.c_str()};
+    auto prepared = std::make_unique<PreparedNative>();
+    if (const int failure = prepare_native(2, arguments, 1, *prepared);
+        failure != 0) {
+        g_dap_connection->fail(g_dap_launch, "the program does not compile");
+        return failure;
+    }
+    if (prepared->image.architecture != wfc::compiler::Architecture::x64) {
+        g_dap_connection->fail(g_dap_launch,
+                               "native debugging needs an x64 wfc");
+        return 2;
+    }
+    wfc::debugger::DapServer server(prepared->project, *g_dap_connection,
+                                    g_dap_launch);
+    if (!server.configure()) {
+        return 0;
+    }
+    wfc::debugger::NativeDebugger debugger(server, prepared->image,
+                                           place_of(prepared->project, false));
+    g_dap_connection->set_on_arrival([&debugger](const std::string& command) {
+        if (command == "pause" || command == "setBreakpoints" ||
+            command == "setFunctionBreakpoints" || command == "disconnect" ||
+            command == "terminate") {
+            debugger.interrupt();
+        }
+    });
+    ForwardingBuffer forward(
+        [&server](const std::string_view text) { server.native_output(text); });
+    auto* const saved = std::cout.rdbuf(&forward);
+    std::string problem;
+    const int code = wfc::compiler::run_native_image(
+        prepared->image, problem, &prepared->setup, {}, &debugger);
+    std::cout.flush();
+    std::cout.rdbuf(saved);
+    g_dap_connection->set_on_arrival({});
+    return server.finish_native(problem.empty() ? code : 2);
+}
+
 // `wfc debug --dap`: the program comes with the client's launch request.
 int debug_adapter(const char* const program_name) {
     // The protocol counts bytes: no text-mode translation.
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
-    static wfc::debugger::DapConnection connection(std::cin, std::cout);
+    // The protocol keeps its own stream on stdout, so a native program's
+    // Print can be redirected into output events.
+    static std::ostream protocol(std::cout.rdbuf());
+    static wfc::debugger::DapConnection connection(std::cin, protocol);
     connection.start();
     auto launch = wfc::debugger::dap_handshake(connection);
     if (!launch.has_value()) {
@@ -893,6 +966,9 @@ int debug_adapter(const char* const program_name) {
     }
     g_dap_connection = &connection;
     g_dap_launch = std::move(*launch);
+    if (g_dap_launch["arguments"]["native"].as_bool()) {
+        return debug_native_dap(program_name, program);
+    }
     const char* const forwarded[] = {program_name, program.c_str(), "--debug"};
     return run(3, forwarded);
 }

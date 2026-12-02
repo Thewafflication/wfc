@@ -24,7 +24,7 @@ Origin As Point = {X = 0, Y = 0}
 29	    For k = 1 To factor
 1: k = 0
 $3 = 3
-Only a numeric variable can be set in native code.
+Only a numeric variable or field can be set in native code.
 Watchpoint 2: pt.X
 
 Watchpoint 2: pt.X

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <iosfwd>
 #include <mutex>
 #include <optional>
@@ -41,6 +42,10 @@ public:
     // their order. nullopt when the input ends first.
     std::optional<Json> take(const std::string& command);
 
+    // Called on the reader thread with the command of each request as it
+    // arrives (a native program learns of a pause this way).
+    void set_on_arrival(std::function<void(const std::string&)> callback);
+
     void respond(const Json& request, Json body = Json::object());
     void fail(const Json& request, const std::string& message);
     void event(const std::string& name, Json body = Json::object());
@@ -56,6 +61,7 @@ private:
     std::condition_variable arrived_;
     std::deque<Json> queue_;
     bool closed_{false};
+    std::function<void(const std::string&)> on_arrival_;
     std::mutex send_mutex_;
     long long seq_{1};
 };
@@ -71,6 +77,10 @@ public:
     [[nodiscard]] bool configure();
     // Reports the end of the run and serves the client until it disconnects.
     int finish(const Evaluation& result);
+    // The same for a native run that returned `code`.
+    int finish_native(int code);
+    // Program output of a native run, as it is written.
+    void native_output(std::string_view text);
 
 protected:
     Resume stopped(Target& target, const Stop& stop) override;
