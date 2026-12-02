@@ -1,0 +1,7 @@
+VERSION 5.00
+Begin {90290CCD-F27D-11D0-8031-00C04FB6C701} Designer1
+   ClientHeight    =   6000
+   ClientWidth     =   8000
+   HTMLDocument    =   "Designer1.dsx":0000
+End
+Attribute VB_Name = "Designer1"

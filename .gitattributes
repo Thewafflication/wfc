@@ -3,6 +3,9 @@
 
 # VB6 project fixtures keep the CRLF line endings VB6 itself writes.
 tests/fixtures/** -text
+tests/vb6proj/fixtures/** -text
+tools/vb6proj/*.bas -text
+tools/vb6proj/*.vbp -text
 
 *.png binary
 *.pdf binary

@@ -1,0 +1,6 @@
+Sample.vbw: Visual Basic workspace (the IDE's windows)
+  Form1               code window 88,88-730,408, designer 22,22-664,342 (closed)
+  Module1             code window 44,44-686,364 (closed)
+  Counter             code window 0,0-0,0 (closed)
+  Gauge               code window 66,66-708,386 (maximized), designer 11,11-653,331 (closed)
+  GaugePage           code window 0,0-0,0 (closed), designer 33,33-675,353 (minimized)

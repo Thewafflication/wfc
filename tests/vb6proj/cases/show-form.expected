@@ -1,0 +1,24 @@
+Form1.frm: form
+objects:
+  Form1 (VB.Form)
+    Picture1 (VB.PictureBox)
+    Frame1 (VB.Frame)
+      List1 (VB.ListBox)
+      Option1(0) (VB.OptionButton)
+      Option1(1) (VB.OptionButton)
+    Label1 (VB.Label)
+    Image1 (VB.Image)
+binary properties:
+  Form1.Icon -> Form1.frx:0000
+  Picture1.Picture -> Form1.frx:048A
+  List1.ItemData -> Form1.frx:0576
+  List1.List -> Form1.frx:054C
+  Label1.Caption -> Form1.frx:0513
+  Image1.Picture -> Form1.frx:04DC
+Form1.frx: 1424 bytes, 6 records
+  0000  picture     1162  icon, 1 image(s), first 16x16, 1150 bytes
+  048A  picture       82  bitmap 2x2, 24 bits, 70 bytes
+  04DC  picture       55  GIF image 1x1, 43 bytes
+  0513  text          57  53 characters "First line\nSecond line, long enough to need the .frx"
+  054C  list          42  5 items: "Alpha", "Beta", "Gamma", "Delta", ...
+  0576  itemdata      26  5 values: 10, 20, 30, -1, 50

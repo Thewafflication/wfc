@@ -19,7 +19,11 @@ requirement records (`REQ-0001`–`REQ-0131`) from it.
 a provenance script. It writes random programs, runs each with `--interpret`
 and with `--native`, and keeps the ones that differ (see MP-0010).
 
-They are kept for provenance only and must not be re-run against the
+`vb6proj/` is live too: a tool written in VB6 that looks inside the files
+of a VB6 project (`.vbp`, `.frm` and `.frx`, `.res` and the rest); see
+its [README](vb6proj/README.md) and ADR-0014.
+
+The PowerShell scripts are kept for provenance only and must not be re-run against the
 repository: the generated requirements have since been edited by hand (status
 changes, dispositions, tailoring), and a re-run would overwrite those
 decisions. Running them also needs the VB6 type-library tools and 32-bit

@@ -1,0 +1,8 @@
+Designer1.dsx: the binary part of Designer1.dsr
+Designer1.dsr: designer
+objects:
+  Designer1 ({90290CCD-F27D-11D0-8031-00C04FB6C701})
+binary properties:
+  Designer1.HTMLDocument -> Designer1.dsx:0000
+Designer1.dsx: 33 bytes, 1 records
+  0000  data              33 bytes, layout not known

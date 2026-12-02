@@ -11,12 +11,50 @@
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
+#include <string>
+#include <utility>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #endif
+
+namespace wfc {
+namespace {
+std::string& command_line_text() {
+    static std::string text;
+    return text;
+}
+}  // namespace
+
+void set_program_command_line(std::string text) {
+    command_line_text() = std::move(text);
+}
+
+const std::string& program_command_line() {
+    return command_line_text();
+}
+
+void use_process_command_line() {
+#ifdef _WIN32
+    const std::string_view line = GetCommandLineA();
+    std::size_t at = 0;
+    if (!line.empty() && line.front() == '"') {
+        const auto close = line.find('"', 1U);
+        at = close == std::string_view::npos ? line.size() : close + 1U;
+    } else {
+        while (at < line.size() && line[at] != ' ' && line[at] != '\t') {
+            ++at;
+        }
+    }
+    while (at < line.size() && (line[at] == ' ' || line[at] == '\t')) {
+        ++at;
+    }
+    command_line_text() = std::string(line.substr(at));
+#endif
+}
+}  // namespace wfc
 
 namespace wfc::detail {
 namespace {
@@ -1254,7 +1292,7 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         if (!arity(0, 0)) {
             return std::nullopt;
         }
-        return Value{std::string{}};
+        return Value{wfc::program_command_line()};
     }
     // pmt/fv/pv/nper share (rate, x, y[, z[, type]]).
     const auto fv_of = [](const double r, const double n, const double pmt,

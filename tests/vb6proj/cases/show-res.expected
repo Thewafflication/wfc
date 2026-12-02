@@ -1,0 +1,8 @@
+Sample.res: Win32 resources, 5 resources
+  STRING       7            lang 0409       72 bytes  2 string(s)
+      101: "Hello"
+      102: "World, ""quoted"""
+  BITMAP       101          lang 0409       52 bytes  bitmap 4x3, 8 bits
+  "CUSTOM"     "SOUND"      lang 0409       12 bytes  RIFF WAVE
+  ICON         1            lang 0409     4264 bytes  image 32x32
+  GROUP_ICON   1            lang 0407       20 bytes  1 image(s)

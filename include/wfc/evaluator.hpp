@@ -135,4 +135,12 @@ void rewrite_source_forms(std::string& text);
 
 [[nodiscard]] Evaluation evaluate_print_statement(std::string_view source);
 
+// The text `Command$` returns: the program's own arguments (after `--` on a
+// wfc command line, or after the program name for a built program).
+void set_program_command_line(std::string text);
+[[nodiscard]] const std::string& program_command_line();
+// Sets it to this process's command line after the program name, as VB6
+// does for a compiled program.
+void use_process_command_line();
+
 }  // namespace wfc

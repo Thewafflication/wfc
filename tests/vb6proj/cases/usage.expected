@@ -1,0 +1,8 @@
+vb6proj: looks inside the files of a Visual Basic 6 project
+
+  vb6proj show <file>                   what the file holds
+  vb6proj hex <file> [offset [length]]  its bytes (hex numbers)
+  vb6proj check <project.vbp>           check every member
+
+files: .vbp .vbg .vbw, .frm .ctl .pag .dob .dsr with their
+.frx .ctx .pgx .dox .dsx, .res, and any file for hex

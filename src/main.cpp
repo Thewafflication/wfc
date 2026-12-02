@@ -7,6 +7,7 @@
 #include <io.h>
 #endif
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -942,6 +943,8 @@ int main(const int argument_count, const char* const arguments[]) {
             std::cerr << problem << '\n';
             return 2;
         }
+        // Command$ is the program's own command line, as in VB6.
+        wfc::use_process_command_line();
         std::vector<const char*> forwarded{arguments[0]};
         for (const auto& item : *command) {
             forwarded.push_back(item.c_str());
@@ -968,6 +971,24 @@ int main(const int argument_count, const char* const arguments[]) {
     }
     std::vector<std::string> command_line(arguments,
                                           arguments + argument_count);
+    // `wfc tool.vbp -- a "b c"`: what follows `--` is the program's own
+    // command line (Command$), not wfc's.
+    if (const auto split =
+            std::find(command_line.begin() + (command_line.empty() ? 0 : 1),
+                      command_line.end(), std::string("--"));
+        split != command_line.end()) {
+        std::string text;
+        for (auto item = split + 1; item != command_line.end(); ++item) {
+            if (!text.empty()) {
+                text += ' ';
+            }
+            const bool quote = item->empty() ||
+                               item->find_first_of(" \t") != std::string::npos;
+            text += quote ? '"' + *item + '"' : *item;
+        }
+        wfc::set_program_command_line(std::move(text));
+        command_line.erase(split, command_line.end());
+    }
     if (const auto handled = wfc::cli::dispatch(command_line)) {
         return *handled;
     }

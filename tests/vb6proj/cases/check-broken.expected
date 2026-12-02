@@ -1,0 +1,8 @@
+Broken.vbp:
+  problem: Broken.frx:0004: it overlaps the record at 0035
+  problem: Broken.frx:0100: the offset is past the end of the file
+  problem: Broken.frx: the first 4 bytes belong to no property
+  problem: Missing.frx is missing
+  problem: form Gone.frm is missing
+  problem: Truncated.res: the resource at 0020 runs past the end of the file
+  6 problem(s)

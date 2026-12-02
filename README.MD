@@ -168,6 +168,12 @@ wfc completion powershell          tab completion (| Out-String | Invoke-Express
 wfc help [command]
 ```
 
+Arguments after `--` go to the program: `wfc tool.vbp -- a "b c"` runs
+it with `Command$` = `a "b c"`; a built program gets its own command
+line. `tools/vb6proj` is such a tool, written in VB6: it shows what the
+files of a VB6 project hold (`.vbp`, `.frm` with `.frx`, `.res` and the
+rest) and checks a project's binary records (ADR-0014).
+
 A mistake in an option names it and suggests the nearest one (`unknown option
 '--natve' (did you mean '--native'?)`); a missing file says so; the exit codes
 are 0 done, 1 the program failed, 2 usage error, 3 compile error.

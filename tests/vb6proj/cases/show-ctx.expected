@@ -1,0 +1,11 @@
+Gauge.ctx: the binary part of Gauge.ctl
+Gauge.ctl: user control
+objects:
+  Gauge (VB.UserControl)
+    imgNeedle (VB.Image)
+binary properties:
+  Gauge.ToolboxBitmap -> Gauge.ctx:0000
+  imgNeedle.Picture -> Gauge.ctx:0312
+Gauge.ctx: 841 bytes, 2 records
+  0000  picture      786  bitmap 16x15, 24 bits, 774 bytes
+  0312  picture       55  GIF image 1x1, 43 bytes

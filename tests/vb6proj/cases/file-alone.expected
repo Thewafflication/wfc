@@ -1,0 +1,4 @@
+Sample.vbg: Visual Basic project group
+  VBGROUP 5.0
+  startup project  Sample.vbp
+  project          Other\Other.vbp

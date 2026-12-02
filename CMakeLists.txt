@@ -3285,6 +3285,69 @@ Print v.x & q.x]=]
     "-DERR_MATCHES=variable 'doubled' is not defined"
   )
   add_cli_test(libs "libs" 0 "-DOUT_MATCHES=wfcmswinsck.*wfcvbrun")
+  # Command$ is what follows `--` on wfc's command line (ADR-0014).
+  add_cli_test(
+    command-native
+    "--native;${cli_fixtures}/cli/Command.bas;--;a;b c"
+    0
+    "-DOUT_MATCHES=^.a .b c..[^a-z]*$"
+  )
+  add_cli_test(
+    command-interpret
+    "--interpret;${cli_fixtures}/cli/Command.bas;--;x"
+    0
+    "-DOUT_MATCHES=^.x.[^a-z]*$"
+  )
+  add_cli_test(
+    command-empty
+    "${cli_fixtures}/cli/Command.bas"
+    0
+    "-DOUT_MATCHES=^..[^a-z]*$"
+  )
+
+  # vb6proj, the project-file tool written in VB6 (ADR-0014): each
+  # tests/vb6proj/cases/<name>.args runs through wfc; show-project also runs
+  # as a built program (Command$ of a built program).
+  file(
+    GLOB vb6proj_cases
+    CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/cases/*.args"
+  )
+  foreach(vb6proj_case IN LISTS vb6proj_cases)
+    get_filename_component(vb6proj_name "${vb6proj_case}" NAME_WE)
+    get_filename_component(vb6proj_dir "${vb6proj_case}" DIRECTORY)
+    set(
+      vb6proj_options
+      "-DWFC=$<TARGET_FILE:wfc>"
+      "-DTOOL=${CMAKE_CURRENT_SOURCE_DIR}/tools/vb6proj/vb6proj.vbp"
+      "-DCASE=${vb6proj_case}"
+      "-DEXPECTED=${vb6proj_dir}/${vb6proj_name}.expected"
+      "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/fixtures"
+    )
+    add_test(
+      NAME TC-ADR0014-vb6proj-${vb6proj_name}
+      COMMAND
+        "${CMAKE_COMMAND}" ${vb6proj_options} -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/run_vb6proj_case.cmake"
+    )
+    set_tests_properties(
+      TC-ADR0014-vb6proj-${vb6proj_name}
+      PROPERTIES LABELS "integration;adr-0014;vb6proj"
+    )
+    if(vb6proj_name STREQUAL "show-project")
+      add_test(
+        NAME TC-ADR0014-vb6proj-built
+        COMMAND
+          "${CMAKE_COMMAND}" ${vb6proj_options}
+          "-DWORK=${CMAKE_BINARY_DIR}/vb6proj-built" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/run_vb6proj_case.cmake"
+      )
+      set_tests_properties(
+        TC-ADR0014-vb6proj-built
+        PROPERTIES LABELS "integration;adr-0014;vb6proj"
+      )
+    endif()
+  endforeach()
   if(WIN32)
     # A fault inside wfc says so (WFC_CRASH_TEST makes one on purpose).
     add_cli_test(

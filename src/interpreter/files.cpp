@@ -803,11 +803,16 @@ std::optional<bool> Interpreter::parse_file_statement(
             return false;
         }
         skip_horizontal_whitespace();
+        // `Access Read` opens a Binary or Random file without asking to
+        // write it, so a read-only file opens.
+        bool read_only = false;
         if (consume_keyword("access")) {
             skip_horizontal_whitespace();
-            static_cast<void>(consume_keyword("read"));
+            read_only = consume_keyword("read");
             skip_horizontal_whitespace();
-            static_cast<void>(consume_keyword("write"));
+            if (consume_keyword("write")) {
+                read_only = false;
+            }
             skip_horizontal_whitespace();
         }
         bool shared = false;
@@ -886,7 +891,9 @@ std::optional<bool> Interpreter::parse_file_statement(
             }
         }
         std::FILE* handle = nullptr;
-        if (mode >= 4) {
+        if (mode >= 4 && read_only) {
+            handle = open_file(*path_text, "rb");
+        } else if (mode >= 4) {
             handle = open_file(*path_text, "r+b");
             if (handle == nullptr) {
                 handle = open_file(*path_text, "w+b");
@@ -903,7 +910,7 @@ std::optional<bool> Interpreter::parse_file_statement(
                 !std::filesystem::is_directory(parent, path_error)) {
                 return raise_runtime(76, "Path not found", statement_offset);
             }
-            if (mode == 1 &&
+            if ((mode == 1 || read_only) &&
                 !std::filesystem::exists(std::filesystem::path(*path_text),
                                          path_error)) {
                 return raise_runtime(53, "File not found", statement_offset);

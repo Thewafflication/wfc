@@ -1,0 +1,16 @@
+Type=Exe
+Module=Vb6Files; Vb6Files.bas
+Module=Vb6Proj; Vb6Proj.bas
+Startup="Sub Main"
+Command32=""
+Name="vb6proj"
+ExeName32="vb6proj.exe"
+CompilationType=0
+OptimizationType=0
+MajorVer=0
+MinorVer=1
+RevisionVer=0
+AutoIncrementVer=0
+VersionCompanyName="Thewafflication"
+VersionFileDescription="Looks inside the files of a Visual Basic 6 project"
+VersionProductName="WFC"

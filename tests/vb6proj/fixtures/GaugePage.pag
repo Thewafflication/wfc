@@ -1,0 +1,19 @@
+VERSION 5.00
+Begin VB.PropertyPage GaugePage
+   Caption         =   "Gauge"
+   ClientHeight    =   1500
+   ClientWidth     =   3000
+   Begin VB.TextBox txtValue
+      Height          =   285
+      Left            =   120
+      TabIndex        =   0
+      Top             =   120
+      Width           =   1000
+   End
+End
+Attribute VB_Name = "GaugePage"
+Attribute VB_GlobalNameSpace = False
+Attribute VB_Creatable = True
+Attribute VB_PredeclaredId = False
+Attribute VB_Exposed = False
+Option Explicit
