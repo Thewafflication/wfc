@@ -22,6 +22,9 @@ struct FrmProperty {
     bool in_resource{false};
     std::string resource_file;
     long resource_offset{0};
+    // `$"Form1.frx":0042` -- the record is the ANSI text of a String
+    // property (a long Caption or Text): a 4-byte length and the bytes.
+    bool text_resource{false};
     // The members of a `BeginProperty` ... `EndProperty` group (a Font).
     std::vector<FrmProperty> nested;
 };

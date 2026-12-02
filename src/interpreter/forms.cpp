@@ -6314,7 +6314,7 @@ bool Interpreter::create_form_instance(
                 (frx_directory.empty() ? std::string{} : frx_directory + "/") +
                 source.resource_file;
             if (ui::read_frx_record(path, source.resource_offset, bytes)) {
-                raw = bytes;
+                raw = source.text_resource ? ansi_bytes_to_text(bytes) : bytes;
             } else {
                 return std::nullopt;
             }

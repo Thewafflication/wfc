@@ -53,7 +53,13 @@ namespace {
 // Parses the right-hand side of `Name = value` into `property`.
 void parse_value(const std::string& text, FrmProperty& property) {
     std::size_t at = 0;
-    if (!text.empty() && text.front() == '"') {
+    // `$"Form1.frx":0000`: a long Caption or Text kept in the .frx.
+    const bool text_resource =
+        text.size() > 1U && text.front() == '$' && text[1] == '"';
+    if (text_resource) {
+        ++at;
+    }
+    if (at < text.size() && text[at] == '"') {
         ++at;
         while (at < text.size()) {
             if (text[at] == '"') {
@@ -74,6 +80,7 @@ void parse_value(const std::string& text, FrmProperty& property) {
         const auto rest = trim(std::string_view(text).substr(at));
         if (!rest.empty() && rest.front() == ':') {
             property.in_resource = true;
+            property.text_resource = text_resource;
             property.resource_file = property.value;
             property.resource_offset =
                 std::strtol(rest.c_str() + 1, nullptr, 16);
@@ -298,7 +305,8 @@ void write_property(const FrmProperty& property, const std::size_t depth,
         char offset[16];
         std::snprintf(offset, sizeof(offset), "%04lX",
                       property.resource_offset);
-        value = "\"" + property.resource_file + "\":" + offset;
+        value = std::string(property.text_resource ? "$" : "") + "\"" +
+                property.resource_file + "\":" + offset;
     } else if (property.is_string) {
         value = "\"";
         for (const char c : property.value) {

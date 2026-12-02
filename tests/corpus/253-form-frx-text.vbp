@@ -1,0 +1,3 @@
+Type=Exe
+Form=253-form-frx-text.frm
+Startup="Form1"
