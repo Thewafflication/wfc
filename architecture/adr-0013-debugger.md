@@ -3,8 +3,9 @@
 **Content type:** Architecture decision record
 
 **Status:** Accepted by the owner (2026-11-30); phase 1 (interpreter) done
-except repainting Win32/text forms at a stop; phase 2 (native PDB, x64):
-lines, procedures, locals, types and module variables done
+except repainting Win32/text forms at a stop; phase 2 (native PDB):
+lines, procedures, locals, types and module variables done (x64, x86,
+ARM64)
 
 **Date:** 2026-11-30
 
@@ -390,6 +391,25 @@ This section lists each landed step and what is left.
   overlaid by the scalar alternatives at the value's place, and, where
   `std::string` has the MSVC release layout, its short text. Tests read a
   class object's structure and a Variant's box with dbghelp.
+- **Phase 2, step 8 (2026-12-02).** x86 and ARM64. Both back ends record
+  line tables, locals (x86: from EBP; ARM64: from x29), module variables
+  and the type descriptions as x64 does. The code DLL is PE32 for x86 (no
+  exception directory: x86 unwinds by the EBP chain) and PE32+ for ARM64
+  with its exception directory; programs built for any of the three run
+  from it. ARM64 gets unwind data: the frame record now sits 16-byte
+  aligned at the top of the frame (the frame's size does not change), so
+  each function's `.xdata` describes it as the canonical prologue would
+  (`alloc`, `set_fp`, `save_fplr_x`), and the loader registers the `.pdata`
+  table as on x64. The PDB writer takes the target's machine numbers,
+  frame register (EBP 22, x29 79, RBP 334) and pointer size (32-bit near
+  pointers on x86); the Variant box is described only when the target is
+  the architecture of the WFC that writes the PDB (its layout is measured
+  in that build). Tests (run on x64): dbghelp reads x86 and ARM64 DLLs and
+  PDBs from their files (lines, frame-relative locals, a String's pointer
+  size); the ARM64 unwind records are decoded and checked against the
+  frames; `TC-ADR0013-build-pdb` now runs on every architecture in GitHub
+  Actions. Not checked here: running x86 and ARM64 code from the DLL and
+  unwinding ARM64 frames, which only the GitHub Actions runners do.
 - **Owner's decision (2026-12-01):** `wfc debug` does not drive native
   programs for now. Native programs are debugged with Visual Studio,
   WinDbg or cdb and the PDB of `wfc build --pdb`; `wfc debug` stays on the

@@ -267,14 +267,19 @@ VariantLayout variant_layout() {
 // block, the user-defined types, and the pointers and arrays of them.
 class TypeTable final {
 public:
+    // `pointer_size` is 8 (x64, ARM64) or 4 (x86); `host` says the runtime
+    // is this build's own, whose Variant box can be measured.
     TypeTable(const std::vector<ir::DebugRecord>& records,
-              const std::vector<ir::DebugRecord>& classes) {
+              const std::vector<ir::DebugRecord>& classes,
+              const std::uint32_t pointer_size, const bool host)
+        : pointer_size_(pointer_size) {
         // Classes first as forward references, so a field may point to its
         // own class (debuggers find the definition by the name).
         for (const auto& item : classes) {
             class_refs_.push_back(item.opaque ? 0U : forward(item.name));
         }
-        variant_pointer_ = pointer_to(variant_struct());
+        variant_pointer_ = host ? pointer_to(variant_struct())
+                                : pointer_mode(0x0003);  // void*
         // struct VBString { int refs; int length; char text[260]; }: what a
         // String handle points to; the text ends with a NUL.
         constexpr std::uint64_t kShown = 260;
@@ -330,7 +335,7 @@ public:
             const auto item = static_cast<std::size_t>(type.object_class);
             base = item < class_refs_.size() && class_refs_[item] != 0U
                        ? pointer_to(class_refs_[item])
-                       : 0x0603U;
+                       : pointer_mode(0x0003);
             size = 8;
         } else if (type.record >= 0) {
             const auto record = static_cast<std::size_t>(type.record);
@@ -338,9 +343,13 @@ public:
                 base = structs_[record];
                 size = static_cast<std::uint64_t>(sizes_[record]);
             } else {
-                base = 0x0603;  // a record not described yet: its address
+                base = pointer_mode(0x0003);  // not described: its address
                 size = 8;
             }
+        }
+        if ((base & 0x0700U) == 0x0600U && base < 0x1000U) {
+            base = pointer_mode(base & 0xFFU);  // a handle: this target's size
+            size = pointer_size_;
         }
         if (type.count > 0) {
             base =
@@ -350,7 +359,7 @@ public:
             return base;
         }
         if (base < 0x100U) {
-            return base | 0x0600U;  // a 64-bit pointer to a built-in type
+            return pointer_mode(base);  // a pointer to a built-in type
         }
         return pointer_to(base);
     }
@@ -393,6 +402,12 @@ public:
     }
 
 private:
+    // A pointer to the built-in type `type`: mode 6 (64-bit) or 4 (32-bit
+    // near) in bits 8-10.
+    [[nodiscard]] std::uint32_t pointer_mode(const std::uint32_t type) const {
+        return (type & 0xFFU) | (pointer_size_ == 8U ? 0x0600U : 0x0400U);
+    }
+
     static std::uint64_t builtin_size(const std::uint32_t type) {
         switch (type) {
             case 0x0020:
@@ -531,7 +546,9 @@ private:
         }
         Buffer data;
         data.u32(type);
-        data.u32(0x0CU | (8U << 13U));         // a 64-bit pointer of 8 bytes
+        // A 64-bit (CV_PTR_64) or 32-bit near (CV_PTR_NEAR32) pointer.
+        data.u32((pointer_size_ == 8U ? 0x0CU : 0x0AU) |
+                 (pointer_size_ << 13U));
         const auto index = add(0x1002, data);  // LF_POINTER
         pointers_.emplace(type, index);
         return index;
@@ -546,7 +563,7 @@ private:
         }
         Buffer data;
         data.u32(element);
-        data.u32(0x0023);  // indexed by T_UQUAD
+        data.u32(pointer_size_ == 8U ? 0x0023U : 0x0022U);  // T_UQUAD/T_ULONG
         numeric(data, bytes);
         data.text("");
         const auto index = add(0x1503, data);  // LF_ARRAY
@@ -561,6 +578,7 @@ private:
     std::uint32_t string_struct_{};
     std::uint32_t string_pointer_{};
     std::uint32_t variant_pointer_{};
+    std::uint32_t pointer_size_{8};
     std::vector<std::uint32_t> class_refs_;  // 0 for an opaque class
     std::vector<std::uint32_t> structs_;
     std::vector<std::int64_t> sizes_;
@@ -570,10 +588,11 @@ private:
 
 // The data of an S_COMPILE3 record: the language (CV_CFL_C 0, CV_CFL_LINK
 // 7), AMD64, and WFC as the compiler.
-Buffer compile_record(const std::uint32_t language) {
+Buffer compile_record(const std::uint32_t language,
+                      const std::uint16_t machine) {
     Buffer data;
     data.u32(language);
-    data.u16(0xD0);  // CV_CFL_AMD64
+    data.u16(machine);  // CV_CFL_AMD64, CV_CFL_80386 or CV_CFL_ARM64
     for (int i = 0; i < 8; ++i) {
         data.u16(i == 0 || i == 4 ? 1 : 0);  // front end and back end 1.0
     }
@@ -681,14 +700,23 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
         return {};
     }
     // The DLL's one section header (after the PE header and optional header).
-    constexpr std::size_t kSectionHeader = 0x40 + 4 + 20 + 240;
+    // The DLL's one section header, after its PE and optional headers.
+    std::uint16_t optional_size = 0;
+    std::memcpy(&optional_size, dll.data() + 0x40 + 4 + 16, 2U);
+    const std::size_t kSectionHeader = 0x40U + 4U + 20U + optional_size;
+    const bool x86 = image.architecture == Architecture::x86;
+    const bool arm64 = image.architecture == Architecture::arm64;
+    const std::uint16_t cv_machine = x86 ? 0x03 : arm64 ? 0xF6 : 0xD0;
+    // EBP, x29 (FP) or RBP.
+    const std::uint16_t frame_register = x86 ? 22 : arm64 ? 79 : 334;
     std::uint32_t section_size = 0;
     std::memcpy(&section_size, dll.data() + kSectionHeader + 8U, 4U);
     std::uint32_t characteristics = 0;
     std::memcpy(&characteristics, dll.data() + kSectionHeader + 36U, 4U);
 
     StringTable names;
-    TypeTable types(image.records, image.object_types);
+    TypeTable types(image.records, image.object_types, x86 ? 4U : 8U,
+                    image.architecture == host_architecture());
     // The module stream: symbols, then the C13 line information.
     Buffer symbols;
     symbols.u32(4);  // CV_SIGNATURE_C13
@@ -696,8 +724,8 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
         Buffer data;
         data.u32(0);
         data.text("wfc");
-        record(symbols, 0x1101, data);               // S_OBJNAME
-        record(symbols, 0x113C, compile_record(0));  // S_COMPILE3: C
+        record(symbols, 0x1101, data);                           // S_OBJNAME
+        record(symbols, 0x113C, compile_record(0, cv_machine));  // C
     }
     struct FileEntry {
         std::uint32_t name;
@@ -733,7 +761,8 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
         data.u32(0);  // end (patched)
         data.u32(0);  // next
         data.u32(size);
-        data.u32(std::min<std::uint32_t>(11, size));  // after the prologue
+        // The body starts where the second line does (after the prologue).
+        data.u32(function.lines.size() > 1U ? function.lines[1].offset : 0U);
         data.u32(size);
         data.u32(0);  // function type: none yet
         data.u32(section_offset(function.start));
@@ -747,7 +776,7 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
             Buffer variable;
             variable.u32(static_cast<std::uint32_t>(local.frame_offset));
             variable.u32(types.index_of(local.type, local.by_reference));
-            variable.u16(334);  // CV_AMD64_RBP
+            variable.u16(frame_register);
             variable.text(local.name);
             record(symbols, 0x1111, variable);  // S_REGREL32
         }
@@ -823,8 +852,8 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
         Buffer data;
         data.u32(0);
         data.text("* Linker *");
-        record(linker, 0x1101, data);               // S_OBJNAME
-        record(linker, 0x113C, compile_record(7));  // S_COMPILE3: LINK
+        record(linker, 0x1101, data);                           // S_OBJNAME
+        record(linker, 0x113C, compile_record(7, cv_machine));  // LINK
         Buffer section;
         section.u16(1);  // section number
         section.u8(12);  // alignment 4096 (log 2)
@@ -965,8 +994,8 @@ std::string write_pdb(const NativeImage& image, const PdbIdentity& identity,
     dbi.u32(0);
     dbi.u32(static_cast<std::uint32_t>(optional.size()));
     dbi.u32(static_cast<std::uint32_t>(ec_names.size()));
-    dbi.u16(0);       // flags
-    dbi.u16(0x8664);  // AMD64
+    dbi.u16(0);                                       // flags
+    dbi.u16(x86 ? 0x014C : arm64 ? 0xAA64 : 0x8664);  // I386, ARM64, AMD64
     dbi.u32(0);
     dbi.raw(modules.bytes().data(), modules.size());
     dbi.raw(contributions.bytes().data(), contributions.size());

@@ -40,16 +40,21 @@ void pad4(std::string& out) {
 }  // namespace
 
 std::string write_code_dll(const NativeImage& image, const PdbIdentity* pdb) {
-    if (image.architecture != Architecture::x64) {
-        return {};
-    }
-    // The section: the image, the exception directory, the debug directory.
+    const bool arm64 = image.architecture == Architecture::arm64;
+    const bool x86 = image.architecture == Architecture::x86;
+    // PE32+ for x64 and ARM64, PE32 for x86.
+    const bool x64 = image.architecture == Architecture::x64 || arm64;
+    // The section: the image, the exception directory (x64: begin, end,
+    // unwind info; ARM64: begin, .xdata; x86 unwinds by the EBP chain), the
+    // debug directory.
     std::string section(image.bytes.begin(), image.bytes.end());
     pad4(section);
     const auto exception_at = static_cast<std::uint32_t>(section.size());
-    for (std::size_t i = 0; i < image.unwind_count; ++i) {
-        const auto* entry = image.bytes.data() + image.unwind_table + 12U * i;
-        for (int field = 0; field < 3; ++field) {
+    const int fields = arm64 ? 2 : 3;
+    for (std::size_t i = 0; !x86 && i < image.unwind_count; ++i) {
+        const auto* entry = image.bytes.data() + image.unwind_table +
+                            4U * static_cast<std::size_t>(fields) * i;
+        for (int field = 0; field < fields; ++field) {
             std::uint32_t value = 0;
             std::memcpy(&value, entry + 4 * field, sizeof(value));
             append32(section, value + kCodeDllImageRva);
@@ -89,19 +94,28 @@ std::string write_code_dll(const NativeImage& image, const PdbIdentity* pdb) {
     out[kPeOffset] = 'P';
     out[kPeOffset + 1U] = 'E';
     const std::size_t file = kPeOffset + 4U;
-    put16(out, file + 0, 0x8664);  // AMD64
-    put16(out, file + 2, 1);       // one section
-    put16(out, file + 16, 240);    // the size of the optional header
-    // EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE | DLL
-    put16(out, file + 18, 0x2022);
-    // Optional header (PE32+).
+    const std::uint16_t optional_size = x64 ? 240 : 224;
+    put16(out, file + 0,
+          arm64 ? 0xAA64
+          : x64 ? 0x8664
+                : 0x014C);    // ARM64, AMD64, I386
+    put16(out, file + 2, 1);  // one section
+    put16(out, file + 16, optional_size);
+    // EXECUTABLE_IMAGE | DLL, and LARGE_ADDRESS_AWARE (x64) or 32BIT_MACHINE.
+    put16(out, file + 18, x64 ? 0x2022 : 0x2102);
+    // The optional header: PE32+ (x64) or PE32 (x86).
     const std::size_t optional = file + 20U;
-    put16(out, optional + 0, 0x20B);
+    put16(out, optional + 0, x64 ? 0x20B : 0x10B);
     out[optional + 2] = 14;                       // linker version
     put32(out, optional + 4, raw_size);           // SizeOfCode
     put32(out, optional + 16, 0);                 // no entry point
     put32(out, optional + 20, kCodeDllImageRva);  // BaseOfCode
-    put64(out, optional + 24, 0x180000000ULL);    // ImageBase
+    if (x64) {
+        put64(out, optional + 24, 0x180000000ULL);  // ImageBase
+    } else {
+        put32(out, optional + 24, kCodeDllImageRva);  // BaseOfData
+        put32(out, optional + 28, 0x10000000U);       // ImageBase
+    }
     put32(out, optional + 32, kSectionAlignment);
     put32(out, optional + 36, kFileAlignment);
     put16(out, optional + 40, 6);  // OS version 6.0
@@ -110,15 +124,25 @@ std::string write_code_dll(const NativeImage& image, const PdbIdentity* pdb) {
           kCodeDllImageRva + align(virtual_size, kSectionAlignment));
     put32(out, optional + 60, kHeadersSize);
     put16(out, optional + 68, 2);  // IMAGE_SUBSYSTEM_WINDOWS_GUI
-    // HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT: position-independent code
-    // with nothing to relocate; no GUARD_CF.
-    put16(out, optional + 70, 0x0160);
-    put64(out, optional + 72, 0x100000);  // stack reserve
-    put64(out, optional + 80, 0x1000);    // stack commit
-    put64(out, optional + 88, 0x100000);  // heap reserve
-    put64(out, optional + 96, 0x1000);    // heap commit
-    put32(out, optional + 108, 16);       // data directories
-    const std::size_t directories = optional + 112U;
+    // DYNAMIC_BASE | NX_COMPAT (and HIGH_ENTROPY_VA on x64): position-
+    // independent code with nothing to relocate; no GUARD_CF.
+    put16(out, optional + 70, x64 ? 0x0160 : 0x0140);
+    std::size_t directories = 0;
+    if (x64) {
+        put64(out, optional + 72, 0x100000);  // stack reserve
+        put64(out, optional + 80, 0x1000);    // stack commit
+        put64(out, optional + 88, 0x100000);  // heap reserve
+        put64(out, optional + 96, 0x1000);    // heap commit
+        put32(out, optional + 108, 16);       // data directories
+        directories = optional + 112U;
+    } else {
+        put32(out, optional + 72, 0x100000);
+        put32(out, optional + 76, 0x1000);
+        put32(out, optional + 80, 0x100000);
+        put32(out, optional + 84, 0x1000);
+        put32(out, optional + 92, 16);
+        directories = optional + 96U;
+    }
     if (exception_size != 0U) {
         put32(out, directories + 3U * 8U, kCodeDllImageRva + exception_at);
         put32(out, directories + 3U * 8U + 4U, exception_size);
@@ -128,7 +152,7 @@ std::string write_code_dll(const NativeImage& image, const PdbIdentity* pdb) {
         put32(out, directories + 6U * 8U + 4U, 28U);
     }
     // The section header.
-    const std::size_t header = optional + 240U;
+    const std::size_t header = optional + optional_size;
     std::memcpy(out.data() + header, ".wfc", 4);
     put32(out, header + 8, virtual_size);
     put32(out, header + 12, kCodeDllImageRva);

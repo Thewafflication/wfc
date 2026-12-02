@@ -3318,23 +3318,18 @@ Print v.x & q.x]=]
     add_dependencies(wfc wfc_runtime wfcl)
 
     # `wfc build --pdb` writes the PDB of the program's code (ADR-0013).
-    if(
-      CMAKE_SIZEOF_VOID_P EQUAL 8
-      AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64"
+    add_test(
+      NAME TC-ADR0013-build-pdb
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DPROJECT=${cli_fixtures}/native-default/Native.vbp"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/build-pdb" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_pdb_test.cmake"
     )
-      add_test(
-        NAME TC-ADR0013-build-pdb
-        COMMAND
-          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-          "-DPROJECT=${cli_fixtures}/native-default/Native.vbp"
-          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/build-pdb" -P
-          "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_pdb_test.cmake"
-      )
-      set_tests_properties(
-        TC-ADR0013-build-pdb
-        PROPERTIES LABELS "integration;package;debugger"
-      )
-    endif()
+    set_tests_properties(
+      TC-ADR0013-build-pdb
+      PROPERTIES LABELS "integration;package;debugger"
+    )
 
     # The install script lays out the files and versioned libraries, and a
     # dynamically linked program finds its runtime there.

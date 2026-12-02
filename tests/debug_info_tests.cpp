@@ -412,6 +412,177 @@ void test_pdb_objects() {
 #endif
 }
 
+// The PDB of another architecture's code DLL: dbghelp reads the DLL and its
+// PDB from their files (an x86 or ARM64 DLL cannot be loaded here), maps
+// lines and lists the locals relative to that architecture's frame register.
+void test_pdb_other(const wfc::compiler::Architecture architecture,
+                    const char* tag, const ULONG frame_register,
+                    const ULONG pointer_size) {
+    constexpr std::string_view source =
+        "Sub Main()\n"                               // 1
+        "    Print Twice(4)\n"                       // 2
+        "End Sub\n"                                  // 3
+        "Function Twice(ByVal n As Long) As Long\n"  // 4
+        "    Dim k As Long\n"                        // 5
+        "    Dim s As String\n"                      // 6
+        "    k = n + 1\n"                            // 7
+        "    Twice = k * 2\n"                        // 8
+        "End Function\n";                            // 9
+    const auto result = wfc::compiler::compile_source(source, architecture);
+    expect(result.error.empty(),
+           std::string(tag) + " compiles: " + result.error);
+    if (!result.error.empty()) {
+        return;
+    }
+    const auto* twice = find(result.image, "Twice");
+    expect(twice != nullptr && !twice->lines.empty() && !twice->locals.empty(),
+           std::string(tag) + " records lines and locals");
+#if defined(_M_X64)
+    if (twice == nullptr) {
+        return;
+    }
+    const auto folder = std::filesystem::temp_directory_path() /
+                        ("wfc-" + std::string(tag) + "-" +
+                         std::to_string(GetCurrentProcessId()));
+    std::error_code ignored;
+    std::filesystem::create_directories(folder, ignored);
+    const auto dll_path = folder / "__wfc_code.dll";
+    const auto pdb_path = folder / "other.pdb";
+    const auto source_path = (folder / "Other.bas").string();
+    const auto identity = wfc::compiler::new_pdb_identity(pdb_path.string());
+    const auto dll = wfc::compiler::write_code_dll(result.image, &identity);
+    const auto pdb = wfc::compiler::write_pdb(
+        result.image, identity,
+        [&](const std::string& module, const std::uint32_t line) {
+            return wfc::compiler::SourcePlace{
+                module.empty() ? source_path : std::string{}, line};
+        });
+    expect(!dll.empty() && !pdb.empty(),
+           std::string(tag) + " has a code DLL and a PDB");
+    {
+        std::ofstream out(dll_path, std::ios::binary);
+        out.write(dll.data(), static_cast<std::streamsize>(dll.size()));
+        std::ofstream pdb_out(pdb_path, std::ios::binary);
+        pdb_out.write(pdb.data(), static_cast<std::streamsize>(pdb.size()));
+    }
+    const HANDLE process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME |
+                  SYMOPT_FAIL_CRITICAL_ERRORS);
+    const bool initialized = SymInitialize(process, nullptr, FALSE) != FALSE;
+    constexpr DWORD64 kBase = 0x10000000;  // where dbghelp pretends it lies
+    if (initialized) {
+        expect(SymLoadModuleExW(process, nullptr, dll_path.wstring().c_str(),
+                                nullptr, kBase, 0, nullptr, 0) == kBase,
+               std::string(tag) + ": dbghelp loads the module from its file");
+        for (const auto& entry : twice->lines) {
+            IMAGEHLP_LINE64 line{};
+            line.SizeOfStruct = sizeof(line);
+            DWORD skipped = 0;
+            const DWORD64 address = kBase + wfc::compiler::kCodeDllImageRva +
+                                    twice->start + entry.offset;
+            expect(SymGetLineFromAddr64(process, address, &skipped, &line) !=
+                           FALSE &&
+                       line.LineNumber == entry.line,
+                   std::string(tag) + ": Twice +" +
+                       std::to_string(entry.offset) + " maps to line " +
+                       std::to_string(entry.line));
+        }
+        IMAGEHLP_STACK_FRAME frame{};
+        frame.InstructionOffset =
+            kBase + wfc::compiler::kCodeDllImageRva + twice->start +
+            (twice->lines.size() > 1U ? twice->lines[1].offset : 0U);
+        SymSetContext(process, &frame, nullptr);
+        struct Seen {
+            std::map<std::string, ULONG> types;
+            bool relative{true};
+            ULONG frame_register{};
+        } seen;
+        seen.frame_register = frame_register;
+        SymEnumSymbols(
+            process, 0, nullptr,
+            [](PSYMBOL_INFO symbol, ULONG, PVOID context) -> BOOL {
+                auto* found = static_cast<Seen*>(context);
+                found->types[symbol->Name] = symbol->TypeIndex;
+                found->relative = found->relative &&
+                                  (symbol->Flags & SYMFLAG_REGREL) != 0 &&
+                                  symbol->Register == found->frame_register;
+                return TRUE;
+            },
+            &seen);
+        expect(seen.types.contains("n") && seen.types.contains("k") &&
+                   seen.types.contains("s"),
+               std::string(tag) + ": Twice's locals are listed");
+        expect(seen.relative,
+               std::string(tag) + ": the locals lie relative to the frame");
+        if (seen.types.contains("s")) {
+            const auto pointer = type_view(process, kBase, seen.types["s"]);
+            expect(pointer.length == pointer_size &&
+                       type_view(process, kBase, pointer.pointee).name ==
+                           L"VBString",
+                   std::string(tag) + ": a String is a pointer of " +
+                       std::to_string(pointer_size) + " bytes to VBString");
+        }
+        SymUnloadModule64(process, kBase);
+        SymCleanup(process);
+    }
+    std::filesystem::remove_all(folder, ignored);
+#endif
+}
+
+// The ARM64 unwind data, decoded (it cannot be run here): one .pdata entry
+// per function, each .xdata record as long as its function, with the codes
+// alloc, set_fp, save_fplr_x, end.
+void test_arm64_unwind() {
+    constexpr std::string_view source =
+        "Sub Main()\n"
+        "    Print Twice(4)\n"
+        "End Sub\n"
+        "Function Twice(ByVal n As Long) As Long\n"
+        "    Dim a(1 To 100) As Long\n"
+        "    Twice = n * 2\n"
+        "End Function\n";
+    const auto result = wfc::compiler::compile_source(
+        source, wfc::compiler::Architecture::arm64);
+    expect(result.error.empty(), "arm64 compiles: " + result.error);
+    if (!result.error.empty()) {
+        return;
+    }
+    const auto& image = result.image;
+    expect(
+        image.unwind_count == image.functions.size() &&
+            image.unwind_table + 8U * image.unwind_count <= image.bytes.size(),
+        "arm64: one .pdata entry per function");
+    const auto word = [&](const std::size_t at) {
+        std::uint32_t value = 0;
+        std::memcpy(&value, image.bytes.data() + at, sizeof(value));
+        return value;
+    };
+    for (std::size_t i = 0; i < image.unwind_count; ++i) {
+        const auto& function = image.functions[i];
+        const auto begin = word(image.unwind_table + 8U * i);
+        const auto xdata = word(image.unwind_table + 8U * i + 4U);
+        const auto header = word(xdata);
+        const auto length = (header & 0x3FFFFU) * 4U;
+        const auto code_words = header >> 27U;
+        const auto* codes = image.bytes.data() + xdata + 4U;
+        // The allocation's size in 16 bytes, then set_fp and save_fplr_x.
+        std::size_t at = 0;
+        if (codes[0] < 0x20U) {
+            at = 1;
+        } else if ((codes[0] & 0xF8U) == 0xC0U) {
+            at = 2;
+        } else {
+            at = 4;
+        }
+        expect(begin == function.start &&
+                   length == function.end - function.start &&
+                   code_words >= 1U && codes[at] == 0xE1U &&
+                   codes[at + 1U] == 0x81U && codes[at + 2U] == 0xE4U,
+               "arm64: the unwind record of " + function.name +
+                   " describes its frame");
+    }
+}
+
 void test_pdb_types() {
     constexpr std::string_view source =
         "Type Point\n"
@@ -722,6 +893,9 @@ int main() {
     test_pdb();
     test_pdb_types();
     test_pdb_objects();
+    test_pdb_other(wfc::compiler::Architecture::x86, "x86", 22, 4);
+    test_pdb_other(wfc::compiler::Architecture::arm64, "arm64", 79, 8);
+    test_arm64_unwind();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;

@@ -707,8 +707,7 @@ int build_package(const int argument_count, const char* const arguments[]) {
             // x64: the code also as a DLL of its own, which debuggers see as
             // a module (ADR-0013).
             std::optional<wfc::compiler::PdbIdentity> identity;
-            if (pdb && prepared->image.architecture ==
-                           wfc::compiler::Architecture::x64) {
+            if (pdb) {
                 auto pdb_path = output;
                 pdb_path.replace_extension(".pdb");
                 identity = wfc::compiler::new_pdb_identity(pdb_path.string());

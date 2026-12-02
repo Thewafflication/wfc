@@ -98,9 +98,33 @@ public:
     BackEndResult run() {
         layout();
         std::vector<std::size_t> function_starts;
+        std::vector<ImageFunction> debug_functions;
         for (const auto& function : program_.functions) {
             function_starts.push_back(image_.size());
+            // Debug information (ADR-0013), as the x64 back end records it.
+            ImageFunction debug;
+            debug.name = function.name;
+            debug.module = function.module;
+            debug.spelling = function.spelling;
+            debug.start = image_.size();
+            lines_ = &debug.lines;
+            function_start_ = image_.size();
+            if (function.line != 0) {
+                debug.lines.push_back({0, function.line});
+            }
             emit_function(function);
+            lines_ = nullptr;
+            debug.end = image_.size();
+            // The frame is known now: a slot's offset from x29.
+            for (const auto& local : function.locals) {
+                debug.locals.push_back(
+                    {local.name,
+                     static_cast<std::int32_t>(slot_offset(local.slot) -
+                                               fp_offset_),
+                     local.by_reference, local.type});
+            }
+            frames_.push_back(static_cast<std::uint32_t>(fp_offset_));
+            debug_functions.push_back(std::move(debug));
         }
         for (const auto& [at, callee] : call_fixups_) {
             const auto words =
@@ -113,6 +137,7 @@ public:
         }
         auto class_table = patch_class_records(
             image_, program_, string_offsets_, function_starts);
+        emit_unwind_data(debug_functions);
         BackEndResult result;
         result.image.classes = std::move(class_table);
         result.image.architecture = Architecture::arm64;
@@ -121,6 +146,15 @@ public:
             function_starts[static_cast<std::size_t>(program_.entry)];
         result.image.error_flag = flag_offset_;
         result.image.bytes = std::move(image_);
+        result.image.functions = std::move(debug_functions);
+        result.image.unwind_table = unwind_table_;
+        result.image.unwind_count = unwind_count_;
+        result.image.records = program_.debug_records;
+        result.image.object_types = program_.debug_classes;
+        for (const auto& global : program_.debug_globals) {
+            result.image.globals.push_back(
+                {global.name, global_at(global.index), global.type});
+        }
         return result;
     }
 
@@ -274,6 +308,73 @@ private:
 
     // Higher slots are at lower addresses (as on the other back ends, which
     // some services rely on to read consecutive slots upward).
+    // A new line starts at the current code offset (ADR-0013).
+    void note_line(const std::uint32_t line) {
+        if (lines_ == nullptr || line == 0) {
+            return;
+        }
+        if (!lines_->empty() && lines_->back().line == line) {
+            return;
+        }
+        const auto offset =
+            static_cast<std::uint32_t>(image_.size() - function_start_);
+        if (!lines_->empty() && lines_->back().offset == offset) {
+            lines_->back().line = line;
+            return;
+        }
+        lines_->push_back({offset, line});
+    }
+
+    // The ARM64 unwind data of every function (ADR-0013). The frame record
+    // sits at the top of the frame, so the frame unwinds as the canonical
+    // prologue `stp x29, x30, [sp, #-16]!; mov x29, sp; sub sp, sp, #rest`
+    // would: one .xdata record per function (its unwind codes, latest
+    // first), then the .pdata entries (start, .xdata), relative to the
+    // image's start.
+    void emit_unwind_data(const std::vector<ImageFunction>& functions) {
+        while (image_.size() % 4U != 0U) {
+            image_.push_back(0);
+        }
+        std::vector<std::size_t> records;
+        for (std::size_t i = 0; i < functions.size(); ++i) {
+            records.push_back(image_.size());
+            std::vector<std::uint8_t> codes;
+            const auto units = frames_[i] / 16U;  // the rest, in 16 bytes
+            if (units < 32U) {
+                codes.push_back(static_cast<std::uint8_t>(units));  // alloc_s
+            } else if (units < 2048U) {
+                codes.push_back(
+                    static_cast<std::uint8_t>(0xC0U | (units >> 8U)));
+                codes.push_back(static_cast<std::uint8_t>(units & 0xFFU));
+            } else {
+                codes.push_back(0xE0);  // alloc_l
+                codes.push_back(static_cast<std::uint8_t>(units >> 16U));
+                codes.push_back(static_cast<std::uint8_t>(units >> 8U));
+                codes.push_back(static_cast<std::uint8_t>(units));
+            }
+            codes.push_back(0xE1);  // set_fp: mov x29, sp
+            codes.push_back(0x81);  // save_fplr_x: stp x29, lr, [sp, #-16]!
+            codes.push_back(0xE4);  // end
+            while (codes.size() % 4U != 0U) {
+                codes.push_back(0xE4);
+            }
+            const auto length = static_cast<std::uint32_t>(functions[i].end -
+                                                           functions[i].start) /
+                                4U;
+            const auto words = static_cast<std::uint32_t>(codes.size() / 4U);
+            emit((length & 0x3FFFFU) | (words << 27U));
+            for (const auto byte : codes) {
+                image_.push_back(byte);
+            }
+        }
+        unwind_table_ = image_.size();
+        unwind_count_ = functions.size();
+        for (std::size_t i = 0; i < functions.size(); ++i) {
+            emit(static_cast<std::uint32_t>(functions[i].start));
+            emit(static_cast<std::uint32_t>(records[i]));
+        }
+    }
+
     [[nodiscard]] std::int64_t slot_offset(const std::int64_t slot) const {
         return out_ + 8 * (slots_ - 1 - slot);
     }
@@ -504,8 +605,10 @@ private:
         }
         out_ = static_cast<std::int64_t>((out_words * 8U + 15U) & ~15U);
         slots_ = function.slot_count;
-        fp_offset_ = out_ + 8 * slots_;
-        total_ = (fp_offset_ + 16 + 15) & ~15LL;
+        // The frame record (x29, x30) at the top of the frame, 16-byte
+        // aligned, so the unwind data can describe the frame (ADR-0013).
+        fp_offset_ = (out_ + 8 * slots_ + 15) & ~15LL;
+        total_ = fp_offset_ + 16;
         // prologue
         if (total_ < 4096) {
             emit(0xD1000000U | (static_cast<std::uint32_t>(total_) << 10) |
@@ -548,6 +651,7 @@ private:
             }
         }
         for (const auto& instruction : function.code) {
+            note_line(instruction.line);
             emit_instruction(function, instruction);
         }
         emit_stubs(function);
@@ -916,6 +1020,14 @@ private:
     FunctionState state_;
     std::int64_t out_{};
     std::int64_t total_{};
+    // ADR-0013: the line table of the function being emitted, its start,
+    // each function's distance from sp to the frame record, and the unwind
+    // table.
+    std::vector<ImageLine>* lines_{};
+    std::size_t function_start_{};
+    std::vector<std::uint32_t> frames_;
+    std::size_t unwind_table_{};
+    std::size_t unwind_count_{};
     std::int64_t slots_{};
     std::int64_t fp_offset_{};
 };

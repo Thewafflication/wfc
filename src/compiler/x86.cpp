@@ -74,9 +74,28 @@ public:
         layout();
         std::vector<std::size_t> function_starts;
         std::vector<std::pair<std::size_t, int>> call_fixups;
+        std::vector<ImageFunction> debug_functions;
         for (const auto& function : program_.functions) {
             function_starts.push_back(image_.size());
+            // Debug information (ADR-0013), as the x64 back end records it.
+            ImageFunction debug;
+            debug.name = function.name;
+            debug.module = function.module;
+            debug.spelling = function.spelling;
+            debug.start = image_.size();
+            lines_ = &debug.lines;
+            function_start_ = image_.size();
+            if (function.line != 0) {
+                debug.lines.push_back({0, function.line});
+            }
+            for (const auto& local : function.locals) {
+                debug.locals.push_back({local.name, slot_disp(local.slot),
+                                        local.by_reference, local.type});
+            }
             emit_function(function, call_fixups);
+            lines_ = nullptr;
+            debug.end = image_.size();
+            debug_functions.push_back(std::move(debug));
         }
         for (const auto& [at, callee] : call_fixups) {
             patch32(at, static_cast<std::int32_t>(
@@ -93,6 +112,15 @@ public:
             function_starts[static_cast<std::size_t>(program_.entry)];
         result.image.error_flag = flag_offset_;
         result.image.bytes = std::move(image_);
+        result.image.functions = std::move(debug_functions);
+        result.image.records = program_.debug_records;
+        result.image.object_types = program_.debug_classes;
+        for (const auto& global : program_.debug_globals) {
+            result.image.globals.push_back(
+                {global.name,
+                 static_cast<std::size_t>(global_disp(global.index)),
+                 global.type});
+        }
         return result;
     }
 
@@ -147,6 +175,23 @@ private:
         for (std::size_t i = 0; i < 4U; ++i) {
             image_[at + i] = static_cast<std::uint8_t>(raw >> (8U * i));
         }
+    }
+
+    // A new line starts at the current code offset (ADR-0013).
+    void note_line(const std::uint32_t line) {
+        if (lines_ == nullptr || line == 0) {
+            return;
+        }
+        if (!lines_->empty() && lines_->back().line == line) {
+            return;
+        }
+        const auto offset =
+            static_cast<std::uint32_t>(image_.size() - function_start_);
+        if (!lines_->empty() && lines_->back().offset == offset) {
+            lines_->back().line = line;
+            return;
+        }
+        lines_->push_back({offset, line});
     }
 
     [[nodiscard]] static std::int32_t slot_disp(const std::int64_t slot) {
@@ -521,6 +566,7 @@ private:
             }
         }
         for (const auto& instruction : function.code) {
+            note_line(instruction.line);
             emit_instruction(function, instruction, call_fixups);
         }
         // Every function ends with `ret`; the stubs follow it.
@@ -915,6 +961,9 @@ private:
     const ir::Program& program_;
     std::vector<std::uint8_t> image_;
     std::size_t flag_offset_{};
+    // ADR-0013: the line table of the function being emitted, and its start.
+    std::vector<ImageLine>* lines_{};
+    std::size_t function_start_{};
     std::size_t limit_offset_{};
     std::size_t globals_offset_{};
     std::vector<std::size_t> string_offsets_;

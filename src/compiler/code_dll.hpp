@@ -24,7 +24,7 @@ struct PdbIdentity final {
     std::string path;  // as debuggers should look for it
 };
 
-// The DLL's bytes; empty when the image is not x64.
+// The DLL's bytes (x64, x86 or ARM64).
 [[nodiscard]] std::string write_code_dll(const NativeImage& image,
                                          const PdbIdentity* pdb = nullptr);
 

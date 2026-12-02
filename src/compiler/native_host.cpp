@@ -3145,7 +3145,7 @@ int run_native_image(const NativeImage& image, std::string& error,
         return -1;
     }
     FlushInstructionCache(GetCurrentProcess(), memory, image.bytes.size());
-#if defined(_M_X64)
+#if defined(_M_X64) || defined(_M_ARM64)
     // Unwind data of the generated functions (ADR-0013): debuggers, stack
     // walks and exceptions can pass through the program's frames.
     // (A DLL's own exception directory covers its code.)
