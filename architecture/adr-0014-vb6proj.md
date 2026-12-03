@@ -4,7 +4,8 @@
 
 **Status:** Accepted by the owner (2026-12-02); slice 1 (read-only, every
 format), slice 2 (editing binary records and project members) and slice 3
-(libraries, adding and clearing binary properties) done
+(libraries, adding and clearing binary properties) and the forms front
+end done
 
 **Date:** 2026-12-02
 
@@ -91,6 +92,12 @@ records) and `src/interpreter/resources.cpp` (`.res`).
    The record's kind comes from the property's name. `clear` cuts a record
    out and moves the later ones back; a string becomes `""`, other
    properties lose their line.
+10. **The forms front end shares the console's report** (the owner's choice
+    of both front ends). `show` and `check` moved from `Vb6Proj.bas` to
+    `Vb6Report.bas`, which writes each line through `Emit`: printed for the
+    console, collected as text for the window. `vb6projw.vbp` is one form
+    (`Vb6ProjForm.frm`) over `Vb6Files.bas` and `Vb6Report.bas`; its edits
+    call the same functions as the console's.
 
 ## Consequences
 
@@ -178,11 +185,23 @@ Tests (slice 3): `show-tlb`, `show-ocx`, `show-nolib` (fixture libraries
 in the MSFT layout, alone and after a PE header), `library-edit` and
 `property-edit` (`.steps`).
 
+Forms front end (2026-12-02): `vb6projw.vbp`. A file and Show (or the
+file on the command line) fill a read-only report and a list of what can be
+edited; Extract, Replace and Clear act on a form's binary property, Add,
+Remove and Check on a project. Test: `tests/vb6proj/cases/forms-program.ui`
+drives the window through a wfc UI script on a copy of the fixtures
+(extract and replace give `Form1.frx` back byte for byte; add then remove
+gives `Sample.vbp` back).
+
 ## Left
 
 - `.vbw` entries of added or removed members (VB6 rewrites the file itself).
 - `Startup` naming a form that `remove` took away is left as it was.
-- The forms front end.
+- The forms program: a file dialog (it takes typed paths), and showing a
+  picture record as a picture.
+- wfc gaps the forms program found: `vbMinimized` and the other
+  `FormWindowStateConstants` are missing ("undeclared variable"); a UI
+  script's `get` cannot read `List(i)`.
 - `.dca` (designer cache) and the contents of `.dsx` records are shown as
   bytes only; their layouts are not documented.
 - `--json` output, if scripts need it.

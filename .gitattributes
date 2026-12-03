@@ -6,6 +6,7 @@ tests/fixtures/** -text
 tests/vb6proj/fixtures/** -text
 tools/vb6proj/*.bas -text
 tools/vb6proj/*.vbp -text
+tools/vb6proj/*.frm -text
 
 *.png binary
 *.pdf binary

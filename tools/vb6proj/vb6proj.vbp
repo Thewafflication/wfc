@@ -1,5 +1,6 @@
 Type=Exe
 Module=Vb6Files; Vb6Files.bas
+Module=Vb6Report; Vb6Report.bas
 Module=Vb6Proj; Vb6Proj.bas
 Startup="Sub Main"
 Command32=""

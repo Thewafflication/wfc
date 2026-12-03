@@ -139,10 +139,31 @@ Game.vbp: added Reference=*\G{420B2830-E718-11CF-893D-00A0C9054228}#1.0#0#C:\Win
 `remove` takes a library by its file (`MSCOMCTL.OCX`) or its GUID. It keeps
 a control library that a form still uses (`Begin MSComctlLib.ListView`).
 
+## The forms program
+
+`vb6projw.vbp` puts the same commands on one window:
+
+```powershell
+wfc build tools\vb6proj\vb6projw.vbp -o vb6projw.exe
+.\vb6projw.exe C:\src\game\Game.vbp
+```
+
+Type a file in **File** (or give it on the command line) and press
+**Show**: the report is what `vb6proj show` prints, and the list holds what
+can be edited. For a form that is its binary properties: choose one, type a
+file in **With**, and **Extract**, **Replace** or **Clear** it (Replace with
+nothing chosen asks for a property, to add one). For a project it is its
+members and libraries: **Add** adds the file in **With**, **Remove** removes
+the one chosen (or the one in **With**), and **Check** checks the project.
+The line at the bottom says what changed, or what went wrong.
+
 ## Source
 
-- `Vb6Files.bas`: the readers. A forms front end will share them.
-- `Vb6Proj.bas`: the console program.
+- `Vb6Files.bas`: the readers and the edits.
+- `Vb6Report.bas`: `show` and `check` as lines of text, printed or
+  collected.
+- `Vb6Proj.bas`: the console program (`vb6proj.vbp`).
+- `Vb6ProjForm.frm`: the forms program (`vb6projw.vbp`).
 
 The sources keep VB6's CRLF line endings, so the VB6 IDE opens the project
 too. Tests: `tests/vb6proj` (`ctest -L vb6proj`).

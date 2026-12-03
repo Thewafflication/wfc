@@ -1,0 +1,47 @@
+wait 100
+set frmVb6Proj.txtFile @WORK@/Form1.frm
+click frmVb6Proj.cmdShow
+wait 100
+get frmVb6Proj.lstParts listcount
+get frmVb6Proj.cmdClear enabled
+get frmVb6Proj.cmdAdd enabled
+select frmVb6Proj.lstParts 1
+wait 50
+set frmVb6Proj.txtWith @WORK@/picture.bmp
+click frmVb6Proj.cmdExtract
+wait 50
+get frmVb6Proj.lblStatus caption
+click frmVb6Proj.cmdReplace
+wait 100
+get frmVb6Proj.lblStatus caption
+set frmVb6Proj.txtFile @WORK@/Gauge.ctl
+click frmVb6Proj.cmdShow
+wait 100
+get frmVb6Proj.lstParts listcount
+select frmVb6Proj.lstParts 1
+wait 50
+click frmVb6Proj.cmdClear
+wait 100
+get frmVb6Proj.lblStatus caption
+get frmVb6Proj.lstParts listcount
+set frmVb6Proj.txtFile @WORK@/Sample.vbp
+click frmVb6Proj.cmdShow
+wait 100
+get frmVb6Proj.lstParts listcount
+set frmVb6Proj.txtWith Dials.ocx
+click frmVb6Proj.cmdAdd
+wait 100
+get frmVb6Proj.lblStatus caption
+click frmVb6Proj.cmdRemove
+wait 100
+get frmVb6Proj.lblStatus caption
+click frmVb6Proj.cmdCheck
+wait 100
+get frmVb6Proj.txtReport text
+set frmVb6Proj.txtFile @WORK@/Missing.frm
+click frmVb6Proj.cmdShow
+wait 50
+get frmVb6Proj.lblStatus caption
+same Form1.frm
+same Form1.frx
+same Sample.vbp

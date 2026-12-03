@@ -11,6 +11,9 @@
 # line is one run's command line ("quotes" group words), or
 # `same <file>`, which checks that the copy of <file> is still byte for byte
 # the fixture. The output of all runs is compared.
+# A .ui case drives the forms program (vb6projw.vbp beside TOOL) with a
+# wfc UI script on a fresh copy of the fixtures (@WORK@); its `same <file>`
+# lines are checked after the run.
 # ACTUAL, when given, receives the output (to write a new expected file).
 if(DEFINED WORK)
   file(MAKE_DIRECTORY "${WORK}")
@@ -43,7 +46,33 @@ macro(run_tool)
 endmacro()
 
 set(actual "")
-if(CASE MATCHES "\\.steps$")
+if(CASE MATCHES "\\.ui$")
+  get_filename_component(tool_dir "${TOOL}" DIRECTORY)
+  file(REMOVE_RECURSE "${SCRATCH}")
+  file(COPY "${FIXTURES}/" DESTINATION "${SCRATCH}")
+  file(STRINGS "${CASE}" lines)
+  set(script "")
+  set(checks "")
+  foreach(line IN LISTS lines)
+    if(line MATCHES "^same (.+)$")
+      list(APPEND checks "${CMAKE_MATCH_1}")
+    else()
+      string(REPLACE "@WORK@" "${SCRATCH}" line "${line}")
+      string(APPEND script "${line}\n")
+    endif()
+  endforeach()
+  file(WRITE "${SCRATCH}/case.ui" "${script}")
+  set(program "${WFC}" "${tool_dir}/vb6projw.vbp")
+  run_tool(--ui-script "${SCRATCH}/case.ui")
+  foreach(name IN LISTS checks)
+    file(SHA256 "${FIXTURES}/${name}" original)
+    file(SHA256 "${SCRATCH}/${name}" copy)
+    if(NOT original STREQUAL copy)
+      message(FATAL_ERROR "${name} is not byte for byte the fixture")
+    endif()
+    string(APPEND actual "\nsame ${name}")
+  endforeach()
+elseif(CASE MATCHES "\\.steps$")
   file(REMOVE_RECURSE "${SCRATCH}")
   file(COPY "${FIXTURES}/" DESTINATION "${SCRATCH}")
   file(STRINGS "${CASE}" lines)

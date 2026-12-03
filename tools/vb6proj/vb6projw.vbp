@@ -1,0 +1,17 @@
+Type=Exe
+Form=Vb6ProjForm.frm
+Module=Vb6Files; Vb6Files.bas
+Module=Vb6Report; Vb6Report.bas
+Startup="frmVb6Proj"
+Command32=""
+Name="vb6projw"
+ExeName32="vb6projw.exe"
+CompilationType=0
+OptimizationType=0
+MajorVer=0
+MinorVer=1
+RevisionVer=0
+AutoIncrementVer=0
+VersionCompanyName="Thewafflication"
+VersionFileDescription="Looks inside the files of a Visual Basic 6 project (forms)"
+VersionProductName="WFC"
