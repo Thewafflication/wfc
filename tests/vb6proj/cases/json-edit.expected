@@ -1,0 +1,9 @@
+{"changed": "Form1.Icon -> icon.ico (image, 1150 bytes)"}
+{"error": "List.txt is not an image VB6 loads (bitmap, icon, cursor, GIF, JPEG, metafile)"}
+{"changed": "Sample.vbp: added Object={A7C3E2D1-0B4F-4E6A-8C2D-9F1E3B5A7C20}#1.a#0; Dials.ocx"}
+{"changed": "Sample.vbp: removed Object={A7C3E2D1-0B4F-4E6A-8C2D-9F1E3B5A7C20}#1.a#0; Dials.ocx"}
+{
+  "file": "Gone.frm",
+  "error": "no such file"
+}
+same Sample.vbp

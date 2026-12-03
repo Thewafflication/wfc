@@ -1,0 +1,6 @@
+extract --json @WORK@/Form1.frm Form1.Icon @WORK@/icon.ico
+replace --json @WORK@/Form1.frm Form1.Icon @WORK@/edit/List.txt
+add --json @WORK@/Sample.vbp @WORK@/Dials.ocx
+remove --json @WORK@/Sample.vbp Dials.ocx
+show --json @WORK@/Gone.frm
+same Sample.vbp

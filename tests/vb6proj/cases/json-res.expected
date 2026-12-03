@@ -1,0 +1,14 @@
+{
+  "file": "Sample.res",
+  "kind": "resources",
+  "resources": [
+    {"type": 6, "typeName": "STRING", "name": 7, "language": 1033, "offset": 64, "size": 72, "detail": "2 string(s)", "strings": [
+      {"id": 101, "text": "Hello"},
+      {"id": 102, "text": "World, \"quoted\""}
+    ]},
+    {"type": 2, "typeName": "BITMAP", "name": 101, "language": 1033, "offset": 168, "size": 52, "detail": "bitmap 4x3, 8 bits"},
+    {"type": "CUSTOM", "name": "SOUND", "language": 1033, "offset": 272, "size": 12, "detail": "RIFF WAVE"},
+    {"type": 3, "typeName": "ICON", "name": 1, "language": 1033, "offset": 316, "size": 4264, "detail": "image 32x32"},
+    {"type": 14, "typeName": "GROUP_ICON", "name": 1, "language": 1031, "offset": 4612, "size": 20, "detail": "1 image(s)"}
+  ]
+}

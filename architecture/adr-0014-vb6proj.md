@@ -205,15 +205,37 @@ Later (2026-12-02):
   `.vbp` (`member-remove.steps`).
 - The forms program shows a picture property's image under the list.
 
+Later still (2026-12-03):
+
+- `add` writes the new member's line in the `.vbw` beside the project, as
+  VB6 writes a window never opened (`Form1 = 0, 0, 0, 0, C, 0, 0, 0, 0,
+  C`; a module or class has the code window only), so adding a member and
+  removing it gives the `.vbw` back byte for byte (`project-edit.steps`).
+- `--json`, with any command: `show` and a file alone give a document
+  built from the readers (a project's members, references and settings; a
+  form's objects, binary properties and each companion's records; a
+  `.res`'s resources with their strings; a library's identity), `check`
+  gives `{"file", "problems": [...]}`, and an edit `{"changed": ...}` or
+  `{"error": ...}`. Text is ASCII, other bytes as `\u` escapes (taken as
+  Latin-1). Every fixture and every vb6games form, project, `.res` and
+  `.vbw` gives a document Python's `json` module reads.
+- The forms program opens files through the Common Dialog
+  (`comdlg32.ocx`, WFC's `lib/wfc-comdlg32`): "..." beside File and
+  beside With. A UI script answers it with `answer open <path>` or
+  `answer open cancel`.
+- SLTG type libraries, the older format (`stdole32.tlb`): the library
+  block is found by its magic (CC 51) and read only when its strings and
+  platform read sensibly; it gives the description, locale, version and
+  GUID. Checked on both `stdole32.tlb` files of Windows
+  (`{00020430-0000-0000-C000-000000000046}` 1.0, "OLE Automation"). `show`
+  says which format a library is.
+
 ## Left
 
-- `.vbw` entries of added members (VB6 writes them when it saves).
-- The forms program: a file dialog (it takes typed paths).
 - `.dca` (designer cache) and the contents of `.dsx` records are shown as
   bytes only; their layouts are not documented.
-- `--json` output, if scripts need it.
-- SLTG type libraries (an older format some libraries keep) are reported
-  but not read. A reference to another project (`Reference=*\A...`) is
+- The name of an SLTG type library (it is kept in a name table vb6proj
+  does not find). A reference to another project (`Reference=*\A...`) is
   shown but not added.
 - A list record written by VB6 itself, to confirm the `List` layout.
 - The wfc gaps vb6proj found are fixed: `Get` into an array in compiled

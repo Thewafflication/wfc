@@ -4,6 +4,7 @@ Attribute VB_Name = "Vb6Report"
 Option Explicit
 
 Private problems As Long
+Private problemList() As String
 Private collecting As Boolean
 Private collected As String
 
@@ -35,9 +36,24 @@ Public Function ReportCheck(ByVal path As String) As String
 End Function
 
 Private Sub Report(ByVal text As String)
+    If problems = 0 Then
+        ReDim problemList(0 To 7)
+    ElseIf problems > UBound(problemList) Then
+        ReDim Preserve problemList(0 To 2 * problems - 1)
+    End If
+    problemList(problems) = text
     problems = problems + 1
     Emit "  problem: " & text
 End Sub
+
+' The problems the last check found.
+Public Function ProblemCount() As Long
+    ProblemCount = problems
+End Function
+
+Public Function ProblemText(ByVal index As Long) As String
+    ProblemText = problemList(index)
+End Function
 
 ' ---------------------------------------------------------------------------
 ' show
@@ -86,7 +102,8 @@ Private Sub ShowLibrary(ByVal path As String)
         ShowUnknown path, Mid$(problem, Len(FileTitle(path)) + 2)
         Exit Sub
     End If
-    Emit FileTitle(path) & ": type library " & library.Name
+    Emit RTrim$(FileTitle(path) & ": type library " & library.Name) & _
+        " (" & library.Format & ")"
     Emit "  description: " & library.Description
     Emit "  guid:        " & library.Guid
     Emit "  version:     " & LibraryVersion(library)

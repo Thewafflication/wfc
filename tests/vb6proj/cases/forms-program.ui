@@ -48,6 +48,20 @@ set frmVb6Proj.txtFile @WORK@/Missing.frm
 click frmVb6Proj.cmdShow
 wait 50
 get frmVb6Proj.lblStatus caption
+answer open @WORK@/Gauge.ctl
+click frmVb6Proj.cmdBrowse
+wait 100
+get frmVb6Proj.lblStatus caption
+get frmVb6Proj.lstParts listcount
+set frmVb6Proj.txtWith keep.txt
+answer open cancel
+click frmVb6Proj.cmdBrowseWith
+wait 50
+get frmVb6Proj.txtWith text
+answer open picked.bmp
+click frmVb6Proj.cmdBrowseWith
+wait 50
+get frmVb6Proj.txtWith text
 same Form1.frm
 same Form1.frx
 same Sample.vbp

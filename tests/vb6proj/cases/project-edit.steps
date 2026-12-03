@@ -7,3 +7,4 @@ remove @WORK@/Sample.vbp edit/Helpers.bas
 remove @WORK@/Sample.vbp @WORK@/Broken.frm
 add @WORK@/Sample.vbp @WORK@/Sample.res
 same Sample.vbp
+same Sample.vbw

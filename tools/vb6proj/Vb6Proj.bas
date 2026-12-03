@@ -16,10 +16,12 @@ Attribute VB_Name = "Vb6Proj"
 ' project's folder, so give it full paths.
 Option Explicit
 
+Private json As Boolean     ' --json: show, check and the edits answer in JSON
 
 Sub Main()
     Dim args() As String, count As Long
     count = SplitArguments(Command$, args)
+    count = TakeFlag(args, count, "--json", json)
     If count = 0 Then
         ShowUsage
         Exit Sub
@@ -29,7 +31,7 @@ Sub Main()
         If count < 2 Then
             ShowUsage
         Else
-            ShowFile args(1)
+            Show args(1)
         End If
     Case "hex"
         If count < 2 Then
@@ -45,7 +47,7 @@ Sub Main()
         If count < 2 Then
             ShowUsage
         Else
-            CheckProject args(1)
+            If json Then Print CheckJson(args(1)) Else CheckProject args(1)
         End If
     Case "extract", "replace"
         If count < 4 Then
@@ -69,9 +71,30 @@ Sub Main()
         ShowUsage
     Case Else
         ' A file alone means "show".
-        ShowFile args(0)
+        Show args(0)
     End Select
 End Sub
+
+' `show`, as text or JSON.
+Private Sub Show(ByVal path As String)
+    If json Then Print ShowJson(path) Else ShowFile path
+End Sub
+
+' Takes `flag` out of the arguments wherever it is; `found` says whether it
+' was there. Returns the number of arguments left.
+Private Function TakeFlag(args() As String, ByVal count As Long, _
+                          ByVal flag As String, found As Boolean) As Long
+    Dim i As Long, kept As Long
+    For i = 0 To count - 1
+        If LCase$(args(i)) = flag Then
+            found = True
+        Else
+            args(kept) = args(i)
+            kept = kept + 1
+        End If
+    Next
+    TakeFlag = kept
+End Function
 
 Private Sub ShowUsage()
     Print "vb6proj: looks inside the files of a Visual Basic 6 project"
@@ -88,6 +111,8 @@ Private Sub ShowUsage()
     Print "                                        take a binary property out"
     Print "  vb6proj add <project.vbp> <file>      add a member or a library"
     Print "  vb6proj remove <project.vbp> <file>   remove a member or a library"
+    Print ""
+    Print "  --json with any command answers in JSON"
     Print ""
     Print "files: .vbp .vbg .vbw, .frm .ctl .pag .dob .dsr with their"
     Print ".frx .ctx .pgx .dox .dsx, .res, type libraries (.tlb .olb .dll"
@@ -139,29 +164,36 @@ Private Sub EditRecord(ByVal verb As String, ByVal path As String, _
     Dim formPath As String, problem As String, what As String
     formPath = FormFileFor(path)
     If Len(formPath) = 0 Or Not FileExists(formPath) Then
-        Print "error: " & FileTitle(path) & ": no form file"
+        Answer FileTitle(path) & ": no form file", ""
         Exit Sub
     End If
     If verb = "extract" Then
         problem = ExtractRecord(formPath, target, file, what)
-        If Len(problem) = 0 Then
-            Print target & " -> " & FileTitle(file) & " (" & what & ")"
-        End If
+        what = target & " -> " & FileTitle(file) & " (" & what & ")"
     ElseIf verb = "clear" Then
         problem = ClearRecord(formPath, target, what)
-        If Len(problem) = 0 Then Print what
     Else
         problem = ReplaceRecord(formPath, target, file, what)
-        If Len(problem) = 0 Then Print what
     End If
-    If Len(problem) > 0 Then Print "error: " & problem
+    Answer problem, what
+End Sub
+
+' What an edit did, or what went wrong: as text or as JSON.
+Private Sub Answer(ByVal problem As String, ByVal what As String)
+    If json Then
+        Print EditJson(problem, what)
+    ElseIf Len(problem) > 0 Then
+        Print "error: " & problem
+    Else
+        Print what
+    End If
 End Sub
 
 Private Sub EditProject(ByVal verb As String, ByVal path As String, _
                         ByVal member As String)
     Dim problem As String, what As String
     If ExtensionOf(path) <> "vbp" Or Not FileExists(path) Then
-        Print "error: " & FileTitle(path) & ": no project file"
+        Answer FileTitle(path) & ": no project file", ""
         Exit Sub
     End If
     If IsLibraryFile(member) Or Left$(member, 1) = "{" Then
@@ -176,9 +208,5 @@ Private Sub EditProject(ByVal verb As String, ByVal path As String, _
     Else
         problem = RemoveMember(path, member, what)
     End If
-    If Len(problem) > 0 Then
-        Print "error: " & problem
-    Else
-        Print FileTitle(path) & ": " & what
-    End If
+    Answer problem, FileTitle(path) & ": " & what
 End Sub

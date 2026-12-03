@@ -1,0 +1,49 @@
+{
+  "file": "Sample.vbp",
+  "kind": "project",
+  "members": [
+    {"kind": "form", "name": "", "file": "Form1.frm"},
+    {"kind": "module", "name": "Module1", "file": "Module1.bas"},
+    {"kind": "class", "name": "Counter", "file": "Counter.cls"},
+    {"kind": "user control", "name": "", "file": "Gauge.ctl"},
+    {"kind": "property page", "name": "", "file": "GaugePage.pag"},
+    {"kind": "resources", "name": "", "file": "Sample.res"}
+  ],
+  "references": [
+    {"kind": "library", "guid": "{00020430-0000-0000-C000-000000000046}", "version": "2.0", "locale": "0", "path": "C:\\Windows\\SysWOW64\\stdole2.tlb", "description": "OLE Automation"},
+    {"kind": "controls", "guid": "{831FDD16-0C5C-11D2-A9FC-0000F8754DA1}", "version": "2.0", "locale": "0", "file": "MSCOMCTL.OCX"}
+  ],
+  "settings": [
+    {"section": "", "key": "Type", "value": "Exe"},
+    {"section": "", "key": "Startup", "value": "Sub Main"},
+    {"section": "", "key": "HelpFile", "value": ""},
+    {"section": "", "key": "Title", "value": "Sample"},
+    {"section": "", "key": "ExeName32", "value": "Sample.exe"},
+    {"section": "", "key": "Command32", "value": ""},
+    {"section": "", "key": "Name", "value": "Sample"},
+    {"section": "", "key": "HelpContextID", "value": "0"},
+    {"section": "", "key": "CompatibleMode", "value": "0"},
+    {"section": "", "key": "MajorVer", "value": "1"},
+    {"section": "", "key": "MinorVer", "value": "2"},
+    {"section": "", "key": "RevisionVer", "value": "3"},
+    {"section": "", "key": "AutoIncrementVer", "value": "0"},
+    {"section": "", "key": "ServerSupportFiles", "value": "0"},
+    {"section": "", "key": "VersionCompanyName", "value": "Example"},
+    {"section": "", "key": "CompilationType", "value": "0"},
+    {"section": "", "key": "OptimizationType", "value": "0"},
+    {"section": "", "key": "FavorPentiumPro(tm)", "value": "0"},
+    {"section": "", "key": "CodeViewDebugInfo", "value": "0"},
+    {"section": "", "key": "NoAliasing", "value": "0"},
+    {"section": "", "key": "BoundsCheck", "value": "0"},
+    {"section": "", "key": "OverflowCheck", "value": "0"},
+    {"section": "", "key": "FlPointCheck", "value": "0"},
+    {"section": "", "key": "FDIVCheck", "value": "0"},
+    {"section": "", "key": "UnroundedFP", "value": "0"},
+    {"section": "", "key": "StartMode", "value": "0"},
+    {"section": "", "key": "Unattended", "value": "0"},
+    {"section": "", "key": "Retained", "value": "0"},
+    {"section": "", "key": "ThreadPerObject", "value": "0"},
+    {"section": "", "key": "MaxNumberOfThreads", "value": "1"},
+    {"section": "MS Transaction Server", "key": "AutoRefresh", "value": "1"}
+  ]
+}

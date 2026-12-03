@@ -1,0 +1,36 @@
+{
+  "file": "Form1.frm",
+  "kind": "form",
+  "objects": [
+    {"name": "Form1", "index": "", "class": "VB.Form", "depth": 0, "line": 2},
+    {"name": "Picture1", "index": "", "class": "VB.PictureBox", "depth": 1, "line": 11},
+    {"name": "Frame1", "index": "", "class": "VB.Frame", "depth": 1, "line": 21},
+    {"name": "List1", "index": "", "class": "VB.ListBox", "depth": 2, "line": 28},
+    {"name": "Option1", "index": "0", "class": "VB.OptionButton", "depth": 2, "line": 37},
+    {"name": "Option1", "index": "1", "class": "VB.OptionButton", "depth": 2, "line": 46},
+    {"name": "Label1", "index": "", "class": "VB.Label", "depth": 1, "line": 56},
+    {"name": "Image1", "index": "", "class": "VB.Image", "depth": 1, "line": 73}
+  ],
+  "binaryProperties": [
+    {"object": "Form1", "index": "", "property": "Icon", "file": "Form1.frx", "offset": 0, "string": false, "line": 6},
+    {"object": "Picture1", "index": "", "property": "Picture", "file": "Form1.frx", "offset": 1162, "string": false, "line": 14},
+    {"object": "List1", "index": "", "property": "ItemData", "file": "Form1.frx", "offset": 1398, "string": false, "line": 30},
+    {"object": "List1", "index": "", "property": "List", "file": "Form1.frx", "offset": 1356, "string": false, "line": 32},
+    {"object": "Label1", "index": "", "property": "Caption", "file": "Form1.frx", "offset": 1299, "string": true, "line": 66},
+    {"object": "Image1", "index": "", "property": "Picture", "file": "Form1.frx", "offset": 1244, "string": false, "line": 76}
+  ],
+  "companions": [
+    {
+      "file": "Form1.frx",
+      "size": 1424,
+      "records": [
+        {"offset": 0, "length": 1162, "extent": 1162, "kind": "picture", "detail": "icon, 1 image(s), first 16x16, 1150 bytes"},
+        {"offset": 1162, "length": 82, "extent": 82, "kind": "picture", "detail": "bitmap 2x2, 24 bits, 70 bytes"},
+        {"offset": 1244, "length": 55, "extent": 55, "kind": "picture", "detail": "GIF image 1x1, 43 bytes"},
+        {"offset": 1299, "length": 57, "extent": 57, "kind": "text", "detail": "53 characters \"First line\\nSecond line, long enough to need the .frx\""},
+        {"offset": 1356, "length": 42, "extent": 42, "kind": "list", "detail": "5 items: \"Alpha\", \"Beta\", \"Gamma\", \"Delta\", ..."},
+        {"offset": 1398, "length": 26, "extent": 26, "kind": "itemdata", "detail": "5 values: 10, 20, 30, -1, 50"}
+      ]
+    }
+  ]
+}

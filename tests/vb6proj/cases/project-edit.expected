@@ -1,5 +1,5 @@
-Sample.vbp: added Module=Helpers; edit\Helpers.bas
-Sample.vbp: added Form=Broken.frm
+Sample.vbp: added Module=Helpers; edit\Helpers.bas; Sample.vbw: Helpers = 0, 0, 0, 0, C
+Sample.vbp: added Form=Broken.frm; Sample.vbw: Broken = 0, 0, 0, 0, C, 0, 0, 0, 0, C
 Sample.vbp: resource file Sample.res -> Truncated.res
 Sample.vbp: Visual Basic project
   type: Exe
@@ -53,7 +53,8 @@ Sample.vbp:
   problem: Missing.frx is missing
   problem: Truncated.res: the resource at 0020 runs past the end of the file
   5 problem(s)
-Sample.vbp: removed Module=Helpers; edit\Helpers.bas
-Sample.vbp: removed Form=Broken.frm
+Sample.vbp: removed Module=Helpers; edit\Helpers.bas; its line in Sample.vbw
+Sample.vbp: removed Form=Broken.frm; its line in Sample.vbw
 Sample.vbp: resource file Truncated.res -> Sample.res
 same Sample.vbp
+same Sample.vbw

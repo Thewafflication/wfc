@@ -4,9 +4,10 @@ Starts.vbp:
   1 problem(s)
 Starts.vbw: Visual Basic workspace (the IDE's windows)
   Module1             code window 44,44-686,364 (closed)
-Starts.vbp: added Form=Form1.frm
+Starts.vbp: added Form=Form1.frm; Starts.vbw: Form1 = 0, 0, 0, 0, C, 0, 0, 0, 0, C
 Starts.vbp:
   no problems
 same Starts.vbp
 Starts.vbp: removed Module=Module1; Module1.bas; its line in Starts.vbw
 Starts.vbw: Visual Basic workspace (the IDE's windows)
+  Form1               code window 0,0-0,0 (closed), designer 0,0-0,0 (closed)

@@ -1,0 +1,11 @@
+{
+  "file": "Broken.vbp",
+  "problems": [
+    "Broken.frx:0004: it overlaps the record at 0035",
+    "Broken.frx:0100: the offset is past the end of the file",
+    "Broken.frx: the first 4 bytes belong to no property",
+    "Missing.frx is missing",
+    "form Gone.frm is missing",
+    "Truncated.res: the resource at 0020 runs past the end of the file"
+  ]
+}

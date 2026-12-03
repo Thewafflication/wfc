@@ -1,4 +1,4 @@
-Widgets.tlb: type library WidgetsLib
+Widgets.tlb: type library WidgetsLib (MSFT)
   description: Example Widgets Library
   guid:        {5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11}
   version:     1.0

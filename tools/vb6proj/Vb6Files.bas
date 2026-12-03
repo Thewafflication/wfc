@@ -54,6 +54,7 @@ Public Type TypeLibrary
     Lcid As Long
     Name As String          ' stdole
     Description As String   ' OLE Automation
+    Format As String        ' MSFT, or SLTG (older)
 End Type
 
 ' One resource of a .res file.
@@ -1642,6 +1643,43 @@ Public Function AddMember(ByVal projectPath As String, _
     End If
     If Not WriteFileText(projectPath, Join(lines, vbLf)) Then
         AddMember = FileTitle(projectPath) & " cannot be written"
+        Exit Function
+    End If
+    If key <> "ResFile32" Then
+        what = what & AddWorkspaceEntry(projectPath, _
+            ModuleName(ResolvePath(FolderOf(projectPath), relative)), _
+            key <> "Module" And key <> "Class")
+    End If
+End Function
+
+' Adds a member's window line to the workspace file beside a project, as
+' VB6 writes it for windows never opened: "Form1 = 0, 0, 0, 0, C, 0, 0, 0,
+' 0, C" (code and designer) or "Module1 = 0, 0, 0, 0, C". Returns what
+' changed, or "".
+Private Function AddWorkspaceEntry(ByVal projectPath As String, _
+                                   ByVal name As String, _
+                                   ByVal designer As Boolean) As String
+    Dim path As String, text As String, lines() As String, i As Long
+    Dim equals As Long, entry As String, ending As String
+    path = Left$(projectPath, Len(projectPath) - 3) & "vbw"
+    If Not FileExists(path) Then Exit Function
+    If Not ReadFileText(path, text) Then Exit Function
+    lines = Split(text, vbLf)
+    For i = 0 To UBound(lines)
+        equals = InStr(lines(i), "=")
+        If equals > 0 Then
+            If LCase$(Trim$(Left$(lines(i), equals - 1))) = LCase$(name) Then
+                Exit Function
+            End If
+        End If
+    Next
+    ending = vbLf
+    If InStr(text, vbCrLf) > 0 Or Len(text) = 0 Then ending = vbCrLf
+    entry = name & " = 0, 0, 0, 0, C"
+    If designer Then entry = entry & ", 0, 0, 0, 0, C"
+    If Len(text) > 0 And Right$(text, 1) <> vbLf Then text = text & ending
+    If WriteFileText(path, text & entry & ending) Then
+        AddWorkspaceEntry = "; " & FileTitle(path) & ": " & entry
     End If
 End Function
 
@@ -1779,15 +1817,16 @@ Public Function ReadTypeLibrary(ByVal path As String, _
     base = InStr(1, text, "MSFT" & Chr$(2) & Chr$(0) & Chr$(1) & Chr$(0), _
                  vbBinaryCompare) - 1
     If base < 0 Then
-        If InStr(1, text, "SLTG", vbBinaryCompare) > 0 Then
-            ReadTypeLibrary = FileTitle(path) & _
-                " holds an SLTG type library, which vb6proj does not read"
+        base = InStr(1, text, "SLTG", vbBinaryCompare) - 1
+        If base >= 0 Then
+            ReadTypeLibrary = ReadSltgLibrary(path, text, base, library)
         Else
             ReadTypeLibrary = FileTitle(path) & " holds no type library"
         End If
         Exit Function
     End If
     text = ""
+    library.Format = "MSFT"
     size = ReadFileBytes(path)
     If base + &H54 > size Then GoTo Damaged
     posGuid = DWordAt(base + 8)
@@ -1812,13 +1851,7 @@ Public Function ReadTypeLibrary(ByVal path As String, _
     stringTable = DWordAt(p + 8 * 16)
     at = base + guidTable + posGuid
     If guidTable < 0 Or posGuid < 0 Or at + 16 > size Then GoTo Damaged
-    library.Guid = "{" & HexDigits(DWordAt(at), 8) & "-" & _
-        HexDigits(WordAt(at + 4), 4) & "-" & HexDigits(WordAt(at + 6), 4) & _
-        "-" & HexByte(ByteAt(at + 8)) & HexByte(ByteAt(at + 9)) & "-"
-    For i = 10 To 15
-        library.Guid = library.Guid & HexByte(ByteAt(at + i))
-    Next
-    library.Guid = library.Guid & "}"
+    library.Guid = GuidAt(at)
     ' A name: its type, the next name with its hash, its length (low byte),
     ' its characters.
     at = base + nameTable + nameOffset
@@ -1836,6 +1869,72 @@ Public Function ReadTypeLibrary(ByVal path As String, _
     Exit Function
 Damaged:
     ReadTypeLibrary = FileTitle(path) & ": the type library stops early"
+End Function
+
+' The GUID whose 16 bytes start at `at`, as {xxxxxxxx-xxxx-...}.
+Private Function GuidAt(ByVal at As Long) As String
+    Dim i As Long, text As String
+    text = "{" & HexDigits(DWordAt(at), 8) & "-" & _
+        HexDigits(WordAt(at + 4), 4) & "-" & HexDigits(WordAt(at + 6), 4) & _
+        "-" & HexByte(ByteAt(at + 8)) & HexByte(ByteAt(at + 9)) & "-"
+    For i = 10 To 15
+        text = text & HexByte(ByteAt(at + i))
+    Next
+    GuidAt = text & "}"
+End Function
+
+' An SLTG type library, the older format (stdole32.tlb is one). Its library
+' block starts with the magic CC 51; vb6proj finds the first one after the
+' SLTG header whose contents read sensibly: 4 bytes, three strings (each a
+' 16-bit length, FFFF for none: a name, the description, the help file),
+' the help context, the platform, the locale, 4 bytes, the flags, the
+' version (major, minor) and the GUID. Checked on both stdole32.tlb files
+' of Windows; the library's name is kept elsewhere and is not read.
+Private Function ReadSltgLibrary(ByVal path As String, ByVal text As String, _
+                                 ByVal base As Long, _
+                                 library As TypeLibrary) As String
+    Dim at As Long, size As Long
+    size = ReadFileBytes(path)
+    at = base + 1
+    Do
+        at = InStr(at + 1, text, Chr$(&HCC) & Chr$(&H51), vbBinaryCompare)
+        If at = 0 Then Exit Do
+        If SltgLibraryBlock(at - 1, size, library) Then Exit Function
+    Loop
+    ReadSltgLibrary = FileTitle(path) & _
+        ": no library block in the SLTG type library"
+End Function
+
+' Reads the library block at `p`; False when it does not read sensibly.
+Private Function SltgLibraryBlock(ByVal p As Long, ByVal size As Long, _
+                                  library As TypeLibrary) As Boolean
+    Dim q As Long, i As Long, n As Long, k As Long, c As Long
+    Dim texts(0 To 2) As String
+    q = p + 6
+    For i = 0 To 2
+        If q + 2 > size Then Exit Function
+        n = WordAt(q)
+        q = q + 2
+        If n <> &HFFFF& Then
+            If n >= 512 Or q + n > size Then Exit Function
+            For k = 0 To n - 1
+                c = ByteAt(q + k)
+                If c < 32 Or c > 126 Then Exit Function
+            Next
+            texts(i) = BytesText(q, n)
+            q = q + n
+        End If
+    Next
+    If q + 34 > size Then Exit Function
+    If WordAt(q + 4) > 3 Then Exit Function     ' the platform: 0 to 3
+    library.Name = texts(0)
+    library.Description = texts(1)
+    library.Lcid = WordAt(q + 6)
+    library.Major = WordAt(q + 14)
+    library.Minor = WordAt(q + 16)
+    library.Guid = GuidAt(q + 18)
+    library.Format = "SLTG"
+    SltgLibraryBlock = True
 End Function
 
 ' The version as a project writes it: major.minor in hex.

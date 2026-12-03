@@ -1,6 +1,6 @@
 Sample.vbp: added Reference=*\G{5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11}#1.0#0#Widgets.tlb#Example Widgets Library
 Sample.vbp: added Object={A7C3E2D1-0B4F-4E6A-8C2D-9F1E3B5A7C20}#1.a#0; Dials.ocx
-Sample.vbp: added Form=Dials.frm
+Sample.vbp: added Form=Dials.frm; Sample.vbw: Dials = 0, 0, 0, 0, C, 0, 0, 0, 0, C
 error: WidgetsLib {5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11} is in the project already
 error: NoLib.dll holds no type library
 error: Missing.ocx does not exist
@@ -51,7 +51,7 @@ settings:
   MaxNumberOfThreads = 1
   [MS Transaction Server] AutoRefresh = 1
 error: Dials.frm uses DialsLib controls; remove them first
-Sample.vbp: removed Form=Dials.frm
+Sample.vbp: removed Form=Dials.frm; its line in Sample.vbw
 Sample.vbp: removed Object={A7C3E2D1-0B4F-4E6A-8C2D-9F1E3B5A7C20}#1.a#0; Dials.ocx
 Sample.vbp: removed Reference=*\G{5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11}#1.0#0#Widgets.tlb#Example Widgets Library
 error: Widgets.tlb is not referenced by the project

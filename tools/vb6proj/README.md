@@ -22,8 +22,8 @@ vb6proj remove <project.vbp> <file>   remove one (the file stays)
 
 `show` takes `.vbp`, `.vbg`, `.vbw`, `.frm`, `.ctl`, `.pag`, `.dob`, `.dsr`,
 their binary companions `.frx`, `.ctx`, `.pgx`, `.dox`, `.dsx`, `.res`, and
-type libraries (`.tlb`, `.olb`, `.dll`, `.ocx`): their name, GUID and
-version, and the line a project gives them. Any other file (`.dca` too) is
+type libraries (`.tlb`, `.olb`, `.dll`, `.ocx`; MSFT or the older SLTG):
+their name, GUID and version, and the line a project gives them. Any other file (`.dca` too) is
 shown as its size and first bytes. A file
 alone means `show`.
 
@@ -44,6 +44,16 @@ the project's folder, so give full paths:
 
 ```powershell
 wfc tools\vb6proj\vb6proj.vbp -- check C:\src\game\Game.vbp
+```
+
+`--json` with any command answers in JSON: `show` gives what the readers
+find (members and references, objects and records, resources, a library's
+GUID and version), `check` its problems, an edit what changed or what went
+wrong.
+
+```powershell
+vb6proj show --json Game.vbp
+vb6proj check --json Game.vbp
 ```
 
 ## Example
@@ -136,8 +146,9 @@ Game.vbp: added Object={831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0; MSCOMCTL.OC
 Game.vbp: added Reference=*\G{420B2830-E718-11CF-893D-00A0C9054228}#1.0#0#C:\Windows\SysWOW64\scrrun.dll#Microsoft Scripting Runtime
 ```
 
-`remove` also takes the member's line out of the `.vbw` beside the
-project, and warns when `Startup` still names the form it removed.
+`add` also writes the member's line in the `.vbw` beside the project (as a
+window never opened); `remove` takes it out, and warns when `Startup`
+still names the form it removed.
 
 `remove` takes a library by its file (`MSCOMCTL.OCX`) or its GUID. It keeps
 a control library that a form still uses (`Begin MSComctlLib.ListView`).
@@ -151,10 +162,10 @@ wfc build tools\vb6proj\vb6projw.vbp -o vb6projw.exe
 .\vb6projw.exe C:\src\game\Game.vbp
 ```
 
-Type a file in **File** (or give it on the command line) and press
-**Show**: the report is what `vb6proj show` prints, and the list holds what
-can be edited. For a form that is its binary properties: choose one, type a
-file in **With**, and **Extract**, **Replace** or **Clear** it (Replace with
+Type a file in **File**, choose one with **...**, or give it on the
+command line, and press **Show**: the report is what `vb6proj show` prints, and the list holds what
+can be edited. For a form that is its binary properties: choose one, type or
+choose (**...**) a file in **With**, and **Extract**, **Replace** or **Clear** it (Replace with
 nothing chosen asks for a property, to add one). A picture shows under the
 list. For a project it is its
 members and libraries: **Add** adds the file in **With**, **Remove** removes

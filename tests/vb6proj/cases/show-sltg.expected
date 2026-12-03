@@ -1,0 +1,7 @@
+Old.tlb: type library (SLTG)
+  description: Example Old Library
+  guid:        {6B1D7E20-3A44-4F0B-9C5D-1E2F3A4B5C6D}
+  version:     2.3
+  locale:      1033
+  a project beside it refers to it as
+    Reference=*\G{6B1D7E20-3A44-4F0B-9C5D-1E2F3A4B5C6D}#2.3#0#Old.tlb#Example Old Library

@@ -1,4 +1,4 @@
-Dials.ocx: type library DialsLib
+Dials.ocx: type library DialsLib (MSFT)
   description: Example Dial Controls
   guid:        {A7C3E2D1-0B4F-4E6A-8C2D-9F1E3B5A7C20}
   version:     1.a

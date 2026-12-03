@@ -17,6 +17,10 @@ frmVb6Proj.txtReport.text = Sample.vbp:
   no problems
 
 frmVb6Proj.lblStatus.caption = Missing.frm: no such file
+frmVb6Proj.lblStatus.caption = Gauge.ctl
+frmVb6Proj.lstParts.listcount = 1
+frmVb6Proj.txtWith.text = keep.txt
+frmVb6Proj.txtWith.text = picked.bmp
 
 same Form1.frm
 same Form1.frx

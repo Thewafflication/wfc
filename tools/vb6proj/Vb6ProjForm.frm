@@ -1,4 +1,5 @@
 VERSION 5.00
+Object = "{F9043C88-F6F2-101A-A3C9-08002B2F49FB}#1.2#0"; "comdlg32.ocx"
 Begin VB.Form frmVb6Proj
    Caption         =   "vb6proj"
    ClientHeight    =   6360
@@ -9,12 +10,25 @@ Begin VB.Form frmVb6Proj
    ScaleHeight     =   6360
    ScaleWidth      =   9480
    StartUpPosition =   3  'Windows Default
+   Begin MSComDlg.CommonDialog dlgFile
+      Left            =   8760
+      Top             =   5880
+   End
    Begin VB.TextBox txtFile
       Height          =   315
       Left            =   720
       TabIndex        =   1
       Top             =   120
-      Width           =   6375
+      Width           =   5955
+   End
+   Begin VB.CommandButton cmdBrowse
+      Caption         =   "..."
+      Height          =   315
+      Left            =   6735
+      TabIndex        =   15
+      ToolTipText     =   "Choose a file"
+      Top             =   120
+      Width           =   375
    End
    Begin VB.CommandButton cmdShow
       Caption         =   "&Show"
@@ -64,7 +78,16 @@ Begin VB.Form frmVb6Proj
       Left            =   720
       TabIndex        =   8
       Top             =   5520
-      Width           =   3615
+      Width           =   3195
+   End
+   Begin VB.CommandButton cmdBrowseWith
+      Caption         =   "..."
+      Height          =   315
+      Left            =   3975
+      TabIndex        =   16
+      ToolTipText     =   "Choose the file an edit reads or writes"
+      Top             =   5520
+      Width           =   375
    End
    Begin VB.CommandButton cmdExtract
       Caption         =   "E&xtract"
@@ -178,7 +201,8 @@ Private Sub Form_Resize()
     w = Me.ScaleWidth
     h = Me.ScaleHeight
     If w < 6000 Or h < 3000 Then Exit Sub
-    txtFile.Width = w - txtFile.Left - 2340
+    txtFile.Width = w - txtFile.Left - 2760
+    cmdBrowse.Left = w - 2700
     cmdShow.Left = w - 2280
     cmdCheck.Left = w - 1140
     lstParts.Height = h - 3180
@@ -187,7 +211,9 @@ Private Sub Form_Resize()
     txtReport.Height = h - 1785
     lblWith.Top = h - 810
     txtWith.Top = h - 840
-    txtWith.Width = w - txtWith.Left - 5145
+    txtWith.Width = w - txtWith.Left - 5565
+    cmdBrowseWith.Left = w - 5505
+    cmdBrowseWith.Top = h - 840
     cmdExtract.Left = w - 5040
     cmdReplace.Left = w - 4080
     cmdClear.Left = w - 3120
@@ -201,6 +227,42 @@ Private Sub Form_Resize()
     lblStatus.Top = h - 420
     lblStatus.Width = w - 225
 End Sub
+
+Private Sub cmdBrowse_Click()
+    Dim path As String
+    path = ChooseFile("Open a project file", _
+        "Project files|*.vbp;*.vbg;*.vbw;*.frm;*.ctl;*.pag;*.dob;*.dsr;" & _
+        "*.frx;*.ctx;*.pgx;*.dox;*.dsx;*.res|" & _
+        "Type libraries|*.tlb;*.olb;*.dll;*.ocx|All files|*.*", txtFile.Text)
+    If Len(path) = 0 Then Exit Sub
+    txtFile.Text = path
+    ShowPath path
+End Sub
+
+Private Sub cmdBrowseWith_Click()
+    Dim path As String
+    path = ChooseFile("The file an edit reads or writes", _
+        "All files|*.*|Pictures|*.bmp;*.ico;*.cur;*.gif;*.jpg;*.wmf;*.emf|" & _
+        "Text|*.txt|Members|*.frm;*.bas;*.cls;*.ctl;*.pag;*.dob;*.dsr;*.res|" & _
+        "Type libraries|*.tlb;*.olb;*.dll;*.ocx", txtWith.Text)
+    If Len(path) > 0 Then txtWith.Text = path
+End Sub
+
+' The Open dialog; "" when it is cancelled.
+Private Function ChooseFile(ByVal title As String, ByVal filter As String, _
+                            ByVal current As String) As String
+    On Error GoTo Cancelled
+    dlgFile.CancelError = True
+    dlgFile.DialogTitle = title
+    dlgFile.Filter = filter
+    dlgFile.FilterIndex = 1
+    dlgFile.FileName = current
+    dlgFile.ShowOpen
+    ChooseFile = dlgFile.FileName
+    Exit Function
+Cancelled:
+    ChooseFile = ""
+End Function
 
 Private Sub cmdShow_Click()
     ShowPath Trim$(txtFile.Text)

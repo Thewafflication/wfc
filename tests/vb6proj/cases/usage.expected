@@ -13,6 +13,8 @@ vb6proj: looks inside the files of a Visual Basic 6 project
   vb6proj add <project.vbp> <file>      add a member or a library
   vb6proj remove <project.vbp> <file>   remove a member or a library
 
+  --json with any command answers in JSON
+
 files: .vbp .vbg .vbw, .frm .ctl .pag .dob .dsr with their
 .frx .ctx .pgx .dox .dsx, .res, type libraries (.tlb .olb .dll
 .ocx), and any file for hex
