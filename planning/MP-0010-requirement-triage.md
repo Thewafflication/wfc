@@ -284,8 +284,8 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0117` | Label caption and mnemonic behavior | A | caption, alignment, `AutoSize`, `WordWrap`; `UseMnemonic` since WP-4 (corpus 260, `TC-MP0004-win32-host`) | - | - |
 | `REQ-0118` | TextBox editing and selection behavior | A | text, `Change`, `MultiLine`, `Locked`; selection and options applied by the host since WP-4 (`TC-MP0004-gui-textbox`, `TC-MP0004-win32-host`) | - | - |
 | `REQ-0119` | Frame containment and option grouping | A* | frame containment and option grouping (corpus 151-159); `control-probe-5` | listed in `control-probe-5` | - |
-| `REQ-0120` | CommandButton activation behavior | B | `Default`/`Cancel`, `Value`, pictures (corpus 172) | graphical style `MaskColor`/`UseMaskColor` | XS |
-| `REQ-0121` | CheckBox and OptionButton selection behavior | B | selection and grouping (corpus 151-159) | graphical style `MaskColor`/`UseMaskColor` | XS |
+| `REQ-0120` | CommandButton activation behavior | A | `Default`/`Cancel`, `Value`, pictures (corpus 172); `DownPicture`, `DisabledPicture`, `MaskColor`/`UseMaskColor` since WP-4 (corpus 261, `TC-MP0004-win32-host`) | - | - |
+| `REQ-0121` | CheckBox and OptionButton selection behavior | A | selection and grouping (corpus 151-159); graphical pictures by state and `MaskColor` since WP-4 (corpus 261) | - | - |
 | `REQ-0122` | ListBox and ComboBox item and selection behavior | B | items, `ListIndex`, `ItemData`, `MultiSelect`, `Sorted` | checkbox style and `ItemCheck`; `IntegralHeight` | S |
 | `REQ-0123` | Horizontal and vertical ScrollBar behavior | A* | range, `Change`/`Scroll` (corpus 151-159); `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0124` | Timer scheduling behavior | A* | corpus, `TC-MP0004-gui-timer`; `control-probe-5` | listed in `control-probe-5` | - |

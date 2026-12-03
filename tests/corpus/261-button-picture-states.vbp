@@ -1,0 +1,4 @@
+Type=Exe
+Form=261-button-picture-states.frm
+Startup="Form1"
+WfcUiScript=261-button-picture-states.ui

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0120` VB6 reference and WFC conformance test
+**References:** corpus 261 (`261-button-picture-states`: `Picture`, `DownPicture`, `DisabledPicture` by state, `MaskColor` with `UseMaskColor`); `TC-MP0004-win32-host` (mask pixels show the background; `DownPicture` while held); `TC-MP0002-control-probe-5-interpret` (the CommandButton lines); corpus 158 (`Default`, `Cancel`, access keys) and 174 (graphical style).
 
 Activate by every input path with focus on different controls, accepted/cancelled validation, enabled/visible changes, multiple default/cancel assignments, and all graphical pictures/masks; compare event count/order and pixels.
 

@@ -554,10 +554,16 @@ public:
     // host captures the mouse and, on release, posts a "DropOn" event to the
     // window under the pointer: arguments (source window, x, y twips).
     virtual void begin_drag(WindowId window) { static_cast<void>(window); }
-    // Shows a picture on a graphical button (Style = 1) instead of its text.
-    virtual void set_button_image(WindowId window, long picture) {
+    // Shows a picture on a graphical button (Style = 1) instead of its text,
+    // and `down` (0 for none) while the left button holds it pressed; with a
+    // `mask` color (UseMaskColor, -1 for none) the bitmap pixels of that
+    // color show the button's background instead.
+    virtual void set_button_image(WindowId window, long picture, long down,
+                                  long mask) {
         static_cast<void>(window);
         static_cast<void>(picture);
+        static_cast<void>(down);
+        static_cast<void>(mask);
     }
     // Draws on the window's persistent surface.
     virtual void draw(WindowId window, const DrawOp& operation) {

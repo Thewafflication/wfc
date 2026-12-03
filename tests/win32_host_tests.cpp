@@ -186,6 +186,64 @@ int main() {
         host.destroy_window(label);
     }
 
+    {
+        // MaskColor (REQ-0120): with a mask color, the bitmap's pixels of
+        // that color show the button's background. A 2x1 24-bit bitmap:
+        // red, then blue.
+        const unsigned char bmp[] = {
+            'B', 'M', 62, 0, 0, 0, 0, 0, 0,   0,   54, 0, 0, 0,  // file header
+            40,  0,   0,  0, 2, 0, 0, 0, 1,   0,   0,  0, 1, 0, 24, 0, 0,
+            0,   0,   0,  8, 0, 0, 0, 0, 0,   0,   0,  0, 0, 0, 0,  0, 0,
+            0,   0,   0,  0, 0, 0, 0, 0, 255, 255, 0,  0, 0, 0};  // BGR red,
+                                                                  // BGR blue,
+                                                                  // padding
+        const long picture = host.load_picture(
+            std::string(reinterpret_cast<const char*>(bmp), sizeof(bmp)));
+        const WindowId graphic = host.create_window("CommandButton", form);
+        host.set_button_image(graphic, picture, 0, RGB(255, 0, 0));
+        const auto shown = reinterpret_cast<HBITMAP>(SendMessageW(
+            host.handle_of(graphic), BM_GETIMAGE, IMAGE_BITMAP, 0));
+        HDC memory = CreateCompatibleDC(nullptr);
+        COLORREF masked_pixel = CLR_INVALID;
+        COLORREF kept_pixel = CLR_INVALID;
+        if (shown != nullptr && memory != nullptr) {
+            const HGDIOBJ old = SelectObject(memory, shown);
+            masked_pixel = GetPixel(memory, 0, 0);
+            kept_pixel = GetPixel(memory, 1, 0);
+            SelectObject(memory, old);
+        }
+        DeleteDC(memory);
+        expect(picture != 0 && masked_pixel == GetSysColor(COLOR_BTNFACE) &&
+                   kept_pixel == RGB(0, 0, 255),
+               "MaskColor pixels show the button's background");
+        // DownPicture shows while the left button holds the button.
+        const unsigned char
+            other[] = {'B', 'M', 62, 0,   0, 0, 0,   0, 0, 0, 54, 0, 0,
+                       0,   40,  0,  0,   0, 2, 0,   0, 0, 1, 0,  0, 0,
+                       1,   0,   24, 0,   0, 0, 0,   0, 8, 0, 0,  0, 0,
+                       0,   0,   0,  0,   0, 0, 0,   0, 0, 0, 0,  0, 0,
+                       0,   0,   0,  255, 0, 0, 255, 0, 0, 0};  // green, green,
+                                                                // padding
+        const long down = host.load_picture(
+            std::string(reinterpret_cast<const char*>(other), sizeof(other)));
+        host.set_button_image(graphic, picture, down, -1);
+        HWND__* const graphic_handle = host.handle_of(graphic);
+        const auto image_now = [&] {
+            return SendMessageW(graphic_handle, BM_GETIMAGE, IMAGE_BITMAP, 0);
+        };
+        const LRESULT normal_image = image_now();
+        SendMessageW(graphic_handle, WM_LBUTTONDOWN, MK_LBUTTON,
+                     MAKELPARAM(1, 1));
+        const LRESULT held_image = image_now();
+        SendMessageW(graphic_handle, WM_LBUTTONUP, 0, MAKELPARAM(1, 1));
+        expect(down != 0 && held_image != normal_image &&
+                   image_now() == normal_image,
+               "DownPicture shows only while the button is held");
+        host.destroy_window(graphic);
+        host.release_picture(down);
+        host.release_picture(picture);
+    }
+
     host.set_items(list, {"a", "b", "c"});
     host.set_selection(list, 1);
     expect(host.selection(list) == 1, "list selection round trip");

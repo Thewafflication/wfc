@@ -413,9 +413,12 @@ void* HeadlessHost::activex_object(const WindowId window) {
     return nullptr;
 }
 
-void HeadlessHost::set_button_image(const WindowId window, const long picture) {
+void HeadlessHost::set_button_image(const WindowId window, const long picture,
+                                    const long down, const long mask) {
     drawing_.push_back("button image #" + std::to_string(window) + " " +
-                       std::to_string(picture));
+                       std::to_string(picture) +
+                       (down != 0 ? " down " + std::to_string(down) : "") +
+                       (mask >= 0 ? " mask " + std::to_string(mask) : ""));
 }
 
 void HeadlessHost::arrange(const WindowId mdi_form, const long mode) {

@@ -32,7 +32,8 @@ public:
     [[nodiscard]] long selection(WindowId window) const override;
     [[nodiscard]] long load_picture(const std::string& bytes) override;
     void arrange(WindowId mdi_form, long mode) override;
-    void set_button_image(WindowId window, long picture) override;
+    void set_button_image(WindowId window, long picture, long down,
+                          long mask) override;
     [[nodiscard]] void* activex_object(WindowId window) override;
     void draw(WindowId window, const DrawOp& operation) override;
     [[nodiscard]] std::optional<long> pixel(WindowId window, double x,

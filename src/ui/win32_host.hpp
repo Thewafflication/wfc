@@ -112,7 +112,8 @@ public:
     void pump() override;
     void repaint() override;
     void arrange(WindowId mdi_form, long mode) override;
-    void set_button_image(WindowId window, long picture) override;
+    void set_button_image(WindowId window, long picture, long down,
+                          long mask) override;
     void begin_drag(WindowId window) override;
     void sync_common(WindowId window, const CommonSnapshot& snapshot) override;
     bool month_hit(WindowId window, long x, long y, long& area,

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0121` VB6 reference and WFC conformance test
+**References:** corpus 261 (`261-button-picture-states`: `Picture`, `DownPicture`, `DisabledPicture` by state, `MaskColor` with `UseMaskColor`); `TC-MP0004-win32-host` (mask pixels show the background; `DownPicture` while held); `TC-MP0002-control-probe-5-interpret` (the CheckBox and OptionButton lines); corpus 151-159 (selection and option groups).
 
 Exercise every value by code and input, invalid values, click/event behavior, keyboard and mnemonics, multiple containers, initial multiple-true persistence, dynamic control arrays, graphical rendering, validation, and bound values.
 

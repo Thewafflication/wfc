@@ -2030,7 +2030,10 @@ struct FormSupport {
         }
     }
 
-    // Gives a graphical button (Style = 1) its Picture.
+    // Gives a graphical button (Style = 1) the picture of its state: its
+    // DisabledPicture when disabled, a checked CheckBox or OptionButton its
+    // DownPicture, otherwise its Picture; a CommandButton shows DownPicture
+    // while it is held (REQ-0120, REQ-0121).
     static void apply_button_picture(Interpreter& in, ControlObject& button) {
         if (button.window == ui::kNoWindow ||
             (button.class_key != "commandbutton" &&
@@ -2039,15 +2042,32 @@ struct FormSupport {
             number_of(button, "style") != 1.0) {
             return;
         }
-        const auto found = button.values.find("picture");
-        if (found == button.values.end()) {
+        const auto id_of = [&](const char* key) {
+            const auto found = button.values.find(key);
+            if (found == button.values.end()) {
+                return 0L;
+            }
+            PictureObject* picture = picture_of(found->second);
+            return picture != nullptr ? host_picture(in, *picture) : 0L;
+        };
+        const long normal = id_of("picture");
+        const long down = id_of("downpicture");
+        long shown = normal;
+        if (!flag_of(button, "enabled")) {
+            if (const long disabled = id_of("disabledpicture"); disabled != 0) {
+                shown = disabled;
+            }
+        } else if (button.class_key != "commandbutton" && down != 0 &&
+                   number_of(button, "value") != 0.0) {
+            shown = down;
+        }
+        if (shown == 0) {
             return;
         }
-        if (PictureObject* picture = picture_of(found->second)) {
-            if (const long id = host_picture(in, *picture); id != 0) {
-                runtime(in).host->set_button_image(button.window, id);
-            }
-        }
+        runtime(in).host->set_button_image(button.window, shown, down,
+                                           flag_of(button, "usemaskcolor")
+                                               ? color_of(button, "maskcolor")
+                                               : -1L);
     }
 
     // Draws `picture` into (x, y, width, height) twips of `surface`.
@@ -4779,6 +4799,7 @@ struct FormSupport {
             if (self.class_key == "timer") {
                 apply_timer(in, self);
             }
+            apply_button_picture(in, self);
             return true;
         }
         if (member == "interval" && live && self.class_key == "timer") {
@@ -4809,7 +4830,10 @@ struct FormSupport {
             paint_surface_picture(in, self);
             return true;
         }
-        if (member == "picture" && live && !self.is_form) {
+        if (live && !self.is_form &&
+            (member == "picture" || member == "maskcolor" ||
+             member == "usemaskcolor" || member == "downpicture" ||
+             member == "disabledpicture" || member == "value")) {
             apply_button_picture(in, self);
         }
         if (member == "visible" && self.is_form) {

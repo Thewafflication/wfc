@@ -135,10 +135,96 @@ struct Win32Host::Entry {
     int window_state{0};    // a form's WindowState (0, 1 minimized, 2 max)
     long mouse_pointer{0};  // MousePointer; 99 shows mouse_icon
     long mouse_icon{0};     // a picture id
+    // A graphical button's pictures, normal and pressed: the handle shown,
+    // whether it is an icon, and the masked copy the entry owns.
+    struct ButtonImage {
+        HANDLE shown{nullptr};
+        bool icon{false};
+        HBITMAP owned{nullptr};
+    };
+    ButtonImage button_image;
+    ButtonImage button_down;
 };
 
 // Window procedure and helpers that need the host's internals.
 struct Win32Support {
+    // Shows a graphical button's normal or pressed picture.
+    static void show_button_image(Win32Host::Entry& entry, const bool pressed) {
+        const Win32Host::Entry::ButtonImage& image =
+            pressed && entry.button_down.shown != nullptr ? entry.button_down
+                                                          : entry.button_image;
+        if (image.shown == nullptr || entry.hwnd == nullptr) {
+            return;
+        }
+        LONG_PTR style = GetWindowLongPtrW(entry.hwnd, GWL_STYLE);
+        style &= ~static_cast<LONG_PTR>(BS_BITMAP | BS_ICON);
+        style |= image.icon ? BS_ICON : BS_BITMAP;
+        SetWindowLongPtrW(entry.hwnd, GWL_STYLE, style);
+        SendMessageW(entry.hwnd, BM_SETIMAGE,
+                     image.icon ? IMAGE_ICON : IMAGE_BITMAP,
+                     reinterpret_cast<LPARAM>(image.shown));
+    }
+
+    // A 32-bit copy of `source` whose pixels of the `mask` color are `back`
+    // (a graphical button's MaskColor); null when it cannot be made.
+    static HBITMAP masked_copy(HBITMAP source, const COLORREF mask,
+                               const COLORREF back) {
+        BITMAP info{};
+        if (source == nullptr || GetObjectW(source, sizeof(info), &info) == 0 ||
+            info.bmWidth <= 0 || info.bmHeight == 0) {
+            return nullptr;
+        }
+        const int width = info.bmWidth;
+        const int height = std::abs(info.bmHeight);
+        BITMAPINFO header{};
+        header.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        header.bmiHeader.biWidth = width;
+        header.bmiHeader.biHeight = -height;
+        header.bmiHeader.biPlanes = 1;
+        header.bmiHeader.biBitCount = 32;
+        header.bmiHeader.biCompression = BI_RGB;
+        void* bits = nullptr;
+        HDC screen = GetDC(nullptr);
+        HBITMAP copy = CreateDIBSection(screen, &header, DIB_RGB_COLORS, &bits,
+                                        nullptr, 0);
+        HDC from = CreateCompatibleDC(screen);
+        HDC to = CreateCompatibleDC(screen);
+        ReleaseDC(nullptr, screen);
+        if (copy == nullptr || from == nullptr || to == nullptr) {
+            if (copy != nullptr) {
+                DeleteObject(copy);
+            }
+            DeleteDC(from);
+            DeleteDC(to);
+            return nullptr;
+        }
+        const HGDIOBJ old_from = SelectObject(from, source);
+        const HGDIOBJ old_to = SelectObject(to, copy);
+        BitBlt(to, 0, 0, width, height, from, 0, 0, SRCCOPY);
+        GdiFlush();
+        SelectObject(from, old_from);
+        SelectObject(to, old_to);
+        DeleteDC(from);
+        DeleteDC(to);
+        // DIB pixels are 0x00RRGGBB; a COLORREF is 0x00BBGGRR.
+        const auto dib = [](const COLORREF color) {
+            return static_cast<std::uint32_t>((GetRValue(color) << 16U) |
+                                              (GetGValue(color) << 8U) |
+                                              GetBValue(color));
+        };
+        const std::uint32_t wanted = dib(mask);
+        const std::uint32_t replacement = dib(back);
+        auto* const pixel = static_cast<std::uint32_t*>(bits);
+        const auto count =
+            static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+        for (std::size_t i = 0; i < count; ++i) {
+            if ((pixel[i] & 0x00FFFFFFU) == wanted) {
+                pixel[i] = replacement;
+            }
+        }
+        return copy;
+    }
+
     using AtlAxWinInitFunction = BOOL(WINAPI*)();
     using AtlAxGetControlFunction = HRESULT(WINAPI*)(HWND, IUnknown**);
     static inline AtlAxGetControlFunction atl_get_control{nullptr};
@@ -238,6 +324,13 @@ struct Win32Support {
         const WindowId window = id_of(hwnd);
         if (host == nullptr || window == kNoWindow) {
             return DefSubclassProc(hwnd, message, wparam, lparam);
+        }
+        if (button == 1 && (down || up)) {
+            // A CommandButton's DownPicture while it is held.
+            if (auto* own = host->find(window);
+                own != nullptr && own->button_down.shown != nullptr) {
+                show_button_image(*own, down);
+            }
         }
         const auto to_twips = [&](const int pixels, const int dpi) {
             return static_cast<double>(pixels) * 1440.0 /
@@ -1033,12 +1126,19 @@ void Win32Host::destroy_window(const WindowId window) {
         DeleteObject(entry->surface_bitmap);
     }
     HFONT own_font = entry->font;
+    const HBITMAP own_images[] = {entry->button_image.owned,
+                                  entry->button_down.owned};
     windows_.erase(window);
     if (handle != nullptr) {
         DestroyWindow(handle);
     }
     if (own_font != nullptr) {
         DeleteObject(own_font);
+    }
+    for (const HBITMAP own_image : own_images) {
+        if (own_image != nullptr) {
+            DeleteObject(own_image);
+        }
     }
     if (menu && teardown_ == 1) {
         while (const auto* up = find(form)) {
@@ -2378,26 +2478,48 @@ void Win32Host::begin_drag(const WindowId window) {
     }
 }
 
-void Win32Host::set_button_image(const WindowId window, const long picture) {
-    const auto* entry = find(window);
-    const auto known = pictures_.find(picture);
-    if (entry == nullptr || entry->hwnd == nullptr ||
-        known == pictures_.end()) {
+void Win32Host::set_button_image(const WindowId window, const long picture,
+                                 const long down, const long mask) {
+    auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr) {
         return;
     }
-    auto* const image = static_cast<IPicture*>(known->second);
-    SHORT type = 0;
-    OLE_HANDLE handle = 0;
-    if (FAILED(image->get_Type(&type)) || FAILED(image->get_Handle(&handle))) {
-        return;
+    const COLORREF back = entry->label_back >= 0
+                              ? static_cast<COLORREF>(entry->label_back)
+                              : GetSysColor(COLOR_BTNFACE);
+    // One picture as the button shows it; false when it has none.
+    const auto prepare = [&](const long id, Entry::ButtonImage& image) {
+        if (image.owned != nullptr) {
+            DeleteObject(image.owned);
+        }
+        image = Entry::ButtonImage{};
+        const auto known = pictures_.find(id);
+        if (known == pictures_.end()) {
+            return false;
+        }
+        auto* const source = static_cast<IPicture*>(known->second);
+        SHORT type = 0;
+        OLE_HANDLE handle = 0;
+        if (FAILED(source->get_Type(&type)) ||
+            FAILED(source->get_Handle(&handle))) {
+            return false;
+        }
+        image.icon = type == PICTYPE_ICON;
+        image.shown = reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(handle));
+        if (!image.icon && mask >= 0) {
+            image.owned =
+                Win32Support::masked_copy(static_cast<HBITMAP>(image.shown),
+                                          static_cast<COLORREF>(mask), back);
+            if (image.owned != nullptr) {
+                image.shown = image.owned;
+            }
+        }
+        return true;
+    };
+    static_cast<void>(prepare(down, entry->button_down));
+    if (prepare(picture, entry->button_image)) {
+        Win32Support::show_button_image(*entry, false);
     }
-    const bool icon = type == PICTYPE_ICON;
-    LONG_PTR style = GetWindowLongPtrW(entry->hwnd, GWL_STYLE);
-    style &= ~static_cast<LONG_PTR>(BS_BITMAP | BS_ICON);
-    style |= icon ? BS_ICON : BS_BITMAP;
-    SetWindowLongPtrW(entry->hwnd, GWL_STYLE, style);
-    SendMessageW(entry->hwnd, BM_SETIMAGE, icon ? IMAGE_ICON : IMAGE_BITMAP,
-                 static_cast<LPARAM>(handle));
 }
 
 void Win32Host::arrange(const WindowId mdi_form, const long mode) {
