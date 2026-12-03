@@ -99,6 +99,7 @@ target_sources(
     src/interpreter/forms.hpp
     src/interpreter/winapi.cpp
     src/interpreter/dllcall.cpp
+    src/interpreter/callbacks.cpp
     src/interpreter/resources.cpp
     src/interpreter/com_automation.cpp
     src/interpreter/format.cpp
@@ -421,9 +422,20 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/native/run_native_compare.cmake"
     WORKING_DIRECTORY "$<TARGET_FILE_DIR:wfc_declare_test>"
   )
+  # AddressOf: procedures called back by DLL routines (REQ-0307).
+  add_test(
+    NAME TC-MP0010-addressof
+    COMMAND
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+      "-DINPUT=${wfc_declare_dir}/addressof.bas"
+      "-DEXPECTED=${wfc_declare_dir}/addressof.expected" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:wfc_declare_test>"
+  )
   set_tests_properties(
     TC-MP0010-declare-floats
     TC-MP0010-declare-floats-native
+    TC-MP0010-addressof
     PROPERTIES LABELS "integration;mp-0010;declare" TIMEOUT 60
   )
   # A program that runs in a real window and closes itself from a timer.

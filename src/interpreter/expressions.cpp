@@ -983,6 +983,19 @@ std::optional<Value> Interpreter::parse_unary() {
         }
         return value;
     }
+    if (consume_keyword("addressof")) {
+        // `AddressOf Proc`: a procedure of a standard module, as a Long.
+        skip_horizontal_whitespace();
+        const auto name_offset = offset_;
+        const auto name = parse_identifier();
+        if (!name.has_value()) {
+            return std::nullopt;
+        }
+        if (!execute_) {
+            return Value{Integer{0}};
+        }
+        return address_of(*name, name_offset);
+    }
     if (consume('-')) {
         skip_horizontal_whitespace();
         if (!at_end() &&

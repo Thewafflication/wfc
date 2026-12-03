@@ -47,12 +47,21 @@
   arrays), more than twelve parameters or, on ARM64, more than eight
   `Single` and `Double` parameters
   raises 453.
+- **`AddressOf`.** `AddressOf Proc`, for a procedure of a standard module,
+  is a `Long`: the address of a stdcall routine that runs the procedure when
+  the DLL calls it, with the arguments its parameters take (`ByVal` whole
+  numbers; `ByRef` ones read and written back through the pointer) and its
+  result returned. On 64-bit Windows the address lies below 2 GB, so a
+  `Long` holds it. The same procedure gives the same address.
 - **Other platforms.** The call always raises 453.
 
 ## Known limits
 
-Unicode (`W`) entry points are not reached by an `A` declaration; callbacks
-(`AddressOf`) are not supported (MP-0010 WP-5).
+Unicode (`W`) entry points are not reached by an `A` declaration. A callback
+takes whole numbers `ByVal` and any number `ByRef`, not a `Single` or
+`Double` `ByVal`; a program hands out at most 32 procedures, each with at
+most ten parameters. Compiled code does not take `AddressOf` yet: such a
+project runs in the interpreter (MP-0010 WP-5).
 
 ## Verification
 
@@ -63,13 +72,16 @@ corpus `239-declare-array-buffer` and native `78-declare-array-buffer`
 `RtlZeroMemory` across `Byte`, `Integer` and `Long` arrays, and `ByVal`
 elements); `TC-MP0010-declare-floats` and `-native` (a test DLL of stdcall
 routines taking and returning `Single` and `Double` among whole numbers, in
-registers and on the stack, `ByVal` and `ByRef`).
+registers and on the stack, `ByVal` and `ByRef`); `TC-MP0010-addressof`
+(`CallWindowProc`, `EnumWindows` and a routine of the test DLL calling back
+procedures with `ByVal` and `ByRef` arguments).
 
 ## Implementation Record
 
 Implemented in `src/interpreter/dllcall.cpp` and the native runtime; verified
 by corpus 199 and 239, native 78 and `TC-MP0010-declare-floats`.
-Floating-point arguments since MP-0010 WP-5; `AddressOf` is WP-5.
+Floating-point arguments and `AddressOf` (in the interpreter) since MP-0010
+WP-5.
 
 Status set by the MP-0010 requirement triage
 (`planning/MP-0010-requirement-triage.md`, 2026-12-02).

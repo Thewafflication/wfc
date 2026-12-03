@@ -510,6 +510,7 @@ inline NativeHooks* g_native_hooks = nullptr;
 class Interpreter final {
 public:
     ~Interpreter() {
+        forget_callbacks();
         for (auto& [number, file] : files_) {
             if (file.handle != nullptr) {
                 std::fclose(file.handle);
@@ -518,6 +519,9 @@ public:
     }
     Interpreter(const Interpreter&) = delete;
     Interpreter& operator=(const Interpreter&) = delete;
+    // Runs the procedure an `AddressOf` trampoline stands for (callbacks.cpp).
+    std::intptr_t run_callback(const std::string& name,
+                               const std::intptr_t* raw, std::size_t count);
 
     explicit Interpreter(const std::string_view source,
                          const bool allow_identifiers = true)
@@ -1914,6 +1918,11 @@ private:
     void scan_declare_signature(ProcedureDef& external,
                                 const std::string& declared_name,
                                 std::size_t from);
+    // `AddressOf name`: the address a DLL routine calls to run the procedure
+    // (callbacks.cpp); run_callback runs it with the routine's arguments.
+    [[nodiscard]] std::optional<Value> address_of(const std::string& name,
+                                                  std::size_t offset);
+    void forget_callbacks() noexcept;
     // Calls the declared routine in its DLL; empty when it cannot
     // (dllcall.cpp).
     [[nodiscard]] std::optional<Value> call_declared_dll(

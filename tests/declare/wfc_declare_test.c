@@ -32,6 +32,16 @@ long __stdcall WfcScale(double* x, float* y, double factor) {
 /* A whole number after a Double: the stack words must stay aligned. */
 long __stdcall WfcAfterDouble(double x, long n) { return (long)x * 100 + n; }
 
+/* AddressOf: calls back a VB procedure with a ByVal and two ByRef
+   arguments, and reports what it returned and what it changed. */
+typedef long(__stdcall* WfcTwiceProc)(long a, long* n, double* d);
+long __stdcall WfcCallBack(WfcTwiceProc procedure, long a) {
+    long n = 21;
+    double d = 1.25;
+    const long r = procedure(a, &n, &d);
+    return r * 1000000 + n * 1000 + (long)(d * 100.0);
+}
+
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
     (void)instance;
     (void)reason;
