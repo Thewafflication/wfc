@@ -479,7 +479,10 @@ public:
     std::vector<bool> chosen;  // MultiSelect selection flags
     long list_index{-1};
     long new_index{-1};
-    long order{0};          // creation order (the default TabIndex)
+    long order{0};  // creation order (the default TabIndex)
+    // The place ZOrder gave a control drawn on its surface (smaller is in
+    // front); without one, `order`: the first in the form file is in front.
+    std::optional<long> z_order;
     bool dynamic{false};    // loaded at run time (Load Control(i))
     bool bind_busy{false};  // a bound control is being refreshed
     // An ActiveX control: its class id and the COM object the site created.
@@ -2335,6 +2338,17 @@ struct FormSupport {
             operation.x2 = number_of(object, "width");
             operation.y2 = number_of(object, "height");
             operation.radius = number_of(object, "shape");
+            if (number_of(object, "backstyle") == 1.0) {
+                // BackStyle Opaque: the inside is BackColor, under the
+                // FillStyle pattern and the border.
+                ui::DrawOp back = operation;
+                back.color = color_of(object, "backcolor");
+                back.fill_color = back.color;
+                back.fill_style = 0;
+                back.draw_width = 1;
+                back.draw_style = 5;
+                draw_op(in, surface, back);
+            }
             operation.color = color_of(object, "bordercolor");
             operation.fill_color = color_of(object, "fillcolor");
             operation.fill_style =
@@ -2385,6 +2399,34 @@ struct FormSupport {
     // Clears `surface`, restores its picture and redraws the lightweight
     // controls it holds (drawings made by the program are lost, as when an
     // AutoRedraw = False form repaints).
+    // ZOrder (REQ-0111), as a VB6-compiled probe showed: 0 brings the
+    // control to the front of its layer, 1 sends it to the back. A control
+    // drawn on its surface (Image, Shape, Line, Label) moves among those, a
+    // window among its sibling windows, a form among the forms. WFC's Label
+    // is also a window, which stays above the drawn controls.
+    static void z_order(Interpreter& in, InstanceData& form,
+                        ControlObject& self, const bool front) {
+        if (!self.is_form && paints_on_surface(form, self)) {
+            long front_most = self.z_order.value_or(self.order);
+            long back_most = front_most;
+            for_each_control(form, [&](ControlObject& other) {
+                const long z = other.z_order.value_or(other.order);
+                front_most = std::min(front_most, z);
+                back_most = std::max(back_most, z);
+            });
+            self.z_order = front ? front_most - 1 : back_most + 1;
+            double dx = 0.0;
+            double dy = 0.0;
+            if (ControlObject* surface = surface_for(form, self, dx, dy)) {
+                repaint_surface(in, form, *surface);
+            }
+            return;
+        }
+        if (self.window != ui::kNoWindow) {
+            runtime(in).host->set_z_order(self.window, front);
+        }
+    }
+
     static void repaint_surface(Interpreter& in, InstanceData& form,
                                 ControlObject& surface) {
         if (surface.window == ui::kNoWindow) {
@@ -2404,8 +2446,9 @@ struct FormSupport {
                   [](const ControlObject* a, const ControlObject* b) {
                       // As in VB6, the control listed first in the form
                       // file is the top one: paint it last.
-                      return a->order != b->order ? a->order > b->order
-                                                  : a->index > b->index;
+                      const long za = a->z_order.value_or(a->order);
+                      const long zb = b->z_order.value_or(b->order);
+                      return za != zb ? za > zb : a->index > b->index;
                   });
         for (ControlObject* object : lightweights) {
             double dx = 0.0;
@@ -4381,7 +4424,17 @@ struct FormSupport {
             }
             return true;
         }
-        if (member == "zorder" || member == "cls" || member == "setfocus") {
+        if (member == "zorder") {
+            const long position =
+                arguments.empty() || arguments[0].omitted
+                    ? 0L
+                    : whole_value(arguments[0].value).value_or(0);
+            if (form != nullptr) {
+                z_order(in, *form, self, position == 0);
+            }
+            return true;
+        }
+        if (member == "cls" || member == "setfocus") {
             return true;
         }
         if (self.is_form && member == "show") {

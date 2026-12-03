@@ -59,6 +59,7 @@ public:
     void set_mouse_pointer(WindowId window, long pointer,
                            long picture) override;
     void set_mnemonic(WindowId window, bool mnemonic) override;
+    void set_z_order(WindowId window, bool front) override;
     void set_list_checks(WindowId window,
                          const std::vector<bool>& checks) override;
     void set_edit_options(WindowId window, const EditOptions& options) override;

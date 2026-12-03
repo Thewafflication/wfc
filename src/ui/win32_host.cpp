@@ -2003,6 +2003,15 @@ bool Win32Host::apply_cursor(HWND__* hwnd) {
     return true;
 }
 
+void Win32Host::set_z_order(const WindowId window, const bool front) {
+    const auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr) {
+        return;
+    }
+    SetWindowPos(entry->hwnd, front ? HWND_TOP : HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 void Win32Host::set_mnemonic(const WindowId window, const bool mnemonic) {
     const auto* entry = find(window);
     if (entry == nullptr || entry->hwnd == nullptr || entry->kind != "Label") {

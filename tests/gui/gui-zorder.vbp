@@ -1,0 +1,3 @@
+Type=Exe
+Form=gui-zorder.frm
+Startup="Form1"

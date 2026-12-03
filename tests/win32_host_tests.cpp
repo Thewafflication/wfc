@@ -296,6 +296,33 @@ int main() {
         host.destroy_window(checks);
     }
 
+    {
+        // z-order (REQ-0111): as in VB6, the control made first is in
+        // front, and ZOrder moves a window to the front or the back.
+        const WindowId first = host.create_window("CommandButton", form);
+        const WindowId second = host.create_window("CommandButton", form);
+        host.set_bounds(first, Rect{100, 3000, 1200, 600});
+        host.set_bounds(second, Rect{600, 3300, 1200, 600});
+        host.set_visible(first, true);
+        host.set_visible(second, true);
+        const int per_inch = GetDeviceCaps(GetDC(nullptr), LOGPIXELSX);
+        const POINT overlap{800 * per_inch / 1440, 3500 * per_inch / 1440};
+        const auto front_one = [&] {
+            return ChildWindowFromPointEx(host.handle_of(form), overlap,
+                                          CWP_SKIPINVISIBLE);
+        };
+        expect(front_one() == host.handle_of(first),
+               "the control made first is in front");
+        host.set_z_order(first, false);
+        expect(front_one() == host.handle_of(second),
+               "ZOrder 1 sends a control to the back");
+        host.set_z_order(first, true);
+        expect(front_one() == host.handle_of(first),
+               "ZOrder 0 brings a control to the front");
+        host.destroy_window(second);
+        host.destroy_window(first);
+    }
+
     host.set_items(list, {"a", "b", "c"});
     host.set_selection(list, 1);
     expect(host.selection(list) == 1, "list selection round trip");

@@ -353,6 +353,12 @@ public:
         static_cast<void>(window);
         static_cast<void>(checks);
     }
+    // ZOrder: brings a window to the front of its siblings, or sends it to
+    // the back.
+    virtual void set_z_order(WindowId window, bool front) {
+        static_cast<void>(window);
+        static_cast<void>(front);
+    }
     virtual void set_mnemonic(WindowId window, bool mnemonic) {
         static_cast<void>(window);
         static_cast<void>(mnemonic);

@@ -425,6 +425,22 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
         "seltext world.*change hello there.*selstart 11  sellength 0 .*\
 all  11  hello there.*options  0 True"
   )
+  # ZOrder of the shapes drawn on a form (REQ-0111), read back with Point.
+  add_test(
+    NAME TC-MP0004-gui-zorder
+    COMMAND
+      wfc --interpret "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/gui-zorder.vbp"
+      --gui
+  )
+  set_tests_properties(
+    TC-MP0004-gui-zorder
+    PROPERTIES
+      RESOURCE_LOCK desktop
+      LABELS "integration;windows;mp-0004;forms"
+      TIMEOUT 60
+      PASS_REGULAR_EXPRESSION
+        "design red.*shape1-back green.*shape1-front red.*shape2-front green"
+  )
   # GDI calls through `Declare` draw on form surfaces: BitBlt from one picture
   # box to another, read back with GetPixel and Point.
   add_test(
