@@ -186,6 +186,13 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
 - **WP-3, step 6 (2026-12-03):** `Form_Terminate` is raised when the last
   reference to an unloaded form goes (`Set Form1 = Nothing`), no longer at
   `Unload`: 7 event steps differ.
+- **WP-3, step 7 (2026-12-03):** WFC keeps the active form: showing a form
+  moves the activation (LostFocus, Deactivate, Activate, GotFocus of the
+  control that had the focus, or of a form without controls), hiding or
+  unloading the active form activates the last other form shown, a hidden
+  form shown again raises no `Resize`, and `SetFocus` in code raises no
+  `Validate`. All 16 event steps are those of VB6; 225 property lines still
+  differ.
 
 ## Requirement Rows
 

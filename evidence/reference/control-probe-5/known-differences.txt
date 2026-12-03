@@ -223,10 +223,3 @@ FileListBox | TopIndex | set 3
 FileListBox | TopIndex | set -1
 FileListBox | TopIndex | set 5
 FileListBox | TopIndex | set 99
-Events | setfocus | order
-Events | validate-cancel | order
-Events | validate | order
-Events | second-form | order
-Events | first-again | order
-Events | hide | order
-Events | show-again | order

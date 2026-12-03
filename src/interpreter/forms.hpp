@@ -63,6 +63,11 @@ struct FormRuntime {
     // The forms shown with `Show vbModal` whose loop is running, the
     // innermost last: input to any other form is ignored, as in VB6.
     std::vector<const InstanceData*> modal;
+    // The active form, and the forms in the order they were last activated
+    // (the most recent last): hiding or unloading the active form activates
+    // the most recent other form that is shown.
+    std::weak_ptr<InstanceData> active;
+    std::vector<std::weak_ptr<InstanceData>> activations;
 };
 
 }  // namespace wfc::detail

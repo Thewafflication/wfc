@@ -460,7 +460,11 @@ public:
     ui::WindowId window{ui::kNoWindow};
     std::map<std::string, Value> values;
     std::map<std::string, Value> design;  // values at load time
-    // Form state.
+    // Form state. `activated`: the form has been displayed (its first Show
+    // raised Resize); `focus_name`/`focus_index`: the control that had the
+    // focus when the form was last deactivated.
+    std::string focus_name;
+    long focus_index{-1};
     bool loaded{false};
     bool shown{false};
     bool unloading{false};
@@ -3648,10 +3652,13 @@ struct FormSupport {
     }
 
     // Sets keyboard focus, raising LostFocus and GotFocus.
+    // `validate`: the user moves the focus; SetFocus in code raises no
+    // Validate (evidence/reference/control-probe-5/events).
     [[nodiscard]] static bool focus_control(Interpreter& in, InstanceData& form,
                                             const std::string& control,
                                             const long index,
-                                            const std::size_t offset) {
+                                            const std::size_t offset,
+                                            const bool validate = true) {
         auto& host = *runtime(in).host;
         ControlObject* target = control_named(form, control, index);
         if (target == nullptr || target->window == ui::kNoWindow ||
@@ -3661,7 +3668,7 @@ struct FormSupport {
         }
         const auto previous = runtime(in).bindings.find(host.focus());
         // Leaving a control validates it when the new control asks for it.
-        if (previous != runtime(in).bindings.end() &&
+        if (validate && previous != runtime(in).bindings.end() &&
             flag_of(*target, "causesvalidation")) {
             if (const auto old_form = previous->second.form.lock()) {
                 ControlObject* old =
@@ -3723,36 +3730,141 @@ struct FormSupport {
         object->values["visible"] = Value{true};
         runtime(in).host->set_visible(object->window, true);
         std::vector<Value> none;
-        if (!object->activated) {
-            object->activated = true;
-            // The first tab stop is the active control while Activate runs;
-            // it receives GotFocus afterwards.
-            const auto stops = tab_sequence(form);
-            ControlObject* first = stops.empty() ? nullptr : stops.front();
-            auto& host = *runtime(in).host;
-            if (first != nullptr && first->window != ui::kNoWindow &&
-                host.focus() == ui::kNoWindow) {
-                host.set_focus(first->window);
-            } else {
-                first = nullptr;
+        const bool first_display = !object->activated;
+        object->activated = true;
+        if (!activate(in, form, first_display, offset)) {
+            return false;
+        }
+        if (first_display) {
+            screenshot(in, *object, "shown");
+        }
+        return true;
+    }
+
+    // The control of `form` that has the focus, if any.
+    [[nodiscard]] static ControlObject* focused_on(Interpreter& in,
+                                                   InstanceData& form) {
+        auto& state = runtime(in);
+        const auto found = state.bindings.find(state.host->focus());
+        if (found == state.bindings.end() ||
+            found->second.form.lock().get() != &form) {
+            return nullptr;
+        }
+        ControlObject* control =
+            control_named(form, found->second.control, found->second.index);
+        return control != nullptr && !control->is_form ? control : nullptr;
+    }
+
+    // The active form loses the activation: LostFocus of the control that
+    // has the focus (the form's own when it has none), then Deactivate
+    // (evidence/reference/control-probe-5/events).
+    [[nodiscard]] static bool deactivate(Interpreter& in, InstanceData& form,
+                                         const std::size_t offset) {
+        auto* object = control_of(form);
+        if (object == nullptr || !object->loaded) {
+            return true;
+        }
+        std::vector<Value> none;
+        if (ControlObject* had = focused_on(in, form)) {
+            object->focus_name = had->name;
+            object->focus_index = had->index;
+            if (!raise_table_event(in, *had, "LostFocus", {}, offset) ||
+                !bind_update(in, *had)) {
+                return false;
             }
+        } else if (tab_sequence(form).empty() &&
+                   !raise(in, form, "", -1, "lostfocus", none, offset)) {
+            return false;
+        }
+        return raise(in, form, "", -1, "deactivate", none, offset);
+    }
+
+    // `form` becomes the active form: a first display raises Resize, the
+    // previous form is deactivated, then Activate, then GotFocus of the
+    // control that had the focus last (else the first tab stop; the form's
+    // own when it has none).
+    [[nodiscard]] static bool activate(Interpreter& in, InstanceData& form,
+                                       const bool first_display,
+                                       const std::size_t offset) {
+        auto& state = runtime(in);
+        auto* object = control_of(form);
+        const auto previous = state.active.lock();
+        if (object == nullptr || previous.get() == &form) {
+            return true;
+        }
+        auto self =
+            std::static_pointer_cast<InstanceData>(form.shared_from_this());
+        state.active = self;
+        std::erase_if(state.activations, [&](const auto& entry) {
+            const auto alive = entry.lock();
+            return alive == nullptr || alive.get() == &form;
+        });
+        state.activations.push_back(self);
+        std::vector<Value> none;
+        if (first_display) {
             // Datagrams a Load handler provoked have arrived by now.
             if (!ocx_poll_sockets(in)) {
                 return false;
             }
-            // A form's first display raises Resize before Activate.
             if (!raise(in, form, "", -1, "resize", none, offset)) {
                 return false;
             }
-            if (!raise(in, form, "", -1, "activate", none, offset)) {
-                return false;
-            }
-            if (first != nullptr && host.focus() == first->window &&
-                !raise_table_event(in, *first, "GotFocus", {}, offset)) {
-                return false;
-            }
-            screenshot(in, *object, "shown");
         }
+        // An MDI form and its children share the activation.
+        const ControlObject* before =
+            previous != nullptr ? control_of(*previous) : nullptr;
+        if (before != nullptr && before->class_key != "mdiform" &&
+            object->class_key != "mdiform" && !is_mdi_child(*before) &&
+            !is_mdi_child(*object) && !deactivate(in, *previous, offset)) {
+            return false;
+        }
+        const auto stops = tab_sequence(form);
+        ControlObject* target =
+            object->focus_name.empty()
+                ? nullptr
+                : control_named(form, object->focus_name, object->focus_index);
+        if (target == nullptr ||
+            std::find(stops.begin(), stops.end(), target) == stops.end()) {
+            target = stops.empty() ? nullptr : stops.front();
+        }
+        auto& host = *state.host;
+        if (target != nullptr && target->window != ui::kNoWindow) {
+            host.set_focus(target->window);
+        } else {
+            target = nullptr;
+        }
+        if (!raise(in, form, "", -1, "activate", none, offset)) {
+            return false;
+        }
+        if (target != nullptr) {
+            return host.focus() != target->window ||
+                   raise_table_event(in, *target, "GotFocus", {}, offset);
+        }
+        return !stops.empty() ||
+               raise(in, form, "", -1, "gotfocus", none, offset);
+    }
+
+    // After the active form is hidden or unloaded, the most recently
+    // activated other form that is shown becomes active; with none, no
+    // form is active and no event is raised.
+    [[nodiscard]] static bool pass_activation(Interpreter& in,
+                                              InstanceData& form,
+                                              const std::size_t offset) {
+        auto& state = runtime(in);
+        if (state.active.lock().get() != &form) {
+            return true;
+        }
+        for (auto it = state.activations.rbegin();
+             it != state.activations.rend(); ++it) {
+            const auto other = it->lock();
+            const ControlObject* candidate =
+                other != nullptr ? control_of(*other) : nullptr;
+            if (other.get() != &form && candidate != nullptr &&
+                candidate->loaded && candidate->shown) {
+                return activate(in, *other, false, offset);
+            }
+        }
+        state.active.reset();
         return true;
     }
 
@@ -3763,11 +3875,9 @@ struct FormSupport {
             return true;
         }
         object->shown = false;
-        object->activated = false;
         object->values["visible"] = Value{false};
         runtime(in).host->set_visible(object->window, false);
-        std::vector<Value> none;
-        return raise(in, form, "", -1, "deactivate", none, offset);
+        return pass_activation(in, form, offset);
     }
 
     // Unloads a form: QueryUnload, Unload, then the windows go away.
@@ -3821,6 +3931,33 @@ struct FormSupport {
         screenshot(in, *object, "closing");
         terminate_user_controls(in, form);
         destroy_windows(in, form, *object);
+        {
+            auto& state = runtime(in);
+            if (state.active.lock().get() == &form) {
+                // The form is gone: no Deactivate, the next form activates.
+                state.active.reset();
+                state.activations.erase(
+                    std::remove_if(state.activations.begin(),
+                                   state.activations.end(),
+                                   [&](const auto& entry) {
+                                       return entry.lock().get() == &form;
+                                   }),
+                    state.activations.end());
+                for (auto it = state.activations.rbegin();
+                     it != state.activations.rend(); ++it) {
+                    const auto other = it->lock();
+                    const ControlObject* candidate =
+                        other != nullptr ? control_of(*other) : nullptr;
+                    if (candidate != nullptr && candidate->loaded &&
+                        candidate->shown) {
+                        if (!activate(in, *other, false, offset)) {
+                            return false;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
         // Form_Terminate waits for the last reference to the form
         // (Interpreter::terminate_released_form).
         static_cast<void>(offset);
@@ -3841,6 +3978,8 @@ struct FormSupport {
         object.loaded = false;
         object.shown = false;
         object.activated = false;
+        object.focus_name.clear();
+        object.focus_index = -1;
         object.window = ui::kNoWindow;
         const auto reset = [](ControlObject& item) {
             item.values = item.design;
@@ -3883,7 +4022,7 @@ struct FormSupport {
         if (member == "setfocus") {
             if (form == nullptr ||
                 !focus_control(in, *form, self.is_form ? "" : self.name,
-                               self.index, in.offset_)) {
+                               self.index, in.offset_, false)) {
                 failure = reported();
             }
             return true;
