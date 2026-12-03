@@ -3478,38 +3478,19 @@ Print v.x & q.x]=]
     )
     add_dependencies(wfc wfc_runtime wfcl)
 
-    # `wfc build --pdb` writes the PDB of the program's code (ADR-0013); x86
-    # programs have none yet.
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-      add_test(
-        NAME TC-ADR0013-build-pdb
-        COMMAND
-          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-          "-DPROJECT=${cli_fixtures}/native-default/Native.vbp"
-          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/build-pdb" -P
-          "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_pdb_test.cmake"
-      )
-      set_tests_properties(
-        TC-ADR0013-build-pdb
-        PROPERTIES LABELS "integration;package;debugger"
-      )
-    else()
-      # A diagnostic of the x86 code DLL, which does not run yet: it always
-      # passes and reports what happens (in the JUnit results of CI).
-      add_test(
-        NAME TC-ADR0013-x86-code-dll-probe
-        COMMAND
-          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-          "-DPROJECT=${cli_fixtures}/native-default/Native.vbp"
-          "-DPACKAGE_TESTS=${CMAKE_CURRENT_SOURCE_DIR}/tests/package"
-          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/x86-code-dll-probe" -P
-          "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_x86_dll_probe.cmake"
-      )
-      set_tests_properties(
-        TC-ADR0013-x86-code-dll-probe
-        PROPERTIES LABELS "integration;package;debugger"
-      )
-    endif()
+    # `wfc build --pdb` writes the PDB of the program's code (ADR-0013).
+    add_test(
+      NAME TC-ADR0013-build-pdb
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DPROJECT=${cli_fixtures}/native-default/Native.vbp"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/build-pdb" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_pdb_test.cmake"
+    )
+    set_tests_properties(
+      TC-ADR0013-build-pdb
+      PROPERTIES LABELS "integration;package;debugger"
+    )
 
     # The install script lays out the files and versioned libraries, and a
     # dynamically linked program finds its runtime there.
