@@ -248,6 +248,16 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
             return named;
         }
         offset_ = before_name;
+        if (consume_keyword("byval")) {
+            skip_horizontal_whitespace();
+            auto value = parse_expression();
+            if (!value.has_value()) {
+                return std::nullopt;
+            }
+            CallArgument argument{std::move(*value), nullptr};
+            argument.by_value = true;
+            return argument;
+        }
     }
     if (!at_end() && (is_identifier_start(current()) || at_with_member())) {
         const auto saved_offset = offset_;

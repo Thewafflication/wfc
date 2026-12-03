@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed OLE Automation standard type library (`stdole2.tlb`)
 
@@ -59,4 +59,12 @@ compatibility-scope change identifying the affected VB6 features.
 
 ## Implementation Record
 
-Not implemented.
+Verified by test: `tests/corpus/257-stdole-members.vbp` (a project that
+references `stdole2.tlb`) prints what VB6 prints for the same program (measured
+2026-12-02), and `tests/native/90-stdole` runs it as native code. Covered:
+`Unchecked`, `Checked`, `Gray`, `Default`, `Monochrome`, `VgaColor` and
+`Color`, with and without `stdole.`, in the interpreter and the native
+compiler.
+
+Status set by MP-0010 WP-2 (`planning/MP-0010-requirement-triage.md`,
+2026-12-02).

@@ -719,10 +719,10 @@ bool Interpreter::native_type_matches(const std::string& declared_class_name,
     }
     // The picture and font types have several spellings.
     const auto canonical = [](const std::string& name) {
-        if (name == "stdpicture" || name == "picture") {
+        if (name == "stdpicture" || name == "picture" || name == "ipicture") {
             return std::string{"ipicturedisp"};
         }
-        if (name == "stdfont" || name == "font") {
+        if (name == "stdfont" || name == "font" || name == "ifont") {
             return std::string{"ifontdisp"};
         }
         return name;

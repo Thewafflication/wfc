@@ -5514,7 +5514,9 @@ public:
     [[nodiscard]] std::string type_name() const override { return "Font"; }
     [[nodiscard]] bool has_member(const std::string& member) const override {
         return key_for(member) != nullptr || member == "_default" ||
-               member == "hfont" || member == "clone" || member == "isequal";
+               member == "hfont" || member == "clone" || member == "isequal" ||
+               member == "setratio" || member == "addrefhfont" ||
+               member == "releasehfont";
     }
     [[nodiscard]] bool get(Interpreter& in, const std::string& member_name,
                            std::vector<CallArgument>& arguments, Value& result,
@@ -5544,7 +5546,21 @@ public:
             return true;
         }
         if (member == "clone") {
+            // IFont.Clone ppfont fills its argument; Font.Clone returns it.
             result = clone();
+            if (arguments.size() == 1U &&
+                arguments[0].byref_target != nullptr) {
+                *arguments[0].byref_target = result;
+                result = Value{Empty{}};
+            }
+            return true;
+        }
+        if (member == "setratio" || member == "addrefhfont" ||
+            member == "releasehfont") {
+            // The font's size does not depend on a mapping ratio here, and
+            // its handle is not shared with the program (VB6 itself crashes
+            // on AddRefHfont).
+            result = Value{Empty{}};
             return true;
         }
         if (member == "isequal") {
@@ -7154,7 +7170,8 @@ void Interpreter::register_native_types() {
     }
     std::vector<std::string> names = {
         "control",           "form",    "mdiform", "stdpicture",   "picture",
-        "vbcontrolextender", "stdfont", "font",    "ipicturedisp", "ifontdisp"};
+        "vbcontrolextender", "stdfont", "font",    "ipicturedisp", "ifontdisp",
+        "ipicture",          "ifont"};
     for (const auto& control_class : ui::control_classes()) {
         names.push_back(lower_text(control_class.name));
     }

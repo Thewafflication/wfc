@@ -134,6 +134,19 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   or copied into a Variant (error 13 before). `REQ-0069`-`REQ-0094` are
   `Implemented`; `REQ-0074` records the `Calendar` difference and
   `REQ-0079` the `VarPtr` one.
+- **WP-2, stdole (2026-12-02):** measured with VB6 first
+  (`tests/corpus/257-stdole-members`, native `tests/native/90-stdole`).
+  Fixed in both engines: `As IFont` and `As IPicture`; a project that
+  references `stdole2.tlb` no longer swaps the runtime's font and picture
+  objects for real OLE ones reached through IDispatch (which lack the
+  `IFont`/`IPicture` members); `SetRatio`, `AddRefHfont`, `ReleaseHfont`,
+  `Clone` into its argument; `IPicture.Render` draws on the program's device
+  context, `SelectPicture`, `CurDC`, `KeepOriginalFormat`, `SaveAsFile` and
+  `Handle` answer through a real OLE picture (`Handle` is now a GDI bitmap);
+  `stdole.` qualifies constants natively; `ByVal x` in a call's argument
+  list (`ByVal 0&` for an `As Any` parameter), in both engines.
+  `REQ-0095`, `REQ-0096`, `REQ-0098` are `Implemented` with their known
+  differences recorded.
 
 ## Requirement Rows
 

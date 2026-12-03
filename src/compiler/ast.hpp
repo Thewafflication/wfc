@@ -65,6 +65,7 @@ struct Expr final {
     bool long_literal{};
     bool single_literal{};
     bool parenthesized{};  // `(x)`: a value, never a variable passed ByRef
+    bool by_value{};       // `ByVal x` written in a call's argument list
     char suffix{};         // '$' after the name of a call (`Date$`, `Left$`)
     std::string text;      // a literal's contents, a name, or an operator
     std::string arg_name;  // `name := value` in a call

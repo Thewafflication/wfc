@@ -3,6 +3,10 @@
 
 #include "pictures.hpp"
 
+#ifdef _WIN32
+#include "../ui/gdi_draw.hpp"
+#endif
+
 #include <atomic>
 #include <cstdint>
 #include <fstream>
@@ -219,14 +223,192 @@ bool PictureObject::has_member(const std::string& member) const {
            member == "height" || member == "hpal" || member == "render" ||
            member == "keeporiginalformat" || member == "attributes" ||
            member == "curdc" || member == "picturechanged" ||
-           member == "_default";
+           member == "selectpicture" || member == "sethdc" ||
+           member == "saveasfile" || member == "_default";
 }
 
+void PictureObject::release_ole() noexcept {
+#ifdef _WIN32
+    if (ole != nullptr) {
+        static_cast<IPicture*>(ole)->Release();
+        ole = nullptr;
+    }
+#endif
+}
+
+namespace {
+
+constexpr Integer kInvalidPointer = static_cast<Integer>(0x80004003U);
+
+[[nodiscard]] long long whole_number(const CallArgument& argument) {
+    return is_number(argument.value)
+               ? static_cast<long long>(as_double(argument.value))
+               : 0LL;
+}
+
+#ifdef _WIN32
+// The OLE picture of `picture`, made from its bytes when first needed;
+// nullptr for an empty picture.
+[[nodiscard]] IPicture* ole_picture(PictureObject& picture) {
+    if (picture.ole == nullptr && !picture.bytes.empty()) {
+        picture.ole = ui::gdi_load_picture(picture.bytes);
+    }
+    return static_cast<IPicture*>(picture.ole);
+}
+
+// A handle as a program holds it (a Long) and back.
+[[nodiscard]] Integer handle_value(const void* handle) {
+    return static_cast<Integer>(reinterpret_cast<std::intptr_t>(handle));
+}
+
+[[nodiscard]] HDC dc_of(const CallArgument& argument) {
+    return reinterpret_cast<HDC>(static_cast<std::intptr_t>(
+        static_cast<Integer>(whole_number(argument))));
+}
+
+[[nodiscard]] bool succeeded(const HRESULT result, NativeFailure& failure) {
+    if (SUCCEEDED(result)) {
+        return true;
+    }
+    failure = NativeFailure{static_cast<Integer>(result), "Automation error"};
+    return false;
+}
+#endif
+
+void write_back(CallArgument& argument, const Integer value) {
+    if (argument.byref_target != nullptr) {
+        *argument.byref_target = Value{value};
+    }
+}
+
+}  // namespace
+
 bool PictureObject::get(Interpreter&, const std::string& member,
-                        std::vector<CallArgument>&, Value& result,
-                        NativeFailure&) {
+                        std::vector<CallArgument>& arguments, Value& result,
+                        NativeFailure& failure) {
+#ifdef _WIN32
+    IPicture* const picture =
+        member == "render" || member == "selectpicture" || member == "curdc" ||
+                member == "keeporiginalformat" || member == "picturechanged" ||
+                member == "saveasfile"
+            ? ole_picture(*this)
+            : nullptr;
+    if (picture != nullptr) {
+        // IPicture.Render hdc, x, y, cx, cy, xSrc, ySrc, cxSrc, cySrc,
+        // prcWBounds draws on a device context of the program.
+        if (member == "render") {
+            if (arguments.size() < 9U) {
+                failure = NativeFailure{450,
+                                        "Wrong number of arguments or "
+                                        "invalid property assignment"};
+                return true;
+            }
+            long long a[9];
+            for (std::size_t i = 0; i < 9U; ++i) {
+                a[i] = whole_number(arguments[i]);
+            }
+            static_cast<void>(succeeded(
+                picture->Render(dc_of(arguments[0]), static_cast<LONG>(a[1]),
+                                static_cast<LONG>(a[2]),
+                                static_cast<LONG>(a[3]),
+                                static_cast<LONG>(a[4]),
+                                static_cast<OLE_XPOS_HIMETRIC>(a[5]),
+                                static_cast<OLE_YPOS_HIMETRIC>(a[6]),
+                                static_cast<OLE_XSIZE_HIMETRIC>(a[7]),
+                                static_cast<OLE_YSIZE_HIMETRIC>(a[8]), nullptr),
+                failure));
+            result = Value{Empty{}};
+            return true;
+        }
+        // IPicture.SelectPicture hdcIn, phdcOut, phbmpOut
+        if (member == "selectpicture") {
+            if (arguments.size() != 3U) {
+                failure = NativeFailure{450,
+                                        "Wrong number of arguments or "
+                                        "invalid property assignment"};
+                return true;
+            }
+            HDC previous = nullptr;
+            OLE_HANDLE bitmap = 0;
+            if (succeeded(picture->SelectPicture(dc_of(arguments[0]), &previous,
+                                                 &bitmap),
+                          failure)) {
+                write_back(arguments[1], handle_value(previous));
+                write_back(arguments[2], static_cast<Integer>(bitmap));
+            }
+            result = Value{Empty{}};
+            return true;
+        }
+        if (member == "curdc") {
+            HDC dc = nullptr;
+            static_cast<void>(succeeded(picture->get_CurDC(&dc), failure));
+            result = Value{handle_value(dc)};
+            return true;
+        }
+        if (member == "keeporiginalformat") {
+            BOOL keep = FALSE;
+            static_cast<void>(
+                succeeded(picture->get_KeepOriginalFormat(&keep), failure));
+            result = Value{keep != FALSE};
+            return true;
+        }
+        if (member == "picturechanged") {
+            static_cast<void>(succeeded(picture->PictureChanged(), failure));
+            result = Value{Empty{}};
+            return true;
+        }
+    }
+#endif
+    if (member == "saveasfile") {
+        // IPicture.SaveAsFile pstm, fSaveMemCopy, pcbSize: pstm is the
+        // address of an IStream, which only a 32-bit program can hold in a
+        // Long.
+        const long long stream =
+            arguments.empty() ? 0 : whole_number(arguments[0]);
+#ifdef _WIN32
+        if constexpr (sizeof(void*) == 4U) {
+            if (stream != 0 && arguments.size() == 3U &&
+                ole_picture(*this) != nullptr) {
+                LONG size = 0;
+                if (succeeded(
+                        static_cast<IPicture*>(ole)->SaveAsFile(
+                            reinterpret_cast<IStream*>(
+                                static_cast<std::intptr_t>(stream)),
+                            whole_number(arguments[1]) != 0 ? TRUE : FALSE,
+                            &size),
+                        failure)) {
+                    write_back(arguments[2], static_cast<Integer>(size));
+                }
+                result = Value{Empty{}};
+                return true;
+            }
+        }
+#endif
+        static_cast<void>(stream);
+        failure = NativeFailure{kInvalidPointer, "Automation error"};
+        return true;
+    }
+    if (member == "sethdc" || member == "selectpicture") {
+        // SetHdc is listed by the type library but is not in the IPicture
+        // vtable (VB6 itself crashes on it): nothing to do. An empty
+        // picture selects nothing.
+        result = Value{Empty{}};
+        return true;
+    }
     if (member == "handle" || member == "_default") {
         result = Value{static_cast<Integer>(handle)};
+#ifdef _WIN32
+        // The GDI handle of the OLE picture, which a program can hand to
+        // the API (SelectObject, DrawIconEx), as in VB6.
+        if (!bytes.empty()) {
+            if (IPicture* const decoded = ole_picture(*this)) {
+                OLE_HANDLE real = 0;
+                if (SUCCEEDED(decoded->get_Handle(&real)) && real != 0) {
+                    result = Value{static_cast<Integer>(real)};
+                }
+            }
+        }
+#endif
     } else if (member == "type") {
         result = Value{static_cast<Int16>(info.type)};
     } else if (member == "width") {
@@ -265,6 +447,18 @@ bool PictureObject::put(Interpreter&, const std::string& member,
         keep_original = std::holds_alternative<bool>(value)
                             ? std::get<bool>(value)
                             : is_number(value) && as_double(value) != 0.0;
+#ifdef _WIN32
+        if (IPicture* const picture = ole_picture(*this)) {
+            // A picture made from a file refuses (E_FAIL), as in VB6.
+            static_cast<void>(succeeded(
+                picture->put_KeepOriginalFormat(keep_original ? TRUE : FALSE),
+                failure));
+            BOOL keep = FALSE;
+            if (SUCCEEDED(picture->get_KeepOriginalFormat(&keep))) {
+                keep_original = keep != FALSE;
+            }
+        }
+#endif
         return true;
     }
     if (member == "hpal") {

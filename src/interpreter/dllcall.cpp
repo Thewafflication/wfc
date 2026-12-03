@@ -221,8 +221,9 @@ std::optional<Value> Interpreter::call_declared_dll(
     // supported for an element of an array passed by reference (a buffer).
     for (std::size_t i = 0; i < parameters.size(); ++i) {
         const auto& parameter = parameters[i];
-        const bool buffer = !parameter.by_val && i < arguments.size() &&
-                            arguments[i].element_array != nullptr;
+        const bool buffer =
+            !parameter.by_val && i < arguments.size() &&
+            (arguments[i].element_array != nullptr || arguments[i].by_value);
         if (parameter.type == ExternalType::Single ||
             parameter.type == ExternalType::Double ||
             parameter.type == ExternalType::Variant ||
@@ -272,6 +273,28 @@ std::optional<Value> Interpreter::call_declared_dll(
         Value value = i < arguments.size() && !arguments[i].omitted
                           ? arguments[i].value
                           : Value{Integer{0}};
+        if (i < arguments.size() && arguments[i].by_value &&
+            !parameter.by_val && parameter.type != ExternalType::String &&
+            parameter.type != ExternalType::Udt) {
+            // `ByVal x` for an `As Any` or ByRef parameter: a String passes
+            // its text, a number itself (`ByVal 0&` is a null pointer).
+            if (const auto* text = std::get_if<std::string>(&value)) {
+                buffers.push_back(
+                    Buffer{i,
+                           ExternalType::String,
+                           text_to_ansi_bytes(*text) + std::string(1, '\0'),
+                           {}});
+                slots[i] = reinterpret_cast<std::intptr_t>(
+                    buffers.back().bytes.data());
+                continue;
+            }
+            std::int64_t whole = whole_value(value).value_or(0);
+            if (std::holds_alternative<bool>(value)) {
+                whole = std::get<bool>(value) ? -1 : 0;
+            }
+            slots[i] = static_cast<std::intptr_t>(whole);
+            continue;
+        }
         if (parameter.type == ExternalType::String) {
             const std::string text =
                 std::holds_alternative<std::string>(value)

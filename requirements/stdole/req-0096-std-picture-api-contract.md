@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed OLE Automation standard type library (`stdole2.tlb`)
 
@@ -78,4 +78,17 @@ compatibility-scope change identifying the affected VB6 features.
 
 ## Implementation Record
 
-Not implemented.
+Verified by test: `tests/corpus/257-stdole-members.vbp` (a project that
+references `stdole2.tlb`) prints what VB6 prints for the same program (measured
+2026-12-02), and `tests/native/90-stdole` runs it as native code. Covered,
+through a variable `As IPicture`: `Handle` (a real GDI bitmap), `Type`,
+`Width`, `Height`, `Attributes`, `hPal`, `KeepOriginalFormat` (setting it is
+refused with E_FAIL), `CurDC`, `PictureChanged`, `Render` on a device context
+of the program, `SelectPicture`, and `SaveAsFile` (E_POINTER without a stream).
+Known differences (MP-0010 WP-10): through `StdPicture` (IDispatch) VB6 raises
+error 13 for `Render`, whose `prcWBounds` cannot pass through IDispatch, where
+WFC draws; `SetHdc` does nothing (it is not in the IPicture vtable; VB6
+crashes); `SaveAsFile` writes to a stream only in a 32-bit program.
+
+Status set by MP-0010 WP-2 (`planning/MP-0010-requirement-triage.md`,
+2026-12-02).

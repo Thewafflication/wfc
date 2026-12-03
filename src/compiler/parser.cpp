@@ -47,7 +47,10 @@ namespace {
                                                 "borderstyleconstants",
                                                 "mousepointerconstants",
                                                 "windowstateconstants",
-                                                "formshowconstants"};
+                                                "formshowconstants",
+                                                "stdole",
+                                                "ole_tristate",
+                                                "loadpictureconstants"};
     return names.contains(name);
 }
 
@@ -2360,6 +2363,17 @@ private:
             advance();
             auto value = expression();
             value->arg_name = name;
+            return value;
+        }
+        if (is_word("byval") && ahead(1).kind != TokenKind::end_of_statement &&
+            !(ahead(1).kind == TokenKind::symbol &&
+              (ahead(1).text == "," || ahead(1).text == ")"))) {
+            // `ByVal 0&`: the value itself (a DLL's `As Any` parameter
+            // gets a null pointer).
+            advance();
+            auto value = expression();
+            value->parenthesized = true;
+            value->by_value = true;
             return value;
         }
         return expression();

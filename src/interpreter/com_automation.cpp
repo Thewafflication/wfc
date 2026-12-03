@@ -1465,9 +1465,18 @@ void Interpreter::register_type_libraries() {
             if (SUCCEEDED(info->GetTypeAttr(&attributes)) &&
                 attributes != nullptr) {
                 const auto kind = attributes->typekind;
+                // The font and picture objects of stdole are implemented by
+                // the runtime (as without the reference), which also gives
+                // them their IFont and IPicture members.
+                const bool native_stdole =
+                    library_key == "stdole" &&
+                    (key == "stdfont" || key == "font" || key == "ifont" ||
+                     key == "ifontdisp" || key == "stdpicture" ||
+                     key == "picture" || key == "ipicture" ||
+                     key == "ipicturedisp");
                 if ((kind == TKIND_COCLASS || kind == TKIND_INTERFACE ||
                      kind == TKIND_DISPATCH) &&
-                    mentioned.contains(key)) {
+                    mentioned.contains(key) && !native_stdole) {
                     ClassDef proxy;
                     proxy.display_name = name;
                     proxy.com_proxy = true;

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed OLE Automation standard type library (`stdole2.tlb`)
 
@@ -97,4 +97,13 @@ compatibility-scope change identifying the affected VB6 features.
 
 ## Implementation Record
 
-Not implemented.
+Verified by test: `tests/corpus/257-stdole-members.vbp` (a project that
+references `stdole2.tlb`) prints what VB6 prints for the same program (measured
+2026-12-02), and `tests/native/90-stdole` runs it as native code. Covered: the
+`StdFont` members (also corpus 175) and, through a variable `As IFont`,
+`hFont`, `SetRatio`, `AddRefHfont`, `ReleaseHfont`, `Clone` and `IsEqual`.
+Known difference (MP-0010 WP-10): `hFont` is not a GDI font the program can
+use, and `AddRefHfont`/`ReleaseHfont` do nothing (VB6 itself crashes on them).
+
+Status set by MP-0010 WP-2 (`planning/MP-0010-requirement-triage.md`,
+2026-12-02).

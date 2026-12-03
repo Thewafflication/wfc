@@ -4289,7 +4289,7 @@ private:
                     continue;
                 }
             }
-            text += separator + slot;
+            text += separator + (argument.by_value ? "ByVal " : "") + slot;
             if (argument.kind == ExprKind::name && !argument.parenthesized &&
                 has_variable(argument.text)) {
                 const auto variable = find_variable(argument.text, at);

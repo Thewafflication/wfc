@@ -46,6 +46,7 @@ public:
         if (release_host) {
             release_host();
         }
+        release_ole();
     }
 
     [[nodiscard]] std::string type_name() const override { return "Picture"; }
@@ -65,9 +66,18 @@ public:
     // gives it back to the host.
     long host_id{0};
     std::function<void()> release_host;
-    // IPicture.KeepOriginalFormat and the palette handle (always 0 here).
+    // IPicture.KeepOriginalFormat of an empty picture (VB6 itself crashes
+    // reading it; a picture with data answers through `ole`) and the
+    // palette handle (always 0 here).
     bool keep_original{true};
     long palette{0};
+    // The OLE picture made from `bytes` that answers the IPicture members
+    // that draw (Render, SelectPicture, CurDC, SaveAsFile); made when first
+    // needed.
+    void* ole{};
+
+private:
+    void release_ole() noexcept;
 };
 
 // The picture an object value holds, or nullptr.

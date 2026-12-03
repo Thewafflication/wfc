@@ -459,6 +459,9 @@ struct CallArgument {
     Value* byref_target{};
     // REQ-0269: `F(, 7)` -- an omitted argument slot.
     bool omitted{};
+    // `ByVal x` written at the call: a routine of a DLL gets the value
+    // itself for an `As Any` or ByRef parameter (`ByVal 0&`, a null pointer).
+    bool by_value{};
     // `name:=value` (lowercased); empty for a positional argument.
     std::string name{};
     // The target is a variable declared with a fixed scalar type: a Variant
