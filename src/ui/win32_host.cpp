@@ -82,8 +82,11 @@ constexpr wchar_t kCloseClass[] = L"WfcClose";
 }  // namespace
 
 // Kinds that are LISTBOX windows (the others with items are COMBOBOXes).
+// A ListBox kind may carry flags fixed at creation: "ListBox:" then 'c'
+// (Style = 1, check boxes) and 'n' (IntegralHeight = False).
 [[nodiscard]] static bool list_box_kind(const std::string& kind) {
-    return kind == "ListBox" || kind == "FileListBox" || kind == "DirListBox";
+    return kind == "ListBox" || kind.rfind("ListBox:", 0) == 0 ||
+           kind == "FileListBox" || kind == "DirListBox";
 }
 
 struct Win32Host::Entry {
@@ -131,10 +134,12 @@ struct Win32Host::Entry {
     std::string callback_asked;            // DTPicker: the last field asked for
     std::string bold_asked;  // MonthView range GetDayBold was last asked for
     void* small_images{nullptr};
-    bool moveable{true};    // a form's Moveable
-    int window_state{0};    // a form's WindowState (0, 1 minimized, 2 max)
-    long mouse_pointer{0};  // MousePointer; 99 shows mouse_icon
-    long mouse_icon{0};     // a picture id
+    bool moveable{true};       // a form's Moveable
+    int window_state{0};       // a form's WindowState (0, 1 minimized, 2 max)
+    long mouse_pointer{0};     // MousePointer; 99 shows mouse_icon
+    long mouse_icon{0};        // a picture id
+    bool check_list{false};    // a ListBox with check boxes (Style = 1)
+    std::vector<bool> checks;  // and its items' check marks
     // A graphical button's pictures, normal and pressed: the handle shown,
     // whether it is an icon, and the masked copy the entry owns.
     struct ButtonImage {
@@ -148,6 +153,85 @@ struct Win32Host::Entry {
 
 // Window procedure and helpers that need the host's internals.
 struct Win32Support {
+    // A check-box list's items are as tall as a line of its font.
+    static void fit_check_items(Win32Host::Entry& entry, HFONT font) {
+        HDC dc = GetDC(entry.hwnd);
+        const HGDIOBJ old = font != nullptr ? SelectObject(dc, font) : nullptr;
+        TEXTMETRICW metrics{};
+        GetTextMetricsW(dc, &metrics);
+        if (old != nullptr) {
+            SelectObject(dc, old);
+        }
+        ReleaseDC(entry.hwnd, dc);
+        SendMessageW(entry.hwnd, LB_SETITEMHEIGHT, 0,
+                     MAKELPARAM(std::max(1L, metrics.tmHeight), 0));
+    }
+
+    // Draws one item of a check-box list: the box, then the text.
+    static bool draw_check_item(const Win32Host::Entry& entry,
+                                const DRAWITEMSTRUCT& item) {
+        if (item.itemID == static_cast<UINT>(-1)) {
+            return true;
+        }
+        const bool selected = (item.itemState & ODS_SELECTED) != 0;
+        const bool focused = (item.itemState & ODS_FOCUS) != 0;
+        RECT area = item.rcItem;
+        FillRect(item.hDC, &area,
+                 GetSysColorBrush(selected ? COLOR_HIGHLIGHT : COLOR_WINDOW));
+        const int size = std::max(6L, area.bottom - area.top - 2);
+        RECT box{area.left + 2, area.top + 1, area.left + 2 + size,
+                 area.top + 1 + size};
+        const bool checked =
+            item.itemID < entry.checks.size() && entry.checks[item.itemID];
+        DrawFrameControl(
+            item.hDC, &box, DFC_BUTTON,
+            DFCS_BUTTONCHECK | DFCS_FLAT | (checked ? DFCS_CHECKED : 0U));
+        const auto length =
+            SendMessageW(item.hwndItem, LB_GETTEXTLEN, item.itemID, 0);
+        std::wstring text(
+            static_cast<std::size_t>(std::max<LRESULT>(0, length)), L'\0');
+        if (length > 0) {
+            SendMessageW(item.hwndItem, LB_GETTEXT, item.itemID,
+                         reinterpret_cast<LPARAM>(text.data()));
+        }
+        RECT text_area = area;
+        text_area.left = box.right + 4;
+        SetBkMode(item.hDC, TRANSPARENT);
+        SetTextColor(item.hDC, GetSysColor(selected ? COLOR_HIGHLIGHTTEXT
+                                                    : COLOR_WINDOWTEXT));
+        DrawTextW(item.hDC, text.c_str(), -1, &text_area,
+                  DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        if (focused) {
+            DrawFocusRect(item.hDC, &area);
+        }
+        return true;
+    }
+
+    // A press on a check-box list: on the box, or on the item that is
+    // already current, it toggles the check ("UserCheck", ItemCheck), and
+    // the item becomes current ("UserSelect", Click), in VB6's order.
+    static void press_check_list(Win32Host& host, Win32Host::Entry& entry,
+                                 const LPARAM point) {
+        const LRESULT hit =
+            SendMessageW(entry.hwnd, LB_ITEMFROMPOINT, 0, point);
+        if (HIWORD(hit) != 0) {
+            return;  // below the last item
+        }
+        const long index = LOWORD(hit);
+        const long current =
+            static_cast<long>(SendMessageW(entry.hwnd, LB_GETCURSEL, 0, 0));
+        const auto height =
+            static_cast<int>(SendMessageW(entry.hwnd, LB_GETITEMHEIGHT, 0, 0));
+        const int x = static_cast<short>(LOWORD(point));
+        if (x < height + 2 || index == current) {
+            host.queue(UiEvent{entry.id, "UserCheck", {index}});
+        }
+        if (index == current) {
+            // The list sends no LBN_SELCHANGE for the current item.
+            host.queue(UiEvent{entry.id, "UserSelect", {index}});
+        }
+    }
+
     // Shows a graphical button's normal or pressed picture.
     static void show_button_image(Win32Host::Entry& entry, const bool pressed) {
         const Win32Host::Entry::ButtonImage& image =
@@ -272,7 +356,7 @@ struct Win32Support {
                 return DefSubclassProc(hwnd, message, wparam, lparam);
             case WM_DRAWITEM:
                 if (host != nullptr &&
-                    host->draw_button(reinterpret_cast<const void*>(lparam))) {
+                    host->draw_item(reinterpret_cast<const void*>(lparam))) {
                     return TRUE;
                 }
                 return DefSubclassProc(hwnd, message, wparam, lparam);
@@ -324,6 +408,12 @@ struct Win32Support {
         const WindowId window = id_of(hwnd);
         if (host == nullptr || window == kNoWindow) {
             return DefSubclassProc(hwnd, message, wparam, lparam);
+        }
+        if (button == 1 && down) {
+            if (auto* own = host->find(window);
+                own != nullptr && own->check_list) {
+                press_check_list(*host, *own, lparam);
+            }
         }
         if (button == 1 && (down || up)) {
             // A CommandButton's DownPicture while it is held.
@@ -560,7 +650,7 @@ struct Win32Support {
                 }
                 break;
             case WM_DRAWITEM:
-                if (host->draw_button(reinterpret_cast<const void*>(lparam))) {
+                if (host->draw_item(reinterpret_cast<const void*>(lparam))) {
                     return TRUE;
                 }
                 break;
@@ -747,7 +837,7 @@ struct Win32Support {
             }
         }
         if (host != nullptr && message == WM_DRAWITEM &&
-            host->draw_button(reinterpret_cast<const void*>(lparam))) {
+            host->draw_item(reinterpret_cast<const void*>(lparam))) {
             return TRUE;
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -948,10 +1038,18 @@ WindowId Win32Host::create_window(const std::string& kind,
             style |= WS_HSCROLL | ES_AUTOHSCROLL;
         }
         make_child(L"EDIT", style, WS_EX_CLIENTEDGE);
-    } else if (kind == "ListBox" || kind == "FileListBox" ||
-               kind == "DirListBox") {
-        make_child(L"LISTBOX", LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP,
-                   WS_EX_CLIENTEDGE);
+    } else if (list_box_kind(kind)) {
+        const std::string flags =
+            kind.rfind("ListBox:", 0) == 0 ? kind.substr(8) : std::string{};
+        DWORD style = LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP;
+        if (flags.find('c') != std::string::npos) {
+            style |= LBS_OWNERDRAWFIXED | LBS_HASSTRINGS;
+            entry->check_list = true;
+        }
+        if (flags.find('n') != std::string::npos) {
+            style |= LBS_NOINTEGRALHEIGHT;
+        }
+        make_child(L"LISTBOX", style, WS_EX_CLIENTEDGE);
     } else if (kind == "DriveListBox") {
         make_child(L"COMBOBOX", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP);
     } else if (kind == "ComboBox") {
@@ -1025,6 +1123,9 @@ WindowId Win32Host::create_window(const std::string& kind,
         if (!entry->is_form && font_ != nullptr) {
             SendMessageW(entry->hwnd, WM_SETFONT,
                          reinterpret_cast<WPARAM>(font_), TRUE);
+        }
+        if (entry->check_list) {
+            Win32Support::fit_check_items(*entry, font_);
         }
     }
     const WindowId id = entry->id;
@@ -1196,6 +1297,7 @@ void Win32Host::set_bounds(const WindowId window, const Rect& bounds) {
     if (!entry->is_form && entry->is_placed && entry->placed[0] == left &&
         entry->placed[1] == top && entry->placed[2] == width &&
         entry->placed[3] == height) {
+        integral_height(*entry);
         return;
     }
     entry->placed[0] = left;
@@ -1205,6 +1307,21 @@ void Win32Host::set_bounds(const WindowId window, const Rect& bounds) {
     entry->is_placed = true;
     SetWindowPos(entry->hwnd, nullptr, left, top, width, height,
                  SWP_NOZORDER | SWP_NOACTIVATE);
+    integral_height(*entry);
+}
+
+void Win32Host::integral_height(Entry& entry) const {
+    // A list box with IntegralHeight shrinks to whole items; its Height is
+    // what it became.
+    if (!list_box_kind(entry.kind) || entry.hwnd == nullptr ||
+        (GetWindowLongPtrW(entry.hwnd, GWL_STYLE) & LBS_NOINTEGRALHEIGHT) !=
+            0) {
+        return;
+    }
+    RECT actual{};
+    GetWindowRect(entry.hwnd, &actual);
+    entry.bounds.height = static_cast<double>(actual.bottom - actual.top) *
+                          1440.0 / static_cast<double>(dpi_y_);
 }
 
 void Win32Host::place_fit_form(Entry& form) {
@@ -1258,6 +1375,28 @@ void Win32Host::place_fit_form(Entry& form) {
             }
         }
     }
+}
+
+bool Win32Host::draw_item(const void* draw_item_struct) {
+    const auto& item = *static_cast<const DRAWITEMSTRUCT*>(draw_item_struct);
+    if (item.CtlType == ODT_LISTBOX) {
+        const auto id = static_cast<WindowId>(reinterpret_cast<std::uintptr_t>(
+            GetPropW(item.hwndItem, kIdProperty)));
+        const auto* entry = find(id);
+        return entry != nullptr && entry->check_list &&
+               Win32Support::draw_check_item(*entry, item);
+    }
+    return draw_button(draw_item_struct);
+}
+
+void Win32Host::set_list_checks(const WindowId window,
+                                const std::vector<bool>& checks) {
+    auto* entry = find(window);
+    if (entry == nullptr || !entry->check_list || entry->hwnd == nullptr) {
+        return;
+    }
+    entry->checks = checks;
+    InvalidateRect(entry->hwnd, nullptr, TRUE);
 }
 
 bool Win32Host::draw_button(const void* draw_item_struct) {
@@ -1984,6 +2123,9 @@ void Win32Host::set_font(const WindowId window, const FontSpec& font) {
         DeleteObject(entry->font);
     }
     entry->font = created;
+    if (entry->check_list) {
+        Win32Support::fit_check_items(*entry, created);
+    }
     entry->font_spec = font;
     entry->font_dpi = dpi_y_;
     InvalidateRect(entry->hwnd, nullptr, TRUE);

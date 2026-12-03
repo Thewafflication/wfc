@@ -59,6 +59,8 @@ public:
     void set_mouse_pointer(WindowId window, long pointer,
                            long picture) override;
     void set_mnemonic(WindowId window, bool mnemonic) override;
+    void set_list_checks(WindowId window,
+                         const std::vector<bool>& checks) override;
     void set_edit_options(WindowId window, const EditOptions& options) override;
     void set_edit_selection(WindowId window, long start, long length) override;
     [[nodiscard]] std::optional<std::pair<long, long>> edit_selection(
@@ -197,6 +199,7 @@ private:
     // Sizes and places a form (and the controls placed inside it) in full-
     // screen mode.
     void place_fit_form(Entry& form);
+    void integral_height(Entry& entry) const;
     // The topmost visible Image (a lightweight control with no window of its
     // own) under a point of the surface `owner`, with the point's offset from
     // the Image's corner in `origin_x` and `origin_y`; kNoWindow if none.
@@ -205,6 +208,8 @@ private:
                                           double& origin_y) const;
     // Draws a colored push button (WM_DRAWITEM); false for any other.
     bool draw_button(const void* draw_item_struct);
+    // Owner-drawn items: graphical buttons and check-box list items.
+    bool draw_item(const void* draw_item_struct);
     // Whether a click on the control raises Click (buttons raise their own).
     [[nodiscard]] bool takes_click(WindowId window) const;
     // Mouse state for Click and DblClick of controls that have no click of

@@ -244,6 +244,58 @@ int main() {
         host.release_picture(picture);
     }
 
+    {
+        // A ListBox with check boxes (REQ-0122): a press on an item's box,
+        // or on the current item, toggles it ("UserCheck"); a press on the
+        // text of another item only selects it. IntegralHeight False keeps
+        // the height.
+        const WindowId checks = host.create_window("ListBox:c", form);
+        const WindowId loose = host.create_window("ListBox:n", form);
+        host.set_bounds(checks, Rect{3000, 100, 2000, 1500});
+        host.set_bounds(loose, Rect{3000, 1700, 2000, 1003});
+        host.set_visible(checks, true);
+        host.set_items(checks, {"zero", "one", "two"});
+        host.set_list_checks(checks, {false, true, false});
+        HWND__* const checks_handle = host.handle_of(checks);
+        const auto item_height = static_cast<int>(
+            SendMessageW(checks_handle, LB_GETITEMHEIGHT, 0, 0));
+        expect(item_height > 0 && (GetWindowLongPtrW(checks_handle, GWL_STYLE) &
+                                   LBS_OWNERDRAWFIXED) != 0,
+               "a check-box list is drawn by the host");
+        expect((GetWindowLongPtrW(host.handle_of(loose), GWL_STYLE) &
+                LBS_NOINTEGRALHEIGHT) != 0 &&
+                   std::abs(host.bounds(loose).height - 1003.0) < 1.0,
+               "IntegralHeight False keeps the height");
+        expect(host.bounds(checks).height <= 1500.0,
+               "IntegralHeight shrinks the list to whole items");
+        while (host.next_event(false)) {
+        }
+        const auto press = [&](const int x, const int item) {
+            const LPARAM at = MAKELPARAM(x, item * item_height + 2);
+            SendMessageW(checks_handle, WM_LBUTTONDOWN, MK_LBUTTON, at);
+            SendMessageW(checks_handle, WM_LBUTTONUP, 0, at);
+        };
+        press(3, 0);
+        expect(wait_for(host, "UserCheck", event) && event.window == checks &&
+                   std::get<long>(event.arguments[0]) == 0,
+               "a press on the box toggles the item");
+        while (host.next_event(false)) {
+        }
+        SendMessageW(checks_handle, LB_SETCURSEL, 0, 0);
+        press(item_height * 4, 2);
+        bool toggled = false;
+        while (const auto next = host.next_event(false)) {
+            toggled = toggled || next->name == "UserCheck";
+        }
+        expect(!toggled, "a press on another item's text only selects it");
+        press(item_height * 4, 2);
+        expect(wait_for(host, "UserCheck", event) &&
+                   std::get<long>(event.arguments[0]) == 2,
+               "a press on the current item's text toggles it");
+        host.destroy_window(loose);
+        host.destroy_window(checks);
+    }
+
     host.set_items(list, {"a", "b", "c"});
     host.set_selection(list, 1);
     expect(host.selection(list) == 1, "list selection round trip");

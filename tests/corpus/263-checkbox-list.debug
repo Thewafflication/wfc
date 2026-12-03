@@ -1,0 +1,14 @@
+start | idx=0 sel=000 count=0
+ItemCheck(1,1,1)
+Click(1)
+code-check-1 | idx=1 sel=010 count=1
+code-check-1-again | idx=1 sel=010 count=1
+ItemCheck(1,0,1)
+Click(1)
+code-uncheck-1 | idx=1 sel=000 count=0
+Click(2)
+listindex-2 | idx=2 sel=000 count=0
+Click(2)
+ItemCheck(2,1,2)
+space | idx=2 sel=001 count=1
+clear | idx=-1 sel= count=0

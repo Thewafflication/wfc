@@ -1149,6 +1149,33 @@ struct FormSupport {
     }
 
     // Pushes the list items and selection to the host.
+    // A ListBox with check boxes (Style = 1): its checks are Selected,
+    // apart from ListIndex, as with MultiSelect.
+    [[nodiscard]] static bool checked_list(const ControlObject& list) {
+        return list.class_key == "listbox" && number_of(list, "style") == 1.0;
+    }
+
+    // Checks or clears item `at` of a check-box list, as VB6 does (measured,
+    // REQ-0122): the item becomes current, then ItemCheck, then (from code)
+    // Click. Nothing happens when the check does not change.
+    [[nodiscard]] static bool set_check(Interpreter& in, ControlObject& list,
+                                        const std::size_t at, const bool value,
+                                        const bool from_code) {
+        if (at >= list.chosen.size() || list.chosen[at] == value) {
+            return true;
+        }
+        list.chosen[at] = value;
+        list.list_index = static_cast<long>(at);
+        sync_list(in, list);
+        if (!raise_table_event(in, list, "ItemCheck",
+                               {ui::EventArgument{static_cast<long>(at)}},
+                               in.offset_)) {
+            return false;
+        }
+        return !from_code ||
+               raise_table_event(in, list, "Click", {}, in.offset_);
+    }
+
     static void sync_list(Interpreter& in, ControlObject& list) {
         if (list.window == ui::kNoWindow) {
             return;
@@ -1157,6 +1184,9 @@ struct FormSupport {
         host.set_items(list.window,
                        list.display.empty() ? list.items : list.display);
         host.set_selection(list.window, list.list_index);
+        if (checked_list(list)) {
+            host.set_list_checks(list.window, list.chosen);
+        }
         if (list.class_key == "combobox") {
             // Resetting the items clears a combo box's edit text.
             const auto text = list.values.find("text");
@@ -1255,7 +1285,7 @@ struct FormSupport {
         if (member == "selected") {
             return indexed([&](const std::size_t at) {
                 const bool picked =
-                    flag_of(self, "multiselect")
+                    flag_of(self, "multiselect") || checked_list(self)
                         ? self.chosen[at] != false
                         : static_cast<long>(at) == self.list_index;
                 return Value{picked};
@@ -1267,8 +1297,9 @@ struct FormSupport {
                 count += self.chosen[i] ? 1 : 0;
             }
             result = Value{static_cast<Int16>(
-                flag_of(self, "multiselect") ? count
-                                             : (self.list_index >= 0 ? 1 : 0))};
+                flag_of(self, "multiselect") || checked_list(self)
+                    ? count
+                    : (self.list_index >= 0 ? 1 : 0))};
             return true;
         }
         if (member == "text" && self.class_key == "listbox") {
@@ -1325,6 +1356,17 @@ struct FormSupport {
         if (member == "itemdata") {
             if (const auto at = position()) {
                 self.item_data[*at] = whole_value(value).value_or(0);
+            }
+            return true;
+        }
+        if (member == "selected" && checked_list(self)) {
+            if (const auto at = position()) {
+                const bool wanted = std::get_if<bool>(&value) != nullptr
+                                        ? std::get<bool>(value)
+                                        : as_double(value) != 0.0;
+                if (!set_check(in, self, *at, wanted, true)) {
+                    failure = reported();
+                }
             }
             return true;
         }
@@ -1401,6 +1443,9 @@ struct FormSupport {
                                false);
             if (self.list_index >= static_cast<long>(at)) {
                 ++self.list_index;
+            }
+            if (self.list_index < 0 && checked_list(self)) {
+                self.list_index = 0;  // a check-box list has a current item
             }
             self.new_index = static_cast<long>(at);
             sync_list(in, self);
@@ -3385,6 +3430,19 @@ struct FormSupport {
             return "TextBox:" + std::to_string(static_cast<int>(
                                     number_of(object, "scrollbars")));
         }
+        if (object.class_key == "listbox") {
+            // Check boxes and IntegralHeight are fixed when it is made.
+            std::string flags;
+            if (checked_list(object)) {
+                flags += 'c';
+            }
+            if (!flag_of(object, "integralheight")) {
+                flags += 'n';
+            }
+            if (!flags.empty()) {
+                return "ListBox:" + flags;
+            }
+        }
         if (object.class_key == "dtpicker") {
             // The check box and the arrows are fixed when the window is made.
             return std::string("DTPicker:") +
@@ -3685,6 +3743,17 @@ struct FormSupport {
         }
         if (takes_host_font(object) && has_font_values(object)) {
             host.set_font(object.window, font_of(object));
+        }
+        if (!object.is_form && flag_of(object, "integralheight") &&
+            (object.class_key == "listbox" ||
+             object.class_key == "filelistbox" ||
+             object.class_key == "dirlistbox")) {
+            // IntegralHeight: the list is as tall as its whole items (with
+            // its font), as VB6 reports it.
+            const double height = host.bounds(object.window).height;
+            if (height > 0.0 && height != number_of("height")) {
+                object.values["height"] = Value{static_cast<float>(height)};
+            }
         }
         if (object.class_key == "label" &&
             object.values.contains("alignment")) {
@@ -5024,6 +5093,23 @@ struct FormSupport {
             }
             return true;
         }
+        if (name == "usercheck") {
+            // The user toggled a check-box list item.
+            if (checked_list(*source) && !event.arguments.empty()) {
+                const long index = std::get<long>(event.arguments[0]);
+                if (index >= 0 &&
+                    static_cast<std::size_t>(index) < source->chosen.size()) {
+                    if (!focus_control(in, *form, source->name, source->index,
+                                       in.offset_)) {
+                        return false;
+                    }
+                    const auto at = static_cast<std::size_t>(index);
+                    return set_check(in, *source, at, !source->chosen[at],
+                                     false);
+                }
+            }
+            return true;
+        }
         if (name == "userselect") {
             if (source->is_list() && !event.arguments.empty()) {
                 const long index = std::get<long>(event.arguments[0]);
@@ -5033,7 +5119,8 @@ struct FormSupport {
                                        in.offset_)) {
                         return false;
                     }
-                    if (flag_of(*source, "multiselect")) {
+                    if (flag_of(*source, "multiselect") &&
+                        !checked_list(*source)) {
                         source->chosen[static_cast<std::size_t>(index)] =
                             !source->chosen[static_cast<std::size_t>(index)];
                     }
@@ -5192,7 +5279,18 @@ struct FormSupport {
                                    ? whole_value(arguments[1]).value_or(0)
                                    : 0;
             bool handled = false;
-            if (code != 0 && state.headless == nullptr && !source->is_form &&
+            if (code == 32 && shift == 0 && checked_list(*source) &&
+                source->list_index >= 0) {
+                // Space toggles the current item: Click, then ItemCheck.
+                handled = true;
+                const auto at = static_cast<std::size_t>(source->list_index);
+                if (!raise_table_event(in, *source, "Click", {}, in.offset_) ||
+                    !set_check(in, *source, at, !source->chosen[at], false)) {
+                    return false;
+                }
+            }
+            if (!handled && code != 0 && state.headless == nullptr &&
+                !source->is_form &&
                 !host_typing(in, *source, code, shift, 0, handled)) {
                 return false;
             }

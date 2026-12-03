@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0122` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (the ListBox and ComboBox lines); corpus 263 (`263-checkbox-list`: `Style` = check boxes, `Selected`, `ItemCheck` and `Click` in the order a VB6-compiled probe showed); `TC-MP0004-win32-host` (a press on an item's box or on the current item toggles it; `IntegralHeight`). `IntegralHeight` sizes to whole items of the list's font, so the Height read back depends on the machine's fonts.
 
 Mutate empty and populated lists at all indices; test duplicates, sorting and NewIndex, item data, selection modes, keyboard/mouse range selection, checked items, top index, columns, every combo style, text editing, events, limits, and invalid indices.
 

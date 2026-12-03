@@ -346,6 +346,13 @@ public:
         static_cast<void>(pointer);
         static_cast<void>(picture);
     }
+    // The check marks of a ListBox with check boxes (Style = 1), one per
+    // item. Its user toggles a check with a "UserCheck" event (the item).
+    virtual void set_list_checks(WindowId window,
+                                 const std::vector<bool>& checks) {
+        static_cast<void>(window);
+        static_cast<void>(checks);
+    }
     virtual void set_mnemonic(WindowId window, bool mnemonic) {
         static_cast<void>(window);
         static_cast<void>(mnemonic);

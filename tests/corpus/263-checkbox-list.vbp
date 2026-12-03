@@ -1,0 +1,4 @@
+Type=Exe
+Form=263-checkbox-list.frm
+Startup="Form1"
+WfcUiScript=263-checkbox-list.ui
