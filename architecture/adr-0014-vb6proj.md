@@ -193,12 +193,22 @@ drives the window through a wfc UI script on a copy of the fixtures
 (extract and replace give `Form1.frx` back byte for byte; add then remove
 gives `Sample.vbp` back).
 
+Later (2026-12-02):
+
+- `remove` also takes the member's line out of the `.vbw` beside the
+  project, and says so when `Startup` still names the form it removed
+  (vb6proj does not guess the new startup object). `check` reports a
+  `Startup` that names no form of the project.
+- `add` puts the first member of a kind where VB6 does: after the lines of
+  the kinds before it (Type, references, controls, forms, modules,
+  classes, ...), so removing a member and adding it again gives the same
+  `.vbp` (`member-remove.steps`).
+- The forms program shows a picture property's image under the list.
+
 ## Left
 
-- `.vbw` entries of added or removed members (VB6 rewrites the file itself).
-- `Startup` naming a form that `remove` took away is left as it was.
-- The forms program: a file dialog (it takes typed paths), and showing a
-  picture record as a picture.
+- `.vbw` entries of added members (VB6 writes them when it saves).
+- The forms program: a file dialog (it takes typed paths).
 - `.dca` (designer cache) and the contents of `.dsx` records are shown as
   bytes only; their layouts are not documented.
 - `--json` output, if scripts need it.

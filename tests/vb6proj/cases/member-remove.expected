@@ -1,0 +1,12 @@
+Starts.vbp: removed Form=Form1.frm; its line in Starts.vbw; Startup still names Form1, set it again
+Starts.vbp:
+  problem: Startup names Form1, which is not a form of the project
+  1 problem(s)
+Starts.vbw: Visual Basic workspace (the IDE's windows)
+  Module1             code window 44,44-686,364 (closed)
+Starts.vbp: added Form=Form1.frm
+Starts.vbp:
+  no problems
+same Starts.vbp
+Starts.vbp: removed Module=Module1; Module1.bas; its line in Starts.vbw
+Starts.vbw: Visual Basic workspace (the IDE's windows)

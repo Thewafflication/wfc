@@ -1555,6 +1555,14 @@ Private Function ValueOfLine(ByVal text As String) As String
     If equals > 0 Then ValueOfLine = Trim$(Mid$(text, equals + 1))
 End Function
 
+' Where VB6 puts a kind of member line in a project: Type, references,
+' controls, forms, modules, classes, ... Lower comes first.
+Private Function KindRank(ByVal key As String) As Long
+    KindRank = InStr("|type|reference|object|form|module|class|usercontrol|" & _
+        "propertypage|userdocument|designer|relateddoc|resfile32|", _
+        "|" & key & "|")
+End Function
+
 Private Function IsMemberKey(ByVal key As String) As Boolean
     Select Case key
     Case "type", "reference", "object", "form", "module", "class", _
@@ -1613,7 +1621,10 @@ Public Function AddMember(ByVal projectPath As String, _
                 End If
                 last = i
             End If
-            If IsMemberKey(KeyOfLine(lines(i))) Then lastMember = i
+            If IsMemberKey(KeyOfLine(lines(i))) And _
+               KindRank(KeyOfLine(lines(i))) <= KindRank(LCase$(key)) Then
+                lastMember = i
+            End If
         End If
     Next
     If key = "ResFile32" And last >= 0 Then
@@ -1641,7 +1652,8 @@ Public Function RemoveMember(ByVal projectPath As String, _
                              what As String) As String
     Dim text As String, lines() As String, kept() As String
     Dim relative As String, i As Long, count As Long, removed As Long
-    Dim inSection As Boolean, key As String
+    Dim inSection As Boolean, key As String, value As String
+    Dim name As String, file As String, startup As String
     If Not ReadFileText(projectPath, text) Then
         RemoveMember = FileTitle(projectPath) & " cannot be read"
         Exit Function
@@ -1658,7 +1670,12 @@ Public Function RemoveMember(ByVal projectPath As String, _
            LCase$(relative) Then
             removed = removed + 1
             what = "removed " & Replace(lines(i), vbCr, "")
+            value = ValueOfLine(lines(i))
+            If key = "resfile32" Then value = ""
         Else
+            If Not inSection And key = "startup" Then
+                startup = Unquote(ValueOfLine(lines(i)))
+            End If
             kept(count) = lines(i)
             count = count + 1
         End If
@@ -1670,6 +1687,47 @@ Public Function RemoveMember(ByVal projectPath As String, _
     ReDim Preserve kept(0 To count - 1)
     If Not WriteFileText(projectPath, Join(kept, vbLf)) Then
         RemoveMember = FileTitle(projectPath) & " cannot be written"
+        Exit Function
+    End If
+    ' The member's name: "Module1; Module1.bas", or its VB_Name.
+    If Len(value) > 0 Then
+        name = MemberName(value)
+        file = ResolvePath(FolderOf(projectPath), Unquote(MemberFile(value)))
+        If Len(name) = 0 And FileExists(file) Then name = ModuleName(file)
+    End If
+    If Len(name) = 0 Then Exit Function
+    what = what & RemoveWorkspaceEntry(projectPath, name)
+    If LCase$(startup) = LCase$(name) Then
+        what = what & "; Startup still names " & name & ", set it again"
+    End If
+End Function
+
+' Takes a member's window line ("Form1 = 88, 88, ...") out of the
+' workspace file beside a project. Returns what changed, or "".
+Private Function RemoveWorkspaceEntry(ByVal projectPath As String, _
+                                      ByVal name As String) As String
+    Dim path As String, text As String, lines() As String, kept() As String
+    Dim i As Long, count As Long, equals As Long, removed As Long, key As String
+    path = Left$(projectPath, Len(projectPath) - 3) & "vbw"
+    If Not FileExists(path) Then Exit Function
+    If Not ReadFileText(path, text) Then Exit Function
+    lines = Split(text, vbLf)
+    ReDim kept(0 To UBound(lines))
+    For i = 0 To UBound(lines)
+        equals = InStr(lines(i), "=")
+        key = ""
+        If equals > 0 Then key = LCase$(Trim$(Left$(lines(i), equals - 1)))
+        If key = LCase$(name) Then
+            removed = removed + 1
+        Else
+            kept(count) = lines(i)
+            count = count + 1
+        End If
+    Next
+    If removed = 0 Then Exit Function
+    ReDim Preserve kept(0 To count - 1)
+    If WriteFileText(path, Join(kept, vbLf)) Then
+        RemoveWorkspaceEntry = "; its line in " & FileTitle(path)
     End If
 End Function
 

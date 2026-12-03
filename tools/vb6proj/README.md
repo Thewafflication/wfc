@@ -136,6 +136,9 @@ Game.vbp: added Object={831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0; MSCOMCTL.OC
 Game.vbp: added Reference=*\G{420B2830-E718-11CF-893D-00A0C9054228}#1.0#0#C:\Windows\SysWOW64\scrrun.dll#Microsoft Scripting Runtime
 ```
 
+`remove` also takes the member's line out of the `.vbw` beside the
+project, and warns when `Startup` still names the form it removed.
+
 `remove` takes a library by its file (`MSCOMCTL.OCX`) or its GUID. It keeps
 a control library that a form still uses (`Begin MSComctlLib.ListView`).
 
@@ -152,7 +155,8 @@ Type a file in **File** (or give it on the command line) and press
 **Show**: the report is what `vb6proj show` prints, and the list holds what
 can be edited. For a form that is its binary properties: choose one, type a
 file in **With**, and **Extract**, **Replace** or **Clear** it (Replace with
-nothing chosen asks for a property, to add one). For a project it is its
+nothing chosen asks for a property, to add one). A picture shows under the
+list. For a project it is its
 members and libraries: **Add** adds the file in **With**, **Remove** removes
 the one chosen (or the one in **With**), and **Check** checks the project.
 The line at the bottom says what changed, or what went wrong.

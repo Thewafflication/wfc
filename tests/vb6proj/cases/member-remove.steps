@@ -1,0 +1,8 @@
+remove @WORK@/Starts.vbp Form1.frm
+check @WORK@/Starts.vbp
+show @WORK@/Starts.vbw
+add @WORK@/Starts.vbp Form1.frm
+check @WORK@/Starts.vbp
+same Starts.vbp
+remove @WORK@/Starts.vbp Module1.bas
+show @WORK@/Starts.vbw

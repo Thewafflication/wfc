@@ -403,6 +403,7 @@ End Sub
 Public Sub CheckProject(ByVal path As String)
     Dim entries() As KeyEntry, count As Long, i As Long, folder As String
     Dim kind As String, member As String, file As String
+    Dim startup As String, formNames As String, formMissing As Boolean
     problems = 0
     If ExtensionOf(path) <> "vbp" Then
         Emit FileTitle(path) & ": check takes a .vbp"
@@ -422,7 +423,11 @@ Public Sub CheckProject(ByVal path As String)
             file = ResolvePath(folder, member)
             If Not FileExists(file) Then
                 Report kind & " " & member & " is missing"
+                If kind = "form" Then formMissing = True
             Else
+                If kind = "form" Then
+                    formNames = formNames & "|" & LCase$(ModuleName(file)) & "|"
+                End If
                 Select Case ExtensionOf(member)
                 Case "frm", "ctl", "pag", "dob", "dsr"
                     CheckForm file, member
@@ -431,7 +436,21 @@ Public Sub CheckProject(ByVal path As String)
                 End Select
             End If
         End If
+        If LCase$(entries(i).Key) = "startup" And _
+           Len(entries(i).Section) = 0 Then
+            startup = Unquote(entries(i).Value)
+        End If
     Next
+    ' The startup object is Sub Main, none, or one of the project's forms.
+    Select Case LCase$(startup)
+    Case "", "sub main", "(none)"
+    Case Else
+        If Not formMissing And _
+           InStr(formNames, "|" & LCase$(startup) & "|") = 0 Then
+            Report "Startup names " & startup & _
+                ", which is not a form of the project"
+        End If
+    End Select
     If problems = 0 Then
         Emit "  no problems"
     Else

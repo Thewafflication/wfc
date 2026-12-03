@@ -7,8 +7,12 @@ get frmVb6Proj.lstParts list(1)
 get frmVb6Proj.lstParts List(5)
 get frmVb6Proj.cmdClear enabled
 get frmVb6Proj.cmdAdd enabled
+select frmVb6Proj.lstParts 2
+wait 50
+get frmVb6Proj.imgPreview picture
 select frmVb6Proj.lstParts 1
 wait 50
+get frmVb6Proj.imgPreview picture
 set frmVb6Proj.txtWith @WORK@/picture.bmp
 click frmVb6Proj.cmdExtract
 wait 50

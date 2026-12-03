@@ -34,7 +34,7 @@ Begin VB.Form frmVb6Proj
       Width           =   1035
    End
    Begin VB.ListBox lstParts
-      Height          =   4545
+      Height          =   3180
       Left            =   120
       TabIndex        =   5
       Top             =   840
@@ -106,6 +106,13 @@ Begin VB.Form frmVb6Proj
       Top             =   5520
       Width           =   915
    End
+   Begin VB.Image imgPreview
+      BorderStyle     =   1  'Fixed Single
+      Height          =   1335
+      Left            =   120
+      Top             =   4080
+      Width           =   2775
+   End
    Begin VB.Label lblStatus
       Height          =   315
       Left            =   120
@@ -174,7 +181,8 @@ Private Sub Form_Resize()
     txtFile.Width = w - txtFile.Left - 2340
     cmdShow.Left = w - 2280
     cmdCheck.Left = w - 1140
-    lstParts.Height = h - 1815
+    lstParts.Height = h - 3180
+    imgPreview.Top = h - 2280
     txtReport.Width = w - txtReport.Left - 105
     txtReport.Height = h - 1785
     lblWith.Top = h - 810
@@ -276,6 +284,23 @@ End Sub
 
 Private Sub lstParts_Click()
     EnableEdits
+    ShowPreview
+End Sub
+
+' A picture property's image under the list; nothing for anything else.
+Private Sub ShowPreview()
+    Dim temporary As String, what As String
+    Set imgPreview.Picture = LoadPicture()
+    If shownKind <> "form" Or lstParts.ListIndex < 0 Then Exit Sub
+    temporary = Environ$("TEMP") & "\vb6proj-preview.img"
+    If Len(ExtractRecord(shownPath, lstParts.Text, temporary, what)) > 0 Then
+        Exit Sub
+    End If
+    On Error Resume Next
+    If Left$(what, 6) = "image," Then
+        Set imgPreview.Picture = LoadPicture(temporary)
+    End If
+    Kill temporary
 End Sub
 
 ' After an edit: the report again, and what changed.
@@ -308,6 +333,7 @@ Private Sub ShowPath(ByVal path As String)
     Dim refs() As BinaryReference, refCount As Long
     Dim entries() As KeyEntry, count As Long, i As Long, name As String
     lstParts.Clear
+    Set imgPreview.Picture = LoadPicture()
     shownKind = ""
     If Len(path) = 0 Then Exit Sub
     If Not FileExists(path) Then
