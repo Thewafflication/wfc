@@ -1,0 +1,7 @@
+FileTitle get  0 
+FileTitle let 383  Property is read-only now 
+hDC let 383  Property is read-only
+Action get 394  Property is write-only 
+Action let 0 380  Invalid property value
+Color Long Orientation Long MaxFileSize Integer FontSize Single 0 
+late FileTitle let 383  Property is read-only now 

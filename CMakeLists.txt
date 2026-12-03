@@ -645,6 +645,22 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
     PROPERTIES LABELS "unit;mp-0010;comctl"
   )
 
+  set(
+    wfc_comdlg32_tables
+    "${CMAKE_CURRENT_SOURCE_DIR}/lib/wfc-comdlg32/src/comdlg32_tables.cpp"
+  )
+  add_test(
+    NAME TC-MP0010-comdlg32-tables-current
+    COMMAND
+      "${CMAKE_COMMAND}"
+      "-DEVIDENCE=${wfc_evidence}/comdlg32-1.2-type-library.json"
+      "-DTABLES=${wfc_comdlg32_tables}" -P "${wfc_ui_check}"
+  )
+  set_tests_properties(
+    TC-MP0010-comdlg32-tables-current
+    PROPERTIES LABELS "unit;mp-0010;comdlg32"
+  )
+
   # The VBA surface probe (tests/corpus/255-vba-surface.bas) is generated
   # from the VBA type library.
   add_test(

@@ -147,6 +147,14 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   list (`ByVal 0&` for an `As Any` parameter), in both engines.
   `REQ-0095`, `REQ-0096`, `REQ-0098` are `Implemented` with their known
   differences recorded.
+- **WP-2, CommonDialog (2026-12-02):** `wfc-comdlg32` `492d54d` generates its
+  member table from `comdlg32-1.2-type-library.json` (the hand-written one had
+  made-up dispatch ids and lacked `_Action` and the `FileTitle`/`hDC` Let
+  entries); `TC-MP0010-comdlg32-tables-current` checks it. Measured with VB6
+  and fixed (corpus 258): `FileTitle =` and `hDC =` raise 383, reading `Action`
+  394, `Action = 0` 380, and `CommonDialog.Object` is the control (it was
+  Nothing). Left as a known difference: `hDC` reads 0 where VB6 gives a
+  device context. `wfc-comdlg32` `REQ-0002` is `Implemented`. WP-2 is done.
 
 ## Requirement Rows
 

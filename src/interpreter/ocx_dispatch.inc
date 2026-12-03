@@ -100,6 +100,18 @@ bool ocx_get(Interpreter& in, ControlObject& self, const std::string& member,
              std::vector<CallArgument>& arguments, Value& result,
              NativeFailure& failure) {
     if (self.class_key == "commondialog") {
+        if (member == "object") {
+            // The control itself: its own members, without the extender's.
+            if (const auto holder = self.self.lock()) {
+                result = Value{ObjectInstance{holder}};
+            }
+            return true;
+        }
+        if (member == "action" || member == "_action") {
+            // Measured with VB6: Action can only be set.
+            failure = NativeFailure{394, "Property is write-only"};
+            return true;
+        }
         if (member == "showprinter") {
             result = Value{Empty{}};
             static_cast<void>(show_printer_dialog(in, self, failure));
@@ -133,13 +145,23 @@ bool ocx_get(Interpreter& in, ControlObject& self, const std::string& member,
 bool ocx_put(Interpreter& in, ControlObject& self, const std::string& member,
              std::vector<CallArgument>& arguments, const Value& value,
              NativeFailure& failure) {
-    if (self.class_key == "commondialog" && member == "action") {
+    if (self.class_key == "commondialog" &&
+        (member == "filetitle" || member == "hdc")) {
+        // The type library lists a Let for both; the control refuses it
+        // (measured with VB6).
+        failure = NativeFailure{383, "Property is read-only"};
+        return true;
+    }
+    if (self.class_key == "commondialog" &&
+        (member == "action" || member == "_action")) {
         static const char* const kActions[] = {"",          "showopen",
                                                "showsave",  "showcolor",
                                                "showfont",  "showprinter",
                                                "showhelp"};
         const long action = static_cast<long>(as_double(value));
-        if (action == 5) {
+        if (action < 1 || action > 6) {
+            failure = NativeFailure{380, "Invalid property value"};
+        } else if (action == 5) {
             static_cast<void>(show_printer_dialog(in, self, failure));
         } else if (action >= 1 && action <= 6) {
             static_cast<void>(show_dialog(in, self, kActions[action], failure));
