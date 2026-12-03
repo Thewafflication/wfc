@@ -265,7 +265,10 @@ enum class Service : int {
     stop_statement = 123,  // ()
     // `Debug.Assert` found its condition False: breaks under a debugger.
     assertion_failed = 124,  // ()
-    count = 125,
+    // `Err.Number = n` and the other properties of Err (field 0 Number,
+    // 1 Source, 2 Description, 3 HelpFile, 4 HelpContext).
+    error_assign = 125,  // (field, number, text)
+    count = 126,
 };
 
 struct Instruction final {

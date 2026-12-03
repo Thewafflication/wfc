@@ -1189,6 +1189,30 @@ std::int32_t error_help_context() {
     return g_error.help_context;
 }
 
+// `Err.Number = n` and the others. Setting Number forgets the description,
+// as in the shared runtime.
+void error_assign(const std::int32_t field, const std::int32_t number,
+                  const RtString* text) {
+    switch (field) {
+        case 0:
+            g_error.number = number;
+            g_error.description.clear();
+            break;
+        case 1:
+            g_error.source = std::string(view_of(text));
+            break;
+        case 2:
+            g_error.description = std::string(view_of(text));
+            break;
+        case 3:
+            g_error.help_file = std::string(view_of(text));
+            break;
+        default:
+            g_error.help_context = number;
+            break;
+    }
+}
+
 // Err.Raise number[, source[, description]]
 void error_raise(const std::int32_t number, const RtString* source,
                  const RtString* description) {
@@ -2510,13 +2534,21 @@ RtString* string_from_array(const RtArray* array) {
 // `Join(words, " ")`, `v = a`: a one-dimensional array as the array a Variant
 // holds (element kinds as for array_from_variant).
 RtVariant* array_to_variant(const RtArray* array, const std::int32_t type) {
-    if (array == nullptr || array->dims != 1 || array->kind == 3) {
+    if (array == nullptr || array->dims < 1 || array->dims > 3 ||
+        array->kind == 3) {
         raise_error(13);
         return nullptr;
     }
     // An array of objects stays an array of objects.
     wfc::detail::ArrayValue held{};
     held.lower_bound = array->bounds[0].lower;
+    if (array->dims > 1) {
+        // Both keep the elements in row-major order.
+        for (std::int32_t d = 0; d < array->dims; ++d) {
+            held.dimensions.emplace_back(array->bounds[d].lower,
+                                         array->bounds[d].upper);
+        }
+    }
     // The element type, so the runtime sees a Byte array as one.
     held.is_variant_element = array->kind == 4;
     held.is_object_element = array->kind == 5;
@@ -3176,6 +3208,7 @@ int run_native_image(const NativeImage& image, std::string& error,
         address_of(&variant_nothing),
         address_of(&stop_statement),
         address_of(&assertion_failed),
+        address_of(&error_assign),
     };
     std::memcpy(memory, table, sizeof(table));
     DWORD previous = 0;

@@ -1849,7 +1849,43 @@ private:
             builder_->runtime(Service::error_help_context, {}, result.operand);
             return result;
         }
+        if (member == "lastdllerror") {
+            // Declare calls run in the shared runtime, which keeps the error.
+            std::vector<EngineArgument> list;
+            list.push_back(EngineArgument{nullptr, 'i', std::nullopt});
+            const auto outputs = emit_engine_statement(
+                "wfcarg0 = Err.LastDllError", list, expression.at);
+            result.type = VbType::variant;
+            result.operand = outputs[0];
+            return result;
+        }
         fail("Err." + member + " is not compiled yet", expression.at);
+    }
+
+    // `Err.Number = n`, `Err.Source = s` and the other properties.
+    void lower_err_assignment(const Stmt& statement) {
+        const std::string member = statement.target->text.substr(4);
+        static const char* const fields[] = {"number", "source", "description",
+                                             "helpfile", "helpcontext"};
+        int field = -1;
+        for (int i = 0; i < 5; ++i) {
+            if (member == fields[i]) {
+                field = i;
+            }
+        }
+        if (field < 0) {
+            fail("Err." + member + " cannot be assigned", statement.at);
+        }
+        const auto value = lower_expression(*statement.expr);
+        Operand number = ir::immediate(0);
+        Operand text = ir::immediate(0);
+        if (field == 0 || field == 4) {
+            number = to_long(value, statement.at).operand;
+        } else {
+            text = to_string_value(value, statement.at).operand;
+        }
+        builder_->runtime(Service::error_assign,
+                          {ir::immediate(field), number, text});
     }
 
     // `Err.Clear` and `Err.Raise number [, source [, description]]`.
@@ -2412,6 +2448,24 @@ private:
     }
 
     void lower_assignment(const Stmt& statement) {
+        if (statement.target && statement.target->kind == ExprKind::name &&
+            statement.target->text.rfind("err.", 0) == 0) {
+            lower_err_assignment(statement);
+            return;
+        }
+        if (!statement.target && statement.items.empty() &&
+            (statement.text == "date" || statement.text == "time" ||
+             statement.text == "calendar") &&
+            !has_variable(statement.text)) {
+            // `Date = x`, `Time = x` (the system clock) and `Calendar = x`
+            // belong to the shared runtime.
+            std::vector<EngineArgument> list;
+            list.push_back(
+                EngineArgument{statement.expr.get(), 'i', std::nullopt});
+            static_cast<void>(emit_engine_statement(
+                statement.text + " = wfcarg0", list, statement.at));
+            return;
+        }
         if (!locals_.contains(statement.text) &&
             !globals_.contains(statement.text) &&
             !fields_.contains(statement.text) &&

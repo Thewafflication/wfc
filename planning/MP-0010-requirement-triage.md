@@ -122,7 +122,18 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   empty first argument, and `Date = x` / `Time = x` assigned a variable
   instead of setting the clock (13 for a bad value, 70 when refused, as
   VB6). Not fixed: `Calendar = vbCalHijri` (stored, but Format ignores it)
-  and `Calendar = 5` (VB6 raises 5). Native gaps follow in the next step.
+  and `Calendar = 5` (VB6 raises 5).
+- **WP-2, VBA in the native compiler (2026-12-02):**
+  `tests/native/88-vba-surface.bas` (generated with the corpus probe) runs
+  the same uses natively and matches the interpreter;
+  `tests/native/89-vba-statements.bas` checks the values. Fixed: `Reset`,
+  `Date = x`, `Time = x` and `Calendar = x` (now run by the shared runtime),
+  assignment to `Err.Number`, `Source`, `Description`, `HelpFile` and
+  `HelpContext` (a new runtime service, `error_assign`), `Err.LastDllError`,
+  and a multi-dimensional array passed to `IsArray`, `TypeName`, `VarType`
+  or copied into a Variant (error 13 before). `REQ-0069`-`REQ-0094` are
+  `Implemented`; `REQ-0074` records the `Calendar` difference and
+  `REQ-0079` the `VarPtr` one.
 
 ## Requirement Rows
 

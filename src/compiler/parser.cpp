@@ -1155,6 +1155,13 @@ private:
         if (starts_pds_statement(word)) {
             return pds_statement();
         }
+        if (word == "reset" && (ahead(1).kind == TokenKind::end_of_statement ||
+                                ahead(1).kind == TokenKind::end_of_file)) {
+            auto result = make(StmtKind::engine);
+            advance();
+            result->text = "Reset";
+            return result;
+        }
         if (word == "beep") {
             auto result = make(StmtKind::engine);
             advance();

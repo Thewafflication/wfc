@@ -1494,6 +1494,39 @@ static int32_t error_help_context(void) {
     return g_help_context;
 }
 
+/* Err.Number = n and the others (field 0 Number, 1 Source, 2 Description,
+   3 HelpFile, 4 HelpContext). */
+static void error_assign(int32_t field, int32_t number, const RtString* text) {
+    char* target = NULL;
+    switch (field) {
+        case 0:
+            g_error_number = number;
+            g_error_description[0] = '\0';
+            return;
+        case 1:
+            target = g_error_source;
+            break;
+        case 2:
+            target = g_error_description;
+            break;
+        case 3:
+            target = g_help_file;
+            break;
+        default:
+            g_help_context = number;
+            return;
+    }
+    {
+        size_t n = (size_t)length_of(text) < TEXT_MAX - 1U
+                       ? (size_t)length_of(text)
+                       : TEXT_MAX - 1U;
+        if (n != 0U) {
+            memcpy(target, text->data, n);
+        }
+        target[n] = '\0';
+    }
+}
+
 static void error_raise(int32_t number, const RtString* source,
                         const RtString* description) {
     raise_error(number);
@@ -1544,7 +1577,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 125
+#define SERVICE_COUNT 126
 
 static void* g_table[SERVICE_COUNT];
 
@@ -3605,6 +3638,7 @@ static void fill_table(void) {
     g_table[117] = (void*)error_help_context;
     g_table[123] = (void*)end_program;      /* Stop: no debugger here */
     g_table[124] = (void*)assertion_failed; /* Debug.Assert: nothing */
+    g_table[125] = (void*)error_assign;
 }
 
 /* ----- Finding and loading the program
