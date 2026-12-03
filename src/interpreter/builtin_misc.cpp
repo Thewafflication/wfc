@@ -829,11 +829,19 @@ std::optional<Value> Interpreter::evaluate_misc_function(
             static_cast<int>(whole_value(arguments[0]).value_or(0)));
     }
     if (name == "wfcsys" || name == "wfcsysfont") {
-        // Screen metrics for the built-in Screen class.
-        if (!arity(1, 1)) {
+        // Screen metrics for the built-in Screen class; WfcSys(100, pointer)
+        // applies Screen.MousePointer and returns it.
+        if (!arity(1, name == "wfcsys" ? 2 : 1)) {
             return std::nullopt;
         }
         const auto index = whole_value(arguments[0]).value_or(0);
+        if (arguments.size() == 2U) {
+            const auto pointer = whole_value(arguments[1]).value_or(0);
+            if (index == 100 && execute_) {
+                form_screen_pointer(pointer);
+            }
+            return Value{static_cast<Int16>(pointer)};
+        }
         if (name == "wfcsysfont") {
             return Value{system_font_name(index)};
         }

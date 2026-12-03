@@ -2051,10 +2051,16 @@ bool Win32Host::apply_cursor(HWND__* hwnd) {
     const auto id = static_cast<WindowId>(
         reinterpret_cast<std::uintptr_t>(GetPropW(hwnd, kIdProperty)));
     const auto* entry = find(id);
-    if (entry == nullptr || entry->mouse_pointer == 0) {
+    if (entry == nullptr) {
         return false;
     }
-    if (entry->mouse_pointer == 99) {
+    // Screen.MousePointer, while not 0, is shown over every window.
+    const long pointer =
+        screen_pointer_ != 0 ? screen_pointer_ : entry->mouse_pointer;
+    if (pointer == 0) {
+        return false;
+    }
+    if (pointer == 99) {
         const auto found = pictures_.find(entry->mouse_icon);
         if (found == pictures_.end()) {
             return false;
@@ -2075,12 +2081,31 @@ bool Win32Host::apply_cursor(HWND__* hwnd) {
     static constexpr WORD kCursors[] = {32512, 32515, 32513, 32641, 32646,
                                         32643, 32645, 32642, 32644, 32516,
                                         32514, 32648, 32650, 32651, 32646};
-    if (entry->mouse_pointer < 1 || entry->mouse_pointer > 15) {
+    if (pointer < 1 || pointer > 15) {
         return false;
     }
-    SetCursor(LoadCursorW(
-        nullptr, MAKEINTRESOURCEW(kCursors[entry->mouse_pointer - 1])));
+    SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(kCursors[pointer - 1])));
     return true;
+}
+
+void Win32Host::set_screen_pointer(const long pointer) {
+    if (screen_pointer_ == pointer) {
+        return;
+    }
+    screen_pointer_ = pointer;
+    // At once, as in VB6: a program shows the hourglass and then works
+    // without waiting for input, so no WM_SETCURSOR would come.
+    POINT at{};
+    GetCursorPos(&at);
+    const HWND under = WindowFromPoint(at);
+    if (under == nullptr ||
+        GetWindowThreadProcessId(under, nullptr) != GetCurrentThreadId()) {
+        return;
+    }
+    const auto hit = static_cast<WORD>(
+        SendMessageW(under, WM_NCHITTEST, 0, MAKELPARAM(at.x, at.y)));
+    SendMessageW(under, WM_SETCURSOR, reinterpret_cast<WPARAM>(under),
+                 MAKELPARAM(hit, WM_MOUSEMOVE));
 }
 
 void Win32Host::set_z_order(const WindowId window, const bool front) {

@@ -8220,6 +8220,12 @@ bool Interpreter::form_screen_metric(const long index, long& value) {
     return FormSupport::runtime(*this).host->screen_metric(index, value);
 }
 
+void Interpreter::form_screen_pointer(const long pointer) {
+    if (forms_ && forms_->host) {
+        forms_->host->set_screen_pointer(pointer);
+    }
+}
+
 Value Interpreter::form_active(const int what) {
     if (!forms_) {
         return Value{Nothing{}};

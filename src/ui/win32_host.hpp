@@ -61,6 +61,7 @@ public:
     void set_mnemonic(WindowId window, bool mnemonic) override;
     void set_z_order(WindowId window, bool front) override;
     void set_menu_window_list(WindowId menu, bool list) override;
+    void set_screen_pointer(long pointer) override;
     void set_list_checks(WindowId window,
                          const std::vector<bool>& checks) override;
     void set_edit_options(WindowId window, const EditOptions& options) override;
@@ -180,6 +181,7 @@ private:
     std::deque<UiEvent> queue_;
     WindowId next_id_{1};
     int next_command_{1000};
+    long screen_pointer_{0};  // Screen.MousePointer
     std::uintptr_t wake_timers_[2]{0, 0};
     bool usable_{false};
     long dpi_x_{96};

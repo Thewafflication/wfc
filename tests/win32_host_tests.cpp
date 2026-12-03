@@ -173,6 +173,13 @@ int main() {
                    GetCursor() == LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)),
                "MousePointer 11 shows the hourglass over the control");
         host.set_mouse_pointer(button, 0, 0);
+        host.set_screen_pointer(13);
+        SendMessageW(button_handle, WM_SETCURSOR,
+                     reinterpret_cast<WPARAM>(button_handle),
+                     MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+        expect(GetCursor() == LoadCursorW(nullptr, MAKEINTRESOURCEW(32650)),
+               "Screen.MousePointer 13 shows over a control without one");
+        host.set_screen_pointer(0);
 
         const WindowId label = host.create_window("Label", form);
         host.set_mnemonic(label, false);

@@ -353,6 +353,10 @@ public:
         static_cast<void>(window);
         static_cast<void>(checks);
     }
+    // Screen.MousePointer: while not 0 it is shown over every window.
+    virtual void set_screen_pointer(long pointer) {
+        static_cast<void>(pointer);
+    }
     // A menu's WindowList: on an MDI form, the menu lists its children.
     virtual void set_menu_window_list(WindowId menu, bool list) {
         static_cast<void>(menu);

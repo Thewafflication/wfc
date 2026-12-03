@@ -261,7 +261,7 @@ Public Property Get MousePointer() As Integer
 MousePointer = mPointer
 End Property
 Public Property Let MousePointer(ByVal v As Integer)
-mPointer = v
+mPointer = WfcSys(100, v)
 End Property
 Public Property Get ActiveForm() As Object
 Set ActiveForm = WfcActive(0)
