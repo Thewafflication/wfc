@@ -16,14 +16,18 @@ s = "ab  "
 total = 0
 type = Variant/Integer
 type = String * 4
-$1 = 7
-$2 = {"one", "two", ""}
+$1 = "xyz "
+$2 = "a""b "
+$3 = 7
+$4 = {"one", "two", ""}
 Origin As Point = {X = 0, Y = 0}
 Names As String(1 To 3) = {"one", "two", ""}
 #0  Shapes.Scale () at 03-inspect.bas:29
 29	    For k = 1 To factor
 1: k = 0
-$3 = 3
+$5 = 2
+WFC0009: integer overflow
+$6 = 3
 WFC0015: undeclared variable
 Watchpoint 2: pt.X
 
@@ -57,7 +61,7 @@ Watchpoint 2 deleted because the program has left the procedure in
 which its expression is valid.
 Shapes.Main () at 03-inspect.bas:23
 23	    v = "done"
-$4 = 24
+$7 = 24
 WFC0015: undeclared variable
  24 done
 [Program exited normally]

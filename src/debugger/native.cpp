@@ -1234,23 +1234,56 @@ bool NativeDebugger::execute(const std::string_view statement,
             return false;
         }
     }
-    if (target_address == nullptr || target_type.count > 0 ||
-        target_type.array ||
-        (target_type.builtin != 0x0011 && target_type.builtin != 0x0020 &&
-         target_type.builtin != 0x0074 && target_type.builtin != 0x0041)) {
-        message = "Only a numeric variable or field can be set in native code.";
+    // The conversion an assignment to the variable makes (VB's rounding,
+    // its overflow error).
+    const char* convert = nullptr;
+    if (target_address != nullptr && target_type.count == 0 &&
+        !target_type.array) {
+        if (target_type.string) {
+            convert = "CStr";
+        } else if (target_type.builtin == 0x0011) {
+            convert = "CInt";
+        } else if (target_type.builtin == 0x0020) {
+            convert = "CByte";
+        } else if (target_type.builtin == 0x0074) {
+            convert = "CLng";
+        } else if (target_type.builtin == 0x0041) {
+            convert = "CDbl";
+        }
+    }
+    if (convert == nullptr) {
+        message =
+            "Only a number or String variable or field can be set in "
+            "native code.";
         return false;
     }
     std::string shown;
     bind(slots);
     if (!helper_->debug_evaluate(
-            "CDbl(" + std::string(statement.substr(equals + 1U)) + ")", shown,
-            nullptr, nullptr)) {
+            std::string(convert) + "(" +
+                std::string(statement.substr(equals + 1U)) + ")",
+            shown, nullptr, nullptr)) {
         message = shown;
         return false;
     }
-    const double value = std::stod(shown);
     auto* address = const_cast<std::uint8_t*>(target_address);
+    if (target_type.string) {
+        // The value is shown quoted, its quotes doubled.
+        std::string text;
+        for (std::size_t i = 1; i + 1 < shown.size(); ++i) {
+            text.push_back(shown[i]);
+            if (shown[i] == '"') {
+                ++i;
+            }
+        }
+        if (target_type.fixed_length > 0) {
+            text.resize(static_cast<std::size_t>(target_type.fixed_length),
+                        ' ');
+        }
+        compiler::debug_assign_string(address, text);
+        return true;
+    }
+    const double value = std::stod(shown);
     switch (target_type.builtin) {
         case 0x0011: {
             const auto narrow = static_cast<std::int16_t>(value);

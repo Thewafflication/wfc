@@ -7,11 +7,18 @@ up
 info locals
 whatis v
 whatis s
+set var s = "x" & "yz"
+print s
+set var s = "a""b"
+print s
 print p.X + p.Y
 p Names
 info globals
 down
 display k
+set var factor = 2.5
+print factor
+set var factor = 40000
 set var factor = 3
 print factor
 set var nosuch = 1

@@ -466,8 +466,8 @@ This section lists each landed step and what is left.
   errors break at the failing line (`catch error`: an error is handled when
   a procedure on the stack has `On Error`). Tests:
   `tests/debugger/NN-name.native.gdb` (01, 02, 03: the interpreter's
-  scripts on the compiled program). Differences from the interpreter:
-  `set var` takes numbers only (the listing differences are gone: step 6).
+  scripts on the compiled program). (The differences from the interpreter
+  this step had are gone: steps 6 and 7.)
 - **Native, step 2 (2026-12-02).** Native programs over DAP: a launch
   request with `"native": true` (the VS Code extension's `native` option).
   The protocol keeps its own stream on stdout; while the program runs
@@ -520,6 +520,14 @@ This section lists each landed step and what is left.
   block when it is allocated; and `set var` on a name the program does not
   have gives the evaluator's `WFC0015: undeclared variable`.
   `03-inspect.native.expected` is now the interpreter's transcript.
+- **Native, step 7 (2026-12-03).** `set var` on a String in native code
+  (a fixed-length one is padded or cut), and numbers converted as an
+  assignment converts them: the evaluator runs `CInt`, `CByte`, `CLng`,
+  `CDbl` or `CStr` over the expression, so a native `set var` rounds as
+  VB does and fails with the interpreter's overflow error. The new String
+  is made and the old one released by the native host
+  (`debug_assign_string`). Variants, objects and whole UDTs are still not
+  set in native code.
 
 ## References
 

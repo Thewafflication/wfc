@@ -5,6 +5,7 @@
 // functions and runs it.
 
 #include <string>
+#include <string_view>
 
 #include "native_image.hpp"
 
@@ -40,5 +41,9 @@ public:
     const NativeImage& image, std::string& error,
     const wfc::detail::EngineSetup* setup = nullptr,
     const std::string& code_dll = {}, NativeDebugHook* debug = nullptr);
+
+// Sets a String variable of running native code (`variable` is its handle)
+// to `text`, as an assignment does: a debugger's `set var` (ADR-0013).
+void debug_assign_string(void* variable, std::string_view text);
 
 }  // namespace wfc::compiler

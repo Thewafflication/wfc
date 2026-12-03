@@ -3041,6 +3041,13 @@ template <typename Function>
 
 }  // namespace
 
+void debug_assign_string(void* const variable, const std::string_view text) {
+    auto** const handle = static_cast<RtString**>(variable);
+    RtString* const value = make_string(text);
+    release(*handle);
+    *handle = value;
+}
+
 int run_native_image(const NativeImage& image, std::string& error,
                      const wfc::detail::EngineSetup* setup,
                      const std::string& code_dll, NativeDebugHook* debug) {
