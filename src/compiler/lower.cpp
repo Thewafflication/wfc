@@ -1577,9 +1577,11 @@ private:
                type.record >= 0 || type.object_class >= 0;
     }
 
-    // The variables a debugger shows: the procedure's locals and parameters
-    // (a ByRef one by its address) and a Function's result.
+    // The variables a debugger shows, as the interpreter lists them: a
+    // Function's result, then the parameters (a ByRef one by its address)
+    // and the locals in the order they are declared (their slots).
     void record_debug_locals(ir::Function& function) const {
+        std::vector<ir::DebugLocal> declared;
         const auto add = [&](const std::string& name,
                              const Variable& variable) {
             const auto kind = variable.operand.kind;
@@ -1587,12 +1589,14 @@ private:
                 kind != ir::OperandKind::indirect) {
                 return;
             }
-            const auto type =
+            auto type =
                 debug_type(variable.type, variable.is_array, variable.udt);
+            if (type.string && !type.array) {
+                type.fixed_length = variable.fixed;
+            }
             if (known(type)) {
-                function.locals.push_back({name, variable.operand.value,
-                                           kind == ir::OperandKind::indirect,
-                                           type});
+                declared.push_back({name, variable.operand.value,
+                                    kind == ir::OperandKind::indirect, type});
             }
         };
         if (current_class_ >= 0 && me_.kind == ir::OperandKind::slot &&
@@ -1601,6 +1605,13 @@ private:
             me.object_class = current_class_;
             function.locals.push_back({"Me", me_.value, false, me});
         }
+        if (result_variable_) {
+            add(current_ != nullptr ? current_->spelling : function.name,
+                *result_variable_);
+            function.locals.insert(function.locals.end(), declared.begin(),
+                                   declared.end());
+            declared.clear();
+        }
         for (const auto& [name, variable] : locals_) {
             const auto spelled = spellings_.find(name);
             add(spelled != spellings_.end() && !spelled->second.empty()
@@ -1608,10 +1619,12 @@ private:
                     : name,
                 variable);
         }
-        if (result_variable_) {
-            add(current_ != nullptr ? current_->spelling : function.name,
-                *result_variable_);
-        }
+        std::stable_sort(declared.begin(), declared.end(),
+                         [](const ir::DebugLocal& a, const ir::DebugLocal& b) {
+                             return a.slot < b.slot;
+                         });
+        function.locals.insert(function.locals.end(), declared.begin(),
+                               declared.end());
     }
 
     // The user-defined types (in the order of udts_) and the module-level
@@ -1654,6 +1667,7 @@ private:
             }
             program_.debug_classes.push_back(std::move(record));
         }
+        const auto first_global = program_.debug_globals.size();
         for (const auto& [name, variable] : globals_) {
             if (name.starts_with("wfc") ||
                 variable.operand.kind != ir::OperandKind::global) {
@@ -1671,6 +1685,15 @@ private:
                      variable.operand.value, type});
             }
         }
+        // In the order they are declared (their offsets), as the
+        // interpreter lists them.
+        std::stable_sort(
+            program_.debug_globals.begin() +
+                static_cast<std::ptrdiff_t>(first_global),
+            program_.debug_globals.end(),
+            [](const ir::DebugGlobal& a, const ir::DebugGlobal& b) {
+                return a.index < b.index;
+            });
     }
 
     // ----- Error handling --------------------------------------------------

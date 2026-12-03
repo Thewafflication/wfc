@@ -467,7 +467,7 @@ This section lists each landed step and what is left.
   a procedure on the stack has `On Error`). Tests:
   `tests/debugger/NN-name.native.gdb` (01, 02, 03: the interpreter's
   scripts on the compiled program). Differences from the interpreter:
-  locals are listed alphabetically; `set var` takes numbers only.
+  `set var` takes numbers only (the listing differences are gone: step 6).
 - **Native, step 2 (2026-12-02).** Native programs over DAP: a launch
   request with `"native": true` (the VS Code extension's `native` option).
   The protocol keeps its own stream on stdout; while the program runs
@@ -511,6 +511,15 @@ This section lists each landed step and what is left.
   `Next`, as in the interpreter; a `Do` that tests nothing has one
   instruction of its own line, so it stops there too. The rotated loop
   also takes one branch less per round.
+- **Native, step 6 (2026-12-03).** Native inspection reads as the
+  interpreter's. Locals are listed as the interpreter lists them (a
+  Function's result, then parameters and locals in declaration order:
+  their slots) and globals in declaration order (their offsets); a
+  fixed-length String is `String * n` (the length is on the debug type);
+  an array's type shows its bounds, `String(1 To 3)`, read from the array
+  block when it is allocated; and `set var` on a name the program does not
+  have gives the evaluator's `WFC0015: undeclared variable`.
+  `03-inspect.native.expected` is now the interpreter's transcript.
 
 ## References
 

@@ -102,7 +102,10 @@ private:
                                     std::string_view path,
                                     const std::uint8_t** address,
                                     ir::DebugType* type) const;
-    [[nodiscard]] std::string type_name(const ir::DebugType& type) const;
+    // The type as VB writes it; an array's bounds when its handle (at
+    // `address`) is known, as in `String(1 To 3)`.
+    [[nodiscard]] std::string type_name(
+        const ir::DebugType& type, const std::uint8_t* address = nullptr) const;
     [[nodiscard]] std::string show(const std::uint8_t* address,
                                    const ir::DebugType& type, int depth) const;
     [[nodiscard]] bool expandable(const std::uint8_t* address,

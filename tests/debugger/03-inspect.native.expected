@@ -2,29 +2,29 @@ Breakpoint 1 at 03-inspect.bas:29
 
 Breakpoint 1, Shapes.Scale () at 03-inspect.bas:29
 29	    For k = 1 To factor
+Scale = 0
+pt = {X = 3, Y = 4}
 factor = 2
 k = 0
-pt = {X = 3, Y = 4}
-Scale = 0
 type = Point
 type = Integer
 #1  Shapes.Main () at 03-inspect.bas:22
 22	    total = Scale(p, 2)
 p = {X = 3, Y = 4}
+v = 7
 s = "ab  "
 total = 0
-v = 7
 type = Variant/Integer
-type = String
+type = String * 4
 $1 = 7
 $2 = {"one", "two", ""}
-Names As String() = {"one", "two", ""}
 Origin As Point = {X = 0, Y = 0}
+Names As String(1 To 3) = {"one", "two", ""}
 #0  Shapes.Scale () at 03-inspect.bas:29
 29	    For k = 1 To factor
 1: k = 0
 $3 = 3
-Only a numeric variable or field can be set in native code.
+WFC0015: undeclared variable
 Watchpoint 2: pt.X
 
 Watchpoint 2: pt.X

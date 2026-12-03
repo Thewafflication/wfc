@@ -637,10 +637,13 @@ const NativeDebugger::Slot* NativeDebugger::find_slot(
     return nullptr;
 }
 
-std::string NativeDebugger::type_name(const ir::DebugType& type) const {
+std::string NativeDebugger::type_name(const ir::DebugType& type,
+                                      const std::uint8_t* address) const {
     std::string name;
     if (type.string) {
-        name = "String";
+        name = type.fixed_length > 0
+                   ? "String * " + std::to_string(type.fixed_length)
+                   : "String";
     } else if (type.variant) {
         name = "Variant";
     } else if (type.record >= 0 &&
@@ -671,7 +674,20 @@ std::string NativeDebugger::type_name(const ir::DebugType& type) const {
         }
     }
     if (type.array) {
-        return name + "()";
+        const auto* array =
+            address == nullptr
+                ? nullptr
+                : reinterpret_cast<const ArrayBlock*>(pointer_at(address));
+        if (array == nullptr || array->dims < 1) {
+            return name + "()";
+        }
+        name += "(";
+        for (std::int32_t d = 0; d < (std::min)(array->dims, 3); ++d) {
+            name += (d == 0 ? "" : ", ") +
+                    std::to_string(array->bounds[d].lower) + " To " +
+                    std::to_string(array->bounds[d].upper);
+        }
+        return name + ")";
     }
     return type.count > 0 ? name + "(" + std::to_string(type.count) + ")"
                           : name;
@@ -884,7 +900,7 @@ std::vector<detail::DebugVariable> NativeDebugger::locals(const Frame& frame) {
     for (std::size_t i = 0; i < function.locals.size(); ++i) {
         const auto& slot = slots[i];
         result.push_back({slot.name,
-                          type_name(slot.type),
+                          type_name(slot.type, slot.address),
                           show(slot.address, slot.type, 0),
                           expandable(slot.address, slot.type),
                           {},
@@ -898,7 +914,7 @@ std::vector<detail::DebugVariable> NativeDebugger::globals() {
     for (const auto& global : image_.globals) {
         const auto* address = base_ + global.offset;
         result.push_back({global.name,
-                          type_name(global.type),
+                          type_name(global.type, address),
                           show(address, global.type, 0),
                           expandable(address, global.type),
                           {},
@@ -994,7 +1010,7 @@ std::vector<detail::DebugVariable> NativeDebugger::children(
         for (const auto& field : *fields) {
             const auto* place = origin + field.offset;
             if (out != nullptr) {
-                out->push_back({field.name, type_name(field.type),
+                out->push_back({field.name, type_name(field.type, place),
                                 show(place, field.type, 1),
                                 expandable(place, field.type),
                                 lowered(field.name), "." + field.name});
@@ -1084,7 +1100,7 @@ bool NativeDebugger::evaluate(const std::string_view expression,
             if (found) {
                 shown = show(address, at, 0);
                 if (type != nullptr) {
-                    *type = type_name(at);
+                    *type = type_name(at, address);
                     if (at.variant && at.count == 0 && !at.array) {
                         const auto* box = reinterpret_cast<const VariantBox*>(
                             pointer_at(address));
@@ -1208,8 +1224,18 @@ bool NativeDebugger::execute(const std::string_view statement,
     const auto slots = slots_of(frame);
     const std::uint8_t* target_address = nullptr;
     ir::DebugType target_type;
-    if (!resolve_path(slots, name, &target_address, &target_type) ||
-        target_type.count > 0 || target_type.array ||
+    if (!resolve_path(slots, name, &target_address, &target_type)) {
+        // A name the program does not have: the evaluator says so as the
+        // interpreter does (WFC0015).
+        std::string shown;
+        bind(slots);
+        if (!helper_->debug_evaluate(name, shown, nullptr, nullptr)) {
+            message = shown;
+            return false;
+        }
+    }
+    if (target_address == nullptr || target_type.count > 0 ||
+        target_type.array ||
         (target_type.builtin != 0x0011 && target_type.builtin != 0x0020 &&
          target_type.builtin != 0x0074 && target_type.builtin != 0x0041)) {
         message = "Only a numeric variable or field can be set in native code.";

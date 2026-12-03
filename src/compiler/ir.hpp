@@ -381,6 +381,7 @@ struct DebugType final {
     std::int64_t count{};
     // A handle to the runtime's array of elements of this type.
     bool array{};
+    std::int32_t fixed_length{};  // `String * n`: n (shown, not read)
 };
 
 struct DebugLocal final {
