@@ -2913,3 +2913,19 @@ Image | OLEDropMode | set 99 = err380
 Image | DataMember | get = String:
 Image | DataMember | set '' = String:
 Image | DataMember | set 'abc' = String:abc
+Events | load | order = A.Initialize A.Load
+Events | show | order = A.Resize A.Activate Text1.GotFocus
+Events | setfocus | order = Text1.LostFocus Text2.GotFocus
+Events | validate-cancel | order = Text2.LostFocus Text1.GotFocus active=Text1
+Events | validate | order = active=Text1
+Events | second-form | order = B.Initialize B.Load B.Resize Text1.LostFocus A.Deactivate B.Activate B.GotFocus
+Events | first-again | order = B.LostFocus B.Deactivate A.Activate Text1.GotFocus
+Events | hide | order = Text1.LostFocus A.Deactivate B.Activate B.GotFocus
+Events | show-again | order = B.LostFocus B.Deactivate A.Activate Text1.GotFocus
+Events | unload-second | order = B.QueryUnload1 B.Unload
+Events | queryunload-cancel | order = A.QueryUnload1 forms=1
+Events | unload | order = A.QueryUnload1 A.Unload forms=0
+Events | terminate | order = A.Terminate
+Events | implicit-load | order = A.Initialize A.Load caption=A
+Events | implicit-unload | order = A.QueryUnload1 A.Unload A.Terminate
+Events | terminate-second | order = B.Terminate

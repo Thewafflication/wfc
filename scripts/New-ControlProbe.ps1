@@ -361,6 +361,20 @@ $calls = @($setup) + @(foreach ($form in $forms) {
     "    ${form}.Run"
     "    Unload $form"
 })
+# The event order of the forms (evidence/reference/control-probe-5/events):
+# copied as they are, and run after the properties.
+$events = @()
+if ($Library -eq 'vb') {
+    $eventFolder = Join-Path $root 'evidence\reference\control-probe-5\events'
+    foreach ($file in Get-ChildItem -LiteralPath $eventFolder -File) {
+        $text = [System.IO.File]::ReadAllText($file.FullName)
+        [System.IO.File]::WriteAllText((Join-Path $Output $file.Name),
+            ($text -replace "`r?`n", $crlf), $utf)
+    }
+    $events = @('Module=Events; Events.bas', 'Form=frmEvA.frm',
+        'Form=frmEvB.frm')
+    $calls += '    RunEvents'
+}
 $main = $main + $crlf + ($calls -join $crlf) + $crlf +
     'End Sub'
 [System.IO.File]::WriteAllText((Join-Path $Output 'Probe.bas'),
@@ -370,7 +384,7 @@ $project = @('Type=Exe', 'Startup="Sub Main"', 'Module=Probe; Probe.bas') +
     @(if ($choice.Ocx) {
         "Object=$($choice.Guid)#$($choice.Version)#0; $($choice.Ocx)"
     }) +
-    ($forms | ForEach-Object { "Form=$_.frm" }) +
+    ($forms | ForEach-Object { "Form=$_.frm" }) + $events +
     @(('Name="' + $choice.Name + '"'), 'Title="Control probe"')
 [System.IO.File]::WriteAllText((Join-Path $Output ($choice.Name + '.vbp')),
     ($project -join $crlf) + $crlf, $utf)

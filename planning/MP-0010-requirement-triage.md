@@ -177,6 +177,12 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   `SelLength` and `SelText` stay inside the text; `ListCount` is an Integer;
   `ListBox.Text =` selects the matching item; a CommandButton's `Value` is
   False again after its Click; an empty `Pattern` is `*.*`: 225 lines differ.
+- **WP-3, step 5 (2026-12-03):** the event order of two forms (16 steps,
+  `evidence/reference/control-probe-5/events`). VB6 raises no `Validate` for
+  `SetFocus` in code, moves activation and focus between forms with
+  LostFocus, Deactivate, Activate and GotFocus, raises no `Resize` when a
+  hidden form is shown again, and raises `Terminate` when the form variable
+  is released, not at `Unload`. WFC differs in 11 of the 16 steps (listed).
 
 ## Requirement Rows
 

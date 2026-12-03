@@ -10,7 +10,7 @@ VScrollBar, Timer, DriveListBox, DirListBox, FileListBox, Shape, Line and
 Image, the probe reads the default, then sets a value and reads it back. The
 values are Booleans, whole numbers from -1 to 99, Singles, colours and
 Strings. A result is `<TypeName>:<text>` or `err<number>`. The answers are in
-`vb6-reference.txt` (2,915 lines).
+`vb6-reference.txt` (2,915 property lines and 16 event lines).
 
 Each control sits alone on a form that is loaded but never shown. The drive,
 directory and file lists show a folder, `lists`, that the probe makes next to
@@ -33,6 +33,15 @@ next to itself. Setting `ComboBox.Height`, `ComboBox.TopIndex`,
 `DriveListBox.Height` and `ListBox.Columns` on a hidden form hangs the exe
 (24 `= hang` lines). After each hang, the exe was stopped, the label it
 reported in `current.txt` was recorded as `= hang`, and the exe was run again.
+
+The probe then runs the event order of two forms, `frmEvA` (two text
+boxes) and `frmEvB` (none), from `events/`: load, show, focus moves with
+`SetFocus` (and a `Validate` that cancels), a second form, hide and show
+again, an unload that `QueryUnload` cancels, unload, and the release of the
+form variable. Each step records the events its statements raised as one
+line `Events | <step> | order = <events>` (16 lines). `Paint` is not
+recorded. Form B stays visible while A is hidden: a program that hides its
+only window loses the foreground, and then Windows activates nothing.
 
 Some answers depend on the machine of the measurement: the height that the
 form adds to `ClientHeight` (the caption and borders of the Windows theme, 585
