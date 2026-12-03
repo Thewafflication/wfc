@@ -164,8 +164,9 @@ struct Win32Support {
             SelectObject(dc, old);
         }
         ReleaseDC(entry.hwnd, dc);
-        SendMessageW(entry.hwnd, LB_SETITEMHEIGHT, 0,
-                     MAKELPARAM(std::max(1L, metrics.tmHeight), 0));
+        SendMessageW(
+            entry.hwnd, LB_SETITEMHEIGHT, 0,
+            MAKELPARAM(std::max(1, static_cast<int>(metrics.tmHeight)), 0));
     }
 
     // Draws one item of a check-box list: the box, then the text.
@@ -179,7 +180,8 @@ struct Win32Support {
         RECT area = item.rcItem;
         FillRect(item.hDC, &area,
                  GetSysColorBrush(selected ? COLOR_HIGHLIGHT : COLOR_WINDOW));
-        const int size = std::max(6L, area.bottom - area.top - 2);
+        const int size =
+            std::max(6, static_cast<int>(area.bottom - area.top) - 2);
         RECT box{area.left + 2, area.top + 1, area.left + 2 + size,
                  area.top + 1 + size};
         const bool checked =
