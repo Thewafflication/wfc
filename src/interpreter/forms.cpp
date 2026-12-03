@@ -1776,7 +1776,11 @@ struct FormSupport {
     }
 
     // The accelerator letter of a caption ("&Open" -> 'o'), or 0.
+    // A Label with UseMnemonic False shows its ampersands and has none.
     [[nodiscard]] static char accelerator_of(const ControlObject& object) {
+        if (object.class_key == "label" && !flag_of(object, "usemnemonic")) {
+            return 0;
+        }
         const auto caption = object.values.find("caption");
         if (caption == object.values.end() ||
             !std::holds_alternative<std::string>(caption->second)) {
@@ -2001,6 +2005,29 @@ struct FormSupport {
             }
         }
         return picture.host_id;
+    }
+
+    // Pushes ToolTipText, MousePointer with MouseIcon and a Label's
+    // UseMnemonic to the host (REQ-0112, REQ-0117).
+    static void push_pointer_and_tip(Interpreter& in, ControlObject& object) {
+        if (object.window == ui::kNoWindow) {
+            return;
+        }
+        auto& host = *runtime(in).host;
+        host.set_tooltip(object.window, text_value(object, "tooltiptext"));
+        long icon = 0;
+        if (const auto found = object.values.find("mouseicon");
+            found != object.values.end()) {
+            if (PictureObject* picture = picture_of(found->second)) {
+                icon = host_picture(in, *picture);
+            }
+        }
+        host.set_mouse_pointer(
+            object.window, static_cast<long>(number_of(object, "mousepointer")),
+            icon);
+        if (object.class_key == "label") {
+            host.set_mnemonic(object.window, flag_of(object, "usemnemonic"));
+        }
     }
 
     // Gives a graphical button (Style = 1) its Picture.
@@ -3621,6 +3648,7 @@ struct FormSupport {
         if (object.class_key == "textbox") {
             host.set_edit_options(object.window, edit_options(object));
         }
+        push_pointer_and_tip(in, object);
         if (object.is_form) {
             host.set_form_frame(object.window, form_frame(object));
             host.set_window_state(object.window,
@@ -4715,6 +4743,11 @@ struct FormSupport {
         }
         if (self.is_form && live && member == "borderstyle") {
             host.set_form_frame(self.window, form_frame(self));
+            return true;
+        }
+        if (live && (member == "tooltiptext" || member == "mousepointer" ||
+                     member == "mouseicon" || member == "usemnemonic")) {
+            push_pointer_and_tip(in, self);
             return true;
         }
         if (live && self.class_key == "textbox" &&

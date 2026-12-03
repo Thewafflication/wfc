@@ -55,6 +55,10 @@ public:
     void set_form_style(WindowId window, int border_style) override;
     void set_form_frame(WindowId window, const FormFrame& frame) override;
     void set_window_state(WindowId window, int state) override;
+    void set_tooltip(WindowId window, const std::string& text) override;
+    void set_mouse_pointer(WindowId window, long pointer,
+                           long picture) override;
+    void set_mnemonic(WindowId window, bool mnemonic) override;
     void set_edit_options(WindowId window, const EditOptions& options) override;
     void set_edit_selection(WindowId window, long start, long length) override;
     [[nodiscard]] std::optional<std::pair<long, long>> edit_selection(
@@ -68,6 +72,9 @@ public:
                          bool transparent) override;
     // The brush for a Label drawn by its parent (WM_CTLCOLORSTATIC), or null.
     [[nodiscard]] HBRUSH__* label_brush(HWND__* label, HDC__* dc);
+    // Shows the MousePointer of the window under the pointer; false when it
+    // has none.
+    bool apply_cursor(HWND__* hwnd);
     [[nodiscard]] bool enabled(WindowId window) const override;
     void set_text(WindowId window, const std::string& text) override;
     [[nodiscard]] std::string text(WindowId window) const override;
@@ -185,6 +192,7 @@ private:
     HWND__* close_button_{nullptr};
     // The hidden owner of the forms with ShowInTaskbar = False.
     HWND__* taskbar_owner_{nullptr};
+    HWND__* tooltip_{nullptr};  // shows every ToolTipText
     // Sizes and places a form (and the controls placed inside it) in full-
     // screen mode.
     void place_fit_form(Entry& form);

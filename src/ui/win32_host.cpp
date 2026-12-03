@@ -131,8 +131,10 @@ struct Win32Host::Entry {
     std::string callback_asked;            // DTPicker: the last field asked for
     std::string bold_asked;  // MonthView range GetDayBold was last asked for
     void* small_images{nullptr};
-    bool moveable{true};  // a form's Moveable
-    int window_state{0};  // a form's WindowState (0, 1 minimized, 2 max)
+    bool moveable{true};    // a form's Moveable
+    int window_state{0};    // a form's WindowState (0, 1 minimized, 2 max)
+    long mouse_pointer{0};  // MousePointer; 99 shows mouse_icon
+    long mouse_icon{0};     // a picture id
 };
 
 // Window procedure and helpers that need the host's internals.
@@ -185,6 +187,14 @@ struct Win32Support {
             case WM_DRAWITEM:
                 if (host != nullptr &&
                     host->draw_button(reinterpret_cast<const void*>(lparam))) {
+                    return TRUE;
+                }
+                return DefSubclassProc(hwnd, message, wparam, lparam);
+            case WM_SETCURSOR:
+                // The window under the pointer shows its own MousePointer;
+                // its parent (asked first by DefWindowProc) does not.
+                if (host != nullptr && reinterpret_cast<HWND>(wparam) == hwnd &&
+                    LOWORD(lparam) == HTCLIENT && host->apply_cursor(hwnd)) {
                     return TRUE;
                 }
                 return DefSubclassProc(hwnd, message, wparam, lparam);
@@ -728,6 +738,9 @@ Win32Host::~Win32Host() {
     }
     if (close_button_ != nullptr) {
         DestroyWindow(close_button_);
+    }
+    if (tooltip_ != nullptr) {
+        DestroyWindow(tooltip_);
     }
     if (taskbar_owner_ != nullptr) {
         DestroyWindow(taskbar_owner_);
@@ -1671,6 +1684,96 @@ std::optional<std::pair<long, long>> Win32Host::edit_selection(
                  reinterpret_cast<LPARAM>(&last));
     return std::pair<long, long>{static_cast<long>(first),
                                  static_cast<long>(last - first)};
+}
+
+void Win32Host::set_tooltip(const WindowId window, const std::string& text) {
+    const auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr) {
+        return;
+    }
+    if (tooltip_ == nullptr) {
+        if (text.empty()) {
+            return;
+        }
+        tooltip_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
+                                   WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                                   CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
+                                   CW_USEDEFAULT, nullptr, nullptr,
+                                   GetModuleHandleW(nullptr), nullptr);
+        if (tooltip_ == nullptr) {
+            return;
+        }
+    }
+    std::wstring wide = widen(text);
+    TTTOOLINFOW tool{};
+    tool.cbSize = TTTOOLINFOW_V2_SIZE;
+    tool.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+    tool.hwnd = entry->is_form ? entry->hwnd : GetParent(entry->hwnd);
+    tool.uId = reinterpret_cast<UINT_PTR>(entry->hwnd);
+    tool.lpszText = wide.data();
+    SendMessageW(tooltip_, TTM_DELTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+    if (!text.empty()) {
+        SendMessageW(tooltip_, TTM_ADDTOOLW, 0,
+                     reinterpret_cast<LPARAM>(&tool));
+    }
+}
+
+void Win32Host::set_mouse_pointer(const WindowId window, const long pointer,
+                                  const long picture) {
+    auto* entry = find(window);
+    if (entry == nullptr) {
+        return;
+    }
+    entry->mouse_pointer = pointer;
+    entry->mouse_icon = picture;
+}
+
+bool Win32Host::apply_cursor(HWND__* hwnd) {
+    const auto id = static_cast<WindowId>(
+        reinterpret_cast<std::uintptr_t>(GetPropW(hwnd, kIdProperty)));
+    const auto* entry = find(id);
+    if (entry == nullptr || entry->mouse_pointer == 0) {
+        return false;
+    }
+    if (entry->mouse_pointer == 99) {
+        const auto found = pictures_.find(entry->mouse_icon);
+        if (found == pictures_.end()) {
+            return false;
+        }
+        auto* picture = static_cast<IPicture*>(found->second);
+        SHORT type = PICTYPE_NONE;
+        OLE_HANDLE handle = 0;
+        if (FAILED(picture->get_Type(&type)) || type != PICTYPE_ICON ||
+            FAILED(picture->get_Handle(&handle))) {
+            return false;
+        }
+        SetCursor(reinterpret_cast<HCURSOR>(static_cast<UINT_PTR>(handle)));
+        return true;
+    }
+    // MousePointerConstants 1 to 15, in order: the IDC_ resource numbers
+    // (arrow, cross, I-beam, icon, size, size NE-SW, N-S, NW-SE, W-E, up
+    // arrow, hourglass, no drop, arrow and hourglass, help, size all).
+    static constexpr WORD kCursors[] = {32512, 32515, 32513, 32641, 32646,
+                                        32643, 32645, 32642, 32644, 32516,
+                                        32514, 32648, 32650, 32651, 32646};
+    if (entry->mouse_pointer < 1 || entry->mouse_pointer > 15) {
+        return false;
+    }
+    SetCursor(LoadCursorW(
+        nullptr, MAKEINTRESOURCEW(kCursors[entry->mouse_pointer - 1])));
+    return true;
+}
+
+void Win32Host::set_mnemonic(const WindowId window, const bool mnemonic) {
+    const auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr || entry->kind != "Label") {
+        return;
+    }
+    LONG_PTR style = GetWindowLongPtrW(entry->hwnd, GWL_STYLE);
+    style = mnemonic ? style & ~static_cast<LONG_PTR>(SS_NOPREFIX)
+                     : style | SS_NOPREFIX;
+    SetWindowLongPtrW(entry->hwnd, GWL_STYLE, style);
+    InvalidateRect(entry->hwnd, nullptr, TRUE);
 }
 
 std::optional<std::pair<double, double>> Win32Host::center_form(

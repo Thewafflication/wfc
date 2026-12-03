@@ -333,6 +333,23 @@ public:
         static_cast<void>(window);
         return std::nullopt;
     }
+    // ToolTipText (empty for none), MousePointer (a MousePointerConstants
+    // value; 99 shows the picture MouseIcon) and a Label's UseMnemonic
+    // (REQ-0112, REQ-0117).
+    virtual void set_tooltip(WindowId window, const std::string& text) {
+        static_cast<void>(window);
+        static_cast<void>(text);
+    }
+    virtual void set_mouse_pointer(WindowId window, long pointer,
+                                   long picture) {
+        static_cast<void>(window);
+        static_cast<void>(pointer);
+        static_cast<void>(picture);
+    }
+    virtual void set_mnemonic(WindowId window, bool mnemonic) {
+        static_cast<void>(window);
+        static_cast<void>(mnemonic);
+    }
     [[nodiscard]] virtual bool enabled(WindowId window) const = 0;
     virtual void set_text(WindowId window, const std::string& text) = 0;
     [[nodiscard]] virtual std::string text(WindowId window) const = 0;

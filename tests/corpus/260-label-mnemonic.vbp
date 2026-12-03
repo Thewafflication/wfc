@@ -1,0 +1,4 @@
+Type=Exe
+Form=260-label-mnemonic.frm
+Startup="Form1"
+WfcUiScript=260-label-mnemonic.ui

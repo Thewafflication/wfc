@@ -6,6 +6,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+// After windows.h, which it needs.
+#include <commctrl.h>
 
 #include <cmath>
 #include <cstdlib>
@@ -126,6 +128,62 @@ int main() {
         const auto selected = host.edit_selection(edit);
         expect(selected && selected->first == 1 && selected->second == 3,
                "selection round trip");
+    }
+
+    {
+        // ToolTipText, MousePointer and UseMnemonic (REQ-0112, REQ-0117).
+        HWND__* const button_handle = host.handle_of(button);
+        host.set_tooltip(button, "Press it");
+        HWND tips = nullptr;
+        EnumThreadWindows(
+            GetCurrentThreadId(),
+            [](HWND candidate, LPARAM found) -> BOOL {
+                wchar_t name[32]{};
+                GetClassNameW(candidate, name, 32);
+                if (std::wstring(name) == TOOLTIPS_CLASSW) {
+                    *reinterpret_cast<HWND*>(found) = candidate;
+                    return FALSE;
+                }
+                return TRUE;
+            },
+            reinterpret_cast<LPARAM>(&tips));
+        wchar_t tip_text[64]{};
+        TTTOOLINFOW tool{};
+        tool.cbSize = TTTOOLINFOW_V2_SIZE;
+        tool.hwnd = host.handle_of(form);
+        tool.uId = reinterpret_cast<UINT_PTR>(button_handle);
+        tool.lpszText = tip_text;
+        if (tips != nullptr) {
+            SendMessageW(tips, TTM_GETTEXTW, 64,
+                         reinterpret_cast<LPARAM>(&tool));
+        }
+        expect(tips != nullptr && std::wstring(tip_text) == L"Press it",
+               "ToolTipText becomes a tool of the tooltip window");
+        host.set_tooltip(button, "");
+        expect(
+            tips != nullptr && SendMessageW(tips, TTM_GETTOOLCOUNT, 0, 0) == 0,
+            "an empty ToolTipText removes the tool");
+
+        host.set_mouse_pointer(button, 11, 0);
+        const LRESULT handled =
+            SendMessageW(button_handle, WM_SETCURSOR,
+                         reinterpret_cast<WPARAM>(button_handle),
+                         MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+        expect(handled == TRUE &&
+                   GetCursor() == LoadCursorW(nullptr, MAKEINTRESOURCEW(32514)),
+               "MousePointer 11 shows the hourglass over the control");
+        host.set_mouse_pointer(button, 0, 0);
+
+        const WindowId label = host.create_window("Label", form);
+        host.set_mnemonic(label, false);
+        expect((GetWindowLongPtrW(host.handle_of(label), GWL_STYLE) &
+                SS_NOPREFIX) != 0,
+               "UseMnemonic False shows the ampersand");
+        host.set_mnemonic(label, true);
+        expect((GetWindowLongPtrW(host.handle_of(label), GWL_STYLE) &
+                SS_NOPREFIX) == 0,
+               "UseMnemonic True underlines the access key");
+        host.destroy_window(label);
     }
 
     host.set_items(list, {"a", "b", "c"});

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0117` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (the Label lines); corpus 260 (`260-label-mnemonic`: an access key moves the focus to the next control, none with `UseMnemonic` False); `TC-MP0004-win32-host` (`UseMnemonic` reaches the window as `SS_NOPREFIX`). Right-to-left is the `RightToLeft` gap listed in `evidence/reference/control-probe-5/README.md`.
 
 Compare raster output and geometry for empty, multiline, long, mnemonic, escaped-ampersand, right-to-left, transparent, autosized, wrapped, bordered, and disabled labels; trace Change and mnemonic focus.
 
