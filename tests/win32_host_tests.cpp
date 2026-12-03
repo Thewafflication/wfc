@@ -625,6 +625,44 @@ int main() {
         host.destroy_window(framed);
     }
 
+    {
+        // An MDI form shows the menus of its active child, and its own again
+        // when no child with menus is active; a WindowList menu lists the
+        // children (REQ-0110, REQ-0127).
+        const WindowId frame = host.create_window("MDIForm", 0);
+        const WindowId window_menu = host.create_window("Menu", frame);
+        host.set_text(window_menu, "&Window");
+        host.set_visible(window_menu, true);
+        host.set_menu_window_list(window_menu, true);
+        host.set_visible(frame, true);
+        const HWND frame_handle = host.handle_of(frame);
+        const auto first_title = [&] {
+            wchar_t title[64]{};
+            GetMenuStringW(GetMenu(frame_handle), 0, title, 64, MF_BYPOSITION);
+            return std::wstring{title};
+        };
+        expect(first_title() == L"&Window", "the MDI form shows its menus");
+        const WindowId child = host.create_window("Form", frame);
+        const WindowId edit_menu = host.create_window("Menu", child);
+        host.set_text(child, "Doc");
+        host.set_text(edit_menu, "&Edit");
+        host.set_visible(edit_menu, true);
+        host.set_visible(child, true);
+        expect(first_title() == L"&Edit",
+               "the active child's menus replace the MDI form's");
+        host.destroy_window(child);
+        expect(first_title() == L"&Window",
+               "the MDI form's menus return with no child");
+        const WindowId plain = host.create_window("Form", frame);
+        host.set_text(plain, "Plain");
+        host.set_visible(plain, true);
+        const HMENU children = GetSubMenu(GetMenu(frame_handle), 0);
+        expect(children != nullptr && GetMenuItemCount(children) >= 1,
+               "the WindowList menu lists the children");
+        host.destroy_window(plain);
+        host.destroy_window(frame);
+    }
+
     PostMessageW(host.handle_of(form), WM_CLOSE, 0, 0);
     expect(wait_for(host, "Close", event) && event.window == form,
            "closing the window becomes a Close event");

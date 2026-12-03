@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0127` VB6 reference and WFC conformance test
+**References:** menus, popup menus and accelerators in the corpus and `TC-MP0004-gui-*` tests; `WindowList` (the MDI client lists the children under that menu, as Windows does for VB6): `TC-MP0004-win32-host`.
 
 Exercise nested menus, separators, duplicate mnemonics, shortcuts, checked/disabled/hidden states, menu control arrays, popup menus, dynamic captions, right-to-left forms, MDI window lists, and every activation path.
 

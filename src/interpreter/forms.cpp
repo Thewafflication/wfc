@@ -193,6 +193,7 @@ namespace {
         {"usemnemonic", Value{true}},
         {"hideselection", Value{true}},
         {"integralheight", Value{true}},
+        {"autoshowchildren", Value{true}},
         {"maxbutton", Value{true}},
         {"minbutton", Value{true}},
         {"controlbox", Value{true}},
@@ -3573,6 +3574,8 @@ struct FormSupport {
             host.set_value(object.window, state);
         } else if (object.class_key == "menu") {
             host.set_value(object.window, flag_of(object, "checked") ? 1 : 0);
+            host.set_menu_window_list(object.window,
+                                      flag_of(object, "windowlist"));
         } else if (object.is_scroll()) {
             host.set_scroll(
                 object.window, static_cast<long>(number_of(object, "min")),
@@ -3881,7 +3884,20 @@ struct FormSupport {
         runtime(in).loaded.push_back(form.weak_from_this());
         comctl_form_loaded(in, form);
         std::vector<Value> none;
-        return raise(in, form, "", -1, "load", none, offset);
+        if (!raise(in, form, "", -1, "load", none, offset)) {
+            return false;
+        }
+        // AutoShowChildren: a loaded MDI child shows itself (measured from
+        // VB6, REQ-0110).
+        if (is_mdi_child(*object) && object->loaded && !object->shown) {
+            if (const auto parent = mdi_parent(in)) {
+                const ControlObject* frame = control_of(*parent);
+                if (frame != nullptr && flag_of(*frame, "autoshowchildren")) {
+                    return show(in, form, offset);
+                }
+            }
+        }
+        return true;
     }
 
     // Loads the owning form before an object's first use.
@@ -4061,6 +4077,9 @@ struct FormSupport {
                                        const std::size_t offset) {
         auto& state = runtime(in);
         auto* object = control_of(form);
+        if (object != nullptr && is_mdi_child(*object)) {
+            return activate_child(in, form, first_display, offset);
+        }
         const auto previous = state.active.lock();
         if (object == nullptr || previous.get() == &form) {
             return true;
@@ -4091,6 +4110,19 @@ struct FormSupport {
             !is_mdi_child(*object) && !deactivate(in, *previous, offset)) {
             return false;
         }
+        return raise_activation(in, form, offset);
+    }
+
+    // Activate, then GotFocus of the control that had the focus last (else
+    // the first tab stop; the form's own when it has none).
+    [[nodiscard]] static bool raise_activation(Interpreter& in,
+                                               InstanceData& form,
+                                               const std::size_t offset) {
+        auto* object = control_of(form);
+        if (object == nullptr) {
+            return true;
+        }
+        std::vector<Value> none;
         const auto stops = tab_sequence(form);
         ControlObject* target =
             object->focus_name.empty()
@@ -4100,7 +4132,7 @@ struct FormSupport {
             std::find(stops.begin(), stops.end(), target) == stops.end()) {
             target = stops.empty() ? nullptr : stops.front();
         }
-        auto& host = *state.host;
+        auto& host = *runtime(in).host;
         if (target != nullptr && target->window != ui::kNoWindow) {
             host.set_focus(target->window);
         } else {
@@ -4117,13 +4149,66 @@ struct FormSupport {
                raise(in, form, "", -1, "gotfocus", none, offset);
     }
 
+    // An MDI child becomes the active child, as a VB6-compiled probe
+    // showed: its MDI form is (or becomes) the active form and is not
+    // deactivated; the previous child is deactivated, then this one gets
+    // Activate and GotFocus.
+    [[nodiscard]] static bool activate_child(Interpreter& in,
+                                             InstanceData& form,
+                                             const bool first_display,
+                                             const std::size_t offset) {
+        auto& state = runtime(in);
+        if (const auto parent = mdi_parent(in)) {
+            if (state.active.lock() != parent &&
+                !activate(in, *parent, false, offset)) {
+                return false;
+            }
+        }
+        const auto previous = state.active_child.lock();
+        if (previous.get() == &form) {
+            return true;
+        }
+        auto self =
+            std::static_pointer_cast<InstanceData>(form.shared_from_this());
+        state.active_child = self;
+        std::erase_if(state.activations, [&](const auto& entry) {
+            const auto alive = entry.lock();
+            return alive == nullptr || alive.get() == &form;
+        });
+        state.activations.push_back(self);
+        std::vector<Value> none;
+        if (first_display && !raise(in, form, "", -1, "resize", none, offset)) {
+            return false;
+        }
+        if (previous != nullptr && !deactivate(in, *previous, offset)) {
+            return false;
+        }
+        return raise_activation(in, form, offset);
+    }
+
     // After the active form is hidden or unloaded, the most recently
     // activated other form that is shown becomes active; with none, no
-    // form is active and no event is raised.
+    // form is active and no event is raised. An MDI child passes the
+    // activation to another shown child only.
     [[nodiscard]] static bool pass_activation(Interpreter& in,
                                               InstanceData& form,
                                               const std::size_t offset) {
         auto& state = runtime(in);
+        if (state.active_child.lock().get() == &form) {
+            state.active_child.reset();
+            for (auto it = state.activations.rbegin();
+                 it != state.activations.rend(); ++it) {
+                const auto other = it->lock();
+                const ControlObject* candidate =
+                    other != nullptr ? control_of(*other) : nullptr;
+                if (other.get() != &form && candidate != nullptr &&
+                    is_mdi_child(*candidate) && candidate->loaded &&
+                    candidate->shown) {
+                    return activate(in, *other, false, offset);
+                }
+            }
+            return true;
+        }
         if (state.active.lock().get() != &form) {
             return true;
         }
@@ -4206,6 +4291,27 @@ struct FormSupport {
         destroy_windows(in, form, *object);
         {
             auto& state = runtime(in);
+            if (state.active_child.lock().get() == &form) {
+                // An MDI child is gone: no Deactivate, the most recent other
+                // shown child activates.
+                state.active_child.reset();
+                std::erase_if(state.activations, [&](const auto& entry) {
+                    return entry.lock().get() == &form;
+                });
+                for (auto it = state.activations.rbegin();
+                     it != state.activations.rend(); ++it) {
+                    const auto other = it->lock();
+                    const ControlObject* candidate =
+                        other != nullptr ? control_of(*other) : nullptr;
+                    if (candidate != nullptr && is_mdi_child(*candidate) &&
+                        candidate->loaded && candidate->shown) {
+                        if (!activate(in, *other, false, offset)) {
+                            return false;
+                        }
+                        break;
+                    }
+                }
+            }
             if (state.active.lock().get() == &form) {
                 // The form is gone: no Deactivate, the next form activates.
                 state.active.reset();
@@ -4290,6 +4396,14 @@ struct FormSupport {
              member == "updaterecord")) {
             // The Data control and DAO/Jet are deferred beyond 1.0.
             failure = NativeFailure{3170, "Could not find installable ISAM."};
+            return true;
+        }
+        if (member == "setfocus" && self.is_form && form != nullptr &&
+            self.shown) {
+            // SetFocus on a shown form activates it.
+            if (!activate(in, *form, false, in.offset_)) {
+                failure = reported();
+            }
             return true;
         }
         if (member == "setfocus") {

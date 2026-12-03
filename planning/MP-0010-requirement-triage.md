@@ -274,7 +274,7 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0107` | Form visibility, ownership, and modality | A* | corpus 151-163; `TC-MP0004-win32-host`; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0108` | Form query, unload, and termination | A* | corpus 151-163 (`QueryUnload`, `Unload`, `Terminate`); `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0109` | Activation, focus, validation, and key preview | A* | corpus 151-163 (focus, `Validate`, `KeyPreview`); `control-probe-5` | listed in `control-probe-5` | - |
-| `REQ-0110` | Form window geometry, state, and MDI behavior | B | geometry, MDI children, `Arrange` (corpus 167, `TC-MP0004-gui-mdi`) | `AutoShowChildren` is stored but not applied by the Win32 host; MDI menu merging. (`WindowState`, `ControlBox`, `MinButton`/`MaxButton`, `StartUpPosition` 1 and 2, `ShowInTaskbar` and `Moveable` are applied since WP-4, `TC-MP0004-win32-host`) | M |
+| `REQ-0110` | Form window geometry, state, and MDI behavior | A | geometry, MDI children, `Arrange` (corpus 167, `TC-MP0004-gui-mdi`) | - (since WP-4: `WindowState`, `ControlBox`, `MinButton`/`MaxButton`, `StartUpPosition` 1 and 2, `ShowInTaskbar`, `Moveable`, `AutoShowChildren`, MDI activation order and menu merging; corpus 264, `TC-MP0004-win32-host`) | - |
 | `REQ-0111` | Control containment, lookup, and control arrays | A | containment, `Controls`, `Controls.Add`, control arrays; z-order and `ZOrder` since WP-4 (`TC-MP0004-gui-zorder`, `TC-MP0004-win32-host`) | a Label's text stays above Shapes (its window) | - |
 | `REQ-0112` | Common intrinsic-control state and interaction | B | common state modelled by the evaluator; `ToolTipText`, `MousePointer`/`MouseIcon` applied by the host since WP-4 (`TC-MP0004-win32-host`) | `RightToLeft` absent (candidate variance); `Screen.MousePointer` is stored but not applied | S |
 | `REQ-0113` | Form and PictureBox coordinate and drawing behavior | A* | `REQ-0290`, `REQ-0291`, corpus 160-166, drawing work of MP-0008/0010 (#57, #58); `control-probe-5` | per-monitor DPI is a profile item (WP-6) | - |
@@ -291,7 +291,7 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0124` | Timer scheduling behavior | A* | corpus, `TC-MP0004-gui-timer`; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0125` | Image, Shape, and Line presentation behavior | A* | corpus 160-166; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0126` | Drive, directory, and file list behavior | A | drive, directory and file lists (corpus 170); attribute filters since WP-4, measured from VB6 (corpus 262) | - | - |
-| `REQ-0127` | Menu hierarchy and command behavior | B | menus, popup menus, accelerators | `WindowList` of an MDI form | XS |
+| `REQ-0127` | Menu hierarchy and command behavior | A | menus, popup menus, accelerators; `WindowList` since WP-4 (`TC-MP0004-win32-host`) | - | - |
 | `REQ-0129` | Intrinsic OLE container behavior | C | container shell: property storage only | no OLE object creation, linking, insert/paste-special dialogs or in-place activation (`OleCreate*` absent) | L |
 | `REQ-0131` | Common intrinsic-control data binding | A* | generic binding for class sources (corpus 171); DAO/Jet excluded; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0132` | Controlled WSP and WCRT dependencies | B | WSP 1.4.0 and WCRT 1.1.1 pinned and documented | automated check that the recorded baseline and the gitlink agree | XS |

@@ -108,6 +108,7 @@ struct Win32Host::Entry {
     bool visible{false};
     bool enabled{true};
     bool checked{false};
+    bool window_list{false};  // a menu's WindowList
     std::string caption;
     long timer_interval{0};
     // The persistent drawing surface of a form or picture box.
@@ -805,7 +806,16 @@ struct Win32Support {
         }
         if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_MDICHILD) != 0) {
             // Also during creation, before the host registers the window.
-            return DefMDIChildProcW(hwnd, message, wparam, lparam);
+            const LRESULT result =
+                DefMDIChildProcW(hwnd, message, wparam, lparam);
+            if (message == WM_MDIACTIVATE &&
+                reinterpret_cast<HWND>(lparam) == hwnd) {
+                // The MDI form shows the menus of its new active child.
+                if (const auto* child = host->find(form)) {
+                    host->refresh_menu_bar(child->parent);
+                }
+            }
+            return result;
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
     }
@@ -1145,15 +1155,45 @@ WindowId Win32Host::create_window(const std::string& kind,
     return id;
 }
 
-void Win32Host::refresh_menu_bar(const WindowId form) {
+void Win32Host::refresh_menu_bar(WindowId form) {
     auto* form_entry = find(form);
-    if (form_entry == nullptr || form_entry->hwnd == nullptr ||
-        form_entry->mdi_child) {
+    if (form_entry != nullptr && form_entry->mdi_child) {
+        // A child's menus show on its MDI form's bar.
+        form = form_entry->parent;
+        form_entry = find(form);
+    }
+    if (form_entry == nullptr || form_entry->hwnd == nullptr) {
         return;
     }
+    // An MDI form shows the menus of its active child, when that child has
+    // any (all hidden: an empty bar), as VB6 does (REQ-0110).
+    WindowId source = form;
+    if (form_entry->client != nullptr) {
+        const auto active = reinterpret_cast<HWND>(
+            SendMessageW(form_entry->client, WM_MDIGETACTIVE, 0, 0));
+        for (const auto& [id, entry] : windows_) {
+            if (entry->hwnd != active || active == nullptr) {
+                continue;
+            }
+            for (const auto& [other_id, other] : windows_) {
+                if (other->is_menu && other->parent == id) {
+                    source = id;
+                    break;
+                }
+            }
+            break;
+        }
+    }
+    HMENU window_menu = nullptr;
     // Rebuild the bar from the menu entries in creation order.
     const auto build = [&](const auto& self, const WindowId owner) -> HMENU {
-        HMENU menu = owner == form ? CreateMenu() : CreatePopupMenu();
+        HMENU menu = owner == source ? CreateMenu() : CreatePopupMenu();
+        if (owner != source && window_menu == nullptr) {
+            if (const auto* holder = find(owner);
+                holder != nullptr && holder->window_list) {
+                window_menu = menu;  // the MDI client lists the children
+            }
+        }
         for (const auto& [id, entry] : windows_) {
             if (!entry->is_menu || entry->parent != owner || !entry->visible) {
                 continue;
@@ -1169,7 +1209,7 @@ void Win32Host::refresh_menu_bar(const WindowId form) {
             const auto text = widen(entry->caption);
             if (entry->caption == "-") {
                 AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-            } else if (has_children) {
+            } else if (has_children || entry->window_list) {
                 AppendMenuW(menu, flags | MF_POPUP,
                             reinterpret_cast<UINT_PTR>(self(self, id)),
                             text.c_str());
@@ -1181,8 +1221,17 @@ void Win32Host::refresh_menu_bar(const WindowId form) {
         return menu;
     };
     HMENU previous = GetMenu(form_entry->hwnd);
-    SetMenu(form_entry->hwnd, build(build, form));
-    if (previous != nullptr) {
+    HMENU bar = build(build, source);
+    if (form_entry->client != nullptr) {
+        // WindowList: the MDI client appends its children to that menu.
+        SendMessageW(form_entry->client, WM_MDISETMENU,
+                     reinterpret_cast<WPARAM>(bar),
+                     reinterpret_cast<LPARAM>(window_menu));
+        SendMessageW(form_entry->client, WM_MDIREFRESHMENU, 0, 0);
+    } else {
+        SetMenu(form_entry->hwnd, bar);
+    }
+    if (previous != nullptr && previous != bar) {
         DestroyMenu(previous);
     }
     DrawMenuBar(form_entry->hwnd);
@@ -1220,8 +1269,15 @@ void Win32Host::destroy_window(const WindowId window) {
         return event.window == window;
     });
     const bool menu = entry->is_menu;
+    const bool was_mdi_child = entry->mdi_child;
     WindowId form = entry->parent;
     HWND handle = entry->hwnd;
+    HWND mdi_client = nullptr;
+    if (was_mdi_child) {
+        if (const auto* frame = find(form)) {
+            mdi_client = frame->client;
+        }
+    }
     if (entry->surface_dc != nullptr) {
         DeleteDC(entry->surface_dc);
         DeleteObject(entry->surface_bitmap);
@@ -1230,7 +1286,12 @@ void Win32Host::destroy_window(const WindowId window) {
     const HBITMAP own_images[] = {entry->button_image.owned,
                                   entry->button_down.owned};
     windows_.erase(window);
-    if (handle != nullptr) {
+    if (handle != nullptr && mdi_client != nullptr) {
+        // DestroyWindow would leave the child in the MDI client's list, and
+        // its WindowList menu empty from then on.
+        SendMessageW(mdi_client, WM_MDIDESTROY,
+                     reinterpret_cast<WPARAM>(handle), 0);
+    } else if (handle != nullptr) {
         DestroyWindow(handle);
     }
     if (own_font != nullptr) {
@@ -1250,6 +1311,25 @@ void Win32Host::destroy_window(const WindowId window) {
         }
         refresh_menu_bar(form);
     }
+    if (was_mdi_child && teardown_ == 1) {
+        refresh_menu_bar(form);  // its MDI form shows its own menus again
+    }
+}
+
+void Win32Host::set_menu_window_list(const WindowId menu, const bool list) {
+    auto* entry = find(menu);
+    if (entry == nullptr || !entry->is_menu || entry->window_list == list) {
+        return;
+    }
+    entry->window_list = list;
+    WindowId form = entry->parent;
+    while (const auto* up = find(form)) {
+        if (up->is_form) {
+            break;
+        }
+        form = up->parent;
+    }
+    refresh_menu_bar(form);
 }
 
 void Win32Host::set_bounds(const WindowId window, const Rect& bounds) {

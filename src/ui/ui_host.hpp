@@ -353,6 +353,11 @@ public:
         static_cast<void>(window);
         static_cast<void>(checks);
     }
+    // A menu's WindowList: on an MDI form, the menu lists its children.
+    virtual void set_menu_window_list(WindowId menu, bool list) {
+        static_cast<void>(menu);
+        static_cast<void>(list);
+    }
     // ZOrder: brings a window to the front of its siblings, or sends it to
     // the back.
     virtual void set_z_order(WindowId window, bool front) {

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0110` VB6 reference and WFC conformance test
+**References:** corpus 167 (geometry, MDI children, `Arrange`) and `TC-MP0004-gui-mdi`; `WindowState`, `ControlBox`, `MinButton`/`MaxButton`, `StartUpPosition` 1 and 2, `ShowInTaskbar` and `Moveable` in `TC-MP0004-win32-host`. MDI activation as a VB6-compiled probe showed it (`MDIForm_Activate` once; the children deactivate and activate among themselves; unloading the active child activates the previous one; `AutoShowChildren` True shows a child when it loads): corpus 264. The active child's menus replace the MDI form's (an empty bar when all are hidden), and the MDI form's return when no child with menus is active: `TC-MP0004-win32-host`.
 
 Exercise every border and startup style, minimize/maximize/restore, programmatic and interactive moves, taskbar presence, MDI child load/show/hide/unload, activation, arranging, scrolling, and invalid MDI configurations.
 

@@ -1,0 +1,6 @@
+Type=Exe
+Form=264-mdi-activation.frm
+Form=264-mdi-activation-child1.frm
+Form=264-mdi-activation-child2.frm
+Module=Log; 264-mdi-activation.bas
+Startup="MDIForm1"

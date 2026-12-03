@@ -1,0 +1,7 @@
+start | M.Load M.Activate
+load-child1 | C1.Load C1.Activate C1.GotFocus
+show-child1 |
+show-child2 | C2.Load C1.Deactivate C2.Activate C2.GotFocus
+focus-child1 | C2.Deactivate C1.Activate C1.GotFocus
+unload-child1 | C2.Activate C2.GotFocus
+unload-child2 |

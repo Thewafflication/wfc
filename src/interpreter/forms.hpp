@@ -68,6 +68,9 @@ struct FormRuntime {
     // the most recent other form that is shown.
     std::weak_ptr<InstanceData> active;
     std::vector<std::weak_ptr<InstanceData>> activations;
+    // The active child of the MDI form: the MDI form stays active while its
+    // children activate among themselves (REQ-0110).
+    std::weak_ptr<InstanceData> active_child;
 };
 
 }  // namespace wfc::detail
