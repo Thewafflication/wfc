@@ -1494,6 +1494,14 @@ static int32_t error_help_context(void) {
     return g_help_context;
 }
 
+/* AddressOf: not available on Windows 2000 (invalid procedure call). */
+static int32_t callback_address(const RtString* name, const RtString* shape) {
+    (void)name;
+    (void)shape;
+    raise_error(5);
+    return 0;
+}
+
 /* Err.Number = n and the others (field 0 Number, 1 Source, 2 Description,
    3 HelpFile, 4 HelpContext). */
 static void error_assign(int32_t field, int32_t number, const RtString* text) {
@@ -1577,7 +1585,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 126
+#define SERVICE_COUNT 127
 
 static void* g_table[SERVICE_COUNT];
 
@@ -3639,6 +3647,7 @@ static void fill_table(void) {
     g_table[123] = (void*)end_program;      /* Stop: no debugger here */
     g_table[124] = (void*)assertion_failed; /* Debug.Assert: nothing */
     g_table[125] = (void*)error_assign;
+    g_table[126] = (void*)callback_address;
 }
 
 /* ----- Finding and loading the program

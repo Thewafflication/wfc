@@ -4214,6 +4214,9 @@ private:
                 write_back_arguments(boxed, slots, list, at);
                 return Value{builder_->new_temp(), VbType::none};
             }
+            if (name == "wfcaddressof") {
+                return lower_address_of(arguments[0]->text, at);
+            }
             if (name == "wfcliteral") {
                 // A literal the runtime reads itself (`1.5@`, a Currency).
                 std::vector<EngineArgument> list;
@@ -4452,6 +4455,62 @@ private:
         }
         program_.strings.push_back(std::move(blob));
         return static_cast<int>(program_.strings.size() - 1U);
+    }
+
+    // `AddressOf Proc` (REQ-0307): the runtime hands out a routine that runs
+    // the procedure through its forwarder in the class WfcCallbacks, which
+    // compile.cpp adds. Each parameter is described by how it is passed
+    // ('v' ByVal, 'r' ByRef) and its type (l, i, b, o, s, d).
+    [[nodiscard]] Value lower_address_of(const std::string& name,
+                                         const Position at) {
+        const auto found = signatures_.find(name);
+        if (found == signatures_.end() || current_class_ >= 0) {
+            fail("AddressOf " + name + " is not compiled yet", at);
+        }
+        std::string shape;
+        for (const auto& parameter : found->second.parameters) {
+            char type = 0;
+            switch (parameter.type) {
+                case VbType::long_integer:
+                    type = 'l';
+                    break;
+                case VbType::integer:
+                    type = 'i';
+                    break;
+                case VbType::byte:
+                    type = 'b';
+                    break;
+                case VbType::boolean:
+                    type = 'o';
+                    break;
+                case VbType::single_precision:
+                    type = 's';
+                    break;
+                case VbType::double_precision:
+                    type = 'd';
+                    break;
+                default:
+                    fail("AddressOf " + name +
+                             ": a parameter of this type is not compiled yet",
+                         at);
+            }
+            if (parameter.is_array || parameter.is_optional ||
+                parameter.is_param_array ||
+                (parameter.by_value && (type == 's' || type == 'd'))) {
+                fail("AddressOf " + name +
+                         ": a parameter of this kind is not compiled yet",
+                     at);
+            }
+            shape += parameter.by_value ? 'v' : 'r';
+            shape += type;
+        }
+        Value result;
+        result.type = VbType::long_integer;
+        result.operand = builder_->new_temp();
+        builder_->runtime(Service::callback_address,
+                          {name_literal(name), name_literal(shape)},
+                          result.operand);
+        return result;
     }
 
     // WfcArgCount(), WfcArg(i) and WfcStoreArg i, value: how a thunk reaches

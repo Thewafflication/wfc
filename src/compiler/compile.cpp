@@ -575,6 +575,87 @@ CompileResult compile_project(const std::string_view raw_source,
         }
         class_modules.push_back(std::move(parsed_class.module));
     }
+    // `AddressOf Proc`: the runtime calls the procedure through a forwarder
+    // in the class WfcCallbacks, whose thunk takes the arguments.
+    {
+        const std::string text = lower_case(std::string(source));
+        std::set<std::string> targets;
+        const std::string_view word = "addressof";
+        for (std::size_t at = text.find(word); at != std::string::npos;
+             at = text.find(word, at + 1U)) {
+            if (at > 0 && identifier_part(text[at - 1U])) {
+                continue;
+            }
+            std::size_t next = at + word.size();
+            if (next >= text.size() || identifier_part(text[next])) {
+                continue;
+            }
+            while (next < text.size() &&
+                   (text[next] == ' ' || text[next] == '\t')) {
+                ++next;
+            }
+            std::size_t end = next;
+            while (end < text.size() && identifier_part(text[end])) {
+                ++end;
+            }
+            if (end > next) {
+                targets.insert(text.substr(next, end - next));
+            }
+        }
+        if (!targets.empty()) {
+            auto main_module = parse_module(std::string(source), options);
+            std::string forwarders = "Option Explicit\n";
+            for (const auto& procedure : main_module.module.procedures) {
+                if (!targets.contains(procedure.name) ||
+                    procedure.property != PropertyKind::none) {
+                    continue;
+                }
+                std::string list;
+                std::string names;
+                bool usable = true;
+                for (std::size_t i = 0; i < procedure.parameters.size(); ++i) {
+                    const auto& parameter = procedure.parameters[i];
+                    std::string type;
+                    bool is_object = false;
+                    usable = usable && !parameter.is_array &&
+                             thunk_type(parameter, type, is_object);
+                    const std::string name = "wfca" + std::to_string(i);
+                    list +=
+                        (i > 0 ? ", " : "") +
+                        std::string(parameter.by_value ? "ByVal " : "ByRef ") +
+                        name + " As " + type;
+                    names += (i > 0 ? ", " : "") + name;
+                }
+                if (!usable) {
+                    continue;
+                }
+                const std::string forwarder = "WfcCb_" + procedure.name;
+                if (procedure.is_function) {
+                    forwarders += "Public Function " + forwarder + "(" + list +
+                                  ") As Variant\n" + forwarder + " = " +
+                                  procedure.spelling + "(" + names +
+                                  ")\nEnd Function\n";
+                } else {
+                    forwarders += "Public Function " + forwarder + "(" + list +
+                                  ") As Variant\nCall " + procedure.spelling +
+                                  "(" + names + ")\nEnd Function\n";
+                }
+            }
+            ParseOptions class_options = options;
+            class_options.is_class = true;
+            class_options.name = "wfccallbacks";
+            class_options.display_name = "WfcCallbacks";
+            auto parsed_class = parse_module(forwarders, class_options);
+            if (!parsed_class.error.empty()) {
+                result.error = "AddressOf: " + parsed_class.error;
+                result.error_at = parsed_class.error_at;
+                return result;
+            }
+            all.push_back(ClassSource{"WfcCallbacks", forwarders});
+            options.class_names.insert("wfccallbacks");
+            class_modules.push_back(std::move(parsed_class.module));
+        }
+    }
     // The members the shared runtime can call get thunks.
     {
         std::map<std::string, std::pair<std::string, std::size_t>>

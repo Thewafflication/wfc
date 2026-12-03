@@ -52,7 +52,9 @@
   the DLL calls it, with the arguments its parameters take (`ByVal` whole
   numbers; `ByRef` ones read and written back through the pointer) and its
   result returned. On 64-bit Windows the address lies below 2 GB, so a
-  `Long` holds it. The same procedure gives the same address.
+  `Long` holds it. The same procedure gives the same address. Compiled code
+  calls the procedure through a forwarder in a class the compiler adds
+  (`WfcCallbacks`), whose thunk takes the arguments.
 - **Other platforms.** The call always raises 453.
 
 ## Known limits
@@ -60,8 +62,10 @@
 Unicode (`W`) entry points are not reached by an `A` declaration. A callback
 takes whole numbers `ByVal` and any number `ByRef`, not a `Single` or
 `Double` `ByVal`; a program hands out at most 32 procedures, each with at
-most ten parameters. Compiled code does not take `AddressOf` yet: such a
-project runs in the interpreter (MP-0010 WP-5).
+most ten parameters. Compiled code takes `Long`, `Integer`, `Byte`,
+`Boolean`, `Single` and `Double` parameters (a procedure with others, or
+with optional or array parameters, keeps the project in the interpreter);
+the Windows 2000 runtime raises 5.
 
 ## Verification
 
@@ -74,14 +78,14 @@ elements); `TC-MP0010-declare-floats` and `-native` (a test DLL of stdcall
 routines taking and returning `Single` and `Double` among whole numbers, in
 registers and on the stack, `ByVal` and `ByRef`); `TC-MP0010-addressof`
 (`CallWindowProc`, `EnumWindows` and a routine of the test DLL calling back
-procedures with `ByVal` and `ByRef` arguments).
+procedures with `ByVal` and `ByRef` arguments, and a `Private Sub`), with
+`-native` comparing the compiled program.
 
 ## Implementation Record
 
 Implemented in `src/interpreter/dllcall.cpp` and the native runtime; verified
 by corpus 199 and 239, native 78 and `TC-MP0010-declare-floats`.
-Floating-point arguments and `AddressOf` (in the interpreter) since MP-0010
-WP-5.
+Floating-point arguments and `AddressOf` since MP-0010 WP-5.
 
 Status set by the MP-0010 requirement triage
 (`planning/MP-0010-requirement-triage.md`, 2026-12-02).

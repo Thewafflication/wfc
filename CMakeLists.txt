@@ -432,10 +432,19 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
     WORKING_DIRECTORY "$<TARGET_FILE_DIR:wfc_declare_test>"
   )
+  add_test(
+    NAME TC-MP0010-addressof-native
+    COMMAND
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+      "-DPROGRAM=${wfc_declare_dir}/addressof.bas" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/native/run_native_compare.cmake"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:wfc_declare_test>"
+  )
   set_tests_properties(
     TC-MP0010-declare-floats
     TC-MP0010-declare-floats-native
     TC-MP0010-addressof
+    TC-MP0010-addressof-native
     PROPERTIES LABELS "integration;mp-0010;declare" TIMEOUT 60
   )
   # A program that runs in a real window and closes itself from a timer.

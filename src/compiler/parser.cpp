@@ -2550,6 +2550,17 @@ private:
     [[nodiscard]] ExprPtr primary() {
         const auto at = here();
         const Token token = current();
+        if (is_word("addressof") && ahead(1).kind == TokenKind::identifier) {
+            // `AddressOf Proc`: the address a DLL routine calls back.
+            advance();
+            auto call = make_expr(ExprKind::call, at);
+            call->text = "wfcaddressof";
+            auto name = make_expr(ExprKind::string_literal, at);
+            name->text = current().text;
+            advance();
+            call->operands.push_back(std::move(name));
+            return call;
+        }
         if ((token.kind == TokenKind::integer ||
              token.kind == TokenKind::real) &&
             token.currency_literal) {

@@ -2786,6 +2786,167 @@ void raise_event(RtObject* source, const RtString* name,
     hand_back();
 }
 
+// `AddressOf Proc` (REQ-0307): the routine a DLL calls runs the procedure
+// through its forwarder in the class WfcCallbacks. The shape says how each
+// parameter is passed: 'v' ByVal or 'r' ByRef, then l, i, b, o, s or d.
+std::unordered_map<std::string, std::string> g_callback_shapes;
+RtObject* g_callbacks = nullptr;
+int g_callback_owner = 0;  // owns the routines handed out
+
+[[nodiscard]] wfc::detail::Value callback_value(const char type,
+                                                const void* at) {
+    using wfc::detail::Value;
+    switch (type) {
+        case 'i': {
+            wfc::detail::Int16 v{};
+            std::memcpy(&v, at, sizeof v);
+            return Value{v};
+        }
+        case 'b': {
+            wfc::detail::Byte v{};
+            std::memcpy(&v, at, sizeof v);
+            return Value{v};
+        }
+        case 'o': {
+            wfc::detail::Int16 v{};
+            std::memcpy(&v, at, sizeof v);
+            return Value{v != 0};
+        }
+        case 's': {
+            float v{};
+            std::memcpy(&v, at, sizeof v);
+            return Value{v};
+        }
+        case 'd': {
+            double v{};
+            std::memcpy(&v, at, sizeof v);
+            return Value{v};
+        }
+        default: {
+            wfc::detail::Integer v{};
+            std::memcpy(&v, at, sizeof v);
+            return Value{v};
+        }
+    }
+}
+
+void callback_store(const char type, const wfc::detail::Value& value,
+                    void* at) {
+    const double number = wfc::detail::as_double(value);
+    switch (type) {
+        case 'i':
+        case 'o': {
+            const auto v =
+                std::holds_alternative<bool>(value)
+                    ? static_cast<std::int16_t>(std::get<bool>(value) ? -1 : 0)
+                    : static_cast<std::int16_t>(number);
+            std::memcpy(at, &v, sizeof v);
+            break;
+        }
+        case 'b': {
+            const auto v = static_cast<std::uint8_t>(number);
+            std::memcpy(at, &v, sizeof v);
+            break;
+        }
+        case 's': {
+            const auto v = static_cast<float>(number);
+            std::memcpy(at, &v, sizeof v);
+            break;
+        }
+        case 'd':
+            std::memcpy(at, &number, sizeof number);
+            break;
+        default: {
+            const auto v = static_cast<std::int32_t>(number);
+            std::memcpy(at, &v, sizeof v);
+            break;
+        }
+    }
+}
+
+std::intptr_t run_compiled_callback(void* /*owner*/, const std::string& key,
+                                    const std::intptr_t* raw,
+                                    const std::size_t count) {
+    const auto found = g_callback_shapes.find(key);
+    if (found == g_callback_shapes.end() ||
+        (g_error.pending != nullptr && *g_error.pending != 0)) {
+        return 0;
+    }
+    const std::string shape = found->second;
+    if (g_callbacks == nullptr) {
+        const auto record = g_class_records.find("wfccallbacks");
+        if (record == g_class_records.end()) {
+            return 0;
+        }
+        const auto made = find_thunk(record->second, "new:");
+        if (made < 0) {
+            return 0;
+        }
+        g_callbacks = reinterpret_cast<RtObject* (*)()>(g_image_base + made)();
+        if (g_callbacks == nullptr) {
+            return 0;
+        }
+    }
+    const std::size_t total = std::min(count, shape.size() / 2U);
+    std::vector<wfc::detail::Value> held(total);
+    std::vector<wfc::detail::CallArgument> call;
+    for (std::size_t i = 0; i < total; ++i) {
+        const bool by_value = shape[2 * i] == 'v' || raw[i] == 0;
+        const char type = shape[2 * i + 1];
+        if (by_value) {
+            const auto whole = static_cast<std::int32_t>(raw[i]);
+            held[i] = callback_value(type, &whole);
+            if (type == 'i' || type == 'o') {
+                const auto narrow = static_cast<std::int16_t>(whole);
+                held[i] = callback_value(type, &narrow);
+            } else if (type == 'b') {
+                const auto narrow = static_cast<std::uint8_t>(whole);
+                held[i] = callback_value(type, &narrow);
+            }
+        } else {
+            held[i] =
+                callback_value(type, reinterpret_cast<const void*>(raw[i]));
+        }
+        call.push_back(wfc::detail::CallArgument{held[i], &held[i], false, {}});
+    }
+    wfc::detail::Value result{wfc::detail::Empty{}};
+    wfc::detail::NativeFailure failure;
+    static_cast<void>(call_member_by_name(g_callbacks, "wfccb_" + key, false,
+                                          nullptr, call, result, failure));
+    if (failure.number != 0) {
+        raise_error(static_cast<std::int32_t>(failure.number));
+        g_error.description = failure.description;
+        return 0;
+    }
+    for (std::size_t i = 0; i < total; ++i) {
+        if (shape[2 * i] == 'r' && raw[i] != 0) {
+            callback_store(shape[2 * i + 1], held[i],
+                           reinterpret_cast<void*>(raw[i]));
+        }
+    }
+    if (const auto* flag = std::get_if<bool>(&result)) {
+        return *flag ? -1 : 0;
+    }
+    if (std::holds_alternative<wfc::detail::Empty>(result)) {
+        return 0;
+    }
+    return static_cast<std::intptr_t>(
+        static_cast<std::int64_t>(wfc::detail::as_double(result)));
+}
+
+std::int32_t callback_address(const RtString* name, const RtString* shape) {
+    const std::string key(view_of(name));
+    g_callback_shapes[key] = std::string(view_of(shape));
+    void* const entry =
+        wfc::detail::callback_entry(&g_callback_owner, &run_compiled_callback,
+                                    key, g_callback_shapes[key].size() / 2U);
+    if (entry == nullptr) {
+        raise_error(7);
+        return 0;
+    }
+    return static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(entry));
+}
+
 RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
                               const std::int32_t count, const char* block) {
     wfc::detail::NativeError problem;
@@ -3231,6 +3392,7 @@ int run_native_image(const NativeImage& image, std::string& error,
         address_of(&stop_statement),
         address_of(&assertion_failed),
         address_of(&error_assign),
+        address_of(&callback_address),
     };
     std::memcpy(memory, table, sizeof(table));
     DWORD previous = 0;
@@ -3275,6 +3437,9 @@ int run_native_image(const NativeImage& image, std::string& error,
     g_image_base = static_cast<std::uint8_t*>(memory);
     g_engine.reset();
     g_class_records.clear();
+    wfc::detail::forget_callback_owner(&g_callback_owner);
+    g_callback_shapes.clear();
+    g_callbacks = nullptr;
     for (const auto& item : image.classes) {
         g_class_records[item.name] =
             reinterpret_cast<const ClassRecord*>(g_image_base + item.record);

@@ -74,7 +74,7 @@ WERM port, and have no `Proposed` requirement of their own.
 
 | Item | Source | Current state | Proposed class | Left |
 | --- | --- | --- | --- | --- |
-| `AddressOf` callbacks (subclassing, `EnumWindows`, timers) | profile "language"; MP-0008/0009 carry-over | in the interpreter since WP-5 (`TC-MP0010-addressof`); compiled code falls back to it | B | M (native) |
+| `AddressOf` callbacks (subclassing, `EnumWindows`, timers) | profile "language"; MP-0008/0009 carry-over | done in WP-5, interpreter and compiled code (`TC-MP0010-addressof`, `-native`) | - | - |
 | Floating-point `Declare` arguments on x64/ARM64 | `REQ-0307` known limits; carry-over | done in WP-5 (`TC-MP0010-declare-floats`) | - | - |
 | Accessibility (names and roles for screen readers) | profile "forms and controls"; roadmap suites | windowed controls inherit Win32 MSAA; windowless controls (Label, Image, Shape, Line) have none; no test | B (audit and windowless names) or variance | M |
 | Per-monitor DPI | MP-0004 deferral | system DPI only | C (variance: system DPI) or B | M |
@@ -305,7 +305,7 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0140` | Core expression execution subset | A | precedence parser and typed evaluator; unit and CLI tests | - | - |
 | `REQ-0141` | Module statement and variable subset | A | module statements, variables; unit and CLI tests | - | - |
 | `REQ-0306` | Implicit loop variables and default-property assignment | A | corpus `197-implicit-loop-variables`, `198-default-property-assignment` | - | - |
-| `REQ-0307` | Calling `Declare`d DLL routines | A | corpus 199, 239, native 78; `Single` and `Double` since WP-5 (`TC-MP0010-declare-floats`) | `AddressOf` in compiled code (WP-5) | - |
+| `REQ-0307` | Calling `Declare`d DLL routines | A | corpus 199, 239, native 78; `Single` and `Double` since WP-5 (`TC-MP0010-declare-floats`) | - | - |
 | `REQ-0321` | Printer and Printers reach the Windows printers | A* | `src/ui/printer_device.cpp`, `gdi_draw.cpp`; tests of `e3a7edd` | the real Print dialog not exercised by hand | XS |
 
 ### `lib/wfc-vbrun`

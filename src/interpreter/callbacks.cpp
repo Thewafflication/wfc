@@ -28,8 +28,9 @@ constexpr std::size_t kCallbackSlots = 32;
 constexpr std::size_t kCallbackArity = 10;
 
 struct CallbackBinding {
-    Interpreter* interpreter{};
-    std::string name;
+    void* owner{};
+    CallbackHandler handler{};
+    std::string key;
     std::size_t arity{};
 };
 
@@ -40,11 +41,11 @@ std::array<CallbackBinding, kCallbackSlots>& bindings() {
 
 std::intptr_t dispatch(const std::size_t slot, const std::intptr_t* raw,
                        const std::size_t count) {
-    const CallbackBinding& binding = bindings()[slot];
-    if (binding.interpreter == nullptr) {
+    const CallbackBinding binding = bindings()[slot];
+    if (binding.handler == nullptr) {
         return 0;
     }
-    return binding.interpreter->run_callback(binding.name, raw, count);
+    return binding.handler(binding.owner, binding.key, raw, count);
 }
 
 #ifdef _WIN32
@@ -150,6 +151,49 @@ void* trampoline(const std::size_t arity, const std::size_t slot) {
 
 }  // namespace
 
+void* callback_entry(void* const owner, const CallbackHandler handler,
+                     const std::string& key, const std::size_t arity) {
+#ifdef _WIN32
+    if (arity > kCallbackArity) {
+        return nullptr;
+    }
+    auto& table = bindings();
+    std::size_t slot = kCallbackSlots;
+    for (std::size_t i = 0; i < kCallbackSlots; ++i) {
+        if (table[i].owner == owner && table[i].key == key &&
+            table[i].arity == arity) {
+            slot = i;
+            break;
+        }
+        if (table[i].owner == nullptr && slot == kCallbackSlots) {
+            slot = i;
+        }
+    }
+    if (slot == kCallbackSlots) {
+        return nullptr;
+    }
+    void* const entry = trampoline(arity, slot);
+    if (entry != nullptr) {
+        table[slot] = CallbackBinding{owner, handler, key, arity};
+    }
+    return entry;
+#else
+    static_cast<void>(owner);
+    static_cast<void>(handler);
+    static_cast<void>(key);
+    static_cast<void>(arity);
+    return nullptr;
+#endif
+}
+
+void forget_callback_owner(void* const owner) noexcept {
+    for (auto& binding : bindings()) {
+        if (binding.owner == owner) {
+            binding = CallbackBinding{};
+        }
+    }
+}
+
 std::optional<Value> Interpreter::address_of(const std::string& name,
                                              const std::size_t offset) {
     const auto found = procedures_.find(name);
@@ -158,49 +202,28 @@ std::optional<Value> Interpreter::address_of(const std::string& name,
             raise_runtime(35, "Sub or Function not defined: " + name, offset));
         return std::nullopt;
     }
-#ifdef _WIN32
     const std::size_t arity = found->second.parameters.size();
     if (arity > kCallbackArity) {
         static_cast<void>(
             raise_runtime(5, "Invalid procedure call or argument", offset));
         return std::nullopt;
     }
-    auto& table = bindings();
-    std::size_t slot = kCallbackSlots;
-    for (std::size_t i = 0; i < kCallbackSlots; ++i) {
-        if (table[i].interpreter == this && table[i].name == name) {
-            slot = i;
-            break;
-        }
-        if (table[i].interpreter == nullptr && slot == kCallbackSlots) {
-            slot = i;
-        }
-    }
-    if (slot == kCallbackSlots) {
-        static_cast<void>(raise_runtime(7, "Out of memory", offset));
-        return std::nullopt;
-    }
-    void* const entry = trampoline(arity, slot);
+    const auto handler = [](void* owner, const std::string& key,
+                            const std::intptr_t* raw,
+                            const std::size_t count) -> std::intptr_t {
+        return static_cast<Interpreter*>(owner)->run_callback(key, raw, count);
+    };
+    void* const entry = callback_entry(this, handler, name, arity);
     if (entry == nullptr) {
         static_cast<void>(raise_runtime(7, "Out of memory", offset));
         return std::nullopt;
     }
-    table[slot] = CallbackBinding{this, name, arity};
     // A Long, as in VB6 (the entry lies below 2 GB).
     return Value{static_cast<Integer>(reinterpret_cast<std::intptr_t>(entry))};
-#else
-    static_cast<void>(
-        raise_runtime(5, "Invalid procedure call or argument", offset));
-    return std::nullopt;
-#endif
 }
 
 void Interpreter::forget_callbacks() noexcept {
-    for (auto& binding : bindings()) {
-        if (binding.interpreter == this) {
-            binding = CallbackBinding{};
-        }
-    }
+    forget_callback_owner(this);
 }
 
 std::intptr_t Interpreter::run_callback(const std::string& name,

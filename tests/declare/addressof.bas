@@ -22,6 +22,10 @@ Function Twice(ByVal a As Long, n As Long, d As Double) As Long
     Twice = a + 1
 End Function
 
+Private Sub Note(ByVal h As Long, ByVal m As Long, ByVal w As Long, ByVal l As Long)
+    Seen = Seen + m
+End Sub
+
 Function Addr(ByVal p As Long) As Long
     Addr = p
 End Function
@@ -32,4 +36,7 @@ Sub Main()
     Print WfcCallBack(AddressOf Twice, 20)
     Print Addr(AddressOf WndProc) = Addr(AddressOf WndProc), Addr(AddressOf WndProc) <> 0
     Print Addr(AddressOf WndProc) <> Addr(AddressOf Twice)
+    Dim r As Long
+    r = CallWindowProc(AddressOf Note, 0, 10, 0, 0)
+    Print Seen
 End Sub

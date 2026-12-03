@@ -268,7 +268,10 @@ enum class Service : int {
     // `Err.Number = n` and the other properties of Err (field 0 Number,
     // 1 Source, 2 Description, 3 HelpFile, 4 HelpContext).
     error_assign = 125,  // (field, number, text)
-    count = 126,
+    // `AddressOf Proc`: the address a DLL routine calls (name literal, how
+    // each parameter is passed literal) -> Long.
+    callback_address = 126,
+    count = 127,
 };
 
 struct Instruction final {

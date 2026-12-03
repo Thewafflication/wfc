@@ -507,6 +507,17 @@ struct NativeHooks {
 
 inline NativeHooks* g_native_hooks = nullptr;
 
+// `AddressOf` (callbacks.cpp): a stdcall routine of `arity` whole-number
+// arguments that calls `handler(owner, key, arguments, count)`. The same
+// owner, key and arity give the same address; empty when none is left. On
+// 64-bit Windows the address lies below 2 GB, so a Long holds it.
+using CallbackHandler = std::intptr_t (*)(void* owner, const std::string& key,
+                                          const std::intptr_t* raw,
+                                          std::size_t count);
+[[nodiscard]] void* callback_entry(void* owner, CallbackHandler handler,
+                                   const std::string& key, std::size_t arity);
+void forget_callback_owner(void* owner) noexcept;
+
 class Interpreter final {
 public:
     ~Interpreter() {
