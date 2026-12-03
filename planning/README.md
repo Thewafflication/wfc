@@ -11,6 +11,15 @@
 - [Roadmap to 1.0.0](roadmap-1.0.md) divides delivery into versioned milestones
   from foundation through compatibility closure and release.
 
+## Library Compatibility Roadmaps
+
+Proposed evidence and completion plans for the seven library submodules:
+[VBRUN](library-roadmaps/vbrun.md), [MSCOMCTL](library-roadmaps/mscomctl.md),
+[MSCOMCTL2](library-roadmaps/mscomctl2.md),
+[COMDLG32](library-roadmaps/comdlg32.md), [MSWINSCK](library-roadmaps/mswinsck.md),
+[ADODB](library-roadmaps/adodb.md) and [BRUN71](library-roadmaps/brun71.md).
+These plans do not change the 1.0 profile or approved deferrals.
+
 ## Completed Milestone
 
 - [MP-0001 — Foundation and Feasibility](MP-0001-foundation-and-feasibility.md)
