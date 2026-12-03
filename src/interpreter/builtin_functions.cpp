@@ -376,6 +376,10 @@ std::optional<Value> Interpreter::parse_function_call_impl(
                         if (slot == 1U) {
                             bool_default = false;
                         }
+                    } else if (identifier == "getobject") {
+                        if (slot == 0U) {
+                            text_default = "";
+                        }
                     } else if (identifier == "formatdatetime") {
                         if (slot == 1U) {
                             default_value = 0;

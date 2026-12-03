@@ -1,0 +1,344 @@
+VbVarType.vbEmpty 0
+VbVarType.vbNull 1
+VbVarType.vbInteger 2
+VbVarType.vbLong 3
+VbVarType.vbSingle 4
+VbVarType.vbDouble 5
+VbVarType.vbCurrency 6
+VbVarType.vbDate 7
+VbVarType.vbString 8
+VbVarType.vbObject 9
+VbVarType.vbError 10
+VbVarType.vbBoolean 11
+VbVarType.vbVariant 12
+VbVarType.vbDataObject 13
+VbVarType.vbDecimal 14
+VbVarType.vbByte 17
+VbVarType.vbUserDefinedType 36
+VbVarType.vbArray 8192
+VbMsgBoxStyle.vbOKOnly 0
+VbMsgBoxStyle.vbOKCancel 1
+VbMsgBoxStyle.vbAbortRetryIgnore 2
+VbMsgBoxStyle.vbYesNoCancel 3
+VbMsgBoxStyle.vbYesNo 4
+VbMsgBoxStyle.vbRetryCancel 5
+VbMsgBoxStyle.vbCritical 16
+VbMsgBoxStyle.vbQuestion 32
+VbMsgBoxStyle.vbExclamation 48
+VbMsgBoxStyle.vbInformation 64
+VbMsgBoxStyle.vbDefaultButton1 0
+VbMsgBoxStyle.vbDefaultButton2 256
+VbMsgBoxStyle.vbDefaultButton3 512
+VbMsgBoxStyle.vbDefaultButton4 768
+VbMsgBoxStyle.vbApplicationModal 0
+VbMsgBoxStyle.vbSystemModal 4096
+VbMsgBoxStyle.vbMsgBoxHelpButton 16384
+VbMsgBoxStyle.vbMsgBoxRight 524288
+VbMsgBoxStyle.vbMsgBoxRtlReading 1048576
+VbMsgBoxStyle.vbMsgBoxSetForeground 65536
+VbMsgBoxResult.vbOK 1
+VbMsgBoxResult.vbCancel 2
+VbMsgBoxResult.vbAbort 3
+VbMsgBoxResult.vbRetry 4
+VbMsgBoxResult.vbIgnore 5
+VbMsgBoxResult.vbYes 6
+VbMsgBoxResult.vbNo 7
+VbFileAttribute.vbNormal 0
+VbFileAttribute.vbReadOnly 1
+VbFileAttribute.vbHidden 2
+VbFileAttribute.vbSystem 4
+VbFileAttribute.vbVolume 8
+VbFileAttribute.vbDirectory 16
+VbFileAttribute.vbArchive 32
+VbFileAttribute.vbAlias 64
+VbStrConv.vbUpperCase 1
+VbStrConv.vbLowerCase 2
+VbStrConv.vbProperCase 3
+VbStrConv.vbWide 4
+VbStrConv.vbNarrow 8
+VbStrConv.vbKatakana 16
+VbStrConv.vbHiragana 32
+VbStrConv.vbUnicode 64
+VbStrConv.vbFromUnicode 128
+VbDayOfWeek.vbUseSystemDayOfWeek 0
+VbDayOfWeek.vbSunday 1
+VbDayOfWeek.vbMonday 2
+VbDayOfWeek.vbTuesday 3
+VbDayOfWeek.vbWednesday 4
+VbDayOfWeek.vbThursday 5
+VbDayOfWeek.vbFriday 6
+VbDayOfWeek.vbSaturday 7
+VbFirstWeekOfYear.vbUseSystem 0
+VbFirstWeekOfYear.vbFirstJan1 1
+VbFirstWeekOfYear.vbFirstFourDays 2
+VbFirstWeekOfYear.vbFirstFullWeek 3
+VbIMEStatus.vbIMENoOp 0
+VbIMEStatus.vbIMEModeNoControl 0
+VbIMEStatus.vbIMEOn 1
+VbIMEStatus.vbIMEModeOn 1
+VbIMEStatus.vbIMEOff 2
+VbIMEStatus.vbIMEModeOff 2
+VbIMEStatus.vbIMEDisable 3
+VbIMEStatus.vbIMEModeDisable 3
+VbIMEStatus.vbIMEHiragana 4
+VbIMEStatus.vbIMEModeHiragana 4
+VbIMEStatus.vbIMEKatakanaDbl 5
+VbIMEStatus.vbIMEModeKatakana 5
+VbIMEStatus.vbIMEKatakanaSng 6
+VbIMEStatus.vbIMEModeKatakanaHalf 6
+VbIMEStatus.vbIMEAlphaDbl 7
+VbIMEStatus.vbIMEModeAlphaFull 7
+VbIMEStatus.vbIMEAlphaSng 8
+VbIMEStatus.vbIMEModeAlpha 8
+VbIMEStatus.vbIMEModeHangulFull 9
+VbIMEStatus.vbIMEModeHangul 10
+VbAppWinStyle.vbHide 0
+VbAppWinStyle.vbNormalFocus 1
+VbAppWinStyle.vbMinimizedFocus 2
+VbAppWinStyle.vbMaximizedFocus 3
+VbAppWinStyle.vbNormalNoFocus 4
+VbAppWinStyle.vbMinimizedNoFocus 6
+VbCompareMethod.vbBinaryCompare 0
+VbCompareMethod.vbTextCompare 1
+VbCompareMethod.vbDatabaseCompare 2
+VbCalendar.vbCalGreg 0
+VbCalendar.vbCalHijri 1
+VbDateTimeFormat.vbGeneralDate 0
+VbDateTimeFormat.vbLongDate 1
+VbDateTimeFormat.vbShortDate 2
+VbDateTimeFormat.vbLongTime 3
+VbDateTimeFormat.vbShortTime 4
+VbTriState.vbUseDefault -2
+VbTriState.vbTrue -1
+VbTriState.vbFalse 0
+VbCallType.VbMethod 1
+VbCallType.VbGet 2
+VbCallType.VbLet 4
+VbCallType.VbSet 8
+Constants.vbObjectError -2147221504
+Constants.vbNullString
+Constants.vbNullChar 0
+Constants.vbCrLf 13 10
+Constants.vbNewLine 13 10
+Constants.vbCr 13
+Constants.vbLf 10
+Constants.vbBack 8
+Constants.vbFormFeed 12
+Constants.vbTab 9
+Constants.vbVerticalTab 11
+Strings.Asc
+Strings.Chr$
+Strings.Chr
+Strings.LCase$
+Strings.LCase
+Strings.Mid$
+Strings.Mid
+Strings.MidB$
+Strings.MidB
+Strings.InStr
+Strings.InStrB
+Strings.Left$
+Strings.Left
+Strings.LeftB$
+Strings.LeftB
+Strings.LTrim$
+Strings.LTrim
+Strings.RightB$
+Strings.RightB
+Strings.Right$
+Strings.Right
+Strings.RTrim$
+Strings.RTrim
+Strings.Space$
+Strings.Space
+Strings.StrConv
+Strings.String$
+Strings.String
+Strings.Trim$
+Strings.Trim
+Strings.UCase$
+Strings.UCase
+Strings.StrComp
+Strings.Format$
+Strings.Format
+Strings.Len
+Strings.LenB
+Strings.AscB
+Strings.ChrB$
+Strings.ChrB
+Strings.AscW
+Strings.ChrW$
+Strings.ChrW
+Strings.FormatDateTime
+Strings.FormatNumber
+Strings.FormatPercent
+Strings.FormatCurrency
+Strings.WeekdayName
+Strings.MonthName
+Strings.Replace
+Strings.StrReverse
+Strings.Join
+Strings.Filter
+Strings.InStrRev
+Strings.Split
+Conversion.Hex$
+Conversion.Hex
+Conversion.Oct$
+Conversion.Oct
+Conversion.MacID
+Conversion.Str$
+Conversion.Str
+Conversion.Val
+Conversion.CStr
+Conversion.CByte
+Conversion.CBool
+Conversion.CCur
+Conversion.CDate
+Conversion.CVDate
+Conversion.CInt
+Conversion.CLng
+Conversion.CSng
+Conversion.CDbl
+Conversion.CVar
+Conversion.CVErr
+Conversion.Error$
+Conversion.Error
+Conversion.Fix
+Conversion.Int
+Conversion.CDec
+FileSystem.ChDir
+FileSystem.ChDrive
+FileSystem.EOF
+FileSystem.FileAttr
+FileSystem.FileCopy
+FileSystem.FileDateTime
+FileSystem.FileLen
+FileSystem.GetAttr
+FileSystem.Kill
+FileSystem.Loc
+FileSystem.LOF
+FileSystem.Reset
+FileSystem.RmDir
+FileSystem.Seek
+FileSystem.SetAttr
+FileSystem.CurDir$
+FileSystem.CurDir
+FileSystem.FreeFile
+FileSystem.Dir
+DateTime.Date
+DateTime.Date$
+DateTime.DateSerial
+DateTime.DateValue
+DateTime.Day
+DateTime.Hour
+DateTime.Minute
+DateTime.Month
+DateTime.Now
+DateTime.Second
+DateTime.Time
+DateTime.Time$
+DateTime.Timer
+DateTime.TimeSerial
+DateTime.TimeValue
+DateTime.Weekday
+DateTime.Year
+DateTime.DateAdd
+DateTime.DateDiff
+DateTime.DatePart
+DateTime.Calendar
+DateTime.Calendar (Let)
+Information.Erl
+Information.Err
+Information.IMEStatus
+Information.IsArray
+Information.IsDate
+Information.IsEmpty
+Information.IsError
+Information.IsMissing
+Information.IsNull
+Information.IsNumeric
+Information.IsObject
+Information.TypeName
+Information.VarType
+Information.QBColor
+Information.RGB
+Interaction.CreateObject
+Interaction.DoEvents
+Interaction.GetObject
+Interaction.MacScript
+Interaction.Partition
+Interaction.Choose
+Interaction.Environ
+Interaction.Environ$
+Interaction.Switch
+Interaction.Command
+Interaction.Command$
+Interaction.IIf
+Interaction.GetSetting
+Interaction.GetAllSettings
+Interaction.CallByName
+Math.Abs
+Math.Atn
+Math.Cos
+Math.Exp
+Math.Log
+Math.Randomize
+Math.Rnd
+Math.Sin
+Math.Sqr
+Math.Tan
+Math.Sgn
+Math.Round
+Financial.SLN
+Financial.SYD
+Financial.DDB
+Financial.IPmt
+Financial.PPmt
+Financial.Pmt
+Financial.PV
+Financial.FV
+Financial.NPer
+Financial.Rate
+Financial.IRR
+Financial.MIRR
+Financial.NPV
+_HiddenModule.Array
+_HiddenModule.InputB$
+_HiddenModule.InputB
+_HiddenModule.Input$
+_HiddenModule.Input
+_HiddenModule.Width
+_HiddenModule.VarPtr
+_HiddenModule.StrPtr
+_HiddenModule.ObjPtr
+ErrObject.Number
+ErrObject.Number (Let)
+ErrObject.Source
+ErrObject.Source (Let)
+ErrObject.Description
+ErrObject.Description (Let)
+ErrObject.HelpFile
+ErrObject.HelpFile (Let)
+ErrObject.HelpContext
+ErrObject.HelpContext (Let)
+ErrObject.Raise
+ErrObject.Clear
+ErrObject.LastDllError
+Collection.Item
+Collection.Add
+Collection.Count
+Collection.Remove
+Collection._NewEnum
+named only: FileSystem.MkDir
+named only: DateTime.Date$ (Let)
+named only: DateTime.Date (Let)
+named only: DateTime.Time$ (Let)
+named only: DateTime.Time (Let)
+named only: Interaction.AppActivate
+named only: Interaction.Beep
+named only: Interaction.InputBox
+named only: Interaction.MsgBox
+named only: Interaction.SendKeys
+named only: Interaction.Shell
+named only: Interaction.SaveSetting
+named only: Interaction.DeleteSetting

@@ -645,6 +645,21 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
     PROPERTIES LABELS "unit;mp-0010;comctl"
   )
 
+  # The VBA surface probe (tests/corpus/255-vba-surface.bas) is generated
+  # from the VBA type library.
+  add_test(
+    NAME TC-MP0010-vba-surface-current
+    COMMAND
+      "${CMAKE_COMMAND}" "-DEVIDENCE=${wfc_evidence}/vba-6.0-type-library.json"
+      "-DTABLES=${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/255-vba-surface.bas"
+      "-DPREFIX='" "-DSCRIPT=scripts/New-VbaSurfaceProbe.ps1" -P
+      "${wfc_ui_check}"
+  )
+  set_tests_properties(
+    TC-MP0010-vba-surface-current
+    PROPERTIES LABELS "unit;mp-0010;vba"
+  )
+
   # The table types are one header, copied into each control library.
   set(wfc_class_header include/wfc/ocx/control_class.hpp)
   add_test(

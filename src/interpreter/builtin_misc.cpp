@@ -173,8 +173,44 @@ BOOL CALLBACK collect_font(const LOGFONTA* font, const TEXTMETRICA*,
 
 }  // namespace
 
+bool Interpreter::set_system_clock(const bool date_part, const Value& value,
+                                   const std::size_t offset) {
+    std::vector<Value> arguments{value};
+    const auto converted = evaluate_date_function("cdate", arguments, offset);
+    if (!converted.has_value()) {
+        return false;
+    }
+    const auto* date = std::get_if<DateValue>(&*converted);
+    if (date == nullptr) {
+        return raise_runtime(13, "Type mismatch", offset);
+    }
+#ifdef _WIN32
+    const auto parts = split_date(date->serial);
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    if (date_part) {
+        now.wYear = static_cast<WORD>(parts.year);
+        now.wMonth = static_cast<WORD>(parts.month);
+        now.wDay = static_cast<WORD>(parts.day);
+    } else {
+        now.wHour = static_cast<WORD>(parts.hour);
+        now.wMinute = static_cast<WORD>(parts.minute);
+        now.wSecond = static_cast<WORD>(parts.second);
+        now.wMilliseconds = 0;
+    }
+    if (SetLocalTime(&now) != FALSE) {
+        return true;
+    }
+#else
+    static_cast<void>(date_part);
+#endif
+    return raise_runtime(70, "Permission denied", offset);
+}
+
 bool Interpreter::is_misc_function_name(const std::string_view name) {
-    static const std::unordered_set<std::string> names{"pmt",
+    static const std::unordered_set<std::string> names{"macscript",
+                                                       "varptr",
+                                                       "pmt",
                                                        "fv",
                                                        "pv",
                                                        "nper",
@@ -979,6 +1015,20 @@ std::optional<Value> Interpreter::evaluate_misc_function(
             default:
                 return bad_type();
         }
+    }
+    if (name == "macscript" || name == "varptr") {
+        // MacScript runs AppleScript on a Macintosh; on Windows VB6 raises
+        // error 5. VarPtr returns a 32-bit address in VB6; WFC raises the
+        // same trappable error until real pointers land (MP-0010 WP-5).
+        if (!arity(1, 1)) {
+            return std::nullopt;
+        }
+        if (!execute_) {
+            return name == "varptr" ? Value{Integer{}} : Value{std::string{}};
+        }
+        static_cast<void>(
+            raise_runtime(5, "Invalid procedure call or argument", offset));
+        return std::nullopt;
     }
     if (name == "objptr" || name == "strptr") {
         // Opaque, stable-per-object "addresses" for code that passes them

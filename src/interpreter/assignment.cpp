@@ -1498,6 +1498,25 @@ bool Interpreter::parse_member_assignment(
 
 bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                                                     const char type_character) {
+    if ((type_character == '\0' || type_character == '$') &&
+        (identifier == "date" || identifier == "time") &&
+        find_variable(identifier).value == nullptr) {
+        // The `Date = x` and `Time = x` statements set the system clock.
+        const auto saved_offset = offset_;
+        skip_horizontal_whitespace();
+        if (!at_end() && current() == '=') {
+            advance();
+            skip_horizontal_whitespace();
+            const auto value_offset = offset_;
+            const auto value = parse_expression();
+            if (!value.has_value()) {
+                return false;
+            }
+            return !execute_ ||
+                   set_system_clock(identifier == "date", *value, value_offset);
+        }
+        offset_ = saved_offset;
+    }
     if (type_character == '\0' && identifier == "me") {
         const auto identifier_offset = offset_ - identifier.size();
         const auto saved_offset = offset_;

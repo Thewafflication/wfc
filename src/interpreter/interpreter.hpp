@@ -1073,6 +1073,10 @@ private:
     [[nodiscard]] bool raise_runtime(const Integer number,
                                      const std::string& description,
                                      const std::size_t offset);
+    // The `Date = x` and `Time = x` statements: set the system clock's
+    // date or time of day from x.
+    [[nodiscard]] bool set_system_clock(bool date_part, const Value& value,
+                                        std::size_t offset);
 
     [[nodiscard]] OpenFile* find_open_file(const Integer number,
                                            const std::size_t offset);
