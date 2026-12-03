@@ -16,7 +16,7 @@ vb6proj replace <form> <Object.Property> <file>
                                       set it (or add it) from a file
 vb6proj clear <form> <Object.Property>
                                       take a binary property out
-vb6proj add <project.vbp> <file>      add a member or a library
+vb6proj add <project.vbp> <file>      add a member, a library or a project
 vb6proj remove <project.vbp> <file>   remove one (the file stays)
 ```
 
@@ -153,6 +153,19 @@ still names the form it removed.
 `remove` takes a library by its file (`MSCOMCTL.OCX`) or its GUID. It keeps
 a control library that a form still uses (`Begin MSComctlLib.ListView`).
 
+Another project (an ActiveX DLL, EXE or control project) is added as a
+reference, with its path relative to the project, and removed by its path:
+
+```powershell
+vb6proj add Game.vbp ..\Shapes\Shapes.vbp
+vb6proj remove Game.vbp ..\Shapes\Shapes.vbp
+```
+
+```text
+Game.vbp: added Reference=*\A..\Shapes\Shapes.vbp
+Game.vbp: removed Reference=*\A..\Shapes\Shapes.vbp
+```
+
 ## The forms program
 
 `vb6projw.vbp` puts the same commands on one window:
@@ -168,7 +181,7 @@ can be edited. For a form that is its binary properties: choose one, type or
 choose (**...**) a file in **With**, and **Extract**, **Replace** or **Clear** it (Replace with
 nothing chosen asks for a property, to add one). A picture shows under the
 list. For a project it is its
-members and libraries: **Add** adds the file in **With**, **Remove** removes
+members, libraries and referred projects: **Add** adds the file in **With**, **Remove** removes
 the one chosen (or the one in **With**), and **Check** checks the project.
 The line at the bottom says what changed, or what went wrong.
 

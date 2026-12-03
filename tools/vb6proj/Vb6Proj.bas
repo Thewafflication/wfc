@@ -196,7 +196,7 @@ Private Sub EditProject(ByVal verb As String, ByVal path As String, _
         Answer FileTitle(path) & ": no project file", ""
         Exit Sub
     End If
-    If IsLibraryFile(member) Or Left$(member, 1) = "{" Then
+    If IsReferenceFile(member) Or Left$(member, 1) = "{" Then
         ' A library: Reference= or Object=.
         If verb = "add" Then
             problem = AddLibrary(path, member, what)

@@ -1,0 +1,60 @@
+Sample.vbp: added Reference=*\AShapes.vbp
+error: Shapes.vbp is in the project already
+error: Starts.vbp is Type=Exe; only an ActiveX project (OleDll, OleExe, Control) can be referred to
+error: a project cannot refer to itself
+error: Missing.vbp does not exist
+Sample.vbp: Visual Basic project
+  type: Exe
+  startup: Sub Main
+  name: Sample
+members:
+  form             Form1.frm
+  module           Module1  Module1.bas
+  class            Counter  Counter.cls
+  user control     Gauge.ctl
+  property page    GaugePage.pag
+  resources        Sample.res
+references:
+  library  OLE Automation  {00020430-0000-0000-C000-000000000046} 2.0  C:\Windows\SysWOW64\stdole2.tlb
+  project  Shapes.vbp
+  controls MSCOMCTL.OCX  {831FDD16-0C5C-11D2-A9FC-0000F8754DA1} 2.0
+settings:
+  HelpFile = ""
+  Title = "Sample"
+  ExeName32 = "Sample.exe"
+  Command32 = ""
+  HelpContextID = "0"
+  CompatibleMode = "0"
+  MajorVer = 1
+  MinorVer = 2
+  RevisionVer = 3
+  AutoIncrementVer = 0
+  ServerSupportFiles = 0
+  VersionCompanyName = "Example"
+  CompilationType = 0
+  OptimizationType = 0
+  FavorPentiumPro(tm) = 0
+  CodeViewDebugInfo = 0
+  NoAliasing = 0
+  BoundsCheck = 0
+  OverflowCheck = 0
+  FlPointCheck = 0
+  FDIVCheck = 0
+  UnroundedFP = 0
+  StartMode = 0
+  Unattended = 0
+  Retained = 0
+  ThreadPerObject = 0
+  MaxNumberOfThreads = 1
+  [MS Transaction Server] AutoRefresh = 1
+Client.vbp: added Reference=*\A..\Shapes.vbp
+error: Shapes.vbp is in the project already
+Sample.vbp: removed Reference=*\AShapes.vbp
+error: Shapes.vbp is not referenced by the project
+same Sample.vbp
+Client.vbp: removed Reference=*\A..\Shapes.vbp
+same Lib/Client.vbp
+{"changed": "Sample.vbp: added Reference=*\\AShapes.vbp"}
+Client.vbp:
+  problem: project ..\Gone\Gone.vbp is missing
+  1 problem(s)

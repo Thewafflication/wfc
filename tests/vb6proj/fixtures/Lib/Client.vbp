@@ -1,0 +1,6 @@
+Type=Exe
+Reference=*\A..\Gone\Gone.vbp
+Form=..\Form1.frm
+Startup="Form1"
+Name="Client"
+ExeName32="Client.exe"

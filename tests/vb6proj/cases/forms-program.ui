@@ -41,6 +41,17 @@ get frmVb6Proj.lblStatus caption
 click frmVb6Proj.cmdRemove
 wait 100
 get frmVb6Proj.lblStatus caption
+set frmVb6Proj.txtWith Shapes.vbp
+click frmVb6Proj.cmdAdd
+wait 100
+get frmVb6Proj.lblStatus caption
+get frmVb6Proj.lstParts listcount
+select frmVb6Proj.lstParts 1
+wait 50
+get frmVb6Proj.lstParts text
+click frmVb6Proj.cmdRemove
+wait 100
+get frmVb6Proj.lblStatus caption
 click frmVb6Proj.cmdCheck
 wait 100
 get frmVb6Proj.txtReport text

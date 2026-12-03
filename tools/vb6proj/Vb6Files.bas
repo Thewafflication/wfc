@@ -1791,6 +1791,159 @@ Public Function IsLibraryFile(ByVal path As String) As Boolean
     End Select
 End Function
 
+' Whether `add` and `remove` take a file as a reference: a library, or
+' another project (Reference=*\A).
+Public Function IsReferenceFile(ByVal path As String) As Boolean
+    IsReferenceFile = IsLibraryFile(path) Or ExtensionOf(path) = "vbp"
+End Function
+
+' A path with "\" between its parts and its "." and ".." parts taken out.
+Public Function NormalPath(ByVal path As String) As String
+    Dim parts() As String, kept() As String, i As Long, count As Long
+    Dim lead As String
+    path = Replace(path, "/", "\")
+    If Left$(path, 2) = "\\" Then
+        lead = "\\"
+        path = Mid$(path, 3)
+    ElseIf Left$(path, 1) = "\" Then
+        lead = "\"
+        path = Mid$(path, 2)
+    End If
+    parts = Split(path, "\")
+    ReDim kept(0 To UBound(parts))
+    For i = 0 To UBound(parts)
+        If parts(i) = ".." And count > 0 Then
+            If kept(count - 1) <> ".." Then
+                count = count - 1
+            Else
+                kept(count) = parts(i)
+                count = count + 1
+            End If
+        ElseIf parts(i) <> "." And Len(parts(i)) > 0 Then
+            kept(count) = parts(i)
+            count = count + 1
+        End If
+    Next
+    If count = 0 Then
+        NormalPath = lead
+        Exit Function
+    End If
+    ReDim Preserve kept(0 To count - 1)
+    NormalPath = lead & Join(kept, "\")
+End Function
+
+' `path` as seen from `folder` ("..\Lib\Lib.vbp"), or `path` itself when
+' the two share no root (another drive).
+Public Function PathFrom(ByVal folder As String, ByVal path As String) As String
+    Dim a() As String, b() As String, i As Long, same As Long
+    Dim text As String
+    folder = NormalPath(folder)
+    path = NormalPath(path)
+    a = Split(folder, "\")
+    b = Split(path, "\")
+    Do While same <= UBound(a) And same < UBound(b)
+        If LCase$(a(same)) <> LCase$(b(same)) Then Exit Do
+        same = same + 1
+    Loop
+    If same = 0 Then
+        PathFrom = path
+        Exit Function
+    End If
+    For i = same To UBound(a)
+        text = text & "..\"
+    Next
+    For i = same To UBound(b)
+        text = text & b(i)
+        If i < UBound(b) Then text = text & "\"
+    Next
+    PathFrom = text
+End Function
+
+' The value of a project's "Type=" line, or "".
+Private Function ProjectType(ByVal path As String) As String
+    Dim text As String, lines() As String, i As Long
+    If Not ReadFileText(path, text) Then Exit Function
+    lines = Split(text, vbLf)
+    For i = 0 To UBound(lines)
+        If Left$(Trim$(lines(i)), 1) = "[" Then Exit For
+        If KeyOfLine(lines(i)) = "type" Then
+            ProjectType = Trim$(Replace(ValueOfLine(lines(i)), vbCr, ""))
+            Exit Function
+        End If
+    Next
+End Function
+
+' Adds a reference to another project ("Reference=*\A..\Lib\Lib.vbp", as
+' VB6 writes one in a group), after the other references. Only an ActiveX
+' project (a DLL, an EXE or a control) can be referred to. Returns "" or
+' what went wrong; `what` says what changed.
+Private Function AddProjectReference(ByVal projectPath As String, _
+                                     ByVal otherPath As String, _
+                                     what As String) As String
+    Dim text As String, lines() As String, ending As String, key As String
+    Dim entry As String, value As String, kind As String
+    Dim i As Long, lastReference As Long, lastType As Long
+    otherPath = NormalPath(ResolvePath(FolderOf(projectPath), otherPath))
+    If Not FileExists(otherPath) Then
+        AddProjectReference = FileTitle(otherPath) & " does not exist"
+        Exit Function
+    End If
+    If LCase$(otherPath) = LCase$(NormalPath(projectPath)) Then
+        AddProjectReference = "a project cannot refer to itself"
+        Exit Function
+    End If
+    kind = ProjectType(otherPath)
+    Select Case LCase$(kind)
+    Case "oledll", "oleexe", "control"
+    Case Else
+        If Len(kind) = 0 Then kind = "no Type"
+        AddProjectReference = FileTitle(otherPath) & " is Type=" & kind & _
+            "; only an ActiveX project (OleDll, OleExe, Control) can be " & _
+            "referred to"
+        Exit Function
+    End Select
+    If Not ReadFileText(projectPath, text) Then
+        AddProjectReference = FileTitle(projectPath) & " cannot be read"
+        Exit Function
+    End If
+    entry = "Reference=*\A" & PathFrom(FolderOf(projectPath), otherPath)
+    If InStr(text, vbCrLf) > 0 Or Len(text) = 0 Then ending = vbCr
+    lines = Split(text, vbLf)
+    lastReference = -1
+    lastType = -1
+    For i = 0 To UBound(lines)
+        If Left$(Trim$(lines(i)), 1) = "[" Then Exit For
+        key = KeyOfLine(lines(i))
+        If key = "type" Then lastType = i
+        If key = "reference" Then
+            lastReference = i
+            value = Replace(ValueOfLine(lines(i)), vbCr, "")
+            If Left$(value, 3) = "*\A" Then
+                If LCase$(ProjectEntryPath(projectPath, value)) = _
+                   LCase$(otherPath) Then
+                    AddProjectReference = FileTitle(otherPath) & _
+                        " is in the project already"
+                    Exit Function
+                End If
+            End If
+        End If
+    Next
+    If lastReference < 0 Then lastReference = lastType
+    InsertLine lines, lastReference, entry & ending
+    If Not WriteFileText(projectPath, Join(lines, vbLf)) Then
+        AddProjectReference = FileTitle(projectPath) & " cannot be written"
+        Exit Function
+    End If
+    what = "added " & entry
+End Function
+
+' The full path of the project a "*\A..." value names.
+Private Function ProjectEntryPath(ByVal projectPath As String, _
+                                  ByVal value As String) As String
+    ProjectEntryPath = NormalPath(ResolvePath(FolderOf(projectPath), _
+                                              Trim$(Mid$(value, 4))))
+End Function
+
 ' Hex digits of a number, at least `digits` of them.
 Private Function HexDigits(ByVal value As Long, ByVal digits As Long) As String
     HexDigits = Hex$(value)
@@ -1895,14 +2048,73 @@ Private Function ReadSltgLibrary(ByVal path As String, ByVal text As String, _
                                  library As TypeLibrary) As String
     Dim at As Long, size As Long
     size = ReadFileBytes(path)
+    If base + 6 > size Then
+        ReadSltgLibrary = FileTitle(path) & ": the type library stops early"
+        Exit Function
+    End If
     at = base + 1
     Do
         at = InStr(at + 1, text, Chr$(&HCC) & Chr$(&H51), vbBinaryCompare)
         If at = 0 Then Exit Do
-        If SltgLibraryBlock(at - 1, size, library) Then Exit Function
+        If SltgLibraryBlock(at - 1, size, library) Then
+            If Len(library.Name) = 0 Then
+                library.Name = SltgName(at - 1, WordAt(base + 4) - 2, size)
+            End If
+            Exit Function
+        End If
     Loop
     ReadSltgLibrary = FileTitle(path) & _
         ": no library block in the SLTG type library"
+End Function
+
+' The library's name, from the name table: the library block names its
+' offset in the table (bytes 4-5). The block's 60 bytes are followed by
+' 0x40 bytes, then an entry per type (`count`: the file's blocks less the
+' library's and one more), each 0x24 bytes and its two names and help
+' string; then a 16-bit word and the 32-bit distance from the block to the
+' table, which starts 0x218 bytes further (0x20 more when its first word
+' is 0200). As Wine reads it; checked on both stdole32.tlb files. "" when
+' it does not read sensibly.
+Private Function SltgName(ByVal block As Long, ByVal count As Long, _
+                          ByVal size As Long) As String
+    Dim at As Long, i As Long, n As Long, w As Long, table As Long
+    Dim c As Long, text As String
+    at = block + 6
+    For i = 0 To 2
+        If at + 2 > size Then Exit Function
+        w = WordAt(at)
+        at = at + 2
+        If w <> &HFFFF& Then at = at + w
+    Next
+    at = at + 34 + &H40
+    For i = 1 To count
+        If at + 12 > size Then Exit Function
+        n = 0
+        w = WordAt(at + 2)
+        If w <> &HFFFF& Then n = n + w
+        If at + 12 + n > size Then Exit Function
+        w = WordAt(at + 4 + n)
+        If w <> &HFFFF& Then n = n + w
+        If at + 12 + n > size Then Exit Function
+        w = WordAt(at + 10 + n)
+        If w <> &HFFFF& Then n = n + w
+        at = at + &H24 + n
+    Next
+    If at + 6 > size Then Exit Function
+    table = block + DWordAt(at + 2)
+    If table < block Or table + 2 > size Then Exit Function
+    If WordAt(table) = &H200 Then table = table + &H20
+    at = table + &H218 + WordAt(block + 4)
+    Do While at < size And Len(text) < 256
+        c = ByteAt(at)
+        If c = 0 Then
+            SltgName = text
+            Exit Function
+        End If
+        If c < 33 Or c > 126 Then Exit Function
+        text = text & Chr$(c)
+        at = at + 1
+    Loop
 End Function
 
 ' Reads the library block at `p`; False when it does not read sensibly.
@@ -1975,7 +2187,9 @@ End Function
 ' The file a Reference= or Object= value names, without its folder.
 Private Function EntryFile(ByVal value As String) As String
     Dim parts() As String
-    If InStr(value, ";") > 0 Then
+    If Left$(value, 3) = "*\A" Then
+        EntryFile = FileTitle(Mid$(value, 4))
+    ElseIf InStr(value, ";") > 0 Then
         EntryFile = Trim$(Mid$(value, InStr(value, ";") + 1))
     Else
         parts = Split(value, "#")
@@ -1992,6 +2206,10 @@ Public Function AddLibrary(ByVal projectPath As String, _
     Dim library As TypeLibrary, problem As String, entry As String
     Dim text As String, lines() As String, ending As String, key As String
     Dim i As Long, last As Long, lastReference As Long, lastType As Long
+    If ExtensionOf(libraryPath) = "vbp" Then
+        AddLibrary = AddProjectReference(projectPath, libraryPath, what)
+        Exit Function
+    End If
     If Not FileExists(ResolvePath(FolderOf(projectPath), libraryPath)) Then
         AddLibrary = libraryPath & " does not exist"
         Exit Function
@@ -2048,7 +2266,12 @@ Public Function RemoveLibrary(ByVal projectPath As String, _
     Dim text As String, lines() As String, kept() As String, key As String
     Dim value As String, i As Long, count As Long, removed As Long
     Dim matches As Boolean, user As String, inSection As Boolean
-    If Left$(target, 1) = "{" Then
+    Dim projectTarget As String
+    If ExtensionOf(target) = "vbp" Then
+        ' Another project: matched by where it is.
+        projectTarget = NormalPath(ResolvePath(FolderOf(projectPath), target))
+        fileName = FileTitle(target)
+    ElseIf Left$(target, 1) = "{" Then
         guid = UCase$(target)
     ElseIf FileExists(ResolvePath(FolderOf(projectPath), target)) Then
         If Len(ReadTypeLibrary(ResolvePath(FolderOf(projectPath), target), _
@@ -2069,8 +2292,13 @@ Public Function RemoveLibrary(ByVal projectPath As String, _
         If Not inSection Then key = KeyOfLine(lines(i))
         matches = False
         If key = "reference" Or key = "object" Then
-            value = ValueOfLine(lines(i))
-            If Len(guid) > 0 Then
+            value = Replace(ValueOfLine(lines(i)), vbCr, "")
+            If Len(projectTarget) > 0 Then
+                If Left$(value, 3) = "*\A" Then
+                    matches = (LCase$(ProjectEntryPath(projectPath, value)) _
+                               = LCase$(projectTarget))
+                End If
+            ElseIf Len(guid) > 0 Then
                 matches = (EntryGuid(value) = guid)
             Else
                 matches = (LCase$(EntryFile(value)) = LCase$(fileName))

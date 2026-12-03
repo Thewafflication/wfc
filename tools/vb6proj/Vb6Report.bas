@@ -155,7 +155,11 @@ Private Sub ShowProject(ByVal path As String)
         If Len(entries(i).Section) = 0 Then
             Select Case LCase$(entries(i).Key)
             Case "reference"
-                Emit "  library  " & DescribeReference(entries(i).Value)
+                If Left$(entries(i).Value, 3) = "*\A" Then
+                    Emit "  project  " & Mid$(entries(i).Value, 4)
+                Else
+                    Emit "  library  " & DescribeReference(entries(i).Value)
+                End If
             Case "object"
                 Emit "  controls " & DescribeReference(entries(i).Value)
             End Select
@@ -451,6 +455,15 @@ Public Sub CheckProject(ByVal path As String)
                 Case "res"
                     CheckResources file, member
                 End Select
+            End If
+        End If
+        ' A reference to another project names its .vbp.
+        If LCase$(entries(i).Key) = "reference" And _
+           Len(entries(i).Section) = 0 And _
+           Left$(entries(i).Value, 3) = "*\A" Then
+            member = Trim$(Mid$(entries(i).Value, 4))
+            If Not FileExists(ResolvePath(folder, member)) Then
+                Report "project " & member & " is missing"
             End If
         End If
         If LCase$(entries(i).Key) = "startup" And _

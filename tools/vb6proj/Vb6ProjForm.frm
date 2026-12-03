@@ -320,7 +320,7 @@ Private Sub cmdAdd_Click()
         lblStatus.Caption = "type the member or library to add in ""With"""
         Exit Sub
     End If
-    If IsLibraryFile(WithPath()) Then
+    If IsReferenceFile(WithPath()) Then
         problem = AddLibrary(shownPath, WithPath(), what)
     Else
         problem = AddMember(shownPath, WithPath(), what)
@@ -336,7 +336,7 @@ Private Sub cmdRemove_Click()
         lblStatus.Caption = "choose a member or library"
         Exit Sub
     End If
-    If IsLibraryFile(target) Or Left$(target, 1) = "{" Then
+    If IsReferenceFile(target) Or Left$(target, 1) = "{" Then
         problem = RemoveLibrary(shownPath, target, what)
     Else
         problem = RemoveMember(shownPath, target, what)
@@ -434,7 +434,12 @@ Private Sub ShowPath(ByVal path As String)
                      "propertypage", "userdocument", "designer", "resfile32"
                     lstParts.AddItem Unquote(MemberFile(entries(i).Value))
                 Case "reference", "object"
-                    lstParts.AddItem LibraryGuid(entries(i).Value)
+                    If Left$(entries(i).Value, 3) = "*\A" Then
+                        ' Another project, by its path.
+                        lstParts.AddItem Mid$(entries(i).Value, 4)
+                    Else
+                        lstParts.AddItem LibraryGuid(entries(i).Value)
+                    End If
                 End Select
             End If
         Next

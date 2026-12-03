@@ -1,0 +1,15 @@
+add @WORK@/Sample.vbp Shapes.vbp
+add @WORK@/Sample.vbp @WORK@/Shapes.vbp
+add @WORK@/Sample.vbp Starts.vbp
+add @WORK@/Sample.vbp Sample.vbp
+add @WORK@/Sample.vbp Missing.vbp
+show @WORK@/Sample.vbp
+add @WORK@/Lib/Client.vbp ../Shapes.vbp
+add @WORK@/Lib/Client.vbp @WORK@/Lib/../Shapes.vbp
+remove @WORK@/Sample.vbp Shapes.vbp
+remove @WORK@/Sample.vbp Shapes.vbp
+same Sample.vbp
+remove @WORK@/Lib/Client.vbp @WORK@/Shapes.vbp
+same Lib/Client.vbp
+add @WORK@/Sample.vbp --json Shapes.vbp
+check @WORK@/Lib/Client.vbp

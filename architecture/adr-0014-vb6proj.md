@@ -230,13 +230,49 @@ Later still (2026-12-03):
   (`{00020430-0000-0000-C000-000000000046}` 1.0, "OLE Automation"). `show`
   says which format a library is.
 
+Last (2026-12-03):
+
+- An SLTG library's name: the library block gives the name's offset in the
+  name table; the table is found as Wine finds it (past the 0x40 bytes
+  after the block, one entry per type, then the distance from the block to
+  the table, which starts 0x218 bytes on). Both `stdole32.tlb` files give
+  "stdole"; `Old.tlb` has a table and a name at a non-zero offset.
+- References to other projects: `add <project.vbp> <other.vbp>` writes
+  `Reference=*\A<path>`, the path relative to the project's folder with
+  `..\` where needed (another drive keeps the full path), after the other
+  references. It refuses the project itself, a project already referred
+  to (by where it is, however the path is written) and a project that is
+  not ActiveX (`Type=OleDll`, `OleExe` or `Control`), as VB6 does.
+  `remove` takes it by its path; `show` lists it as `project`; `check`
+  reports a referred project that is missing. The forms program lists it
+  by its path. Test: `project-reference.steps`, and `forms-program.ui`.
+
+## Coverage
+
+| File | Read (`show`, `--json`) | Checked (`check`) | Edited |
+| --- | --- | --- | --- |
+| `.vbp` | members, references (libraries, controls, projects), settings | missing members, companions and referred projects; `Startup` | members, libraries, project references (`add`, `remove`) |
+| `.vbg` | startup project, projects | - | - |
+| `.vbw` | each window | - | a member's line, with `add` and `remove` |
+| `.frm` `.ctl` `.pag` `.dob` `.dsr` | objects, binary properties, records | records past the end, overlapping or unowned | binary properties (`extract`, `replace`, add, `clear`) |
+| `.frx` `.ctx` `.pgx` `.dox` | records: pictures, text, lists, ItemData, other bytes | as above | as above |
+| `.dsx` | records as bytes | as above | refused (layout unknown) |
+| `.res` | resources, bitmap and icon sizes, string tables | a file that stops early | - |
+| `.tlb` `.olb` `.dll` `.ocx` | MSFT and SLTG: name, description, GUID, version, locale, the project line | - | added to and removed from a project |
+| `.dca`, others | size and first bytes | - | - |
+
+Both front ends (`vb6proj.vbp` console, `vb6projw.vbp` forms) call the same
+readers and edits.
+
 ## Left
 
 - `.dca` (designer cache) and the contents of `.dsx` records are shown as
   bytes only; their layouts are not documented.
-- The name of an SLTG type library (it is kept in a name table vb6proj
-  does not find). A reference to another project (`Reference=*\A...`) is
-  shown but not added.
+- `.res` files are read, not edited (no command adds or replaces a
+  resource).
+- `.vbg` files are read, not edited (adding a project to a group).
+- An SLTG library's types (only its identity is read), and the types of an
+  MSFT library.
 - A list record written by VB6 itself, to confirm the `List` layout.
 - The wfc gaps vb6proj found are fixed: `Get` into an array in compiled
   code, an array argument copied on every call, `StrConv(...,
