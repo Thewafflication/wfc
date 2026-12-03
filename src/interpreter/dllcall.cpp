@@ -4,8 +4,13 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdint>
 #include <cstring>
+#include <optional>
+#include <type_traits>
 #include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -18,6 +23,208 @@
 namespace wfc::detail {
 
 namespace {
+
+#ifdef _WIN32
+// How an argument reaches a DLL routine: as a whole number (an integer
+// register or stack slot), or as a Single or a Double, which go in the
+// floating-point registers on x64 and ARM64 (REQ-0307).
+enum class Lane : std::uint8_t { whole, single, real };
+
+struct DllArgument {
+    Lane lane{Lane::whole};
+    std::intptr_t whole{};
+    double real{};  // the value of a Single or a Double
+};
+
+struct DllResult {
+    std::intptr_t whole{};
+    double real{};
+};
+
+// The bits of a Single or a Double as they sit in a stack slot (a Single in
+// the low four bytes).
+[[nodiscard]] std::uint64_t slot_bits(const DllArgument& argument) {
+    if (argument.lane == Lane::single) {
+        return std::bit_cast<std::uint32_t>(static_cast<float>(argument.real));
+    }
+    return std::bit_cast<std::uint64_t>(argument.real);
+}
+
+#if defined(_M_X64) || defined(_M_ARM64) || defined(__x86_64__) || \
+    defined(__aarch64__)
+// A floating-point register holding a Single: the routine reads the low
+// four bytes.
+[[nodiscard]] double register_value(const DllArgument& argument) {
+    if (argument.lane == Lane::single) {
+        return std::bit_cast<double>(static_cast<std::uint64_t>(
+            std::bit_cast<std::uint32_t>(static_cast<float>(argument.real))));
+    }
+    return argument.real;
+}
+#endif
+
+template <typename R>
+[[nodiscard]] DllResult result_of(const R value) {
+    if constexpr (std::is_floating_point_v<R>) {
+        return DllResult{0, static_cast<double>(value)};
+    } else {
+        return DllResult{value, 0.0};
+    }
+}
+
+#if defined(_M_X64) || defined(__x86_64__)
+// x64: the first four arguments go in RCX, RDX, R8, R9 or in XMM0 to XMM3
+// by position, the others on the stack. Extra arguments do no harm (the
+// caller removes them), so every call passes twelve.
+using Words = std::array<std::intptr_t, 12>;
+using Reals = std::array<double, 4>;
+
+template <unsigned Mask, std::size_t K>
+using RegisterType =
+    std::conditional_t<((Mask >> K) & 1U) != 0U, double, std::intptr_t>;
+
+template <unsigned Mask, std::size_t K>
+[[nodiscard]] RegisterType<Mask, K> register_at(const Words& words,
+                                                const Reals& reals) {
+    if constexpr (((Mask >> K) & 1U) != 0U) {
+        return reals[K];
+    } else {
+        return words[K];
+    }
+}
+
+template <typename R, unsigned Mask>
+DllResult call_x64(FARPROC function, const Words& w, const Reals& r) {
+    using Function = R(__stdcall*)(RegisterType<Mask, 0>, RegisterType<Mask, 1>,
+                                   RegisterType<Mask, 2>, RegisterType<Mask, 3>,
+                                   std::intptr_t, std::intptr_t, std::intptr_t,
+                                   std::intptr_t, std::intptr_t, std::intptr_t,
+                                   std::intptr_t, std::intptr_t);
+    return result_of(reinterpret_cast<Function>(function)(
+        register_at<Mask, 0>(w, r), register_at<Mask, 1>(w, r),
+        register_at<Mask, 2>(w, r), register_at<Mask, 3>(w, r), w[4], w[5],
+        w[6], w[7], w[8], w[9], w[10], w[11]));
+}
+
+template <typename R, unsigned... Masks>
+[[nodiscard]] DllResult call_x64_masked(
+    const unsigned mask, FARPROC function, const Words& w, const Reals& r,
+    std::integer_sequence<unsigned, Masks...> /*masks*/) {
+    using Call = DllResult (*)(FARPROC, const Words&, const Reals&);
+    static constexpr std::array<Call, sizeof...(Masks)> calls{
+        &call_x64<R, Masks>...};
+    return calls[mask](function, w, r);
+}
+
+template <typename R>
+[[nodiscard]] std::optional<DllResult> call_routine(
+    FARPROC function, const std::vector<DllArgument>& arguments) {
+    if (arguments.size() > 12U) {
+        return std::nullopt;
+    }
+    Words words{};
+    Reals reals{};
+    unsigned mask = 0;
+    for (std::size_t i = 0; i < arguments.size(); ++i) {
+        const auto& argument = arguments[i];
+        if (argument.lane == Lane::whole) {
+            words[i] = argument.whole;
+        } else if (i < 4U) {
+            reals[i] = register_value(argument);
+            mask |= 1U << i;
+        } else {
+            words[i] = static_cast<std::intptr_t>(slot_bits(argument));
+        }
+    }
+    return call_x64_masked<R>(mask, function, words, reals,
+                              std::make_integer_sequence<unsigned, 16>{});
+}
+#elif defined(_M_ARM64) || defined(__aarch64__)
+// ARM64: whole numbers in X0 to X7, Singles and Doubles in V0 to V7, each
+// counted apart; further whole numbers on the stack, in order.
+template <typename R>
+[[nodiscard]] std::optional<DllResult> call_routine(
+    FARPROC function, const std::vector<DllArgument>& arguments) {
+    std::array<std::intptr_t, 12> words{};
+    std::array<double, 8> reals{};
+    std::size_t whole_count = 0;
+    std::size_t real_count = 0;
+    for (const auto& argument : arguments) {
+        if (argument.lane == Lane::whole) {
+            if (whole_count == words.size()) {
+                return std::nullopt;
+            }
+            words[whole_count++] = argument.whole;
+        } else {
+            if (real_count == reals.size()) {
+                return std::nullopt;  // a ninth one would go on the stack
+            }
+            reals[real_count++] = register_value(argument);
+        }
+    }
+    using Function = R(__stdcall*)(
+        std::intptr_t, std::intptr_t, std::intptr_t, std::intptr_t,
+        std::intptr_t, std::intptr_t, std::intptr_t, std::intptr_t, double,
+        double, double, double, double, double, double, double, std::intptr_t,
+        std::intptr_t, std::intptr_t, std::intptr_t);
+    const auto& w = words;
+    const auto& r = reals;
+    return result_of(reinterpret_cast<Function>(function)(
+        w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], r[0], r[1], r[2], r[3],
+        r[4], r[5], r[6], r[7], w[8], w[9], w[10], w[11]));
+}
+#else
+// x86 (stdcall): everything on the stack in 4-byte words, a Double in two;
+// the routine removes exactly the words it takes, so the count must match.
+using Word = std::uint32_t;
+constexpr std::size_t kMaxWords = 24;
+
+template <typename R, std::size_t... I>
+DllResult call_words(FARPROC function, const std::array<Word, kMaxWords>& words,
+                     std::index_sequence<I...> /*indices*/) {
+    using Function = R(__stdcall*)(decltype(static_cast<void>(I), Word{})...);
+    return result_of(reinterpret_cast<Function>(function)(words[I]...));
+}
+
+template <typename R, std::size_t... N>
+[[nodiscard]] DllResult call_counted(const std::size_t count, FARPROC function,
+                                     const std::array<Word, kMaxWords>& words,
+                                     std::index_sequence<N...> /*counts*/) {
+    using Call = DllResult (*)(FARPROC, const std::array<Word, kMaxWords>&);
+    static constexpr std::array<Call, sizeof...(N)> calls{
+        +[](FARPROC f, const std::array<Word, kMaxWords>& w) {
+            return call_words<R>(f, w, std::make_index_sequence<N>{});
+        }...};
+    return calls[count](function, words);
+}
+
+template <typename R>
+[[nodiscard]] std::optional<DllResult> call_routine(
+    FARPROC function, const std::vector<DllArgument>& arguments) {
+    std::array<Word, kMaxWords> words{};
+    std::size_t count = 0;
+    for (const auto& argument : arguments) {
+        if (argument.lane == Lane::real) {
+            if (count + 2U > kMaxWords) {
+                return std::nullopt;
+            }
+            const std::uint64_t bits = slot_bits(argument);
+            words[count++] = static_cast<Word>(bits);
+            words[count++] = static_cast<Word>(bits >> 32U);
+            continue;
+        }
+        if (count == kMaxWords) {
+            return std::nullopt;
+        }
+        words[count++] = argument.lane == Lane::single
+                             ? static_cast<Word>(slot_bits(argument))
+                             : static_cast<Word>(argument.whole);
+    }
+    return call_counted<R>(count, function, words,
+                           std::make_index_sequence<kMaxWords + 1>{});
+}
+#endif
+#endif
 
 [[nodiscard]] std::string lower(std::string text) {
     for (auto& c : text) {
@@ -216,17 +423,14 @@ std::optional<Value> Interpreter::call_declared_dll(
     if (arguments.size() > parameters.size() || parameters.size() > 12U) {
         return std::nullopt;
     }
-    // The first slot of a double or float parameter would not reach the
-    // function through integer registers: not supported. `As Any` is
-    // supported for an element of an array passed by reference (a buffer).
+    // A Variant is not supported. `As Any` is supported for an element of an
+    // array passed by reference (a buffer).
     for (std::size_t i = 0; i < parameters.size(); ++i) {
         const auto& parameter = parameters[i];
         const bool buffer =
             !parameter.by_val && i < arguments.size() &&
             (arguments[i].element_array != nullptr || arguments[i].by_value);
-        if (parameter.type == ExternalType::Single ||
-            parameter.type == ExternalType::Double ||
-            parameter.type == ExternalType::Variant ||
+        if (parameter.type == ExternalType::Variant ||
             (parameter.type == ExternalType::Any && !buffer)) {
             return std::nullopt;
         }
@@ -268,6 +472,8 @@ std::optional<Value> Interpreter::call_declared_dll(
     std::vector<Buffer> buffers;
     buffers.reserve(parameters.size());
     std::array<std::intptr_t, 12> slots{};
+    std::array<Lane, 12> lanes{};
+    std::array<double, 12> reals{};
     for (std::size_t i = 0; i < parameters.size(); ++i) {
         const auto& parameter = parameters[i];
         Value value = i < arguments.size() && !arguments[i].omitted
@@ -400,6 +606,28 @@ std::optional<Value> Interpreter::call_declared_dll(
                 reinterpret_cast<std::intptr_t>(buffers.back().bytes.data());
             continue;
         }
+        if (parameter.type == ExternalType::Single ||
+            parameter.type == ExternalType::Double) {
+            const bool single = parameter.type == ExternalType::Single;
+            const double real = is_number(value) ? as_double(value) : 0.0;
+            if (parameter.by_val) {
+                lanes[i] = single ? Lane::single : Lane::real;
+                reals[i] = real;
+                continue;
+            }
+            // ByRef: a pointer to a temporary holding the value.
+            std::string bytes(single ? 4U : 8U, '\0');
+            if (single) {
+                const auto narrow = static_cast<float>(real);
+                std::memcpy(bytes.data(), &narrow, 4);
+            } else {
+                std::memcpy(bytes.data(), &real, 8);
+            }
+            buffers.push_back(Buffer{i, parameter.type, std::move(bytes), {}});
+            slots[i] =
+                reinterpret_cast<std::intptr_t>(buffers.back().bytes.data());
+            continue;
+        }
         const auto number = whole_value(value);
         if (!parameter.by_val) {
             // ByRef Long, Integer, Byte or Boolean: a pointer to a temporary.
@@ -426,34 +654,24 @@ std::optional<Value> Interpreter::call_declared_dll(
         slots[i] = static_cast<std::intptr_t>(whole);
     }
 
-    const auto invoke = [&]<std::size_t... I>(std::index_sequence<I...>) {
-        using Function = std::intptr_t(__stdcall*)(
-            decltype(static_cast<void>(I), std::intptr_t{})...);
-        return reinterpret_cast<Function>(function)(slots[I]...);
-    };
-    std::intptr_t raw = 0;
-    switch (parameters.size()) {
-#define WFC_DLL_CALL(N)                              \
-    case N:                                          \
-        raw = invoke(std::make_index_sequence<N>{}); \
-        break;
-        WFC_DLL_CALL(0)
-        WFC_DLL_CALL(1)
-        WFC_DLL_CALL(2)
-        WFC_DLL_CALL(3)
-        WFC_DLL_CALL(4)
-        WFC_DLL_CALL(5)
-        WFC_DLL_CALL(6)
-        WFC_DLL_CALL(7)
-        WFC_DLL_CALL(8)
-        WFC_DLL_CALL(9)
-        WFC_DLL_CALL(10)
-        WFC_DLL_CALL(11)
-        WFC_DLL_CALL(12)
-#undef WFC_DLL_CALL
-        default:
-            break;
+    std::vector<DllArgument> passed(parameters.size());
+    for (std::size_t i = 0; i < parameters.size(); ++i) {
+        passed[i] = DllArgument{lanes[i], slots[i], reals[i]};
     }
+    std::optional<DllResult> outcome;
+    if (definition.is_function &&
+        definition.external_return == ExternalType::Single) {
+        outcome = call_routine<float>(function, passed);
+    } else if (definition.is_function &&
+               definition.external_return == ExternalType::Double) {
+        outcome = call_routine<double>(function, passed);
+    } else {
+        outcome = call_routine<std::intptr_t>(function, passed);
+    }
+    if (!outcome) {
+        return std::nullopt;
+    }
+    const std::intptr_t raw = outcome->whole;
 
     last_dll_error_ = static_cast<Integer>(GetLastError());
     // Drawing calls may have changed a form surface: show it.
@@ -545,6 +763,14 @@ std::optional<Value> Interpreter::call_declared_dll(
                     field = Value{take(0.0)};
                 }
             }
+        } else if (buffer.type == ExternalType::Single) {
+            float v{};
+            std::memcpy(&v, buffer.bytes.data(), 4);
+            *target = Value{v};
+        } else if (buffer.type == ExternalType::Double) {
+            double v{};
+            std::memcpy(&v, buffer.bytes.data(), 8);
+            *target = Value{v};
         } else if (!parameters[buffer.argument].by_val) {
             std::int32_t whole = 0;
             const std::size_t size = buffer.type == ExternalType::Long   ? 4U
@@ -567,6 +793,10 @@ std::optional<Value> Interpreter::call_declared_dll(
         return Value{Empty{}};
     }
     switch (definition.external_return) {
+        case ExternalType::Single:
+            return Value{static_cast<float>(outcome->real)};
+        case ExternalType::Double:
+            return Value{outcome->real};
         case ExternalType::Integer:
             return Value{static_cast<Int16>(raw)};
         case ExternalType::Byte:

@@ -393,6 +393,39 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   target_link_libraries(wfc_win32_host_tests PRIVATE wfc_frontend)
   wfc_enable_strict_warnings(wfc_win32_host_tests)
   wsp_enable_hardening(wfc_win32_host_tests)
+  # Singles and Doubles to and from a DLL routine (REQ-0307): a test DLL of
+  # stdcall routines, which the program finds in the working directory, run
+  # by the interpreter and as native code.
+  add_library(
+    wfc_declare_test
+    SHARED
+    tests/declare/wfc_declare_test.c
+    tests/declare/wfc_declare_test.def
+  )
+  wsp_enable_hardening(wfc_declare_test)
+  set(wfc_declare_dir "${CMAKE_CURRENT_SOURCE_DIR}/tests/declare")
+  add_test(
+    NAME TC-MP0010-declare-floats
+    COMMAND
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+      "-DINPUT=${wfc_declare_dir}/declare-floats.bas"
+      "-DEXPECTED=${wfc_declare_dir}/declare-floats.expected" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:wfc_declare_test>"
+  )
+  add_test(
+    NAME TC-MP0010-declare-floats-native
+    COMMAND
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+      "-DPROGRAM=${wfc_declare_dir}/declare-floats.bas" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/native/run_native_compare.cmake"
+    WORKING_DIRECTORY "$<TARGET_FILE_DIR:wfc_declare_test>"
+  )
+  set_tests_properties(
+    TC-MP0010-declare-floats
+    TC-MP0010-declare-floats-native
+    PROPERTIES LABELS "integration;mp-0010;declare" TIMEOUT 60
+  )
   # A program that runs in a real window and closes itself from a timer.
   add_test(
     NAME TC-MP0004-gui-form-timer

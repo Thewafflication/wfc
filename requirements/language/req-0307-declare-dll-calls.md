@@ -30,24 +30,29 @@
   - A user-defined type is passed as a pointer to its fields in declaration
     order with natural alignment (`Long`, `Integer`, `Byte`, `Single`,
     `Double` fields) and copied back.
-  - The result `Long`, `Integer`, `Byte` or `Boolean` becomes the function value.
+  - A `Single` or `Double` goes `ByVal` as the platform passes it (x86 on
+    the stack, a `Double` in two words; x64 in XMM0 to XMM3 by position,
+    then on the stack; ARM64 in V0 to V7, counted apart from the whole
+    numbers), and `ByRef` as a pointer to a temporary copied back.
+  - The result `Long`, `Integer`, `Byte`, `Boolean`, `Single` or `Double`
+    becomes the function value.
 - **GDI.** With the Win32 host the `hDC` property of a form or picture box is
   the device context of its drawing surface, so `BitBlt`, `SetPixelV`,
   `GetPixel`, `StretchBlt` and the like draw on and read it; the surfaces are
   repainted after every DLL call. The headless host has no device context
   (`hDC` is 0).
 - **Errors.** A DLL that cannot be loaded raises 48 ("Error in loading DLL");
-  a missing export, an unsupported parameter (`Single`, `Double`, `Any`
+  a missing export, an unsupported parameter (`Any`
   other than an array element, `Variant`, fixed-length strings, whole
-  arrays) or more than twelve parameters
+  arrays), more than twelve parameters or, on ARM64, more than eight
+  `Single` and `Double` parameters
   raises 453.
 - **Other platforms.** The call always raises 453.
 
 ## Known limits
 
-Floating-point parameters need a different calling sequence on x64 and ARM64
-and are not supported; Unicode (`W`) entry points are not reached by an `A`
-declaration; callbacks (`AddressOf`) are not supported.
+Unicode (`W`) entry points are not reached by an `A` declaration; callbacks
+(`AddressOf`) are not supported (MP-0010 WP-5).
 
 ## Verification
 
@@ -56,13 +61,15 @@ Corpus `199-declare-dll-calls` (a cursor query with a user-defined type, a
 corpus `239-declare-array-buffer` and native `78-declare-array-buffer`
 (array elements as buffers to `RtlMoveMemory`, `RtlFillMemory` and
 `RtlZeroMemory` across `Byte`, `Integer` and `Long` arrays, and `ByVal`
-elements).
+elements); `TC-MP0010-declare-floats` and `-native` (a test DLL of stdcall
+routines taking and returning `Single` and `Double` among whole numbers, in
+registers and on the stack, `ByVal` and `ByRef`).
 
 ## Implementation Record
 
 Implemented in `src/interpreter/dllcall.cpp` and the native runtime; verified
-by corpus 199 and 239 and native 78. The known limits (floating-point arguments
-on x64/ARM64, `AddressOf`) are MP-0010 WP-5.
+by corpus 199 and 239, native 78 and `TC-MP0010-declare-floats`.
+Floating-point arguments since MP-0010 WP-5; `AddressOf` is WP-5.
 
 Status set by the MP-0010 requirement triage
 (`planning/MP-0010-requirement-triage.md`, 2026-12-02).
