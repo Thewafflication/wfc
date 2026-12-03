@@ -62,7 +62,10 @@ namespace wfc::detail {
 
 std::optional<int> file_attributes(const std::string& path) {
 #ifdef _WIN32
-    const std::filesystem::path target(to_utf16_units(path));
+    // The UTF-16 units as wchar_t (16 bits here, also under Winelib, where a
+    // filesystem path holds char).
+    const std::u16string units = to_utf16_units(path);
+    const std::wstring target(units.begin(), units.end());
     const DWORD found = GetFileAttributesW(target.c_str());
     if (found == INVALID_FILE_ATTRIBUTES) {
         return std::nullopt;
@@ -87,7 +90,10 @@ std::optional<int> file_attributes(const std::string& path) {
 
 bool set_file_attributes(const std::string& path, const int attributes) {
 #ifdef _WIN32
-    const std::filesystem::path target(to_utf16_units(path));
+    // The UTF-16 units as wchar_t (16 bits here, also under Winelib, where a
+    // filesystem path holds char).
+    const std::u16string units = to_utf16_units(path);
+    const std::wstring target(units.begin(), units.end());
     if (GetFileAttributesW(target.c_str()) == INVALID_FILE_ATTRIBUTES) {
         return false;
     }

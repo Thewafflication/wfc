@@ -54,7 +54,7 @@ twips here) and the sizes that `MS Sans Serif` offers to `FontSize`.
 measured, 948 property lines and 11 of the 16 event steps differed. WP-3
 fixed the defaults, the ranges that raise 380, positions and sizes in twips,
 the tab order, `Visible` on a hidden form, the text and list answers, and
-the whole event order. The 225 lines left (all of them properties) are:
+the whole event order. The 226 lines left (all of them properties) are:
 
 - sizes and fonts that come from the machine: the form's frame (its
   `Left`, `Top`, `Width`, `Height` and `ScaleWidth`, and its smallest
@@ -66,8 +66,9 @@ the whole event order. The 225 lines left (all of them properties) are:
   `DriveListBox.Height`, `ListBox.Columns`), which WFC answers, and the
   other `TopIndex` answers of the lists (20);
 - `ListIndex` of empty lists (380 where WFC raises 381) and of the drive
-  and directory lists of the probe's folder (18), and their `ListCount`
-  (2);
+  and directory lists of the probe's folder (19; the index of the current
+  drive depends on the machine, D: on the CI runners), and their
+  `ListCount` (2);
 - `RightToLeft`, which a Windows without a right-to-left language refuses
   (12): WFC accepts it everywhere and shows it as a bidirectional Windows
   does (the owner's decision, 2026-12-03);
