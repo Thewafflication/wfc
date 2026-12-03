@@ -3501,6 +3501,7 @@ Print v.x & q.x]=]
         COMMAND
           "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
           "-DPROJECT=${cli_fixtures}/native-default/Native.vbp"
+          "-DPACKAGE_TESTS=${CMAKE_CURRENT_SOURCE_DIR}/tests/package"
           "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/x86-code-dll-probe" -P
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_x86_dll_probe.cmake"
       )
