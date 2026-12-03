@@ -3279,6 +3279,30 @@ Print v.x & q.x]=]
     )
   endif()
 
+  # The same for the intrinsic controls and the form (MP-0010 WP-3).
+  set(
+    control5_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/control-probe-5"
+  )
+  if(WFC_PWSH)
+    add_test(
+      NAME TC-MP0002-control-probe-5-interpret
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>" "-DPWSH=${WFC_PWSH}"
+        "-DGENERATOR=${control_generator}" "-DLIBRARY=vb"
+        "-DREFERENCE=${control5_dir}/vb6-reference.txt"
+        "-DKNOWN=${control5_dir}/known-differences.txt"
+        "-DWORK=${CMAKE_BINARY_DIR}/control-probe-5-interpret"
+        "-DPROJECT=ControlProbe5.vbp" "-DOUTPUT=control-probe.txt"
+        "-DMODE=interpret" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
+    )
+    set_tests_properties(
+      TC-MP0002-control-probe-5-interpret
+      PROPERTIES LABELS "integration;mp-0002;control" TIMEOUT 900
+    )
+  endif()
+
   # The command line (MP-0010): help, mistakes, check, libraries.
   include(tests/cli/AddCliTest.cmake)
   set(cli_fixtures "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

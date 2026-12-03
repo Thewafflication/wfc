@@ -22,7 +22,7 @@ pwsh -NoProfile -File scripts/New-ControlProbe.ps1
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck')]
+    [ValidateSet('mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck', 'vb')]
     [string]$Library = 'mscomctl',
     [string]$Output = ''
 )
@@ -68,6 +68,20 @@ $libraries = @{
         Name = 'ControlProbe4'
         Version = '1.0'
     }
+    # The intrinsic controls of VB6.OLB and the form itself; no OCX.
+    vb = @{
+        Json = 'vb-6.0-type-library.json'
+        Namespace = 'VB'
+        Guid = ''
+        Ocx = ''
+        Folder = 'control-probe-5'
+        Name = 'ControlProbe5'
+        Version = '6.0'
+        Controls = @('Form', 'PictureBox', 'Label', 'TextBox', 'Frame',
+            'CommandButton', 'CheckBox', 'OptionButton', 'ComboBox',
+            'ListBox', 'HScrollBar', 'VScrollBar', 'Timer', 'DriveListBox',
+            'DirListBox', 'FileListBox', 'Shape', 'Line', 'Image')
+    }
 }
 $choice = $libraries[$Library]
 if (-not $Output) {
@@ -83,6 +97,11 @@ $skip = @('hWnd', 'Action', 'SocketHandle', 'LocalHostName', 'LocalIP',
     'ColumnHeaderIcons', 'DropHighlight', 'SelectedItem', '_Value',
     'GetNumTicks', 'PanelProperties', 'ClientTop', 'ClientLeft',
     'ClientHeight', 'ClientWidth')
+# The intrinsic controls: handles, the paths of the machine, and LinkMode,
+# which starts a DDE conversation.
+if ($Library -eq 'vb') {
+    $skip += @('hDC', 'Path', 'FileName', 'Drive', 'LinkMode')
+}
 
 $booleans = @('True', 'False')
 $whole = @('0', '1', '2', '3', '-1', '5', '99')
@@ -91,7 +110,11 @@ $singles = @('0!', '1!', '0.5!', '-1!', '100!')
 $colors = @('&H0&', '&HFF&', '&H80000005', '&HFFFFFF')
 $strings = @('""', '"abc"')
 
-function Get-ProbeValue([string]$Type) {
+function Get-ProbeValue([string]$Type, [string]$Name) {
+    # VB6.OLB declares its colours as Long.
+    if ($Library -eq 'vb' -and $Type -eq 'Long' -and $Name.EndsWith('Color')) {
+        return $colors
+    }
     if ($Type -eq 'Boolean') { return $booleans }
     if ($Type -eq 'Integer') { return $whole }
     if ($Type -eq 'Long' -or $Type.EndsWith('Constants')) {
@@ -118,11 +141,20 @@ $controls = if ($typeLibrary.PSObject.Properties.Name -contains 'controls') {
 } else {
     $typeLibrary.classes
 }
+if ($choice.Contains('Controls')) {
+    $controls = foreach ($wanted in $choice.Controls) {
+        $controls | Where-Object { $_.name -eq $wanted }
+    }
+}
 foreach ($control in $controls) {
     $name = $control.name
     $form = "frm$name"
     $forms += $form
     $members = $control.defaultInterface.members
+    # The form probes itself; every other form holds the control `Ctl`.
+    $target = if ($Library -eq 'vb' -and $name -eq 'Form') { 'Me' } else {
+        'Ctl'
+    }
     $properties = [ordered]@{}
     foreach ($member in $members) {
         if (-not $member.kind.StartsWith('Property')) { continue }
@@ -140,7 +172,7 @@ foreach ($control in $controls) {
     $run = @('Public Sub Run()')
     foreach ($property in $properties.Keys) {
         $info = $properties[$property]
-        $values = Get-ProbeValue $info.Type
+        $values = Get-ProbeValue $info.Type $property
         if ($null -eq $values) { continue }
         $readable = $info.Kinds -contains 'PropertyGet'
         $writable = ($info.Kinds -contains 'PropertyLet') -or
@@ -150,7 +182,7 @@ foreach ($control in $controls) {
             $id = 'P{0:D5}' -f $count
             $code.Add("Public Function $id() As String")
             $code.Add('    On Error GoTo h')
-            $code.Add("    $id = Fmt(Ctl.$property)")
+            $code.Add("    $id = Fmt($target.$property)")
             $code.Add('    Exit Function')
             $code.Add('h:')
             $code.Add("    $id = `"err`" & Err.Number")
@@ -166,18 +198,18 @@ foreach ($control in $controls) {
                 $code.Add("Public Function $id() As String")
                 $code.Add('    Dim d As Variant')
                 $code.Add('    On Error Resume Next')
-                $code.Add("    d = Ctl.$property")
+                $code.Add("    d = $target.$property")
                 $code.Add('    On Error GoTo h')
-                $code.Add("    Ctl.$property = $value")
-                $code.Add("    $id = Fmt(Ctl.$property)")
+                $code.Add("    $target.$property = $value")
+                $code.Add("    $id = Fmt($target.$property)")
                 $code.Add('    On Error Resume Next')
-                $code.Add("    Ctl.$property = d")
+                $code.Add("    $target.$property = d")
                 $code.Add('    Exit Function')
                 $code.Add('h:')
                 $code.Add("    $id = `"err`" & Err.Number")
                 $code.Add('    Err.Clear')
                 $code.Add('    On Error Resume Next')
-                $code.Add("    Ctl.$property = d")
+                $code.Add("    $target.$property = d")
                 $code.Add('End Function')
                 $code.Add('')
                 $label = "$name | $property | set $value".Replace('"', "'")
@@ -186,19 +218,7 @@ foreach ($control in $controls) {
         }
     }
     $run += 'End Sub'
-    $head = @(
-        'VERSION 5.00',
-        $objectLine,
-        "Begin VB.Form $form",
-        "   Caption         =   `"$name probe`"",
-        '   ClientHeight    =   3000',
-        '   ClientLeft      =   60',
-        '   ClientTop       =   345',
-        '   ClientWidth     =   5000',
-        '   LinkTopic       =   "Form1"',
-        '   ScaleHeight     =   3000',
-        '   ScaleWidth      =   5000',
-        '   StartUpPosition =   3  ''Windows Default',
+    $begin = @(
         "   Begin $($choice.Namespace).$name Ctl",
         '      Height          =   1200',
         '      Left            =   120',
@@ -208,7 +228,42 @@ foreach ($control in $controls) {
         '      _ExtentX        =   7408',
         '      _ExtentY        =   2117',
         '      _Version        =   393216',
-        '   End',
+        '   End'
+    )
+    if ($Library -eq 'vb') {
+        $names = @($members | ForEach-Object { $_.name })
+        $begin = if ($name -eq 'Form') { @() } elseif ($name -eq 'Line') {
+            @('   Begin VB.Line Ctl',
+                '      X1              =   120',
+                '      X2              =   2000',
+                '      Y1              =   120',
+                '      Y2              =   1200',
+                '   End')
+        } elseif ($name -eq 'Timer') {
+            @('   Begin VB.Timer Ctl', '      Left            =   120',
+                '      Top             =   120', '   End')
+        } else {
+            @("   Begin VB.$name Ctl", '      Height          =   1200',
+                '      Left            =   120') +
+            @(if ($names -contains 'TabIndex') {
+                '      TabIndex        =   0'
+            }) +
+            @('      Top             =   120', '      Width           =   2400',
+                '   End')
+        }
+    }
+    $head = @('VERSION 5.00') + @(if ($choice.Ocx) { $objectLine }) + @(
+        "Begin VB.Form $form",
+        "   Caption         =   `"$name probe`"",
+        '   ClientHeight    =   3000',
+        '   ClientLeft      =   60',
+        '   ClientTop       =   345',
+        '   ClientWidth     =   5000',
+        '   LinkTopic       =   "Form1"',
+        '   ScaleHeight     =   3000',
+        '   ScaleWidth      =   5000',
+        '   StartUpPosition =   3  ''Windows Default'
+    ) + $begin + @(
         'End',
         "Attribute VB_Name = `"$form`"",
         'Attribute VB_GlobalNameSpace = False',
@@ -284,18 +339,37 @@ Public Sub Main()
     Load1 App.Path & "\control-probe.txt", Seen
     Load1 App.Path & "\skip.txt", Skipped
 "@
-$calls = foreach ($form in $forms) {
+# The drive, directory and file lists show a folder of the probe whose
+# contents are the same under VB6 and WFC: one subfolder and two files.
+$setup = if ($Library -eq 'vb') {
+    '    Dim n As Integer'
+    '    On Error Resume Next'
+    '    MkDir App.Path & "\lists"'
+    '    MkDir App.Path & "\lists\sub"'
+    '    On Error GoTo 0'
+    '    n = FreeFile'
+    '    Open App.Path & "\lists\a.txt" For Output As #n'
+    '    Close #n'
+    '    n = FreeFile'
+    '    Open App.Path & "\lists\b.bas" For Output As #n'
+    '    Close #n'
+    '    ChDrive App.Path'
+    '    ChDir App.Path & "\lists"'
+}
+$calls = @($setup) + @(foreach ($form in $forms) {
     "    Load $form"
     "    ${form}.Run"
     "    Unload $form"
-}
+})
 $main = $main + $crlf + ($calls -join $crlf) + $crlf +
     'End Sub'
 [System.IO.File]::WriteAllText((Join-Path $Output 'Probe.bas'),
     ($main -replace "`r?`n", $crlf) + $crlf, $utf)
 
-$project = @('Type=Exe', 'Startup="Sub Main"', 'Module=Probe; Probe.bas',
-    "Object=$($choice.Guid)#$($choice.Version)#0; $($choice.Ocx)") +
+$project = @('Type=Exe', 'Startup="Sub Main"', 'Module=Probe; Probe.bas') +
+    @(if ($choice.Ocx) {
+        "Object=$($choice.Guid)#$($choice.Version)#0; $($choice.Ocx)"
+    }) +
     ($forms | ForEach-Object { "Form=$_.frm" }) +
     @(('Name="' + $choice.Name + '"'), 'Title="Control probe"')
 [System.IO.File]::WriteAllText((Join-Path $Output ($choice.Name + '.vbp')),

@@ -1,0 +1,56 @@
+# Control probe 5: the intrinsic controls
+
+**Content type:** Reference evidence
+
+The properties of the intrinsic controls of Visual Basic 6 (VB6.OLB) and of
+the form itself were measured under Visual Basic 6 SP6 (MP-0010 WP-3, decision
+D1). For each scalar property of Form, PictureBox, Label, TextBox, Frame,
+CommandButton, CheckBox, OptionButton, ComboBox, ListBox, HScrollBar,
+VScrollBar, Timer, DriveListBox, DirListBox, FileListBox, Shape, Line and
+Image, the probe reads the default, then sets a value and reads it back. The
+values are Booleans, whole numbers from -1 to 99, Singles, colours and
+Strings. A result is `<TypeName>:<text>` or `err<number>`. The answers are in
+`vb6-reference.txt` (2,915 lines).
+
+Each control sits alone on a form that is loaded but never shown. The drive,
+directory and file lists show a folder, `lists`, that the probe makes next to
+itself: one subfolder and two files. `hDC`, `Path`, `FileName` and `Drive`
+depend on the machine, and `LinkMode` starts a DDE conversation, so they are
+not probed.
+
+`scripts/New-ControlProbe.ps1 -Library vb` writes the project into this
+folder (the generated files are not committed). The properties come from
+`../vb-6.0-type-library.json`. The intrinsic controls need no OCX, so the
+project builds without elevation:
+
+```powershell
+pwsh -NoProfile -File scripts/New-ControlProbe.ps1 -Library vb -Output <folder>
+VB6.EXE /make <folder>\ControlProbe5.vbp /outdir <folder>\vb6out
+```
+
+Run `ControlProbe5.exe` in that folder; it appends to `control-probe.txt`
+next to itself. Setting `ComboBox.Height`, `ComboBox.TopIndex`,
+`DriveListBox.Height` and `ListBox.Columns` on a hidden form hangs the exe
+(24 `= hang` lines). After each hang, the exe was stopped, the label it
+reported in `current.txt` was recorded as `= hang`, and the exe was run again.
+
+Some answers depend on the machine of the measurement: the height that the
+form adds to `ClientHeight` (the caption and borders of the Windows theme, 585
+twips here) and the sizes that `MS Sans Serif` offers to `FontSize`.
+
+## Where WFC differs
+
+`known-differences.txt` lists the labels that WFC still answers differently;
+`TC-MP0002-control-probe-5-interpret` checks every other line. The list
+shrinks as WP-3 fixes them. When it was first measured, 948 lines differed:
+
+- an enumeration out of its range raises 380 in VB6 (`DragMode`,
+  `Appearance`, `OLEDropMode`, `OLEDragMode`, `BorderStyle`, `Alignment`,
+  `MousePointer`, `DrawMode`, `BackStyle`, ...); WFC stores the value;
+- `Visible` of a control on a form that is not shown reads False;
+- `TabIndex` of the only control on a form stays 0, and -1 raises 380;
+- the form's `Height` and `Width` include its borders and caption and have a
+  minimum; `FontSize` is rounded to a size the font has;
+- `Appearance`, `BorderStyle` and other properties that are read-only at run
+  time raise 382 or 383;
+- the 24 `= hang` lines, which WFC answers.

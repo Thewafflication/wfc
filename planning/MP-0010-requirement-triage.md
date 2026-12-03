@@ -155,6 +155,12 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   394, `Action = 0` 380, and `CommonDialog.Object` is the control (it was
   Nothing). Left as a known difference: `hDC` reads 0 where VB6 gives a
   device context. `wfc-comdlg32` `REQ-0002` is `Implemented`. WP-2 is done.
+- **WP-3, step 1 (2026-12-02):** `control-probe-5` measures 2,915 property
+  lines of the intrinsic controls and the form under VB6
+  (`TC-MP0002-control-probe-5-interpret`). 948 lines still differ and are
+  listed in its `known-differences.txt`: range checks (380), read-only
+  properties at run time (382/383), `Visible` on a hidden form, `TabIndex`,
+  form size and font sizes. The event-order part follows.
 
 ## Requirement Rows
 
