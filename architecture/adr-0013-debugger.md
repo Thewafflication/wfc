@@ -414,6 +414,11 @@ This section lists each landed step and what is left.
   loading it). x86 programs run their code from memory again and
   `--pdb` writes nothing for them (a note says so), until the cause is
   found on an x86 machine; ARM64 programs run from their DLL in CI.
+  `TC-ADR0013-x86-code-dll-probe` (32-bit builds only) diagnoses it in
+  CI: with `WFC_X86_CODE_DLL` set `wfc build` packages the DLL anyway,
+  the runtime names the first byte where the mapped code differs from
+  the image, and `WFC_CRASH_STACK` walks an x86 crash; the probe always
+  passes and its report is in the JUnit results of the x86 jobs.
 - **Phase 1, step 7 (2026-12-02).** Forms repaint at a stop. `UiHost`
   has `repaint()`: the Win32 host dispatches only `WM_PAINT` (each window
   paints from its persistent surface and the controls draw themselves; no

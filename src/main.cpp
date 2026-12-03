@@ -749,8 +749,10 @@ int build_package(const int argument_count, const char* const arguments[]) {
             // x64 and ARM64: the code also as a DLL of its own, which
             // debuggers see as a module (ADR-0013). An x86 program runs its
             // code from memory: its code DLL does not run yet (ADR-0013).
+            // WFC_X86_CODE_DLL asks for it anyway (the CI probe).
             const bool code_dll = prepared->image.architecture !=
-                                  wfc::compiler::Architecture::x86;
+                                      wfc::compiler::Architecture::x86 ||
+                                  !environment_text("WFC_X86_CODE_DLL").empty();
             if (pdb && !code_dll) {
                 std::cerr << "wfc: note: --pdb is for x64 and ARM64 "
                              "programs; no PDB is written\n";

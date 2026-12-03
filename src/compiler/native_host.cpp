@@ -3066,10 +3066,25 @@ int run_native_image(const NativeImage& image, std::string& error,
             return -1;
         }
         memory = reinterpret_cast<std::uint8_t*>(module) + kCodeDllImageRva;
-        if (std::memcmp(static_cast<std::uint8_t*>(memory) + count * 8U,
-                        image.bytes.data() + count * 8U,
-                        image.bytes.size() - count * 8U) != 0) {
-            error = "the program's code does not match its image";
+        // Past the entry table (pointers of this architecture), which the
+        // loader fills below.
+        const auto* const loaded = static_cast<const std::uint8_t*>(memory);
+        for (auto at = count * sizeof(void*); at < image.bytes.size(); ++at) {
+            if (loaded[at] == image.bytes[at]) {
+                continue;
+            }
+            // Where and how (ADR-0013: the x86 code DLL is diagnosed this
+            // way in CI).
+            char where[160];
+            std::snprintf(
+                where, sizeof(where),
+                " (at image offset 0x%zx of 0x%zx: 0x%02x, not 0x%02x; "
+                "the DLL is at %p)",
+                at, image.bytes.size(), static_cast<unsigned>(loaded[at]),
+                static_cast<unsigned>(image.bytes[at]),
+                static_cast<void*>(module));
+            error = std::string("the program's code does not match its image") +
+                    where;
             return -1;
         }
     } else {

@@ -72,19 +72,26 @@ LONG WINAPI report(EXCEPTION_POINTERS* const exception) {
         SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES);
         SymInitialize(process, nullptr, TRUE);
         print_frame(process, address);
-#if defined(_M_X64)
+#if defined(_M_X64) || defined(_M_IX86)
         CONTEXT context = *exception->ContextRecord;
         STACKFRAME64 frame{};
+#if defined(_M_X64)
+        constexpr DWORD machine = IMAGE_FILE_MACHINE_AMD64;
         frame.AddrPC.Offset = context.Rip;
         frame.AddrFrame.Offset = context.Rbp;
         frame.AddrStack.Offset = context.Rsp;
+#else
+        constexpr DWORD machine = IMAGE_FILE_MACHINE_I386;
+        frame.AddrPC.Offset = context.Eip;
+        frame.AddrFrame.Offset = context.Ebp;
+        frame.AddrStack.Offset = context.Esp;
+#endif
         frame.AddrPC.Mode = frame.AddrFrame.Mode = frame.AddrStack.Mode =
             AddrModeFlat;
         for (int depth = 0; depth < 40; ++depth) {
-            if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, process,
-                             GetCurrentThread(), &frame, &context, nullptr,
-                             SymFunctionTableAccess64, SymGetModuleBase64,
-                             nullptr) ||
+            if (!StackWalk64(machine, process, GetCurrentThread(), &frame,
+                             &context, nullptr, SymFunctionTableAccess64,
+                             SymGetModuleBase64, nullptr) ||
                 frame.AddrPC.Offset == 0) {
                 break;
             }
