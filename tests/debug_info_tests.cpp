@@ -415,10 +415,12 @@ void test_pdb_objects() {
 // The PDB of another architecture's code DLL: dbghelp reads the DLL and its
 // PDB from their files (an x86 or ARM64 DLL cannot be loaded here), maps
 // lines and lists the locals relative to that architecture's frame register.
-void test_pdb_other(const wfc::compiler::Architecture architecture,
-                    const char* tag, const ULONG frame_register,
-                    const ULONG pointer_size) {
-    static_cast<void>(pointer_size);  // read only where dbghelp runs (x64)
+// The parameters are read only where dbghelp runs (x64).
+void test_pdb_other(
+    [[maybe_unused]] const wfc::compiler::Architecture architecture,
+    [[maybe_unused]] const char* tag,
+    [[maybe_unused]] const ULONG frame_register,
+    [[maybe_unused]] const ULONG pointer_size) {
     constexpr std::string_view source =
         "Sub Main()\n"                               // 1
         "    Print Twice(4)\n"                       // 2
