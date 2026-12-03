@@ -103,9 +103,9 @@ protected:
 // and gives back the text of each document from `end_doc`.
 [[nodiscard]] std::shared_ptr<PrinterDevice> make_virtual_printer();
 
-// A system printer; `output` is the file a document is written to instead
-// of the printer's port (DOCINFO.lpszOutput), or empty. Nullptr when the
-// printer cannot be used, and off Windows.
+// A system printer, opened when it is first used; `output` is the file a
+// document is written to instead of the printer's port (DOCINFO.lpszOutput),
+// or empty. Nullptr without a printer name, and off Windows.
 [[nodiscard]] std::shared_ptr<PrinterDevice> make_system_printer(
     const PrinterInfo& printer, const std::string& output);
 

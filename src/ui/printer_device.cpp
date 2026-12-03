@@ -272,10 +272,17 @@ public:
         }
     }
 
-    [[nodiscard]] bool open() {
+    // The printer's settings, read on first use: opening some printers (a
+    // network or a OneNote printer) takes seconds, and listing `Printers`
+    // must not.
+    void load_settings() {
+        if (loaded_) {
+            return;
+        }
+        loaded_ = true;
         HANDLE handle = nullptr;
         if (OpenPrinterW(name_.data(), &handle, nullptr) == FALSE) {
-            return false;
+            return;
         }
         const LONG size = DocumentPropertiesW(nullptr, handle, name_.data(),
                                               nullptr, nullptr, 0);
@@ -287,7 +294,6 @@ public:
             }
         }
         ClosePrinter(handle);
-        return ensure_dc();
     }
 
     [[nodiscard]] const PrinterInfo& info() const override { return info_; }
@@ -520,6 +526,7 @@ public:
 
 private:
     [[nodiscard]] DEVMODEW* mode() {
+        load_settings();
         return devmode_.empty() ? nullptr
                                 : reinterpret_cast<DEVMODEW*>(devmode_.data());
     }
@@ -588,6 +595,7 @@ private:
     bool page_open_{false};
     bool reset_pending_{false};
     bool failed_{false};
+    bool loaded_{false};
 };
 
 #endif
@@ -639,11 +647,10 @@ std::string system_default_printer() {
 
 std::shared_ptr<PrinterDevice> make_system_printer(const PrinterInfo& printer,
                                                    const std::string& output) {
-    auto device = std::make_shared<SystemPrinter>(printer, output);
-    if (!device->open()) {
+    if (printer.name.empty()) {
         return nullptr;
     }
-    return device;
+    return std::make_shared<SystemPrinter>(printer, output);
 }
 
 #else

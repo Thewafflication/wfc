@@ -592,6 +592,24 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       RESOURCE_LOCK desktop
       TIMEOUT 120
   )
+  # REQ-0321: a real print job, chosen with ShowPrinter, written to a file by
+  # "Microsoft Print to PDF" (skipped where that printer is not installed).
+  add_test(
+    NAME TC-REQ0321-print-to-pdf
+    COMMAND
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+      "-DPROJECT=${CMAKE_CURRENT_SOURCE_DIR}/tests/printing/PrintPdf.vbp"
+      "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/print-to-pdf" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/printing/run_print_pdf.cmake"
+  )
+  set_tests_properties(
+    TC-REQ0321-print-to-pdf
+    PROPERTIES
+      LABELS "integration;windows;printing"
+      SKIP_REGULAR_EXPRESSION "SKIP: "
+      RESOURCE_LOCK print-to-pdf
+      TIMEOUT 120
+  )
   add_test(
     NAME TC-MP0004-ui-units
     COMMAND wfc_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests"

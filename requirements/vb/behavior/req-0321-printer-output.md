@@ -50,9 +50,11 @@ The `Printer` and `Printers` global objects and `CommonDialog.ShowPrinter`.
 **Method:** Test
 
 **References:** `tests/corpus/169-printer`, `187-form-printform`,
-`247-printer-surface`, `248-showprinter`, `tests/native/85-printer.bas`;
-manual check printing text, graphics, a picture and a landscape page to
-"Microsoft Print to PDF" with `WFC_PRINTER_OUTPUT` (2026-12-01).
+`247-printer-surface`, `248-showprinter`, `tests/native/85-printer.bas`, and
+`TC-REQ0321-print-to-pdf` (`tests/printing`): a job chosen with
+`ShowPrinter` printed through "Microsoft Print to PDF" with
+`WFC_PRINTER_OUTPUT`; the PDF must have a portrait and a landscape page and
+the picture. It is skipped where that printer is not installed.
 
 ## Relationships
 
@@ -64,5 +66,6 @@ manual check printing text, graphics, a picture and a landscape page to
 
 Implemented in `src/ui/printer_device.cpp` (devices), `src/ui/gdi_draw.cpp`
 (GDI drawing shared with the Win32 host), `src/interpreter/forms.cpp` and
-`src/interpreter/ocx_dispatch.inc`. The real Print dialog was not exercised
-interactively.
+`lib/wfc-comdlg32` (`ShowPrinter`, its REQ-0005 and REQ-0006). Printers are
+opened on first use, so listing `Printers` stays fast. The real Print
+dialog was not exercised interactively.
