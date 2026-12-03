@@ -55,6 +55,10 @@ public:
     void set_form_style(WindowId window, int border_style) override;
     void set_form_frame(WindowId window, const FormFrame& frame) override;
     void set_window_state(WindowId window, int state) override;
+    void set_edit_options(WindowId window, const EditOptions& options) override;
+    void set_edit_selection(WindowId window, long start, long length) override;
+    [[nodiscard]] std::optional<std::pair<long, long>> edit_selection(
+        WindowId window) const override;
     [[nodiscard]] std::optional<std::pair<double, double>> center_form(
         WindowId window, int position) override;
     void set_font(WindowId window, const FontSpec& font) override;

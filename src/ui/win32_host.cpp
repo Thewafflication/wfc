@@ -1620,6 +1620,59 @@ void Win32Host::set_window_state(const WindowId window, const int state) {
     }
 }
 
+void Win32Host::set_edit_options(const WindowId window,
+                                 const EditOptions& options) {
+    auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr ||
+        entry->kind.rfind("TextBox", 0) != 0) {
+        return;
+    }
+    HWND hwnd = entry->hwnd;
+    const std::wstring password = widen(options.password_char);
+    // A multi-line edit has no password character, as in Visual Basic.
+    if (entry->kind == "TextBox") {
+        SendMessageW(hwnd, EM_SETPASSWORDCHAR,
+                     password.empty() ? 0 : static_cast<WPARAM>(password[0]),
+                     0);
+    }
+    SendMessageW(hwnd, EM_SETLIMITTEXT,
+                 static_cast<WPARAM>(std::max(0L, options.max_length)), 0);
+    SendMessageW(hwnd, EM_SETREADONLY, options.locked ? TRUE : FALSE, 0);
+    LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    style = options.hide_selection
+                ? style & ~static_cast<LONG_PTR>(ES_NOHIDESEL)
+                : style | ES_NOHIDESEL;
+    SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+    InvalidateRect(hwnd, nullptr, TRUE);
+}
+
+void Win32Host::set_edit_selection(const WindowId window, const long start,
+                                   const long length) {
+    const auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr ||
+        entry->kind.rfind("TextBox", 0) != 0) {
+        return;
+    }
+    SendMessageW(entry->hwnd, EM_SETSEL, static_cast<WPARAM>(start),
+                 static_cast<LPARAM>(start + length));
+    SendMessageW(entry->hwnd, EM_SCROLLCARET, 0, 0);
+}
+
+std::optional<std::pair<long, long>> Win32Host::edit_selection(
+    const WindowId window) const {
+    const auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr ||
+        entry->kind.rfind("TextBox", 0) != 0) {
+        return std::nullopt;
+    }
+    DWORD first = 0;
+    DWORD last = 0;
+    SendMessageW(entry->hwnd, EM_GETSEL, reinterpret_cast<WPARAM>(&first),
+                 reinterpret_cast<LPARAM>(&last));
+    return std::pair<long, long>{static_cast<long>(first),
+                                 static_cast<long>(last - first)};
+}
+
 std::optional<std::pair<double, double>> Win32Host::center_form(
     const WindowId window, const int position) {
     auto* entry = find(window);

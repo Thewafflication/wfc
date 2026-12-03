@@ -408,6 +408,23 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       TIMEOUT 60
       PASS_REGULAR_EXPRESSION "tick 3.*unload"
   )
+  # A TextBox's options and selection reach its window (REQ-0118).
+  add_test(
+    NAME TC-MP0004-gui-textbox
+    COMMAND
+      wfc --interpret "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/gui-textbox.vbp"
+      --gui
+  )
+  set_tests_properties(
+    TC-MP0004-gui-textbox
+    PROPERTIES
+      RESOURCE_LOCK desktop
+      LABELS "integration;windows;mp-0004;forms"
+      TIMEOUT 60
+      PASS_REGULAR_EXPRESSION
+        "seltext world.*change hello there.*selstart 11  sellength 0 .*\
+all  11  hello there.*options  0 True"
+  )
   # GDI calls through `Declare` draw on form surfaces: BitBlt from one picture
   # box to another, read back with GetPixel and Point.
   add_test(

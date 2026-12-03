@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0118` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (the TextBox lines: ranges, `SelStart`/`SelLength`/`SelText` clamping, `PasswordChar`); `TC-MP0004-gui-textbox` (selection replacement with its `Change` in a live window); `TC-MP0004-win32-host` (`PasswordChar`, `MaxLength`, `Locked`, `HideSelection` and the selection reach the edit control). Typing, clipboard and undo are the edit control's own.
 
 Exercise typing, paste/cut/copy, selection replacement, programmatic Text and SelText changes, max length, password display, multiline newline and scrolling, locked/disabled states, focus loss, validation, Unicode/ANSI conversion, and invalid indices.
 

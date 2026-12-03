@@ -3531,6 +3531,78 @@ struct FormSupport {
         return frame;
     }
 
+    // The options a TextBox's properties ask of its edit window (REQ-0118).
+    [[nodiscard]] static ui::EditOptions edit_options(
+        const ControlObject& box) {
+        ui::EditOptions options;
+        options.password_char = text_value(box, "passwordchar");
+        options.max_length = static_cast<long>(number_of(box, "maxlength"));
+        options.locked = flag_of(box, "locked");
+        options.hide_selection = flag_of(box, "hideselection");
+        return options;
+    }
+
+    // Pushes a text box's SelStart and SelLength (byte offsets into its
+    // text) to the host, which counts UTF-16 units; after SelText, also the
+    // text, with its Change event.
+    [[nodiscard]] static bool push_edit_selection(Interpreter& in,
+                                                  ControlObject& box,
+                                                  const bool text_changed,
+                                                  NativeFailure& failure) {
+        if (box.window == ui::kNoWindow || box.class_key != "textbox") {
+            return true;
+        }
+        auto& host = *runtime(in).host;
+        const std::string content = text_value(box, "text");
+        const auto offset = [&](const char* key) {
+            return std::min(
+                static_cast<std::size_t>(std::max(0.0, number_of(box, key))),
+                content.size());
+        };
+        const std::size_t start = offset("selstart");
+        const std::size_t end =
+            std::min(start + offset("sellength"), content.size());
+        if (text_changed) {
+            host.set_text(box.window, content);
+        }
+        const auto units = [&content](const std::size_t bytes) {
+            return static_cast<long>(utf16_length(content.substr(0, bytes)));
+        };
+        host.set_edit_selection(box.window, units(start),
+                                units(end) - units(start));
+        if (!text_changed) {
+            return true;
+        }
+        if (!raise_table_event(in, box, "Change", {}, in.offset_)) {
+            failure = reported();
+            return false;
+        }
+        return true;
+    }
+
+    // Reads the user's selection in a live text box back into SelStart and
+    // SelLength.
+    static void pull_edit_selection(Interpreter& in, ControlObject& box) {
+        if (box.window == ui::kNoWindow || box.class_key != "textbox") {
+            return;
+        }
+        const auto selection = runtime(in).host->edit_selection(box.window);
+        if (!selection) {
+            return;
+        }
+        const std::u16string wide = to_utf16_units(text_value(box, "text"));
+        const auto bytes = [&wide](const long units) {
+            const auto count = std::min(
+                static_cast<std::size_t>(std::max(0L, units)), wide.size());
+            return static_cast<Integer>(
+                from_utf16_units(wide.substr(0, count)).size());
+        };
+        const Integer start = bytes(selection->first);
+        box.values["selstart"] = Value{start};
+        box.values["sellength"] = Value{static_cast<Integer>(
+            bytes(selection->first + selection->second) - start)};
+    }
+
     static void mirror_all(Interpreter& in, ControlObject& object) {
         auto& host = *runtime(in).host;
         const auto number_of = [&](const char* key) {
@@ -3545,6 +3617,9 @@ struct FormSupport {
                 host.set_text(object.window,
                               std::get<std::string>(found->second));
             }
+        }
+        if (object.class_key == "textbox") {
+            host.set_edit_options(object.window, edit_options(object));
         }
         if (object.is_form) {
             host.set_form_frame(object.window, form_frame(object));
@@ -4640,6 +4715,12 @@ struct FormSupport {
         }
         if (self.is_form && live && member == "borderstyle") {
             host.set_form_frame(self.window, form_frame(self));
+            return true;
+        }
+        if (live && self.class_key == "textbox" &&
+            (member == "passwordchar" || member == "maxlength" ||
+             member == "locked" || member == "hideselection")) {
+            host.set_edit_options(self.window, edit_options(self));
             return true;
         }
         if (self.is_form && live && member == "windowstate") {
@@ -6138,6 +6219,20 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
         result = Value{display_name};
         return true;
     }
+    if (member == "selstart" || member == "sellength" || member == "seltext") {
+        FormSupport::pull_edit_selection(in, *this);
+        if (member == "seltext" && class_key == "textbox") {
+            const std::string content = FormSupport::text_value(*this, "text");
+            const auto start =
+                std::min(static_cast<std::size_t>(std::max(
+                             0.0, FormSupport::number_of(*this, "selstart"))),
+                         content.size());
+            result = Value{content.substr(
+                start, static_cast<std::size_t>(std::max(
+                           0.0, FormSupport::number_of(*this, "sellength"))))};
+            return true;
+        }
+    }
     if (FormSupport::is_geometry_member(*this, member)) {
         double sx = 1.0;
         double sy = 1.0;
@@ -6591,6 +6686,12 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
     }
     if (ui::find_control_class(cls->name) != nullptr &&
         put_intrinsic_text(wanted, converted, failure)) {
+        if (failure.number == 0 &&
+            (wanted == "selstart" || wanted == "sellength" ||
+             wanted == "seltext")) {
+            static_cast<void>(FormSupport::push_edit_selection(
+                in, *this, wanted == "seltext", failure));
+        }
         return true;
     }
     if (is_scroll() && wanted == "value") {

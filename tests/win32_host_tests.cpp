@@ -100,6 +100,34 @@ int main() {
     expect(wait_for(host, "Change", event) && event.window == edit,
            "edit change becomes a Change event");
 
+    {
+        // A TextBox's options and selection (REQ-0118) reach the edit.
+        HWND__* const edit_handle = host.handle_of(edit);
+        EditOptions options;
+        options.password_char = "*";
+        options.max_length = 8;
+        options.locked = true;
+        options.hide_selection = false;
+        host.set_edit_options(edit, options);
+        expect(SendMessageW(edit_handle, EM_GETPASSWORDCHAR, 0, 0) == L'*',
+               "PasswordChar reaches the edit");
+        expect(SendMessageW(edit_handle, EM_GETLIMITTEXT, 0, 0) == 8,
+               "MaxLength limits the edit");
+        expect((GetWindowLongPtrW(edit_handle, GWL_STYLE) & ES_READONLY) != 0,
+               "Locked makes the edit read-only");
+        expect((GetWindowLongPtrW(edit_handle, GWL_STYLE) & ES_NOHIDESEL) != 0,
+               "HideSelection False keeps the selection shown");
+        host.set_edit_options(edit, EditOptions{});
+        expect(
+            SendMessageW(edit_handle, EM_GETPASSWORDCHAR, 0, 0) == 0 &&
+                (GetWindowLongPtrW(edit_handle, GWL_STYLE) & ES_READONLY) == 0,
+            "the default options clear them again");
+        host.set_edit_selection(edit, 1, 3);
+        const auto selected = host.edit_selection(edit);
+        expect(selected && selected->first == 1 && selected->second == 3,
+               "selection round trip");
+    }
+
     host.set_items(list, {"a", "b", "c"});
     host.set_selection(list, 1);
     expect(host.selection(list) == 1, "list selection round trip");

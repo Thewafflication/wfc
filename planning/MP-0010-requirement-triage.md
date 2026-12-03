@@ -282,7 +282,7 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0115` | Form and intrinsic-control persistence | B | `.frm`/`.frx` loading, `PropertyBag`, form header writer (`REQ-0292`) | MSCOMCTL binary persistence in `.frx` (images, columns, panels of real projects); `OleObjectBlob` | M |
 | `REQ-0116` | PictureBox container and presentation behavior | A* | corpus 160-166, `AutoRedraw`, `Picture`, `Image`; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0117` | Label caption and mnemonic behavior | B | caption, alignment, `AutoSize`, `WordWrap` | `UseMnemonic` (`&` prefix) not applied | XS |
-| `REQ-0118` | TextBox editing and selection behavior | B | text, `Change`, `MultiLine`, `Locked` | `SelStart`/`SelLength`/`SelText` not tied to the edit control; `PasswordChar`, `MaxLength`, `HideSelection` not applied by the host | S |
+| `REQ-0118` | TextBox editing and selection behavior | A | text, `Change`, `MultiLine`, `Locked`; selection and options applied by the host since WP-4 (`TC-MP0004-gui-textbox`, `TC-MP0004-win32-host`) | - | - |
 | `REQ-0119` | Frame containment and option grouping | A* | frame containment and option grouping (corpus 151-159); `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0120` | CommandButton activation behavior | B | `Default`/`Cancel`, `Value`, pictures (corpus 172) | graphical style `MaskColor`/`UseMaskColor` | XS |
 | `REQ-0121` | CheckBox and OptionButton selection behavior | B | selection and grouping (corpus 151-159) | graphical style `MaskColor`/`UseMaskColor` | XS |

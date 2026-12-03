@@ -227,6 +227,16 @@ struct FormFrame {
     bool show_in_taskbar{true};
 };
 
+// What a TextBox's properties ask of its edit window (REQ-0118): the
+// PasswordChar (empty for none), MaxLength (0 for no limit), Locked and
+// HideSelection.
+struct EditOptions {
+    std::string password_char;
+    long max_length{0};
+    bool locked{false};
+    bool hide_selection{true};
+};
+
 class UiHost {
 public:
     UiHost() = default;
@@ -306,6 +316,22 @@ public:
     virtual void set_border(WindowId window, bool border) {
         static_cast<void>(window);
         static_cast<void>(border);
+    }
+    // A text box's options, and its selection in UTF-16 units: the host's
+    // selection is what the user last selected.
+    virtual void set_edit_options(WindowId window, const EditOptions& options) {
+        static_cast<void>(window);
+        static_cast<void>(options);
+    }
+    virtual void set_edit_selection(WindowId window, long start, long length) {
+        static_cast<void>(window);
+        static_cast<void>(start);
+        static_cast<void>(length);
+    }
+    [[nodiscard]] virtual std::optional<std::pair<long, long>> edit_selection(
+        WindowId window) const {
+        static_cast<void>(window);
+        return std::nullopt;
     }
     [[nodiscard]] virtual bool enabled(WindowId window) const = 0;
     virtual void set_text(WindowId window, const std::string& text) = 0;
