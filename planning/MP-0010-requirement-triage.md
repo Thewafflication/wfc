@@ -171,6 +171,12 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   the tab order (a place past the end is the last), and a control with a
   window reads `Visible = False` while its form is not shown (confirmed with
   a startup form's `Form_Load`; corpus 173 corrected): 301 lines differ.
+- **WP-3, step 4 (2026-12-03):** `FontSize` 0 or less, an empty `FontName`,
+  a `PasswordChar` of more than one character, a control's `LinkTopic`
+  without `|` and `ScaleWidth`/`ScaleHeight` 0 raise 380; `SelStart`,
+  `SelLength` and `SelText` stay inside the text; `ListCount` is an Integer;
+  `ListBox.Text =` selects the matching item; a CommandButton's `Value` is
+  False again after its Click; an empty `Pattern` is `*.*`: 225 lines differ.
 
 ## Requirement Rows
 

@@ -12,36 +12,21 @@ Form | Height | set 0.5!
 Form | Height | set 100!
 Form | WindowState | set 1
 Form | WindowState | set 2
-Form | FontName | set ''
 Form | FontName | set 'abc'
-Form | FontSize | set 0!
 Form | FontSize | set 1!
 Form | FontSize | set 0.5!
-Form | FontSize | set -1!
 Form | FontSize | set 100!
 Form | ScaleWidth | get
-Form | ScaleWidth | set 0!
-Form | ScaleHeight | set 0!
 Form | RightToLeft | set True
-PictureBox | FontName | set ''
 PictureBox | FontName | set 'abc'
-PictureBox | FontSize | set 0!
 PictureBox | FontSize | set 1!
 PictureBox | FontSize | set 0.5!
-PictureBox | FontSize | set -1!
 PictureBox | FontSize | set 100!
-PictureBox | ScaleWidth | set 0!
-PictureBox | ScaleHeight | set 0!
-PictureBox | LinkTopic | set 'abc'
 PictureBox | RightToLeft | set True
-Label | FontName | set ''
 Label | FontName | set 'abc'
-Label | FontSize | set 0!
 Label | FontSize | set 1!
 Label | FontSize | set 0.5!
-Label | FontSize | set -1!
 Label | FontSize | set 100!
-Label | LinkTopic | set 'abc'
 Label | DataChanged | get
 Label | RightToLeft | set True
 TextBox | Width | set 0!
@@ -52,34 +37,15 @@ TextBox | Height | set 0!
 TextBox | Height | set 1!
 TextBox | Height | set 0.5!
 TextBox | Height | set 100!
-TextBox | FontName | set ''
 TextBox | FontName | set 'abc'
-TextBox | FontSize | set 0!
 TextBox | FontSize | set 1!
 TextBox | FontSize | set 0.5!
-TextBox | FontSize | set -1!
 TextBox | FontSize | set 100!
-TextBox | LinkTopic | set 'abc'
-TextBox | SelStart | set 1
-TextBox | SelStart | set 2
-TextBox | SelStart | set 3
-TextBox | SelStart | set 5
-TextBox | SelStart | set 99
-TextBox | SelLength | set 1
-TextBox | SelLength | set 2
-TextBox | SelLength | set 3
-TextBox | SelLength | set 5
-TextBox | SelLength | set 99
-TextBox | SelText | set 'abc'
-TextBox | PasswordChar | set 'abc'
 TextBox | DataChanged | get
 TextBox | RightToLeft | set True
-Frame | FontName | set ''
 Frame | FontName | set 'abc'
-Frame | FontSize | set 0!
 Frame | FontSize | set 1!
 Frame | FontSize | set 0.5!
-Frame | FontSize | set -1!
 Frame | FontSize | set 100!
 Frame | RightToLeft | set True
 CommandButton | Width | set 0!
@@ -89,14 +55,10 @@ CommandButton | Height | set 0!
 CommandButton | Height | set 1!
 CommandButton | Height | set 0.5!
 CommandButton | Height | set 100!
-CommandButton | FontName | set ''
 CommandButton | FontName | set 'abc'
-CommandButton | FontSize | set 0!
 CommandButton | FontSize | set 1!
 CommandButton | FontSize | set 0.5!
-CommandButton | FontSize | set -1!
 CommandButton | FontSize | set 100!
-CommandButton | Value | set True
 CommandButton | RightToLeft | set True
 CheckBox | Width | set 0!
 CheckBox | Width | set 1!
@@ -105,12 +67,9 @@ CheckBox | Height | set 0!
 CheckBox | Height | set 1!
 CheckBox | Height | set 0.5!
 CheckBox | Height | set 100!
-CheckBox | FontName | set ''
 CheckBox | FontName | set 'abc'
-CheckBox | FontSize | set 0!
 CheckBox | FontSize | set 1!
 CheckBox | FontSize | set 0.5!
-CheckBox | FontSize | set -1!
 CheckBox | FontSize | set 100!
 CheckBox | DataChanged | get
 CheckBox | RightToLeft | set True
@@ -121,12 +80,9 @@ OptionButton | Height | set 0!
 OptionButton | Height | set 1!
 OptionButton | Height | set 0.5!
 OptionButton | Height | set 100!
-OptionButton | FontName | set ''
 OptionButton | FontName | set 'abc'
-OptionButton | FontSize | set 0!
 OptionButton | FontSize | set 1!
 OptionButton | FontSize | set 0.5!
-OptionButton | FontSize | set -1!
 OptionButton | FontSize | set 100!
 OptionButton | TabStop | get
 OptionButton | RightToLeft | set True
@@ -140,31 +96,16 @@ ComboBox | Height | set 1!
 ComboBox | Height | set 0.5!
 ComboBox | Height | set -1!
 ComboBox | Height | set 100!
-ComboBox | FontName | set ''
 ComboBox | FontName | set 'abc'
-ComboBox | FontSize | set 0!
 ComboBox | FontSize | set 1!
 ComboBox | FontSize | set 0.5!
-ComboBox | FontSize | set -1!
 ComboBox | FontSize | set 100!
-ComboBox | ListCount | get
 ComboBox | ListIndex | set 0
 ComboBox | ListIndex | set 1
 ComboBox | ListIndex | set 2
 ComboBox | ListIndex | set 3
 ComboBox | ListIndex | set 5
 ComboBox | ListIndex | set 99
-ComboBox | SelStart | set 1
-ComboBox | SelStart | set 2
-ComboBox | SelStart | set 3
-ComboBox | SelStart | set 5
-ComboBox | SelStart | set 99
-ComboBox | SelLength | set 1
-ComboBox | SelLength | set 2
-ComboBox | SelLength | set 3
-ComboBox | SelLength | set 5
-ComboBox | SelLength | set 99
-ComboBox | SelText | set 'abc'
 ComboBox | DataChanged | get
 ComboBox | RightToLeft | set True
 ComboBox | TopIndex | set 0
@@ -183,22 +124,16 @@ ListBox | Height | set 0!
 ListBox | Height | set 1!
 ListBox | Height | set 0.5!
 ListBox | Height | set 100!
-ListBox | FontName | set ''
 ListBox | FontName | set 'abc'
-ListBox | FontSize | set 0!
 ListBox | FontSize | set 1!
 ListBox | FontSize | set 0.5!
-ListBox | FontSize | set -1!
 ListBox | FontSize | set 100!
-ListBox | ListCount | get
 ListBox | ListIndex | set 0
 ListBox | ListIndex | set 1
 ListBox | ListIndex | set 2
 ListBox | ListIndex | set 3
 ListBox | ListIndex | set 5
 ListBox | ListIndex | set 99
-ListBox | Text | set ''
-ListBox | Text | set 'abc'
 ListBox | Columns | set 0
 ListBox | Columns | set 1
 ListBox | Columns | set 2
@@ -239,12 +174,9 @@ DriveListBox | Height | set -1!
 DriveListBox | Height | set 100!
 DriveListBox | ListCount | get
 DriveListBox | ListIndex | set 1
-DriveListBox | FontName | set ''
 DriveListBox | FontName | set 'abc'
-DriveListBox | FontSize | set 0!
 DriveListBox | FontSize | set 1!
 DriveListBox | FontSize | set 0.5!
-DriveListBox | FontSize | set -1!
 DriveListBox | FontSize | set 100!
 DriveListBox | TopIndex | set -1
 DirListBox | Width | set 0!
@@ -262,12 +194,9 @@ DirListBox | ListIndex | set 1
 DirListBox | ListIndex | set 2
 DirListBox | ListIndex | set 3
 DirListBox | ListIndex | set 5
-DirListBox | FontName | set ''
 DirListBox | FontName | set 'abc'
-DirListBox | FontSize | set 0!
 DirListBox | FontSize | set 1!
 DirListBox | FontSize | set 0.5!
-DirListBox | FontSize | set -1!
 DirListBox | FontSize | set 100!
 DirListBox | TopIndex | get
 DirListBox | TopIndex | set 1
@@ -284,14 +213,9 @@ FileListBox | Height | set 0!
 FileListBox | Height | set 1!
 FileListBox | Height | set 0.5!
 FileListBox | Height | set 100!
-FileListBox | Pattern | set ''
-FileListBox | ListCount | get
-FileListBox | FontName | set ''
 FileListBox | FontName | set 'abc'
-FileListBox | FontSize | set 0!
 FileListBox | FontSize | set 1!
 FileListBox | FontSize | set 0.5!
-FileListBox | FontSize | set -1!
 FileListBox | FontSize | set 100!
 FileListBox | TopIndex | set 1
 FileListBox | TopIndex | set 2

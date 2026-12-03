@@ -444,6 +444,9 @@ public:
     [[nodiscard]] bool put_intrinsic_geometry(const std::string& wanted,
                                               Value& converted,
                                               NativeFailure& failure);
+    [[nodiscard]] bool put_intrinsic_text(const std::string& wanted,
+                                          Value& converted,
+                                          NativeFailure& failure);
 
     const ui::ControlClass* cls;
     std::string name;  // lower-cased: the key of the form's field
@@ -1225,7 +1228,7 @@ struct FormSupport {
             return true;
         };
         if (member == "listcount") {
-            result = Value{static_cast<Integer>(self.items.size())};
+            result = Value{static_cast<Int16>(self.items.size())};
             return true;
         }
         if (member == "listindex") {
@@ -1334,9 +1337,22 @@ struct FormSupport {
             }
             return true;
         }
+        if (member == "text" && self.class_key == "listbox") {
+            // Setting the text selects the item that has it; with none,
+            // nothing changes.
+            const std::string wanted = Interpreter::render(value);
+            for (std::size_t i = 0; i < self.items.size(); ++i) {
+                if (lower_text(self.items[i]) == lower_text(wanted)) {
+                    if (!select_item(in, self, static_cast<long>(i), true)) {
+                        failure = reported();
+                    }
+                    break;
+                }
+            }
+            return true;
+        }
         if (member == "newindex" || member == "listcount" ||
-            member == "selcount" ||
-            (member == "text" && self.class_key == "listbox")) {
+            member == "selcount") {
             failure = NativeFailure{383, "Property is read-only"};
             return true;
         }
@@ -2703,6 +2719,11 @@ struct FormSupport {
             member == "scalewidth" || member == "scaleheight") {
             if (!is_number(value)) {
                 failure = NativeFailure{13, "Type mismatch"};
+                return true;
+            }
+            if ((member == "scalewidth" || member == "scaleheight") &&
+                as_double(value) == 0.0) {
+                failure = NativeFailure{380, "Invalid property value"};
                 return true;
             }
             const Scale scale = scale_of(self);
@@ -4527,7 +4548,13 @@ struct FormSupport {
             (self.class_key == "checkbox" || self.class_key == "optionbutton" ||
              self.class_key == "commandbutton") &&
             !(now == old_value)) {
-            return report(raise_table_event(in, self, "Click", {}, offset));
+            const bool clicked =
+                report(raise_table_event(in, self, "Click", {}, offset));
+            if (self.class_key == "commandbutton") {
+                // A button is pressed for its Click only.
+                self.values["value"] = Value{false};
+            }
+            return clicked;
         }
         return true;
     }
@@ -6140,6 +6167,72 @@ bool ControlObject::put_intrinsic_geometry(const std::string& wanted,
     return false;
 }
 
+// The text properties of a form or an intrinsic control as VB6 checks them
+// (evidence/reference/control-probe-5): a font size above 0 and a font name,
+// one password character, a control's LinkTopic as application|topic, and a
+// selection inside the text, SelText replacing it. True when the value was
+// handled (stored or refused).
+bool ControlObject::put_intrinsic_text(const std::string& wanted,
+                                       Value& converted,
+                                       NativeFailure& failure) {
+    const auto refuse = [&failure] {
+        failure = NativeFailure{380, "Invalid property value"};
+        return true;
+    };
+    if (wanted == "fontsize" && is_number(converted) &&
+        as_double(converted) <= 0.0) {
+        return refuse();
+    }
+    const auto* text = std::get_if<std::string>(&converted);
+    if (wanted == "fontname" && text != nullptr && text->empty()) {
+        return refuse();
+    }
+    if (wanted == "passwordchar" && text != nullptr && text->size() > 1U) {
+        return refuse();
+    }
+    if (wanted == "linktopic" && !is_form && text != nullptr &&
+        !text->empty() && text->find('|') == std::string::npos) {
+        return refuse();
+    }
+    if ((class_key != "textbox" && class_key != "combobox") ||
+        (wanted != "selstart" && wanted != "sellength" &&
+         wanted != "seltext")) {
+        return false;
+    }
+    const auto held = values.find("text");
+    std::string content =
+        held != values.end() &&
+                std::holds_alternative<std::string>(held->second)
+            ? std::get<std::string>(held->second)
+            : std::string{};
+    const auto number = [this](const char* key) {
+        const auto found = values.find(key);
+        return found != values.end() && is_number(found->second)
+                   ? static_cast<std::size_t>(
+                         std::max(0.0, as_double(found->second)))
+                   : std::size_t{0};
+    };
+    std::size_t start = std::min(number("selstart"), content.size());
+    std::size_t length = std::min(number("sellength"), content.size() - start);
+    if (wanted == "selstart") {
+        start = std::min(static_cast<std::size_t>(as_double(converted)),
+                         content.size());
+        length = 0;
+    } else if (wanted == "sellength") {
+        length = std::min(static_cast<std::size_t>(as_double(converted)),
+                          content.size() - start);
+    } else {
+        const std::string inserted = FormSupport::text_of(converted);
+        content.replace(start, length, inserted);
+        values["text"] = Value{content};
+        start += inserted.size();
+        length = 0;
+    }
+    values["selstart"] = Value{static_cast<Integer>(start)};
+    values["sellength"] = Value{static_cast<Integer>(length)};
+    return true;
+}
+
 bool ControlObject::put(Interpreter& in, const std::string& member,
                         std::vector<CallArgument>& arguments,
                         const Value& value, NativeFailure& failure) {
@@ -6226,6 +6319,11 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
     if (member == "_default") {
         wanted = default_property_of(class_key);
     }
+    if (wanted == "pattern" && class_key == "filelistbox" &&
+        FormSupport::text_of(value).empty()) {
+        // An empty pattern lists every file (control-probe-5).
+        return put(in, member, arguments, Value{std::string{"*.*"}}, failure);
+    }
     if (FormSupport::is_surface(*this) &&
         FormSupport::surface_put(*this, wanted, value, failure)) {
         return true;
@@ -6301,6 +6399,10 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
     }
     if (ui::find_control_class(cls->name) != nullptr && is_number(converted) &&
         put_intrinsic_geometry(wanted, converted, failure)) {
+        return true;
+    }
+    if (ui::find_control_class(cls->name) != nullptr &&
+        put_intrinsic_text(wanted, converted, failure)) {
         return true;
     }
     if (is_scroll() && wanted == "value") {
