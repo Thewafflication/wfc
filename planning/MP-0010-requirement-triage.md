@@ -161,6 +161,11 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   listed in its `known-differences.txt`: range checks (380), read-only
   properties at run time (382/383), `Visible` on a hidden form, `TabIndex`,
   form size and font sizes. The event-order part follows.
+- **WP-3, step 2 (2026-12-03):** the defaults a `.frm` leaves out (`DrawMode`
+  13, `MaxButton`, `ControlBox`, `BorderWidth` 1, `MaskColor`, the window
+  colours of the edit and list controls, opaque `Label`, ...) and the ranges
+  that raise 380 (`DragMode`, `Appearance`, `BorderStyle`, `Alignment`,
+  `MousePointer`, `DrawMode`, ...) as VB6 answers them: 501 lines differ.
 
 ## Requirement Rows
 

@@ -181,12 +181,54 @@ namespace {
         {"fontname", Value{std::string{"MS Sans Serif"}}},
         {"appearance", Value{Int16{1}}},
         {"fillstyle", Value{Int16{1}}},  // transparent
+        // Measured with VB6 (evidence/reference/control-probe-5): the
+        // values a form or control has when its .frm does not set them.
+        {"drawmode", Value{Int16{13}}},  // vbCopyPen
+        {"fonttransparent", Value{true}},
+        {"hasdc", Value{true}},
+        {"clipcontrols", Value{true}},
+        {"linktimeout", Value{Int16{50}}},
+        {"maskcolor", Value{Integer{12632256}}},  // &HC0C0C0
+        {"borderwidth", Value{Int16{1}}},
+        {"usemnemonic", Value{true}},
+        {"hideselection", Value{true}},
+        {"integralheight", Value{true}},
+        {"maxbutton", Value{true}},
+        {"minbutton", Value{true}},
+        {"controlbox", Value{true}},
+        {"showintaskbar", Value{true}},
+        {"moveable", Value{true}},
+        {"normal", Value{true}},
+        {"readonly", Value{true}},
+        {"archive", Value{true}},
     };
-    if (class_name == "textbox" && property == "backcolor") {
-        return Value{Integer{-2147483643}};
+    // The edit and list controls use the window colours, and Line and
+    // Shape draw with the window text colour.
+    if ((class_name == "textbox" || class_name == "combobox" ||
+         class_name == "listbox" || class_name == "drivelistbox" ||
+         class_name == "dirlistbox" || class_name == "filelistbox" ||
+         class_name == "shape") &&
+        property == "backcolor") {
+        return Value{Integer{-2147483643}};  // vbWindowBackground
     }
-    if (class_name == "textbox" && property == "borderstyle") {
+    if ((class_name == "textbox" || class_name == "combobox" ||
+         class_name == "listbox" || class_name == "drivelistbox" ||
+         class_name == "dirlistbox" || class_name == "filelistbox") &&
+        property == "forecolor") {
+        return Value{Integer{-2147483640}};  // vbWindowText
+    }
+    if ((class_name == "line" || class_name == "shape") &&
+        property == "bordercolor") {
+        return Value{Integer{-2147483640}};
+    }
+    if ((class_name == "textbox" || class_name == "picturebox" ||
+         class_name == "frame" || class_name == "line" ||
+         class_name == "shape") &&
+        property == "borderstyle") {
         return Value{Int16{1}};
+    }
+    if (class_name == "label" && property == "backstyle") {
+        return Value{Int16{1}};  // opaque
     }
     if (class_name == "form" && property == "borderstyle") {
         return Value{Int16{2}};
@@ -218,6 +260,55 @@ namespace {
     }
     const auto found = common.find(property);
     if (found != common.end()) {
+        return found->second;
+    }
+    return std::nullopt;
+}
+
+// The values a property of a form or an intrinsic control accepts at run
+// time; any other value raises 380 (measured with VB6 in
+// evidence/reference/control-probe-5). `MousePointer` also takes 99.
+[[nodiscard]] std::optional<std::pair<long, long>> intrinsic_range(
+    const std::string& class_name, const std::string& property) {
+    constexpr long kNoLimit = 2147483647L;
+    const auto is = [&class_name](const char* name) {
+        return class_name == name;
+    };
+    if (property == "borderstyle") {
+        if (is("form") || is("mdiform")) {
+            return std::pair{0L, 5L};
+        }
+        if (is("line") || is("shape")) {
+            return std::pair{0L, 6L};
+        }
+        return std::pair{0L, 1L};
+    }
+    if (property == "alignment") {
+        return is("checkbox") || is("optionbutton") ? std::pair{0L, 1L}
+                                                    : std::pair{0L, 2L};
+    }
+    if (property == "oledropmode") {
+        return is("picturebox") || is("textbox") || is("image")
+                   ? std::pair{0L, 2L}
+                   : std::pair{0L, 1L};
+    }
+    if (property == "value" && is("checkbox")) {
+        return std::pair{0L, 2L};
+    }
+    static const std::map<std::string, std::pair<long, long>> ranges = {
+        {"windowstate", {0L, 2L}},     {"mousepointer", {0L, 15L}},
+        {"drawstyle", {0L, 6L}},       {"drawwidth", {1L, 32767L}},
+        {"fillstyle", {0L, 7L}},       {"drawmode", {1L, 16L}},
+        {"appearance", {0L, 1L}},      {"palettemode", {0L, 2L}},
+        {"tabindex", {0L, 32767L}},    {"dragmode", {0L, 1L}},
+        {"align", {0L, 4L}},           {"oledragmode", {0L, 1L}},
+        {"backstyle", {0L, 1L}},       {"selstart", {0L, kNoLimit}},
+        {"sellength", {0L, kNoLimit}}, {"maxlength", {0L, kNoLimit}},
+        {"smallchange", {1L, 32767L}}, {"largechange", {1L, 32767L}},
+        {"interval", {0L, 65535L}},    {"shape", {0L, 5L}},
+        {"borderwidth", {1L, 8192L}},
+    };
+    if (const auto found = ranges.find(property); found != ranges.end()) {
         return found->second;
     }
     return std::nullopt;
@@ -6091,6 +6182,17 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
                 ui::find_comctl_class(cls->name) != nullptr &&
                     ui::find_control_class(cls->name) == nullptr)) {
             return true;
+        }
+    }
+    if (ui::find_control_class(cls->name) != nullptr && is_number(converted)) {
+        if (const auto range = intrinsic_range(class_key, wanted)) {
+            const double number = as_double(converted);
+            const bool custom = wanted == "mousepointer" && number == 99.0;
+            if (!custom && (number < static_cast<double>(range->first) ||
+                            number > static_cast<double>(range->second))) {
+                failure = NativeFailure{380, "Invalid property value"};
+                return true;
+            }
         }
     }
     if (is_scroll() && wanted == "value") {
