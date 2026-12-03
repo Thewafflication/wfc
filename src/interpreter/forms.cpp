@@ -441,6 +441,9 @@ public:
     [[nodiscard]] bool put(Interpreter& in, const std::string& member,
                            std::vector<CallArgument>& arguments,
                            const Value& value, NativeFailure& failure) override;
+    [[nodiscard]] bool put_intrinsic_geometry(const std::string& wanted,
+                                              Value& converted,
+                                              NativeFailure& failure);
 
     const ui::ControlClass* cls;
     std::string name;  // lower-cased: the key of the form's field
@@ -6018,6 +6021,22 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
             std::holds_alternative<Nothing>(result)) {
             result = make_empty_picture_value();
         }
+        if (member == "visible" && !is_form &&
+            ui::find_control_class(cls->name) != nullptr &&
+            class_key != "label" && class_key != "shape" &&
+            class_key != "line" && class_key != "image") {
+            // A control with a window reads as visible only while its form
+            // is shown (VB6 asks the window; a Label, Shape, Line or Image
+            // has none; evidence/reference/control-probe-5).
+            const auto owner = form.lock();
+            const auto* holder =
+                owner != nullptr
+                    ? dynamic_cast<const ControlObject*>(owner->native.get())
+                    : nullptr;
+            if (holder != nullptr && holder->is_form && !holder->shown) {
+                result = Value{false};
+            }
+        }
         if (comctl_enum_range(getter->type).has_value() &&
             (comctl != nullptr ||
              (ui::find_comctl_class(cls->name) != nullptr &&
@@ -6033,6 +6052,91 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
         return FormSupport::call_method(in, *this, member, arguments, result,
                                         failure);
     }
+    return false;
+}
+
+// The position and size of a form or an intrinsic control, and its place in
+// the tab order, as VB6 keeps them (evidence/reference/control-probe-5):
+// in twips a position is a whole number, a size is at least one pixel and
+// never negative (380), and a TabIndex past the last control is the last
+// place, the others moving up or down to make room. True when the value was
+// handled (stored or refused).
+bool ControlObject::put_intrinsic_geometry(const std::string& wanted,
+                                           Value& converted,
+                                           NativeFailure& failure) {
+    const bool size = wanted == "width" || wanted == "height";
+    const bool position = wanted == "left" || wanted == "top" ||
+                          wanted == "x1" || wanted == "x2" || wanted == "y1" ||
+                          wanted == "y2" || wanted == "currentx" ||
+                          wanted == "currenty";
+    if (wanted == "tabindex" && !is_form) {
+        const auto owner = form.lock();
+        if (owner == nullptr) {
+            return false;
+        }
+        std::vector<ControlObject*> sequence;
+        FormSupport::for_each_control(*owner, [&](ControlObject& other) {
+            if (&other != this &&
+                ui::find_member(*other.cls, "tabindex", 'l') != nullptr) {
+                sequence.push_back(&other);
+            }
+        });
+        const auto place = [](const ControlObject* object) {
+            const auto found = object->values.find("tabindex");
+            return found != object->values.end()
+                       ? as_double(found->second)
+                       : static_cast<double>(object->order);
+        };
+        std::stable_sort(sequence.begin(), sequence.end(),
+                         [&](const ControlObject* a, const ControlObject* b) {
+                             return place(a) < place(b);
+                         });
+        const auto wanted_place = static_cast<std::size_t>(
+            std::max(0.0, std::nearbyint(as_double(converted))));
+        sequence.insert(sequence.begin() + static_cast<std::ptrdiff_t>(std::min(
+                                               wanted_place, sequence.size())),
+                        this);
+        for (std::size_t i = 0; i < sequence.size(); ++i) {
+            sequence[i]->values["tabindex"] = Value{static_cast<Int16>(i)};
+        }
+        return true;
+    }
+    if (!size && !position) {
+        return false;
+    }
+    // The scale the value is in: the form's own size and position are in
+    // twips; a control's are in the scale of its container.
+    bool twips = true;
+    if (!is_form || wanted == "currentx" || wanted == "currenty") {
+        const ControlObject* holder = this;
+        if (!is_form && wanted != "currentx" && wanted != "currenty") {
+            holder = nullptr;
+            if (const auto owner = form.lock()) {
+                holder = container.empty() ? dynamic_cast<const ControlObject*>(
+                                                 owner->native.get())
+                                           : FormSupport::control_named(
+                                                 *owner, container, -1);
+            }
+        }
+        if (holder != nullptr) {
+            const auto mode = holder->values.find("scalemode");
+            twips =
+                mode == holder->values.end() || as_double(mode->second) == 1.0;
+        }
+    }
+    double number = as_double(converted);
+    if (size && number < 0.0) {
+        failure = NativeFailure{380, "Invalid property value"};
+        return true;
+    }
+    if (!twips) {
+        return false;
+    }
+    number = std::nearbyint(number);
+    if (size && number < 15.0) {
+        number = 15.0;  // one pixel
+    }
+    converted = Value{static_cast<float>(number)};
     return false;
 }
 
@@ -6194,6 +6298,10 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
                 return true;
             }
         }
+    }
+    if (ui::find_control_class(cls->name) != nullptr && is_number(converted) &&
+        put_intrinsic_geometry(wanted, converted, failure)) {
+        return true;
     }
     if (is_scroll() && wanted == "value") {
         wfc::mscomctl2::ScrollBarModel model = FormSupport::scroll_model(*this);
