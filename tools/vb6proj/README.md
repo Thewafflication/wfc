@@ -13,14 +13,18 @@ vb6proj check <project.vbp>           check every member and binary record
 vb6proj extract <form> <Object.Property> <file>
                                       write what a binary property holds
 vb6proj replace <form> <Object.Property> <file>
-                                      set it from a file
-vb6proj add <project.vbp> <file>      add a member to a project
-vb6proj remove <project.vbp> <file>   remove a member (the file stays)
+                                      set it (or add it) from a file
+vb6proj clear <form> <Object.Property>
+                                      take a binary property out
+vb6proj add <project.vbp> <file>      add a member or a library
+vb6proj remove <project.vbp> <file>   remove one (the file stays)
 ```
 
 `show` takes `.vbp`, `.vbg`, `.vbw`, `.frm`, `.ctl`, `.pag`, `.dob`, `.dsr`,
-their binary companions `.frx`, `.ctx`, `.pgx`, `.dox`, `.dsx`, and `.res`.
-Any other file (`.dca` too) is shown as its size and first bytes. A file
+their binary companions `.frx`, `.ctx`, `.pgx`, `.dox`, `.dsx`, `.res`, and
+type libraries (`.tlb`, `.olb`, `.dll`, `.ocx`): their name, GUID and
+version, and the line a project gives them. Any other file (`.dca` too) is
+shown as its size and first bytes. A file
 alone means `show`.
 
 ## Run it
@@ -94,10 +98,46 @@ vb6proj replace Form1.frm Picture1.Picture new-logo.gif
 offsets in the form file; nothing else in either file changes, so extract
 then replace gives the same bytes back.
 
+A property that has no record yet gets one at the end of the binary file
+(made beside the form when there is none) and a line in its object's block,
+laid out like the lines around it. vb6proj knows the picture properties
+(`Picture`, `Icon`, `MouseIcon`, `DragIcon`, `DownPicture`,
+`DisabledPicture`, `MaskPicture`, `Palette`), `List`, `ItemData`, and the
+strings `Caption`, `Text`, `Tag`, `ToolTipText`; a string the form file
+holds itself moves to the binary file. A picture must be a bitmap, icon,
+cursor, GIF, JPEG or metafile (VB6 loads no PNG). A `MouseIcon` shows only
+with `MousePointer = 99`.
+
+`clear` takes a record out and moves the records after it back. A picture,
+list or ItemData loses its line in the form file; a string becomes `""`.
+Adding a property and clearing it gives the same bytes back.
+
+```powershell
+vb6proj replace Form1.frm Command1.Picture ok.bmp
+vb6proj clear Form1.frm Form1.Icon
+```
+
 `add` puts a member after the others of its kind (`Form=`, `Module=Name;
 file`, `Class=`, `UserControl=`, `PropertyPage=`, `UserDocument=`,
 `Designer=`); a `.res` becomes the project's `ResFile32`. A member path that
 is not absolute is relative to the project's folder.
+
+A type library is added the same way: an `.ocx` as `Object=` (its controls
+go in the toolbox), a `.tlb`, `.olb` or `.dll` as `Reference=`. vb6proj
+reads the GUID, version and description from the library itself:
+
+```powershell
+vb6proj add Game.vbp C:\Windows\SysWOW64\MSCOMCTL.OCX
+vb6proj add Game.vbp C:\Windows\SysWOW64\scrrun.dll
+```
+
+```text
+Game.vbp: added Object={831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0; MSCOMCTL.OCX
+Game.vbp: added Reference=*\G{420B2830-E718-11CF-893D-00A0C9054228}#1.0#0#C:\Windows\SysWOW64\scrrun.dll#Microsoft Scripting Runtime
+```
+
+`remove` takes a library by its file (`MSCOMCTL.OCX`) or its GUID. It keeps
+a control library that a form still uses (`Begin MSComctlLib.ListView`).
 
 ## Source
 

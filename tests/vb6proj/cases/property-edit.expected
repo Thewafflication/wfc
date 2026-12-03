@@ -1,0 +1,51 @@
+Form1.Icon -> icon.ico (image, 1150 bytes)
+Form1.frx: added Label1.MouseIcon (picture) at 0590, 1162 bytes
+Form1.frx: added Option1(1).DragIcon (picture) at 0A1A, 1162 bytes
+Sample.vbp:
+  no problems
+Form1.frx: cleared Option1(1).DragIcon (picture), 1162 bytes out
+Form1.frx: cleared Label1.MouseIcon (picture), 1162 bytes out
+same Form1.frm
+same Form1.frx
+Form1.frx: cleared Picture1.Picture (picture), 82 bytes out
+Form1.frx: cleared Label1.Caption (text), 57 bytes out
+Sample.vbp:
+  no problems
+Form1.frm: form
+objects:
+  Form1 (VB.Form)
+    Picture1 (VB.PictureBox)
+    Frame1 (VB.Frame)
+      List1 (VB.ListBox)
+      Option1(0) (VB.OptionButton)
+      Option1(1) (VB.OptionButton)
+    Label1 (VB.Label)
+    Image1 (VB.Image)
+binary properties:
+  Form1.Icon -> Form1.frx:0000
+  List1.ItemData -> Form1.frx:04EB
+  List1.List -> Form1.frx:04C1
+  Image1.Picture -> Form1.frx:048A
+Form1.frx: 1285 bytes, 4 records
+  0000  picture     1162  icon, 1 image(s), first 16x16, 1150 bytes
+  048A  picture       55  GIF image 1x1, 43 bytes
+  04C1  list          42  5 items: "Alpha", "Beta", "Gamma", "Delta", ...
+  04EB  itemdata      26  5 values: 10, 20, 30, -1, 50
+GaugePage.pgx: added txtValue.Text (text) at 0000, 28 bytes
+GaugePage.pgx: added GaugePage.Picture (picture) at 001C, 1162 bytes
+GaugePage.pag: property page
+objects:
+  GaugePage (VB.PropertyPage)
+    txtValue (VB.TextBox)
+binary properties:
+  GaugePage.Picture -> GaugePage.pgx:001C
+  txtValue.Text -> GaugePage.pgx:0000
+GaugePage.pgx: 1190 bytes, 2 records
+  0000  text          28  24 characters "A caption set by vb6proj"
+  001C  picture     1162  icon, 1 image(s), first 16x16, 1150 bytes
+error: Form1.frm has no object Nothing
+error: vb6proj does not know how VB6 keeps Height in a binary file
+error: List.txt is not an image VB6 loads (bitmap, icon, cursor, GIF, JPEG, metafile)
+error: Picture1 does not name a property (Object.Property)
+error: Form1.frm keeps no Picture1.Picture in a binary file
+error: the layout of Designer1.dsx is not known

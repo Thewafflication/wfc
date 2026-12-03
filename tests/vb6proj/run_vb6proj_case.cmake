@@ -2,7 +2,7 @@
 # prints with the expected text.
 # Usage: cmake -DWFC=<wfc> -DTOOL=<vb6proj.vbp> -DCASE=<name.args|name.steps>
 #   -DEXPECTED=<file> -DFIXTURES=<dir> [-DWORK=<dir>] [-DSCRATCH=<dir>]
-#   -P run_vb6proj_case.cmake
+#   [-DACTUAL=<file>] -P run_vb6proj_case.cmake
 # A .args case holds the arguments of one run, one per line; @FIXTURES@
 # stands for the fixture folder. Without WORK the project runs through wfc
 # (`wfc vb6proj.vbp -- ...`); with WORK it is built there first (`wfc build`)
@@ -11,6 +11,7 @@
 # line is one run's command line ("quotes" group words), or
 # `same <file>`, which checks that the copy of <file> is still byte for byte
 # the fixture. The output of all runs is compared.
+# ACTUAL, when given, receives the output (to write a new expected file).
 if(DEFINED WORK)
   file(MAKE_DIRECTORY "${WORK}")
   execute_process(
@@ -71,6 +72,9 @@ else()
   run_tool(${arguments})
 endif()
 
+if(DEFINED ACTUAL)
+  file(WRITE "${ACTUAL}" "${actual}")
+endif()
 file(READ "${EXPECTED}" expected)
 string(REPLACE "\r\n" "\n" actual "${actual}")
 string(REPLACE "\r\n" "\n" expected "${expected}")

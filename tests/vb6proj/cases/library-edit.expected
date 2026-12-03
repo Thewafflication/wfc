@@ -1,0 +1,101 @@
+Sample.vbp: added Reference=*\G{5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11}#1.0#0#Widgets.tlb#Example Widgets Library
+Sample.vbp: added Object={A7C3E2D1-0B4F-4E6A-8C2D-9F1E3B5A7C20}#1.a#0; Dials.ocx
+Sample.vbp: added Form=Dials.frm
+error: WidgetsLib {5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11} is in the project already
+error: NoLib.dll holds no type library
+error: Missing.ocx does not exist
+Sample.vbp: Visual Basic project
+  type: Exe
+  startup: Sub Main
+  name: Sample
+members:
+  form             Form1.frm
+  form             Dials.frm
+  module           Module1  Module1.bas
+  class            Counter  Counter.cls
+  user control     Gauge.ctl
+  property page    GaugePage.pag
+  resources        Sample.res
+references:
+  library  OLE Automation  {00020430-0000-0000-C000-000000000046} 2.0  C:\Windows\SysWOW64\stdole2.tlb
+  library  Example Widgets Library  {5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11} 1.0  Widgets.tlb
+  controls MSCOMCTL.OCX  {831FDD16-0C5C-11D2-A9FC-0000F8754DA1} 2.0
+  controls Dials.ocx  {A7C3E2D1-0B4F-4E6A-8C2D-9F1E3B5A7C20} 1.a
+settings:
+  HelpFile = ""
+  Title = "Sample"
+  ExeName32 = "Sample.exe"
+  Command32 = ""
+  HelpContextID = "0"
+  CompatibleMode = "0"
+  MajorVer = 1
+  MinorVer = 2
+  RevisionVer = 3
+  AutoIncrementVer = 0
+  ServerSupportFiles = 0
+  VersionCompanyName = "Example"
+  CompilationType = 0
+  OptimizationType = 0
+  FavorPentiumPro(tm) = 0
+  CodeViewDebugInfo = 0
+  NoAliasing = 0
+  BoundsCheck = 0
+  OverflowCheck = 0
+  FlPointCheck = 0
+  FDIVCheck = 0
+  UnroundedFP = 0
+  StartMode = 0
+  Unattended = 0
+  Retained = 0
+  ThreadPerObject = 0
+  MaxNumberOfThreads = 1
+  [MS Transaction Server] AutoRefresh = 1
+error: Dials.frm uses DialsLib controls; remove them first
+Sample.vbp: removed Form=Dials.frm
+Sample.vbp: removed Object={A7C3E2D1-0B4F-4E6A-8C2D-9F1E3B5A7C20}#1.a#0; Dials.ocx
+Sample.vbp: removed Reference=*\G{5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11}#1.0#0#Widgets.tlb#Example Widgets Library
+error: Widgets.tlb is not referenced by the project
+same Sample.vbp
+Sample.vbp: removed Object={831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0; MSCOMCTL.OCX
+Sample.vbp: removed Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\Windows\SysWOW64\stdole2.tlb#OLE Automation
+Sample.vbp: Visual Basic project
+  type: Exe
+  startup: Sub Main
+  name: Sample
+members:
+  form             Form1.frm
+  module           Module1  Module1.bas
+  class            Counter  Counter.cls
+  user control     Gauge.ctl
+  property page    GaugePage.pag
+  resources        Sample.res
+references:
+settings:
+  HelpFile = ""
+  Title = "Sample"
+  ExeName32 = "Sample.exe"
+  Command32 = ""
+  HelpContextID = "0"
+  CompatibleMode = "0"
+  MajorVer = 1
+  MinorVer = 2
+  RevisionVer = 3
+  AutoIncrementVer = 0
+  ServerSupportFiles = 0
+  VersionCompanyName = "Example"
+  CompilationType = 0
+  OptimizationType = 0
+  FavorPentiumPro(tm) = 0
+  CodeViewDebugInfo = 0
+  NoAliasing = 0
+  BoundsCheck = 0
+  OverflowCheck = 0
+  FlPointCheck = 0
+  FDIVCheck = 0
+  UnroundedFP = 0
+  StartMode = 0
+  Unattended = 0
+  Retained = 0
+  ThreadPerObject = 0
+  MaxNumberOfThreads = 1
+  [MS Transaction Server] AutoRefresh = 1

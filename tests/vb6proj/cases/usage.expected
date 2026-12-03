@@ -7,9 +7,12 @@ vb6proj: looks inside the files of a Visual Basic 6 project
                                         write what a binary
                                         property holds to a file
   vb6proj replace <form> <Object.Property> <file>
-                                        set it from a file
-  vb6proj add <project.vbp> <file>      add a member
-  vb6proj remove <project.vbp> <file>   remove a member
+                                        set it (or add it) from a file
+  vb6proj clear <form> <Object.Property>
+                                        take a binary property out
+  vb6proj add <project.vbp> <file>      add a member or a library
+  vb6proj remove <project.vbp> <file>   remove a member or a library
 
 files: .vbp .vbg .vbw, .frm .ctl .pag .dob .dsr with their
-.frx .ctx .pgx .dox .dsx, .res, and any file for hex
+.frx .ctx .pgx .dox .dsx, .res, type libraries (.tlb .olb .dll
+.ocx), and any file for hex

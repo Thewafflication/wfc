@@ -1,0 +1,21 @@
+extract @WORK@/Form1.frm Form1.Icon @WORK@/icon.ico
+replace @WORK@/Form1.frm Label1.MouseIcon @WORK@/icon.ico
+replace @WORK@/Form1.frm Option1(1).DragIcon @WORK@/icon.ico
+check @WORK@/Sample.vbp
+clear @WORK@/Form1.frm Option1(1).DragIcon
+clear @WORK@/Form1.frm Label1.MouseIcon
+same Form1.frm
+same Form1.frx
+clear @WORK@/Form1.frm Picture1.Picture
+clear @WORK@/Form1.frm Label1.Caption
+check @WORK@/Sample.vbp
+show @WORK@/Form1.frm
+replace @WORK@/GaugePage.pag txtValue.Text @WORK@/edit/Caption.txt
+replace @WORK@/GaugePage.pag GaugePage.Picture @WORK@/icon.ico
+show @WORK@/GaugePage.pag
+replace @WORK@/Form1.frm Nothing.Picture @WORK@/icon.ico
+replace @WORK@/Form1.frm Label1.Height @WORK@/icon.ico
+replace @WORK@/Form1.frm Image1.MouseIcon @WORK@/edit/List.txt
+replace @WORK@/Form1.frm Picture1 @WORK@/icon.ico
+clear @WORK@/Form1.frm Picture1.Picture
+clear @WORK@/Designer1.dsr Designer1.HTMLDocument

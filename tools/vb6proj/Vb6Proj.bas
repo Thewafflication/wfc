@@ -7,6 +7,7 @@ Attribute VB_Name = "Vb6Proj"
 '   vb6proj check <project.vbp>           every member and binary record
 '   vb6proj extract <form> <Object.Property> <file>
 '   vb6proj replace <form> <Object.Property> <file>
+'   vb6proj clear <form> <Object.Property>
 '   vb6proj add <project.vbp> <file>
 '   vb6proj remove <project.vbp> <file>
 '
@@ -53,6 +54,12 @@ Sub Main()
         Else
             EditRecord LCase$(args(0)), args(1), args(2), args(3)
         End If
+    Case "clear"
+        If count < 3 Then
+            ShowUsage
+        Else
+            EditRecord "clear", args(1), args(2), ""
+        End If
     Case "add", "remove"
         If count < 3 Then
             ShowUsage
@@ -77,12 +84,15 @@ Private Sub ShowUsage()
     Print "                                        write what a binary"
     Print "                                        property holds to a file"
     Print "  vb6proj replace <form> <Object.Property> <file>"
-    Print "                                        set it from a file"
-    Print "  vb6proj add <project.vbp> <file>      add a member"
-    Print "  vb6proj remove <project.vbp> <file>   remove a member"
+    Print "                                        set it (or add it) from a file"
+    Print "  vb6proj clear <form> <Object.Property>"
+    Print "                                        take a binary property out"
+    Print "  vb6proj add <project.vbp> <file>      add a member or a library"
+    Print "  vb6proj remove <project.vbp> <file>   remove a member or a library"
     Print ""
     Print "files: .vbp .vbg .vbw, .frm .ctl .pag .dob .dsr with their"
-    Print ".frx .ctx .pgx .dox .dsx, .res, and any file for hex"
+    Print ".frx .ctx .pgx .dox .dsx, .res, type libraries (.tlb .olb .dll"
+    Print ".ocx), and any file for hex"
 End Sub
 
 ' Splits a command line into its words; "quoted words" may hold spaces.
@@ -146,11 +156,34 @@ Private Sub ShowFile(ByVal path As String)
         End If
     Case "res"
         ShowResources path
+    Case "tlb", "olb", "dll", "ocx", "exe"
+        ShowLibrary path
     Case "dca"
         ShowUnknown path, "designer cache of " & FileTitle(TextFileFor(path))
     Case Else
         ShowUnknown path, "not a file vb6proj knows"
     End Select
+End Sub
+
+' A type library: what a project's Reference= or Object= line for it says.
+Private Sub ShowLibrary(ByVal path As String)
+    Dim library As TypeLibrary, problem As String
+    problem = ReadTypeLibrary(path, library)
+    If Len(problem) > 0 Then
+        ShowUnknown path, Mid$(problem, Len(FileTitle(path)) + 2)
+        Exit Sub
+    End If
+    Print FileTitle(path) & ": type library " & library.Name
+    Print "  description: " & library.Description
+    Print "  guid:        " & library.Guid
+    Print "  version:     " & LibraryVersion(library)
+    Print "  locale:      " & library.Lcid
+    If ExtensionOf(path) = "ocx" Then
+        Print "  a project names its controls as"
+    Else
+        Print "  a project beside it refers to it as"
+    End If
+    Print "    " & LibraryEntry(path, path, library)
 End Sub
 
 Private Sub ShowUnknown(ByVal path As String, ByVal what As String)
@@ -553,6 +586,9 @@ Private Sub EditRecord(ByVal verb As String, ByVal path As String, _
         If Len(problem) = 0 Then
             Print target & " -> " & FileTitle(file) & " (" & what & ")"
         End If
+    ElseIf verb = "clear" Then
+        problem = ClearRecord(formPath, target, what)
+        If Len(problem) = 0 Then Print what
     Else
         problem = ReplaceRecord(formPath, target, file, what)
         If Len(problem) = 0 Then Print what
@@ -567,7 +603,14 @@ Private Sub EditProject(ByVal verb As String, ByVal path As String, _
         Print "error: " & FileTitle(path) & ": no project file"
         Exit Sub
     End If
-    If verb = "add" Then
+    If IsLibraryFile(member) Or Left$(member, 1) = "{" Then
+        ' A library: Reference= or Object=.
+        If verb = "add" Then
+            problem = AddLibrary(path, member, what)
+        Else
+            problem = RemoveLibrary(path, member, what)
+        End If
+    ElseIf verb = "add" Then
         problem = AddMember(path, member, what)
     Else
         problem = RemoveMember(path, member, what)

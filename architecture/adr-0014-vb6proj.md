@@ -3,7 +3,8 @@
 **Content type:** Architecture decision record
 
 **Status:** Accepted by the owner (2026-12-02); slice 1 (read-only, every
-format) and slice 2 (editing binary records and project members) done
+format), slice 2 (editing binary records and project members) and slice 3
+(libraries, adding and clearing binary properties) done
 
 **Date:** 2026-12-02
 
@@ -68,6 +69,28 @@ records) and `src/interpreter/resources.cpp` (`.res`).
    case, at least four digits). The contents a record holds are exchanged as
    files in the form `extract` writes them, so extract then replace gives the
    same bytes back.
+8. **A library's line is read from the library** (slice 3; the owner: keep
+   working). `add` and `remove` take type libraries as well as members. The
+   GUID, version, name and description come from the library's MSFT header,
+   which vb6proj finds by its signature (`MSFT` 02 00 01 00) in the file:
+   at the start of a `.tlb`, inside the `TYPELIB` resource of a `.dll`,
+   `.ocx` or `.olb`, without reading the PE resource directory. The version
+   is written as VB6 writes it, major.minor in hex, and the locale as 0. An
+   `.ocx` becomes `Object={GUID}#ver#0; FILE.OCX`; any other library
+   `Reference=*\G{GUID}#ver#0#path#Description`, with the path relative to
+   the project's folder when it is inside it. Checked against every
+   `Reference=` and `Object=` line in the repository whose library is on
+   this machine (stdole2, MSCOMCTL, MSCOMCT2, comdlg32, mswinsck, msxml6,
+   ieframe): the same lines.
+9. **Adding and clearing binary properties** (slice 3). `replace` on a
+   property with no record appends one to the binary companion (made when
+   the form has none) and points the property at it: the property's own
+   line when the form file holds its value, or a new line before the
+   object's first child block or its `End`, with `=` in the column of the
+   object's other properties. VB6 reads a form's properties in any order.
+   The record's kind comes from the property's name. `clear` cuts a record
+   out and moves the later ones back; a string becomes `""`, other
+   properties lose their line.
 
 ## Consequences
 
@@ -136,24 +159,41 @@ Tests (slice 2): `tests/vb6proj/cases/<name>.steps` edit a copy of the
 fixtures, run each command, and check with `same <file>` that a file is
 byte for byte the fixture again.
 
+Slice 3 (2026-12-02):
+
+| Command | Does |
+| --- | --- |
+| `show <library>` | a `.tlb`, `.olb`, `.dll` or `.ocx`: its type library's name, description, GUID, version and locale, and its `Reference=` or `Object=` line |
+| `add <project.vbp> <library>` | adds `Object=` (`.ocx`) or `Reference=` after the lines of its kind; refuses a GUID the project has already |
+| `remove <project.vbp> <library or {GUID}>` | removes the line; keeps a control library whose controls a form-like member still has |
+| `replace` on a property with no record | adds the record and the property's line |
+| `clear <form> <Object.Property>` | takes the record out, moves the later ones back |
+
+Round trips: on every vb6games form with a `.frx` (19 forms), adding a
+`DragIcon` (or `MouseIcon`) to the form and clearing it gives the `.frm` and
+`.frx` back byte for byte; clearing the first binary property leaves every
+other property's contents the same and `show` reports no problem.
+
+Tests (slice 3): `show-tlb`, `show-ocx`, `show-nolib` (fixture libraries
+in the MSFT layout, alone and after a PE header), `library-edit` and
+`property-edit` (`.steps`).
+
 ## Left
 
-- Adding and removing references and controls (`Reference=`, `Object=`):
-  needs the type library's GUID and version, read from the library.
-- Removing a binary property (setting a picture to none), and adding one to
-  a property that has none yet: both change the form text beyond an offset.
 - `.vbw` entries of added or removed members (VB6 rewrites the file itself).
 - `Startup` naming a form that `remove` took away is left as it was.
 - The forms front end.
 - `.dca` (designer cache) and the contents of `.dsx` records are shown as
   bytes only; their layouts are not documented.
 - `--json` output, if scripts need it.
+- SLTG type libraries (an older format some libraries keep) are reported
+  but not read. A reference to another project (`Reference=*\A...`) is
+  shown but not added.
 - A list record written by VB6 itself, to confirm the `List` layout.
-- wfc gaps vb6proj found: `Get` into an array in compiled code; an array
-  argument copied on every call; `Input$` in Binary mode (error 54 where VB6
-  reads); `StrConv(..., vbFromUnicode)`; and wfc's own `.frm` reader
-  (`frm_parser.cpp`) does not take the `$"Form1.frx":0000` form, so a long
-  caption kept in the `.frx` is not loaded.
+- The wfc gaps vb6proj found are fixed: `Get` into an array in compiled
+  code, an array argument copied on every call, `StrConv(...,
+  vbFromUnicode)`, `Input$` in Binary mode, and wfc's `.frm` reader taking
+  `$"Form1.frx":0000`.
 
 ## References
 

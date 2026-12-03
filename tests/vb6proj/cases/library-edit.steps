@@ -1,0 +1,16 @@
+add @WORK@/Sample.vbp Widgets.tlb
+add @WORK@/Sample.vbp @WORK@/Dials.ocx
+add @WORK@/Sample.vbp @WORK@/Dials.frm
+add @WORK@/Sample.vbp Widgets.tlb
+add @WORK@/Sample.vbp NoLib.dll
+add @WORK@/Sample.vbp Missing.ocx
+show @WORK@/Sample.vbp
+remove @WORK@/Sample.vbp Dials.ocx
+remove @WORK@/Sample.vbp @WORK@/Dials.frm
+remove @WORK@/Sample.vbp Dials.ocx
+remove @WORK@/Sample.vbp {5e1a0c3b-7f21-4c11-9a3e-2b6d0f4c8a11}
+remove @WORK@/Sample.vbp Widgets.tlb
+same Sample.vbp
+remove @WORK@/Sample.vbp MSCOMCTL.OCX
+remove @WORK@/Sample.vbp stdole2.tlb
+show @WORK@/Sample.vbp

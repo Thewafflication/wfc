@@ -45,6 +45,17 @@ Public Type BinaryRecord
     Problem As String
 End Type
 
+' A type library (.tlb, or one inside a .dll, .ocx or .olb), as a project's
+' Reference= and Object= lines name it.
+Public Type TypeLibrary
+    Guid As String          ' {00020430-0000-0000-C000-000000000046}
+    Major As Long
+    Minor As Long
+    Lcid As Long
+    Name As String          ' stdole
+    Description As String   ' OLE Automation
+End Type
+
 ' One resource of a .res file.
 Public Type ResourceEntry
     TypeId As Long      ' 0 when the type is a name
@@ -918,6 +929,7 @@ Public Function LocateRecord(ByVal formPath As String, _
     Dim objects() As FormObject, objectCount As Long
     Dim mine() As BinaryReference, count As Long, i As Long
     Dim records() As BinaryRecord, n As Long, size As Long
+    index = -2
     If Not ReadFormFile(formPath, objects, objectCount, refs, refCount) Then
         LocateRecord = FileTitle(formPath) & " cannot be read"
         Exit Function
@@ -1059,45 +1071,20 @@ Public Function ReplaceRecord(ByVal formPath As String, _
     Dim formText As String, moved As Long
     problem = LocateRecord(formPath, target, refs, refCount, index, _
                            companion, record)
+    If index = -1 Then
+        ' No record yet: the property gets one.
+        ReplaceRecord = AddRecord(formPath, target, inputPath, what)
+        Exit Function
+    End If
     If Len(problem) > 0 Then
         ReplaceRecord = problem
         Exit Function
     End If
-    If Not ReadFileText(inputPath, data) Then
-        ReplaceRecord = FileTitle(inputPath) & " cannot be read"
+    problem = RecordBody(record.Kind, inputPath, body)
+    If Len(problem) > 0 Then
+        ReplaceRecord = problem
         Exit Function
     End If
-    Select Case record.Kind
-    Case "picture"
-        If Len(data) = 0 Then
-            ReplaceRecord = FileTitle(inputPath) & " is empty"
-            Exit Function
-        End If
-        body = "lt" & Chr$(0) & Chr$(0) & DWordBytes(Len(data)) & data
-    Case "list"
-        count = TextLines(data, lines)
-        If count > 32767 Then
-            ReplaceRecord = "a list holds at most 32767 items"
-            Exit Function
-        End If
-        body = WordBytes(count)
-        For i = 0 To count - 1
-            body = body & WordBytes(Len(lines(i))) & lines(i)
-        Next
-    Case "itemdata"
-        count = TextLines(data, lines)
-        body = WordBytes(count)
-        For i = 0 To count - 1
-            If Not IsNumeric(Trim$(lines(i))) Then
-                ReplaceRecord = "line " & i + 1 & " of " & _
-                    FileTitle(inputPath) & " is not a number"
-                Exit Function
-            End If
-            body = body & DWordBytes(CLng(Trim$(lines(i))))
-        Next
-    Case Else
-        body = data
-    End Select
     newRecord = DWordBytes(Len(body)) & body
     If Not ReadFileText(companion, all) Then
         ReplaceRecord = FileTitle(companion) & " cannot be read"
@@ -1151,6 +1138,361 @@ Private Function MoveOffset(ByVal text As String, ByVal fileName As String, _
         last = last + 1
     Loop
     MoveOffset = Left$(text, at - 1) & HexOffset(offset) & Mid$(text, last)
+End Function
+
+' What kind of image VB6 would load from these bytes, or "".
+Public Function ImageKind(ByVal data As String) As String
+    Dim z As String
+    z = Chr$(0)
+    If Left$(data, 2) = "BM" Then
+        ImageKind = "bitmap"
+    ElseIf Left$(data, 4) = z & z & Chr$(1) & z Then
+        ImageKind = "icon"
+    ElseIf Left$(data, 4) = z & z & Chr$(2) & z Then
+        ImageKind = "cursor"
+    ElseIf Left$(data, 4) = "GIF8" Then
+        ImageKind = "GIF"
+    ElseIf Left$(data, 3) = Chr$(&HFF) & Chr$(&HD8) & Chr$(&HFF) Then
+        ImageKind = "JPEG"
+    ElseIf Left$(data, 4) = Chr$(&HD7) & Chr$(&HCD) & Chr$(&HC6) & Chr$(&H9A) _
+        Or Left$(data, 4) = Chr$(1) & z & Chr$(9) & z _
+        Or Left$(data, 4) = Chr$(2) & z & Chr$(9) & z Then
+        ImageKind = "metafile"
+    ElseIf Left$(data, 4) = Chr$(1) & z & z & z And Mid$(data, 41, 4) = " EMF" Then
+        ImageKind = "enhanced metafile"
+    End If
+End Function
+
+' The bytes of a record of the given kind (after its 32-bit length), from a
+' file in the form ExtractRecord writes. Returns "" or what went wrong.
+Private Function RecordBody(ByVal kind As String, ByVal inputPath As String, _
+                            body As String) As String
+    Dim data As String, lines() As String, count As Long, i As Long
+    If Not ReadFileText(inputPath, data) Then
+        RecordBody = FileTitle(inputPath) & " cannot be read"
+        Exit Function
+    End If
+    Select Case kind
+    Case "picture"
+        If Len(ImageKind(data)) = 0 Then
+            RecordBody = FileTitle(inputPath) & " is not an image VB6 " & _
+                "loads (bitmap, icon, cursor, GIF, JPEG, metafile)"
+            Exit Function
+        End If
+        body = "lt" & Chr$(0) & Chr$(0) & DWordBytes(Len(data)) & data
+    Case "list"
+        count = TextLines(data, lines)
+        If count > 32767 Then
+            RecordBody = "a list holds at most 32767 items"
+            Exit Function
+        End If
+        body = WordBytes(count)
+        For i = 0 To count - 1
+            body = body & WordBytes(Len(lines(i))) & lines(i)
+        Next
+    Case "itemdata"
+        count = TextLines(data, lines)
+        body = WordBytes(count)
+        For i = 0 To count - 1
+            If Not IsNumeric(Trim$(lines(i))) Then
+                RecordBody = "line " & i + 1 & " of " & _
+                    FileTitle(inputPath) & " is not a number"
+                Exit Function
+            End If
+            body = body & DWordBytes(CLng(Trim$(lines(i))))
+        Next
+    Case Else
+        body = data
+    End Select
+End Function
+
+' The kind of record VB6 keeps a property in, from its name; "text" for a
+' string property. "" when vb6proj does not know.
+Public Function PropertyRecordKind(ByVal propertyName As String) As String
+    Select Case LCase$(propertyName)
+    Case "picture", "icon", "mouseicon", "dragicon", "downpicture", _
+         "disabledpicture", "maskpicture", "palette"
+        PropertyRecordKind = "picture"
+    Case "list"
+        PropertyRecordKind = "list"
+    Case "itemdata"
+        PropertyRecordKind = "itemdata"
+    Case "caption", "text", "tag", "tooltiptext"
+        PropertyRecordKind = "text"
+    End Select
+End Function
+
+' The lines of one object's block in a form file: `first` is the object's
+' Begin line, `last` its End line, `propertyLine` the line of the property
+' (or -1), and `sample` a property line of the object, to copy its layout
+' (or -1). Line numbers count from 0, as in Split.
+Private Sub FindBlock(lines() As String, ByVal first As Long, _
+                      ByVal propertyName As String, last As Long, _
+                      propertyLine As Long, sample As Long, child As Long)
+    Dim i As Long, depth As Long, text As String
+    propertyLine = -1
+    sample = -1
+    child = -1
+    last = -1
+    For i = first + 1 To UBound(lines)
+        text = Trim$(Replace(lines(i), vbCr, ""))
+        If Left$(text, 6) = "Begin " Then
+            If depth = 0 And child < 0 Then child = i
+            depth = depth + 1
+        ElseIf Left$(text, 14) = "BeginProperty " Then
+            depth = depth + 1
+        ElseIf text = "End" Or text = "EndProperty" Then
+            If depth = 0 Then
+                last = i
+                Exit Sub
+            End If
+            depth = depth - 1
+        ElseIf depth = 0 And InStr(text, "=") > 0 Then
+            If sample < 0 Then sample = i
+            If KeyOfLine(text) = LCase$(propertyName) Then propertyLine = i
+        End If
+    Next
+End Sub
+
+' Splits "Option1(1).Picture" into the object's name, its index ("" when
+' none) and the property. False when it is not of that form.
+Private Function SplitTarget(ByVal target As String, objectName As String, _
+                             objectIndex As String, _
+                             propertyName As String) As Boolean
+    Dim dot As Long, paren As Long
+    dot = InStrRev(target, ".")
+    If dot < 2 Or dot = Len(target) Then Exit Function
+    objectName = Left$(target, dot - 1)
+    propertyName = Mid$(target, dot + 1)
+    objectIndex = ""
+    paren = InStr(objectName, "(")
+    If paren > 0 Then
+        If Right$(objectName, 1) <> ")" Then Exit Function
+        objectIndex = Mid$(objectName, paren + 1, Len(objectName) - paren - 1)
+        objectName = Left$(objectName, paren - 1)
+    End If
+    SplitTarget = True
+End Function
+
+' The binary companion's extension for a form-like file, or "".
+Private Function CompanionExtension(ByVal formPath As String) As String
+    Select Case ExtensionOf(formPath)
+    Case "frm": CompanionExtension = "frx"
+    Case "ctl": CompanionExtension = "ctx"
+    Case "pag": CompanionExtension = "pgx"
+    Case "dob": CompanionExtension = "dox"
+    End Select
+End Function
+
+' Gives a property that has no record one, at the end of the binary
+' companion (made when the form has none), and points the property at it:
+' a new line in the object's block, or the property's own line when it
+' holds its value in the form file. Returns "" or what went wrong.
+Public Function AddRecord(ByVal formPath As String, _
+                          ByVal target As String, _
+                          ByVal inputPath As String, _
+                          what As String) As String
+    Dim objects() As FormObject, objectCount As Long
+    Dim refs() As BinaryReference, refCount As Long
+    Dim objectName As String, objectIndex As String, propertyName As String
+    Dim k As Long, i As Long, text As String, lines() As String
+    Dim last As Long, propertyLine As Long, sample As Long, child As Long
+    Dim kind As String, body As String, problem As String, ending As String
+    Dim fileName As String, companion As String, all As String
+    Dim offset As Long, value As String, indent As String, column As Long
+    Dim equals As Long, lineText As String
+    If Not SplitTarget(target, objectName, objectIndex, propertyName) Then
+        AddRecord = target & " does not name a property (Object.Property)"
+        Exit Function
+    End If
+    If Not ReadFormFile(formPath, objects, objectCount, refs, refCount) Then
+        AddRecord = FileTitle(formPath) & " cannot be read"
+        Exit Function
+    End If
+    k = -1
+    For i = 0 To objectCount - 1
+        If LCase$(objects(i).Name) = LCase$(objectName) And _
+           objects(i).Index = objectIndex Then k = i
+    Next
+    If k < 0 Then
+        AddRecord = FileTitle(formPath) & " has no object " & _
+            Left$(target, InStrRev(target, ".") - 1)
+        Exit Function
+    End If
+    If Not ReadFileText(formPath, text) Then
+        AddRecord = FileTitle(formPath) & " cannot be read"
+        Exit Function
+    End If
+    If InStr(text, vbCrLf) > 0 Then ending = vbCr
+    lines = Split(text, vbLf)
+    FindBlock lines, objects(k).Line - 1, propertyName, last, propertyLine, _
+        sample, child
+    If last < 0 Then
+        AddRecord = FileTitle(formPath) & ": the block of " & objectName & _
+            " has no End"
+        Exit Function
+    End If
+    kind = PropertyRecordKind(propertyName)
+    If propertyLine >= 0 And kind <> "text" Then
+        ' A string kept in the form file can move to the companion.
+        If Left$(ValueOfLine(lines(propertyLine)), 1) = """" Then kind = "text"
+    End If
+    If Len(kind) = 0 Then
+        AddRecord = "vb6proj does not know how VB6 keeps " & propertyName & _
+            " in a binary file"
+        Exit Function
+    End If
+    problem = RecordBody(kind, inputPath, body)
+    If Len(problem) > 0 Then
+        AddRecord = problem
+        Exit Function
+    End If
+    ' The companion the form uses already, or a new one beside it.
+    If refCount > 0 Then
+        fileName = refs(0).FileName
+    Else
+        If Len(CompanionExtension(formPath)) = 0 Then
+            AddRecord = "vb6proj does not add binary properties to a ." & _
+                ExtensionOf(formPath) & " file"
+            Exit Function
+        End If
+        fileName = FileTitle(formPath)
+        fileName = Left$(fileName, InStrRev(fileName, ".")) & _
+            CompanionExtension(formPath)
+    End If
+    If ExtensionOf(fileName) = "dsx" Then
+        AddRecord = "the layout of " & fileName & " is not known"
+        Exit Function
+    End If
+    companion = ResolvePath(FolderOf(formPath), fileName)
+    all = ""
+    If FileExists(companion) Then
+        If Not ReadFileText(companion, all) Then
+            AddRecord = fileName & " cannot be read"
+            Exit Function
+        End If
+    End If
+    offset = Len(all)
+    all = all & DWordBytes(Len(body)) & body
+    value = """" & fileName & """:" & HexOffset(offset)
+    If kind = "text" Then value = "$" & value
+    If propertyLine >= 0 Then
+        ' Keep the name and the spaces around "="; the value changes.
+        lineText = Replace(lines(propertyLine), vbCr, "")
+        equals = InStr(lineText, "=")
+        i = equals + 1
+        Do While Mid$(lineText, i, 1) = " "
+            i = i + 1
+        Loop
+        lines(propertyLine) = Left$(lineText, i - 1) & value & ending
+    Else
+        ' Laid out like the object's other properties ("=" in one column).
+        If sample >= 0 Then
+            lineText = Replace(lines(sample), vbCr, "")
+            indent = Left$(lineText, Len(lineText) - Len(LTrim$(lineText)))
+            column = InStr(lineText, "=")
+        Else
+            lineText = Replace(lines(objects(k).Line - 1), vbCr, "")
+            indent = Left$(lineText, Len(lineText) - Len(LTrim$(lineText))) & _
+                "   "
+            column = Len(indent) + 17
+        End If
+        lineText = indent & propertyName
+        If Len(lineText) < column - 1 Then
+            lineText = lineText & Space$(column - 1 - Len(lineText))
+        Else
+            lineText = lineText & " "
+        End If
+        If child < 0 Then child = last
+        InsertLine lines, child - 1, lineText & "=   " & value & ending
+    End If
+    If Not WriteFileText(companion, all) Then
+        AddRecord = fileName & " cannot be written"
+        Exit Function
+    End If
+    If Not WriteFileText(formPath, Join(lines, vbLf)) Then
+        AddRecord = FileTitle(formPath) & " cannot be written"
+        Exit Function
+    End If
+    what = fileName & ": added " & target & " (" & kind & ") at " & _
+        HexOffset(offset) & ", " & 4 + Len(body) & " bytes"
+End Function
+
+' Takes a property's record out of the binary companion and moves the
+' records after it. A picture or list loses its line in the form file (it
+' becomes empty); a string becomes "". Returns "" or what went wrong.
+Public Function ClearRecord(ByVal formPath As String, _
+                            ByVal target As String, what As String) As String
+    Dim refs() As BinaryReference, refCount As Long, index As Long
+    Dim companion As String, record As BinaryRecord, problem As String
+    Dim all As String, text As String, lines() As String, kept() As String
+    Dim i As Long, count As Long, shared As Boolean, gone As Long
+    Dim lineText As String, equals As Long, ending As String
+    problem = LocateRecord(formPath, target, refs, refCount, index, _
+                           companion, record)
+    If Len(problem) > 0 Then
+        ClearRecord = problem
+        Exit Function
+    End If
+    For i = 0 To refCount - 1
+        If i <> index And refs(i).Offset = refs(index).Offset And _
+           LCase$(refs(i).FileName) = LCase$(refs(index).FileName) Then
+            shared = True
+        End If
+    Next
+    If Not ReadFileText(formPath, text) Then
+        ClearRecord = FileTitle(formPath) & " cannot be read"
+        Exit Function
+    End If
+    If InStr(text, vbCrLf) > 0 Then ending = vbCr
+    lines = Split(text, vbLf)
+    If Not shared Then
+        gone = record.Length
+        If Not ReadFileText(companion, all) Then
+            ClearRecord = FileTitle(companion) & " cannot be read"
+            Exit Function
+        End If
+        all = Left$(all, record.Offset) & Mid$(all, record.Offset + gone + 1)
+        For i = 0 To refCount - 1
+            If LCase$(refs(i).FileName) = LCase$(refs(index).FileName) And _
+               refs(i).Offset > record.Offset Then
+                lines(refs(i).Line - 1) = MoveOffset(lines(refs(i).Line - 1), _
+                    refs(i).FileName, refs(i).Offset - gone)
+            End If
+        Next
+    End If
+    If refs(index).IsString Then
+        lineText = Replace(lines(refs(index).Line - 1), vbCr, "")
+        equals = InStr(lineText, "=")
+        i = equals + 1
+        Do While Mid$(lineText, i, 1) = " "
+            i = i + 1
+        Loop
+        lines(refs(index).Line - 1) = Left$(lineText, i - 1) & """""" & ending
+        kept = lines
+        count = UBound(lines) + 1
+    Else
+        ReDim kept(0 To UBound(lines))
+        For i = 0 To UBound(lines)
+            If i <> refs(index).Line - 1 Then
+                kept(count) = lines(i)
+                count = count + 1
+            End If
+        Next
+        ReDim Preserve kept(0 To count - 1)
+    End If
+    If Not shared Then
+        If Not WriteFileText(companion, all) Then
+            ClearRecord = FileTitle(companion) & " cannot be written"
+            Exit Function
+        End If
+    End If
+    If Not WriteFileText(formPath, Join(kept, vbLf)) Then
+        ClearRecord = FileTitle(formPath) & " cannot be written"
+        Exit Function
+    End If
+    what = FileTitle(companion) & ": cleared " & target & " (" & _
+        record.Kind & "), " & gone & " bytes out"
 End Function
 
 ' ---------------------------------------------------------------------------
@@ -1329,4 +1671,298 @@ Public Function RemoveMember(ByVal projectPath As String, _
     If Not WriteFileText(projectPath, Join(kept, vbLf)) Then
         RemoveMember = FileTitle(projectPath) & " cannot be written"
     End If
+End Function
+
+' Puts `text` into lines() after the line at `after` (-1: first).
+Private Sub InsertLine(lines() As String, ByVal after As Long, _
+                       ByVal text As String)
+    Dim i As Long
+    ReDim Preserve lines(0 To UBound(lines) + 1)
+    For i = UBound(lines) To after + 2 Step -1
+        lines(i) = lines(i - 1)
+    Next
+    lines(after + 1) = text
+End Sub
+
+' ---------------------------------------------------------------------------
+' Type libraries and a project's references to them
+
+' Whether a file is a library a project refers to rather than a member.
+Public Function IsLibraryFile(ByVal path As String) As Boolean
+    Select Case ExtensionOf(path)
+    Case "tlb", "olb", "dll", "ocx", "exe"
+        IsLibraryFile = True
+    End Select
+End Function
+
+' Hex digits of a number, at least `digits` of them.
+Private Function HexDigits(ByVal value As Long, ByVal digits As Long) As String
+    HexDigits = Hex$(value)
+    If Len(HexDigits) < digits Then
+        HexDigits = String$(digits - Len(HexDigits), "0") & HexDigits
+    End If
+End Function
+
+' Reads the type library a file holds: a .tlb is one, a .dll, .ocx or .olb
+' keeps one as a resource. Only the MSFT format (what MIDL and VB6 write)
+' is read. Returns "" or what went wrong.
+Public Function ReadTypeLibrary(ByVal path As String, _
+                                library As TypeLibrary) As String
+    Dim text As String, base As Long, size As Long, p As Long
+    Dim posGuid As Long, varFlags As Long, version As Long
+    Dim typeCount As Long, helpString As Long, nameOffset As Long
+    Dim guidTable As Long, nameTable As Long, stringTable As Long
+    Dim at As Long, n As Long, i As Long
+    If Not ReadFileText(path, text) Then
+        ReadTypeLibrary = FileTitle(path) & " cannot be read"
+        Exit Function
+    End If
+    ' The header starts "MSFT" and its format version, 2.1.
+    base = InStr(1, text, "MSFT" & Chr$(2) & Chr$(0) & Chr$(1) & Chr$(0), _
+                 vbBinaryCompare) - 1
+    If base < 0 Then
+        If InStr(1, text, "SLTG", vbBinaryCompare) > 0 Then
+            ReadTypeLibrary = FileTitle(path) & _
+                " holds an SLTG type library, which vb6proj does not read"
+        Else
+            ReadTypeLibrary = FileTitle(path) & " holds no type library"
+        End If
+        Exit Function
+    End If
+    text = ""
+    size = ReadFileBytes(path)
+    If base + &H54 > size Then GoTo Damaged
+    posGuid = DWordAt(base + 8)
+    library.Lcid = DWordAt(base + 12)
+    varFlags = DWordAt(base + 20)
+    version = DWordAt(base + 24)
+    typeCount = DWordAt(base + 32)
+    helpString = DWordAt(base + 36)
+    nameOffset = DWordAt(base + 56)
+    library.Major = version And &HFFFF&
+    library.Minor = ((version And &HFFFF0000) \ &H10000) And &HFFFF&
+    ' After the header: a help DLL's string (flag 100), an offset per type,
+    ' then 15 segments (offset, length, 2 reserved): 5 the GUIDs, 7 the
+    ' names, 8 the strings.
+    p = base + &H54
+    If (varFlags And &H100) <> 0 Then p = p + 4
+    If typeCount < 0 Or typeCount > (size - p) \ 4 Then GoTo Damaged
+    p = p + 4 * typeCount
+    If p + 15 * 16 > size Then GoTo Damaged
+    guidTable = DWordAt(p + 5 * 16)
+    nameTable = DWordAt(p + 7 * 16)
+    stringTable = DWordAt(p + 8 * 16)
+    at = base + guidTable + posGuid
+    If guidTable < 0 Or posGuid < 0 Or at + 16 > size Then GoTo Damaged
+    library.Guid = "{" & HexDigits(DWordAt(at), 8) & "-" & _
+        HexDigits(WordAt(at + 4), 4) & "-" & HexDigits(WordAt(at + 6), 4) & _
+        "-" & HexByte(ByteAt(at + 8)) & HexByte(ByteAt(at + 9)) & "-"
+    For i = 10 To 15
+        library.Guid = library.Guid & HexByte(ByteAt(at + i))
+    Next
+    library.Guid = library.Guid & "}"
+    ' A name: its type, the next name with its hash, its length (low byte),
+    ' its characters.
+    at = base + nameTable + nameOffset
+    If nameTable >= 0 And nameOffset >= 0 And at + 12 <= size Then
+        n = ByteAt(at + 8)
+        If at + 12 + n <= size Then library.Name = BytesText(at + 12, n)
+    End If
+    ' A string: a 16-bit length and its characters.
+    library.Description = ""
+    at = base + stringTable + helpString
+    If stringTable >= 0 And helpString >= 0 And at + 2 <= size Then
+        n = WordAt(at)
+        If at + 2 + n <= size Then library.Description = BytesText(at + 2, n)
+    End If
+    Exit Function
+Damaged:
+    ReadTypeLibrary = FileTitle(path) & ": the type library stops early"
+End Function
+
+' The version as a project writes it: major.minor in hex.
+Public Function LibraryVersion(library As TypeLibrary) As String
+    LibraryVersion = LCase$(Hex$(library.Major)) & "." & _
+        LCase$(Hex$(library.Minor))
+End Function
+
+' The value of the line a project gives a library: "{GUID}#2.0#0; X.OCX"
+' for controls (Object=), "*\G{GUID}#2.0#0#path#Description" otherwise
+' (Reference=).
+Public Function LibraryEntry(ByVal projectPath As String, _
+                             ByVal libraryPath As String, _
+                             library As TypeLibrary) As String
+    Dim description As String
+    If ExtensionOf(libraryPath) = "ocx" Then
+        LibraryEntry = "Object=" & library.Guid & "#" & _
+            LibraryVersion(library) & "#0; " & FileTitle(libraryPath)
+    Else
+        description = library.Description
+        If Len(description) = 0 Then description = library.Name
+        LibraryEntry = "Reference=*\G" & library.Guid & "#" & _
+            LibraryVersion(library) & "#0#" & _
+            ProjectRelative(projectPath, libraryPath) & "#" & description
+    End If
+End Function
+
+' The GUID a Reference= or Object= value names, in upper case, or "".
+Private Function EntryGuid(ByVal value As String) As String
+    Dim at As Long, closing As Long
+    at = InStr(value, "{")
+    closing = InStr(value, "}")
+    If at > 0 And closing > at Then
+        EntryGuid = UCase$(Mid$(value, at, closing - at + 1))
+    End If
+End Function
+
+' The file a Reference= or Object= value names, without its folder.
+Private Function EntryFile(ByVal value As String) As String
+    Dim parts() As String
+    If InStr(value, ";") > 0 Then
+        EntryFile = Trim$(Mid$(value, InStr(value, ";") + 1))
+    Else
+        parts = Split(value, "#")
+        If UBound(parts) >= 3 Then EntryFile = FileTitle(parts(3))
+    End If
+End Function
+
+' Adds a library to a project: a .ocx as Object= (its controls), any other
+' as Reference=, after the lines of its kind. Returns "" or what went
+' wrong; `what` says what changed.
+Public Function AddLibrary(ByVal projectPath As String, _
+                           ByVal libraryPath As String, _
+                           what As String) As String
+    Dim library As TypeLibrary, problem As String, entry As String
+    Dim text As String, lines() As String, ending As String, key As String
+    Dim i As Long, last As Long, lastReference As Long, lastType As Long
+    If Not FileExists(ResolvePath(FolderOf(projectPath), libraryPath)) Then
+        AddLibrary = libraryPath & " does not exist"
+        Exit Function
+    End If
+    libraryPath = ResolvePath(FolderOf(projectPath), libraryPath)
+    ' Dir$ gives the name as it is written on disk (MSCOMCTL.OCX).
+    libraryPath = FolderOf(libraryPath) & Dir$(libraryPath)
+    problem = ReadTypeLibrary(libraryPath, library)
+    If Len(problem) > 0 Then
+        AddLibrary = problem
+        Exit Function
+    End If
+    If Not ReadFileText(projectPath, text) Then
+        AddLibrary = FileTitle(projectPath) & " cannot be read"
+        Exit Function
+    End If
+    entry = LibraryEntry(projectPath, libraryPath, library)
+    If InStr(text, vbCrLf) > 0 Or Len(text) = 0 Then ending = vbCr
+    lines = Split(text, vbLf)
+    last = -1
+    lastReference = -1
+    lastType = -1
+    For i = 0 To UBound(lines)
+        If Left$(Trim$(lines(i)), 1) = "[" Then Exit For
+        key = KeyOfLine(lines(i))
+        If key = "reference" Or key = "object" Then
+            If EntryGuid(ValueOfLine(lines(i))) = library.Guid Then
+                AddLibrary = library.Name & " " & library.Guid & _
+                    " is in the project already"
+                Exit Function
+            End If
+        End If
+        If key = "type" Then lastType = i
+        If key = "reference" Then lastReference = i
+        If key = LCase$(Left$(entry, InStr(entry, "=") - 1)) Then last = i
+    Next
+    If last < 0 Then last = lastReference
+    If last < 0 Then last = lastType
+    InsertLine lines, last, entry & ending
+    If Not WriteFileText(projectPath, Join(lines, vbLf)) Then
+        AddLibrary = FileTitle(projectPath) & " cannot be written"
+        Exit Function
+    End If
+    what = "added " & entry
+End Function
+
+' Removes a library from a project, named by its file or its GUID. A
+' control library whose controls a member still uses is kept. Returns ""
+' or what went wrong; `what` says what changed.
+Public Function RemoveLibrary(ByVal projectPath As String, _
+                              ByVal target As String, _
+                              what As String) As String
+    Dim library As TypeLibrary, guid As String, fileName As String
+    Dim text As String, lines() As String, kept() As String, key As String
+    Dim value As String, i As Long, count As Long, removed As Long
+    Dim matches As Boolean, user As String, inSection As Boolean
+    If Left$(target, 1) = "{" Then
+        guid = UCase$(target)
+    ElseIf FileExists(ResolvePath(FolderOf(projectPath), target)) Then
+        If Len(ReadTypeLibrary(ResolvePath(FolderOf(projectPath), target), _
+                               library)) = 0 Then guid = library.Guid
+        fileName = FileTitle(target)
+    Else
+        fileName = FileTitle(target)
+    End If
+    If Not ReadFileText(projectPath, text) Then
+        RemoveLibrary = FileTitle(projectPath) & " cannot be read"
+        Exit Function
+    End If
+    lines = Split(text, vbLf)
+    ReDim kept(0 To UBound(lines))
+    For i = 0 To UBound(lines)
+        If Left$(Trim$(lines(i)), 1) = "[" Then inSection = True
+        key = ""
+        If Not inSection Then key = KeyOfLine(lines(i))
+        matches = False
+        If key = "reference" Or key = "object" Then
+            value = ValueOfLine(lines(i))
+            If Len(guid) > 0 Then
+                matches = (EntryGuid(value) = guid)
+            Else
+                matches = (LCase$(EntryFile(value)) = LCase$(fileName))
+            End If
+        End If
+        If matches Then
+            If key = "object" And Len(library.Name) > 0 Then
+                user = MemberUsing(projectPath, lines, library.Name)
+                If Len(user) > 0 Then
+                    RemoveLibrary = user & " uses " & library.Name & _
+                        " controls; remove them first"
+                    Exit Function
+                End If
+            End If
+            removed = removed + 1
+            what = "removed " & Replace(lines(i), vbCr, "")
+        Else
+            kept(count) = lines(i)
+            count = count + 1
+        End If
+    Next
+    If removed = 0 Then
+        RemoveLibrary = target & " is not referenced by the project"
+        Exit Function
+    End If
+    ReDim Preserve kept(0 To count - 1)
+    If Not WriteFileText(projectPath, Join(kept, vbLf)) Then
+        RemoveLibrary = FileTitle(projectPath) & " cannot be written"
+    End If
+End Function
+
+' The first form-like member of a project that has an object of a library
+' ("Begin MSComctlLib.ListView ..."), or "".
+Private Function MemberUsing(ByVal projectPath As String, lines() As String, _
+                             ByVal libraryName As String) As String
+    Dim i As Long, key As String, file As String, text As String
+    For i = 0 To UBound(lines)
+        If Left$(Trim$(lines(i)), 1) = "[" Then Exit For
+        key = KeyOfLine(lines(i))
+        Select Case key
+        Case "form", "usercontrol", "propertypage", "userdocument", "designer"
+            file = Unquote(MemberFile(ValueOfLine(lines(i))))
+            If ReadFileText(ResolvePath(FolderOf(projectPath), file), text) Then
+                If InStr(1, text, "Begin " & libraryName & ".", _
+                         vbTextCompare) > 0 Then
+                    MemberUsing = file
+                    Exit Function
+                End If
+            End If
+        End Select
+    Next
 End Function

@@ -1,0 +1,7 @@
+Widgets.tlb: type library WidgetsLib
+  description: Example Widgets Library
+  guid:        {5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11}
+  version:     1.0
+  locale:      1033
+  a project beside it refers to it as
+    Reference=*\G{5E1A0C3B-7F21-4C11-9A3E-2B6D0F4C8A11}#1.0#0#Widgets.tlb#Example Widgets Library
