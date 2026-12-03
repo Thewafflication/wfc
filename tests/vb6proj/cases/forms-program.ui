@@ -3,6 +3,8 @@ set frmVb6Proj.txtFile @WORK@/Form1.frm
 click frmVb6Proj.cmdShow
 wait 100
 get frmVb6Proj.lstParts listcount
+get frmVb6Proj.lstParts list(1)
+get frmVb6Proj.lstParts List(5)
 get frmVb6Proj.cmdClear enabled
 get frmVb6Proj.cmdAdd enabled
 select frmVb6Proj.lstParts 1

@@ -199,9 +199,6 @@ gives `Sample.vbp` back).
 - `Startup` naming a form that `remove` took away is left as it was.
 - The forms program: a file dialog (it takes typed paths), and showing a
   picture record as a picture.
-- wfc gaps the forms program found: `vbMinimized` and the other
-  `FormWindowStateConstants` are missing ("undeclared variable"); a UI
-  script's `get` cannot read `List(i)`.
 - `.dca` (designer cache) and the contents of `.dsx` records are shown as
   bytes only; their layouts are not documented.
 - `--json` output, if scripts need it.
@@ -212,7 +209,9 @@ gives `Sample.vbp` back).
 - The wfc gaps vb6proj found are fixed: `Get` into an array in compiled
   code, an array argument copied on every call, `StrConv(...,
   vbFromUnicode)`, `Input$` in Binary mode, and wfc's `.frm` reader taking
-  `$"Form1.frx":0000`.
+  `$"Form1.frx":0000`; and those the forms program found:
+  `vbMinimized` and `vbMaximized`, and a UI script's `get` reading an
+  indexed property such as `list(7)`.
 
 ## References
 

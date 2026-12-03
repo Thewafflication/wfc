@@ -5157,10 +5157,48 @@ struct FormSupport {
             while (!property.empty() && property.back() == ' ') {
                 property.pop_back();
             }
-            std::vector<CallArgument> none;
+            // `list(7)` reads an indexed property: each comma-separated
+            // item in the parentheses is an argument, a number when it reads
+            // as one and otherwise text (quotes optional).
+            std::vector<CallArgument> arguments;
+            if (const auto open = property.find('(');
+                open != std::string::npos && property.back() == ')') {
+                std::string inside =
+                    rest.substr(open + 1, property.size() - open - 2);
+                property.erase(open);
+                while (!property.empty() && property.back() == ' ') {
+                    property.pop_back();
+                }
+                std::istringstream items(inside);
+                std::string item;
+                while (std::getline(items, item, ',')) {
+                    while (!item.empty() && item.front() == ' ') {
+                        item.erase(0, 1);
+                    }
+                    while (!item.empty() && item.back() == ' ') {
+                        item.pop_back();
+                    }
+                    Value argument{item};
+                    char* end = nullptr;
+                    const double number = std::strtod(item.c_str(), &end);
+                    if (!item.empty() && end == item.c_str() + item.size()) {
+                        const bool whole =
+                            number >= -2147483648.0 && number <= 2147483647.0 &&
+                            number == static_cast<double>(
+                                          static_cast<Integer>(number));
+                        argument = whole ? Value{static_cast<Integer>(number)}
+                                         : Value{number};
+                    } else if (item.size() >= 2 && item.front() == '"' &&
+                               item.back() == '"') {
+                        argument = Value{item.substr(1, item.size() - 2)};
+                    }
+                    arguments.push_back(
+                        CallArgument{argument, nullptr, false, {}});
+                }
+            }
             Value value{Empty{}};
             NativeFailure problem;
-            if (!object->get(in, property, none, value, problem) ||
+            if (!object->get(in, property, arguments, value, problem) ||
                 problem.number != 0) {
                 value = Value{std::string{"<error>"}};
             }

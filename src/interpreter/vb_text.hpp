@@ -622,6 +622,9 @@ inline void merge_byte_halves(std::string& text, const std::size_t left_size) {
         {"vbmaximizedfocus", 3},
         {"vbnormalnofocus", 4},
         {"vbminimizednofocus", 6},
+        // FormWindowStateConstants (vbNormal, 0, is VbFileAttribute's)
+        {"vbminimized", 1},
+        {"vbmaximized", 2},
         // VbFirstWeekOfYear (REQ-0086)
         {"vbusesystem", 0},
         {"vbfirstjan1", 1},
