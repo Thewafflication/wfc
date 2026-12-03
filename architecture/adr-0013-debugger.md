@@ -455,9 +455,8 @@ This section lists each landed step and what is left.
   errors break at the failing line (`catch error`: an error is handled when
   a procedure on the stack has `On Error`). Tests:
   `tests/debugger/NN-name.native.gdb` (01, 02, 03: the interpreter's
-  scripts on the compiled program). Differences from the interpreter: a
-  loop's test and step belong to its `For`/`Do` line (the compiled code has no `Next` statement of its
-  own); locals are listed alphabetically; `set var` takes numbers only.
+  scripts on the compiled program). Differences from the interpreter:
+  locals are listed alphabetically; `set var` takes numbers only.
 - **Native, step 2 (2026-12-02).** Native programs over DAP: a launch
   request with `"native": true` (the VS Code extension's `native` option).
   The protocol keeps its own stream on stdout; while the program runs
@@ -492,6 +491,15 @@ This section lists each landed step and what is left.
   the prologue's frame size. The native test cases (`*.native.gdb`,
   `08-dap-native`) run on every Windows architecture; x86 and ARM64 are
   checked in CI only.
+- **Native, step 5 (2026-12-02).** Loop lines as the interpreter has
+  them. The compiler now lays out every loop with its test at both ends:
+  the opening line tests once, and the closing line (`Next`, `Loop`,
+  `Wend`, kept on the statement as `end_at`) steps, tests again and goes
+  back into the body. That code carries the closing line, so stepping
+  through a compiled loop visits `For`, the body, `Next`, the body,
+  `Next`, as in the interpreter; a `Do` that tests nothing has one
+  instruction of its own line, so it stops there too. The rotated loop
+  also takes one branch less per round.
 
 ## References
 

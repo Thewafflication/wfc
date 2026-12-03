@@ -3090,6 +3090,14 @@ private:
         return value.operand;
     }
 
+    // The code a loop runs at its closing line (`Next`, `Loop`, `Wend`):
+    // the step and the test again, as the interpreter runs them there.
+    void mark_closing_line(const std::size_t first, const Stmt& loop) {
+        if (loop.end_at.line > 0) {
+            builder_->mark_line(first, loop.end_at.line);
+        }
+    }
+
     void lower_if(const Stmt& statement) {
         const int end = builder_->new_label();
         for (std::size_t i = 0; i < statement.conditions.size(); ++i) {
@@ -3115,8 +3123,15 @@ private:
         touch_statement(id);
         const auto condition = lower_condition(*statement.expr);
         builder_->branch(Opcode::branch_zero, condition, done);
+        const int body = builder_->new_label();
+        builder_->place(body);
         lower_block(statement.body);
-        builder_->jump(top);
+        // `Wend` tests again and goes back into the body.
+        const auto tail = builder_->position();
+        touch_statement(id);
+        const auto again = lower_condition(*statement.expr);
+        builder_->branch(Opcode::branch_nonzero, again, body);
+        mark_closing_line(tail, statement);
         builder_->place(done);
         loops_.pop_back();
     }
@@ -3128,23 +3143,34 @@ private:
         const int id = current_id_;
         builder_->place(top);
         touch_statement(id);
+        if (!statement.expr || statement.test_after) {
+            // A `Do` that tests nothing still has code of its line, so a
+            // debugger stops there as the interpreter does (ADR-0013).
+            builder_->emit(Opcode::move, builder_->new_temp(),
+                           ir::immediate(0));
+        }
         if (statement.expr && !statement.test_after) {
             const auto condition = lower_condition(*statement.expr);
             builder_->branch(
                 statement.until ? Opcode::branch_nonzero : Opcode::branch_zero,
                 condition, done);
         }
+        const int body = builder_->new_label();
+        builder_->place(body);
         lower_block(statement.body);
-        if (statement.expr && statement.test_after) {
+        // `Loop` tests (either form) and goes back into the body.
+        const auto tail = builder_->position();
+        if (statement.expr) {
             touch_statement(id);
-            // Loop While repeats while true; Loop Until repeats while false.
+            // While repeats while true; Until repeats while false.
             const auto condition = lower_condition(*statement.expr);
             builder_->branch(
                 statement.until ? Opcode::branch_zero : Opcode::branch_nonzero,
-                condition, top);
+                condition, body);
         } else {
-            builder_->jump(top);
+            builder_->jump(body);
         }
+        mark_closing_line(tail, statement);
         builder_->place(done);
         loops_.pop_back();
     }
@@ -3194,31 +3220,41 @@ private:
         builder_->place(top);
         touch_statement(id);
         const auto keep_going = builder_->new_temp();
-        if (constant_step.has_value()) {
-            builder_->compare(keep_going, variable.operand, limit,
-                              *constant_step >= 0 ? Condition::less_equal
-                                                  : Condition::greater_equal);
-        } else {
-            const int negative = builder_->new_label();
-            const int test = builder_->new_label();
-            const auto up = builder_->new_temp();
-            builder_->compare(up, step, ir::immediate(0),
-                              Condition::greater_equal);
-            builder_->branch(Opcode::branch_zero, up, negative);
-            builder_->compare(keep_going, variable.operand, limit,
-                              Condition::less_equal);
-            builder_->jump(test);
-            builder_->place(negative);
-            builder_->compare(keep_going, variable.operand, limit,
-                              Condition::greater_equal);
-            builder_->place(test);
-        }
-        builder_->branch(Opcode::branch_zero, keep_going, done);
+        const auto test_round = [&] {
+            if (constant_step.has_value()) {
+                builder_->compare(keep_going, variable.operand, limit,
+                                  *constant_step >= 0
+                                      ? Condition::less_equal
+                                      : Condition::greater_equal);
+            } else {
+                const int negative = builder_->new_label();
+                const int test = builder_->new_label();
+                const auto up = builder_->new_temp();
+                builder_->compare(up, step, ir::immediate(0),
+                                  Condition::greater_equal);
+                builder_->branch(Opcode::branch_zero, up, negative);
+                builder_->compare(keep_going, variable.operand, limit,
+                                  Condition::less_equal);
+                builder_->jump(test);
+                builder_->place(negative);
+                builder_->compare(keep_going, variable.operand, limit,
+                                  Condition::greater_equal);
+                builder_->place(test);
+            }
+            builder_->branch(Opcode::branch_zero, keep_going, done);
+        };
+        test_round();
+        const int body = builder_->new_label();
+        builder_->place(body);
         lower_block(statement.body);
+        // `Next` steps, tests and goes back into the body.
+        const auto tail = builder_->position();
         touch_statement(id);
         builder_->emit(Opcode::add, variable.operand, variable.operand, step,
                        check_for(variable.type));
-        builder_->jump(top);
+        test_round();
+        builder_->jump(body);
+        mark_closing_line(tail, statement);
         builder_->place(done);
         loops_.pop_back();
     }
@@ -3272,8 +3308,6 @@ private:
         touch_statement(id);
         const auto up = builder_->new_temp();
         const auto keep_going = builder_->new_temp();
-        const int negative = builder_->new_label();
-        const int test = builder_->new_label();
         const auto compare_to = [&](const Operand& dst, const Operand& a,
                                     const Operand& b,
                                     const Condition condition) {
@@ -3283,23 +3317,34 @@ private:
                 builder_->compare(dst, a, b, condition);
             }
         };
-        compare_to(up, step,
-                   floating ? double_immediate(0.0) : ir::immediate(0),
-                   Condition::greater_equal);
-        builder_->branch(Opcode::branch_zero, up, negative);
-        compare_to(keep_going, counter, limit, Condition::less_equal);
-        builder_->jump(test);
-        builder_->place(negative);
-        compare_to(keep_going, counter, limit, Condition::greater_equal);
-        builder_->place(test);
-        builder_->branch(Opcode::branch_zero, keep_going, done);
+        const auto test_round = [&] {
+            const int negative = builder_->new_label();
+            const int test = builder_->new_label();
+            compare_to(up, step,
+                       floating ? double_immediate(0.0) : ir::immediate(0),
+                       Condition::greater_equal);
+            builder_->branch(Opcode::branch_zero, up, negative);
+            compare_to(keep_going, counter, limit, Condition::less_equal);
+            builder_->jump(test);
+            builder_->place(negative);
+            compare_to(keep_going, counter, limit, Condition::greater_equal);
+            builder_->place(test);
+            builder_->branch(Opcode::branch_zero, keep_going, done);
+        };
+        test_round();
+        const int body = builder_->new_label();
+        builder_->place(body);
         const Value current{counter, counter_type};
         store_value(variable, current, at);
         lower_block(statement.body);
+        // `Next` steps, tests and goes back into the body.
+        const auto tail = builder_->position();
         touch_statement(id);
         builder_->emit(floating ? Opcode::fadd : Opcode::add, counter, counter,
                        step, floating ? Check::none : Check::int32);
-        builder_->jump(top);
+        test_round();
+        builder_->jump(body);
+        mark_closing_line(tail, statement);
         builder_->place(done);
         // After the loop the variable holds the value that ended it.
         store_value(variable, current, at);
@@ -4919,6 +4964,8 @@ private:
         const auto finished = builder_->new_temp();
         builder_->compare(finished, index, count, Condition::greater_equal);
         builder_->branch(Opcode::branch_nonzero, finished, done);
+        const int fetch = builder_->new_label();
+        builder_->place(fetch);
         Value element;
         element.type = VbType::variant;
         element.operand = new_owned_variant();
@@ -4931,9 +4978,13 @@ private:
         }
         flush_temps();
         lower_block(statement.body);
+        // `Next` steps, tests and goes back into the body.
+        const auto tail = builder_->position();
         touch_statement(id);
         builder_->emit(Opcode::add, index, index, ir::immediate(1));
-        builder_->jump(top);
+        builder_->compare(finished, index, count, Condition::greater_equal);
+        builder_->branch(Opcode::branch_zero, finished, fetch);
+        mark_closing_line(tail, statement);
         builder_->place(done);
         builder_->runtime(Service::variant_release, {holder});
         loops_.pop_back();
@@ -4988,6 +5039,8 @@ private:
         const auto finished = builder_->new_temp();
         builder_->compare(finished, index, count, Condition::greater_equal);
         builder_->branch(Opcode::branch_nonzero, finished, done);
+        const int fetch = builder_->new_label();
+        builder_->place(fetch);
         const auto address = builder_->new_temp();
         builder_->runtime(Service::array_flat_element, {handle, index}, address,
                           true);
@@ -5007,9 +5060,13 @@ private:
         }
         flush_temps();
         lower_block(statement.body);
+        // `Next` steps, tests and goes back into the body.
+        const auto tail = builder_->position();
         touch_statement(id);
         builder_->emit(Opcode::add, index, index, ir::immediate(1));
-        builder_->jump(top);
+        builder_->compare(finished, index, count, Condition::greater_equal);
+        builder_->branch(Opcode::branch_zero, finished, fetch);
+        mark_closing_line(tail, statement);
         builder_->place(done);
         loops_.pop_back();
     }

@@ -2228,11 +2228,15 @@ private:
 
     // `Next`, its optional variable and, in `Next c, r`, the variables of the
     // loops around it, which this Next closes as well.
-    void finish_next() {
+    // Reads the `Next` of a For loop; the line it is on is the loop's end.
+    void finish_next(Stmt& loop) {
         if (closing_loops_ > 0) {
-            --closing_loops_;
+            --closing_loops_;  // `Next j, i`: this loop's too
+            loop.end_at = next_at_;
             return;
         }
+        next_at_ = here();
+        loop.end_at = next_at_;
         expect_word("next");
         if (current().kind == TokenKind::identifier) {
             advance();
@@ -2259,7 +2263,7 @@ private:
             expect_word("in");
             result->expr = expression();
             result->body = block({"next"});
-            finish_next();
+            finish_next(*result);
             return result;
         }
         if (current().kind != TokenKind::identifier) {
@@ -2275,7 +2279,7 @@ private:
             result->step = expression();
         }
         result->body = block({"next"});
-        finish_next();
+        finish_next(*result);
         return result;
     }
 
@@ -2292,6 +2296,7 @@ private:
             tested_first = true;
         }
         result->body = block({"loop"});
+        result->end_at = here();
         expect_word("loop");
         if (!tested_first) {
             if (accept_word("while")) {
@@ -2311,6 +2316,7 @@ private:
         advance();
         result->expr = expression();
         result->body = block({"wend"});
+        result->end_at = here();
         expect_word("wend");
         return result;
     }
@@ -2740,7 +2746,9 @@ private:
     DefType def_types_[26];
     std::vector<bool> with_err_;  // the With blocks that are on Err
     bool procedure_static_{};
-    int closing_loops_{};  // loops still closed by an earlier `Next a, b`
+    int closing_loops_{};
+    Position next_at_;  // the last `Next` read  // loops still closed by an
+                        // earlier `Next a, b`
     std::string default_member_;  // set by an Attribute line in a procedure
     const ParseOptions& options_;
     std::size_t index_{};

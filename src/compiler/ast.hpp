@@ -156,9 +156,12 @@ struct Stmt final {
     Position at;
     std::string text;
     std::vector<Declaration> declarations;
-    ExprPtr expr;   // assigned value, loop start, condition, or call
-    ExprPtr limit;  // For limit
-    ExprPtr step;   // For step
+    ExprPtr expr;  // assigned value, loop start, condition, or call
+    // The line that closes a loop (`Next`, `Loop`, `Wend`): the code that
+    // tests it again is that line's (ADR-0013).
+    Position end_at;
+    ExprPtr limit;               // For limit
+    ExprPtr step;                // For step
     std::vector<ExprPtr> items;  // Print items, or call arguments
     bool newline{true};
     // A label that is not in the first column may be a call (`Bump : Bump`).
