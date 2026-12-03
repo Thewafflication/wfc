@@ -3821,8 +3821,10 @@ struct FormSupport {
         screenshot(in, *object, "closing");
         terminate_user_controls(in, form);
         destroy_windows(in, form, *object);
-        std::vector<Value> none;
-        return raise(in, form, "", -1, "terminate", none, offset);
+        // Form_Terminate waits for the last reference to the form
+        // (Interpreter::terminate_released_form).
+        static_cast<void>(offset);
+        return true;
     }
 
     static void destroy_windows(Interpreter& in, InstanceData& form,
@@ -6960,6 +6962,17 @@ bool Interpreter::create_form_instance(
         return ok;
     }
     return true;
+}
+
+bool Interpreter::terminate_released_form(InstanceData& instance) {
+    const ControlObject* object = control_of(instance);
+    if (object == nullptr || !object->is_form || object->loaded ||
+        object->class_key == "usercontrol") {
+        return true;
+    }
+    std::vector<Value> none;
+    return FormSupport::raise(*this, instance, "", -1, "terminate", none,
+                              offset_);
 }
 
 bool Interpreter::parse_load_unload_statement(const bool unload) {

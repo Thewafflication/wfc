@@ -1233,6 +1233,9 @@ bool Interpreter::terminate_if_last_reference(Value& value) {
         return true;
     }
     InstanceData* const instance = instance_value->data.get();
+    if (!terminate_released_form(*instance)) {
+        return false;
+    }
     const auto class_iterator = class_definitions_.find(instance->class_name);
     if (class_iterator != class_definitions_.end()) {
         const auto terminate_iterator =

@@ -183,6 +183,9 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   LostFocus, Deactivate, Activate and GotFocus, raises no `Resize` when a
   hidden form is shown again, and raises `Terminate` when the form variable
   is released, not at `Unload`. WFC differs in 11 of the 16 steps (listed).
+- **WP-3, step 6 (2026-12-03):** `Form_Terminate` is raised when the last
+  reference to an unloaded form goes (`Set Form1 = Nothing`), no longer at
+  `Unload`: 7 event steps differ.
 
 ## Requirement Rows
 

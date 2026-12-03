@@ -1846,6 +1846,9 @@ private:
     // dying instance's own shared_ptr is still alive and its `fields` Scope
     // still populated, rather than waiting for ~InstanceData to reach them.
     [[nodiscard]] bool terminate_if_last_reference(Value& value);
+    // Form_Terminate of an unloaded form whose last reference goes (VB6
+    // raises it then, not at Unload); true for any other instance.
+    [[nodiscard]] bool terminate_released_form(InstanceData& instance);
 
     // Drains every ObjectInstance-holding variable in `scope` (a call
     // frame's locals at the end of a call, or the module scope at the end
