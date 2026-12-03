@@ -1,5 +1,8 @@
 # vb6proj
 
+The Windows WFC release packages include `vb6proj.exe` and `vb6projw.exe`.
+Both use the `wfcrt.dll` supplied with WFC.
+
 **Content type:** Tool guide
 
 vb6proj looks inside the files of a Visual Basic 6 project, including the

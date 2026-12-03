@@ -6,13 +6,14 @@ Builds the WFC WPM packages: one per Windows architecture and one for Linux.
 Two stages (see planning/MP-0008-release-plan.md):
 
   -Collect   Run on each architecture's own machine: copies that
-             architecture's Release wfc.exe, wfcl.exe, wfcrt.dll and the
-             library DLLs into out/package-input/<arch>.
+             architecture's Release binaries into out/package-input/<arch>,
+             then builds and tests vb6proj.exe and vb6projw.exe there.
 
   (default)  Assembles from out/package-input:
                wfc-<arch>-<version>.zip    for each of -Architectures (x86,
                                            x64, arm64): wfc.exe, wfcl.exe,
-                                           wfcw2k.exe and wfcrt.dll in an
+                                           wfcw2k.exe, wfcrt.dll and both
+                                           vb6proj executables in an
                                            <arch> folder, LICENSE, README.MD,
                                            the install scripts; it depends on
                                            the library packages (wfc-vbrun,
@@ -80,7 +81,9 @@ $toolFiles = @(
 )
 
 # What a wfc package carries; the library DLLs come in their own packages.
-$packageFiles = @('wfc.exe', 'wfcl.exe', 'wfcw2k.exe', 'wfcrt.dll')
+$requiredPackageFiles = @(
+    'wfc.exe', 'wfcl.exe', 'wfcrt.dll', 'vb6proj.exe', 'vb6projw.exe'
+)
 $libraries = 'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck'
 
 function Get-InputDirectory([string]$Architecture) {
@@ -98,6 +101,32 @@ function Invoke-Collect([string]$Architecture) {
     foreach ($name in $toolFiles) {
         if (Test-Path (Join-Path $build $name)) {
             Copy-Item (Join-Path $build $name) $target
+        }
+    }
+
+    $compiler = Join-Path $build 'wfc.exe'
+    foreach ($name in 'vb6proj', 'vb6projw') {
+        & $compiler build "tools/vb6proj/$name.vbp" --link dynamic `
+            -o (Join-Path $target "$name.exe")
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not build $name for $Architecture."
+        }
+    }
+
+    $tests = Join-Path $root 'tests/vb6proj'
+    foreach ($test in @(
+        @{ Tool = 'vb6proj'; Case = 'cases/show-project'; Extension = 'args' }
+        @{ Tool = 'vb6projw'; Case = 'release/forms-smoke'; Extension = 'ui' }
+    )) {
+        $case = $test.Case
+        $program = Join-Path $target ($test.Tool + '.exe')
+        $scratch = Join-Path $root "out/package-test/$Architecture/$case"
+        & cmake "-DPROGRAM=$program" "-DFIXTURES=$tests/fixtures" `
+            "-DCASE=$tests/$case.$($test.Extension)" `
+            "-DEXPECTED=$tests/$case.expected" "-DSCRATCH=$scratch" `
+            -P "$tests/run_vb6proj_case.cmake"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Packaged $($test.Tool) failed on $Architecture."
         }
     }
 }
@@ -163,16 +192,19 @@ try {
     # --- wfc, one package per Windows architecture ----------------------
     foreach ($architecture in $Architectures) {
         $collected = Get-InputDirectory $architecture
-        if (-not (Test-Path (Join-Path $collected 'wfc.exe'))) {
-            throw "Nothing collected for ${architecture}: $collected"
-        }
         $tool = Join-Path $staging "wfc-$architecture"
         $target = Join-Path $tool $architecture
         New-Item -ItemType Directory -Force -Path $target | Out-Null
-        foreach ($name in $packageFiles) {
-            if (Test-Path (Join-Path $collected $name)) {
-                Copy-Item (Join-Path $collected $name) $target
+        foreach ($name in $requiredPackageFiles) {
+            $file = Join-Path $collected $name
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+                throw "Missing package input for ${architecture}: $file"
             }
+            Copy-Item -LiteralPath $file -Destination $target
+        }
+        $legacy = Join-Path $collected 'wfcw2k.exe'
+        if (Test-Path -LiteralPath $legacy -PathType Leaf) {
+            Copy-Item -LiteralPath $legacy -Destination $target
         }
         Copy-Item LICENSE $tool
         # WPM runs .wpm/install.cmd and .wpm/remove.cmd: they hand over to the

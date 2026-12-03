@@ -1,0 +1,6 @@
+set frmVb6Proj.txtFile @WORK@/Form1.frm
+click frmVb6Proj.cmdShow
+wait 100
+get frmVb6Proj.lstParts listcount
+get frmVb6Proj.lstParts list(1)
+close frmVb6Proj

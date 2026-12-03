@@ -2,7 +2,7 @@
 # prints with the expected text.
 # Usage: cmake -DWFC=<wfc> -DTOOL=<vb6proj.vbp> -DCASE=<name.args|name.steps>
 #   -DEXPECTED=<file> -DFIXTURES=<dir> [-DWORK=<dir>] [-DSCRATCH=<dir>]
-#   [-DACTUAL=<file>] -P run_vb6proj_case.cmake
+#   [-DPROGRAM=<packaged exe>] [-DACTUAL=<file>] -P run_vb6proj_case.cmake
 # A .args case holds the arguments of one run, one per line; @FIXTURES@
 # stands for the fixture folder. Without WORK the project runs through wfc
 # (`wfc vb6proj.vbp -- ...`); with WORK it is built there first (`wfc build`)
@@ -15,7 +15,9 @@
 # wfc UI script on a fresh copy of the fixtures (@WORK@); its `same <file>`
 # lines are checked after the run.
 # ACTUAL, when given, receives the output (to write a new expected file).
-if(DEFINED WORK)
+if(DEFINED PROGRAM)
+  set(program "${PROGRAM}")
+elseif(DEFINED WORK)
   file(MAKE_DIRECTORY "${WORK}")
   execute_process(
     COMMAND "${WFC}" build "${TOOL}" -o "${WORK}/vb6proj.exe"
@@ -32,22 +34,22 @@ else()
 endif()
 
 # Runs the tool with the arguments and appends what it prints to `actual`.
-macro(run_tool)
+function(run_tool)
   execute_process(
     COMMAND ${program} ${ARGN}
+    TIMEOUT 60
     OUTPUT_VARIABLE printed
     ERROR_VARIABLE errors
     RESULT_VARIABLE result
   )
-  if(NOT result EQUAL 0)
+  if(NOT result STREQUAL "0")
     message(FATAL_ERROR "vb6proj exited with ${result}: ${errors}")
   endif()
-  string(APPEND actual "${printed}")
-endmacro()
+  set(actual "${actual}${printed}" PARENT_SCOPE)
+endfunction()
 
 set(actual "")
 if(CASE MATCHES "\\.ui$")
-  get_filename_component(tool_dir "${TOOL}" DIRECTORY)
   file(REMOVE_RECURSE "${SCRATCH}")
   file(COPY "${FIXTURES}/" DESTINATION "${SCRATCH}")
   file(STRINGS "${CASE}" lines)
@@ -62,7 +64,10 @@ if(CASE MATCHES "\\.ui$")
     endif()
   endforeach()
   file(WRITE "${SCRATCH}/case.ui" "${script}")
-  set(program "${WFC}" "${tool_dir}/vb6projw.vbp")
+  if(NOT DEFINED PROGRAM)
+    get_filename_component(tool_dir "${TOOL}" DIRECTORY)
+    set(program "${WFC}" "${tool_dir}/vb6projw.vbp")
+  endif()
   run_tool(--ui-script "${SCRATCH}/case.ui")
   foreach(name IN LISTS checks)
     file(SHA256 "${FIXTURES}/${name}" original)

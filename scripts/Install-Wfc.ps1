@@ -11,7 +11,8 @@ C:\wfc\users\<name>) is removed first.
 
 Layout below the root:
 
-  bin\                     wfc.exe, wfcl.exe, wfc-prompt.cmd of this
+  bin\                     wfc.exe, wfcl.exe, vb6proj.exe, vb6projw.exe,
+                           wfc-prompt.cmd of this
                            machine's architecture; bin\<arch>\ for another
                            architecture installed beside it
   lib\<name>\<ver>\<arch>\ the libraries, each in its own versioned folder
@@ -309,6 +310,12 @@ foreach ($architecture in $architectures) {
     foreach ($name in 'wfc.exe', 'wfcl.exe') {
         Copy-Item -LiteralPath (Join-Path $from $name) -Destination $archBin `
             -Force
+    }
+    foreach ($name in 'vb6proj.exe', 'vb6projw.exe') {
+        $file = Join-Path $from $name
+        if (Test-Path -LiteralPath $file -PathType Leaf) {
+            Copy-Item -LiteralPath $file -Destination $archBin -Force
+        }
     }
     # The small runtime for programs for Windows 2000 (x86, whatever the
     # architecture of this wfc).
