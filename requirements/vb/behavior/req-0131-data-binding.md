@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0131` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (`DataField`, `DataMember`, `DataChanged` of the bound controls); corpus 171. The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Bind each eligible control to controlled DAO and Automation sources; cover navigation, edits from both sides, null/empty/error values, conversion and locale, validation cancellation, read-only fields, source replacement/destruction, invalid member/field/format, and multiple consumers.
 

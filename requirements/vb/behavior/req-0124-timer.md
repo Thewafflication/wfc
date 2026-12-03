@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0124` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (the Timer lines: `Interval`, `Enabled`); `TC-MP0004-gui-timer`. The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Measure event timestamps and thread identity across boundary intervals, disabled/zero states, handler overruns, blocked message loops, modal forms, property changes inside handlers, unload, and system timer granularity.
 

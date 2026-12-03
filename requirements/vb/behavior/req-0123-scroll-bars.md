@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0123` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (the HScrollBar and VScrollBar lines: `SmallChange`, `LargeChange`, `Value`); corpus 151-159. The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Cover normal, equal, and reversed ranges; boundary clamping/errors; programmatic and every input path; held/repeated input; live thumb tracking; event order/count; focus; disable/hide; and right-to-left layout.
 

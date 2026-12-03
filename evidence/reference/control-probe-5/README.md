@@ -50,16 +50,25 @@ twips here) and the sizes that `MS Sans Serif` offers to `FontSize`.
 ## Where WFC differs
 
 `known-differences.txt` lists the labels that WFC still answers differently;
-`TC-MP0002-control-probe-5-interpret` checks every other line. The list
-shrinks as WP-3 fixes them. When it was first measured, 948 lines differed:
+`TC-MP0002-control-probe-5-interpret` checks every other line. When first
+measured, 948 property lines and 11 of the 16 event steps differed. WP-3
+fixed the defaults, the ranges that raise 380, positions and sizes in twips,
+the tab order, `Visible` on a hidden form, the text and list answers, and
+the whole event order. The 225 lines left (all of them properties) are:
 
-- an enumeration out of its range raises 380 in VB6 (`DragMode`,
-  `Appearance`, `OLEDropMode`, `OLEDragMode`, `BorderStyle`, `Alignment`,
-  `MousePointer`, `DrawMode`, `BackStyle`, ...); WFC stores the value;
-- `Visible` of a control on a form that is not shown reads False;
-- `TabIndex` of the only control on a form stays 0, and -1 raises 380;
-- the form's `Height` and `Width` include its borders and caption and have a
-  minimum; `FontSize` is rounded to a size the font has;
-- `Appearance`, `BorderStyle` and other properties that are read-only at run
-  time raise 382 or 383;
-- the 24 `= hang` lines, which WFC answers.
+- sizes and fonts that come from the machine: the form's frame (its
+  `Left`, `Top`, `Width`, `Height` and `ScaleWidth`, and its smallest
+  size), the smallest size of each control and the height a combo box or
+  list box takes from its font (`Height`, `Width`: 87 lines), the sizes
+  `MS Sans Serif` offers (`FontSize`: 39) and the names of the installed
+  fonts (`FontName` = 'abc': 13);
+- the 24 `= hang` lines (`ComboBox.Height` and `TopIndex`,
+  `DriveListBox.Height`, `ListBox.Columns`), which WFC answers, and the
+  other `TopIndex` answers of the lists (20);
+- `ListIndex` of empty lists (380 where WFC raises 381) and of the drive
+  and directory lists of the probe's folder (18), and their `ListCount`
+  (2);
+- `RightToLeft`, which a Windows without a right-to-left language refuses
+  (12);
+- `WindowState` of a hidden form, which stays 0 (2); `DataChanged` after
+  the probe of `DataField` (4); `TabStop` of a lone OptionButton (1).

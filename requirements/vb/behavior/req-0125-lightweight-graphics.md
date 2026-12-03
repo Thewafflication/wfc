@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0125` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (the Image, Shape and Line lines); corpus 160-166. The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Inspect window handles, hit testing and overlap with windowed controls; compare bitmap/icon/metafile images with stretch on/off; render every shape, line direction, width/style/fill/draw mode, clipping and resize; trace Image input.
 

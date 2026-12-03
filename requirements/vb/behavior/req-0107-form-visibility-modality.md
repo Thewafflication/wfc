@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0107` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (`show`, `hide`, `show-again`, `second-form`; `Visible` of the controls of a hidden form); corpus 151-163; `TC-MP0004-win32-host`. The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Trace visibility, state retention, caller blocking, owner enabled/active state, nesting, and invalid modal/owner arguments for loaded and unloaded forms.
 

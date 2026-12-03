@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0113` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (positions and sizes in twips, `ScaleMode`, `DrawMode`, `DrawStyle`, `DrawWidth`, `FillStyle`); `REQ-0290`, `REQ-0291`; corpus 160-166. The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Render deterministic fixtures under every supported scale and draw mode to retained bitmaps; cover negative dimensions, clipping, resize/repaint, AutoRedraw on/off, image/picture snapshots, text metrics, device-context lifetime, and invalid arguments.
 

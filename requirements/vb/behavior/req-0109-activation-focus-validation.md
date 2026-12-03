@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0109` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (`setfocus`, `validate-cancel`, `validate`, the activation of two forms); corpus 151-163 (`KeyPreview`, `Validate` by the user). The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Trace keyboard, mouse, `SetFocus`, hide, disable, unload, and cross-form transitions with validation accepted, cancelled, and bypassed by `CausesValidation = False`; mutate `KeyCode` and `KeyAscii` in form handlers.
 

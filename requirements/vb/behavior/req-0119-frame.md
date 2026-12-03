@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0119` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (the Frame lines); corpus 151-159 (containment and option groups). The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Compare nested containment, child coordinates, clipping, enable/visible interaction, z-order, hit testing, caption/border rendering, option groups across multiple frames, and design-time versus run-time placement.
 

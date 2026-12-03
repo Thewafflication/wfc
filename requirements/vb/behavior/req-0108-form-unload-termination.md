@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0108` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (`queryunload-cancel`, `unload`, `terminate`, `implicit-unload`); corpus 151-163. The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Close forms by control menu, code, owner/MDI shutdown, task-manager/session shutdown where safely reproducible, and application exit; cancel each event separately and trace window, object, and event lifetime.
 

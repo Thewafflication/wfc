@@ -193,6 +193,12 @@ Recorded here as the owner answers; the 0.10.0 plan is written from them.
   form shown again raises no `Resize`, and `SetFocus` in code raises no
   `Validate`. All 16 event steps are those of VB6; 225 property lines still
   differ.
+- **WP-3 done (2026-12-03):** `REQ-0106` to `REQ-0109`, `REQ-0113`,
+  `REQ-0116`, `REQ-0119`, `REQ-0123` to `REQ-0125` and `REQ-0131` are
+  `Implemented`, verified by `control-probe-5`; the 225 lines left depend on
+  the machine (fonts, system metrics, the form's frame), hang VB6, or are
+  small and listed in the probe's README. `REQ-0321` (Printer) is not an
+  intrinsic-control row and keeps its own gap (the real Print dialog).
 
 ## Requirement Rows
 
@@ -264,30 +270,30 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0096` | stdole StdPicture API contract | B | `StdPicture` object, `LoadPicture`, `Handle`, `Type` | `SelectPicture`, `SetHdc`, `SaveAsFile`; `Render` against a real DC | S |
 | `REQ-0097` | stdole picture persistence functions | A | `LoadPicture`/`SavePicture` (corpus 175, `REQ-0291`) | - | - |
 | `REQ-0098` | stdole constants contract | B | qualified constants | unqualified `Unchecked`, `Gray`, `Monochrome`, `VgaColor` (OLE_TRISTATE, LoadPictureConstants) | XS |
-| `REQ-0106` | Form instance and load lifecycle | A* | corpus 151-163; `REQ-0289` | no VB6 behaviour probe | - |
-| `REQ-0107` | Form visibility, ownership, and modality | A* | corpus 151-163; `TC-MP0004-win32-host` | no VB6 behaviour probe | - |
-| `REQ-0108` | Form query, unload, and termination | A* | corpus 151-163 (`QueryUnload`, `Unload`, `Terminate`) | no VB6 behaviour probe | - |
-| `REQ-0109` | Activation, focus, validation, and key preview | A* | corpus 151-163 (focus, `Validate`, `KeyPreview`) | no VB6 behaviour probe | - |
+| `REQ-0106` | Form instance and load lifecycle | A* | corpus 151-163; `REQ-0289`; `control-probe-5` | listed in `control-probe-5` | - |
+| `REQ-0107` | Form visibility, ownership, and modality | A* | corpus 151-163; `TC-MP0004-win32-host`; `control-probe-5` | listed in `control-probe-5` | - |
+| `REQ-0108` | Form query, unload, and termination | A* | corpus 151-163 (`QueryUnload`, `Unload`, `Terminate`); `control-probe-5` | listed in `control-probe-5` | - |
+| `REQ-0109` | Activation, focus, validation, and key preview | A* | corpus 151-163 (focus, `Validate`, `KeyPreview`); `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0110` | Form window geometry, state, and MDI behavior | B | geometry, MDI children, `Arrange` (corpus 167, `TC-MP0004-gui-mdi`) | `WindowState`, `ControlBox`, `MinButton`/`MaxButton`, `StartUpPosition`, `ShowInTaskbar`, `Moveable`, `AutoShowChildren` are stored but not applied by the Win32 host; MDI menu merging | M |
 | `REQ-0111` | Control containment, lookup, and control arrays | B | containment, `Controls`, `Controls.Add`, control arrays | z-order of overlapping controls and `ZOrder` have no visible effect (WERM port #11) | S |
 | `REQ-0112` | Common intrinsic-control state and interaction | B | common state modelled by the evaluator | Win32 host does not show `ToolTipText` or apply `MousePointer`/`MouseIcon`; `RightToLeft` absent (candidate variance) | S |
-| `REQ-0113` | Form and PictureBox coordinate and drawing behavior | A* | `REQ-0290`, `REQ-0291`, corpus 160-166, drawing work of MP-0008/0010 (#57, #58) | per-monitor DPI is a profile item (WP-6) | - |
+| `REQ-0113` | Form and PictureBox coordinate and drawing behavior | A* | `REQ-0290`, `REQ-0291`, corpus 160-166, drawing work of MP-0008/0010 (#57, #58); `control-probe-5` | per-monitor DPI is a profile item (WP-6) | - |
 | `REQ-0114` | Manual and OLE drag-and-drop behavior | B | manual drag and drop, `DataObject`, headless OLE drag (corpus 168, 185, 186) | real OLE drag and drop between processes (`DoDragDrop`, `IDropTarget`), e.g. files dropped from Explorer | M |
 | `REQ-0115` | Form and intrinsic-control persistence | B | `.frm`/`.frx` loading, `PropertyBag`, form header writer (`REQ-0292`) | MSCOMCTL binary persistence in `.frx` (images, columns, panels of real projects); `OleObjectBlob` | M |
-| `REQ-0116` | PictureBox container and presentation behavior | A* | corpus 160-166, `AutoRedraw`, `Picture`, `Image` | no VB6 behaviour probe | - |
+| `REQ-0116` | PictureBox container and presentation behavior | A* | corpus 160-166, `AutoRedraw`, `Picture`, `Image`; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0117` | Label caption and mnemonic behavior | B | caption, alignment, `AutoSize`, `WordWrap` | `UseMnemonic` (`&` prefix) not applied | XS |
 | `REQ-0118` | TextBox editing and selection behavior | B | text, `Change`, `MultiLine`, `Locked` | `SelStart`/`SelLength`/`SelText` not tied to the edit control; `PasswordChar`, `MaxLength`, `HideSelection` not applied by the host | S |
-| `REQ-0119` | Frame containment and option grouping | A* | frame containment and option grouping (corpus 151-159) | no VB6 behaviour probe | - |
+| `REQ-0119` | Frame containment and option grouping | A* | frame containment and option grouping (corpus 151-159); `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0120` | CommandButton activation behavior | B | `Default`/`Cancel`, `Value`, pictures (corpus 172) | graphical style `MaskColor`/`UseMaskColor` | XS |
 | `REQ-0121` | CheckBox and OptionButton selection behavior | B | selection and grouping (corpus 151-159) | graphical style `MaskColor`/`UseMaskColor` | XS |
 | `REQ-0122` | ListBox and ComboBox item and selection behavior | B | items, `ListIndex`, `ItemData`, `MultiSelect`, `Sorted` | checkbox style and `ItemCheck`; `IntegralHeight` | S |
-| `REQ-0123` | Horizontal and vertical ScrollBar behavior | A* | range, `Change`/`Scroll` (corpus 151-159) | no VB6 behaviour probe | - |
-| `REQ-0124` | Timer scheduling behavior | A* | corpus, `TC-MP0004-gui-timer` | no VB6 behaviour probe | - |
-| `REQ-0125` | Image, Shape, and Line presentation behavior | A* | corpus 160-166 | no VB6 behaviour probe | - |
+| `REQ-0123` | Horizontal and vertical ScrollBar behavior | A* | range, `Change`/`Scroll` (corpus 151-159); `control-probe-5` | listed in `control-probe-5` | - |
+| `REQ-0124` | Timer scheduling behavior | A* | corpus, `TC-MP0004-gui-timer`; `control-probe-5` | listed in `control-probe-5` | - |
+| `REQ-0125` | Image, Shape, and Line presentation behavior | A* | corpus 160-166; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0126` | Drive, directory, and file list behavior | B | drive, directory and file lists (corpus 170) | `Archive`/`Hidden`/`ReadOnly`/`System`/`Normal` attribute filters not applied | XS |
 | `REQ-0127` | Menu hierarchy and command behavior | B | menus, popup menus, accelerators | `WindowList` of an MDI form | XS |
 | `REQ-0129` | Intrinsic OLE container behavior | C | container shell: property storage only | no OLE object creation, linking, insert/paste-special dialogs or in-place activation (`OleCreate*` absent) | L |
-| `REQ-0131` | Common intrinsic-control data binding | A* | generic binding for class sources (corpus 171); DAO/Jet excluded | no VB6 behaviour probe | - |
+| `REQ-0131` | Common intrinsic-control data binding | A* | generic binding for class sources (corpus 171); DAO/Jet excluded; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0132` | Controlled WSP and WCRT dependencies | B | WSP 1.4.0 and WCRT 1.1.1 pinned and documented | automated check that the recorded baseline and the gitlink agree | XS |
 | `REQ-0133` | Reproducible native build matrix | A | `CMakePresets.json` x86/x64/ARM64; GitHub Actions builds every preset from a clean checkout | - | - |
 | `REQ-0134` | Strict compile policy | B | `/W4 /WX /permissive-` policy active on every target | the negative policy fixture (a target that must fail) | XS |

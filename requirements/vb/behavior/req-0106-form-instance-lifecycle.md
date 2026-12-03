@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0106` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (the `load`, `show` and `implicit-load` event steps measured with VB6); corpus 151-163; `REQ-0289`. The differences that remain are listed in `evidence/reference/control-probe-5/known-differences.txt` and described in its README.
 
 Record object identity and the ordered trace produced by explicit `Load`, implicit property access, `Show`, repeated `Load`, and a re-entrant reference from `Initialize` and `Load`.
 
