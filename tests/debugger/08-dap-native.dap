@@ -3,7 +3,6 @@
 {"seq":3,"type":"request","command":"setBreakpoints","arguments":{"source":{"path":"05-dap.bas"},"breakpoints":[{"line":12},{"line":14,"logMessage":"k is {k}"},{"line":40}]}}
 {"seq":4,"type":"request","command":"setExceptionBreakpoints","arguments":{"filters":["unhandled"]}}
 {"seq":5,"type":"request","command":"configurationDone"}
-{"seq":6,"type":"request","command":"threads"}
 {"seq":7,"type":"request","command":"stackTrace","arguments":{"threadId":1}}
 {"seq":8,"type":"request","command":"scopes","arguments":{"frameId":1}}
 {"seq":9,"type":"request","command":"variables","arguments":{"variablesReference":1}}

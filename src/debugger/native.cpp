@@ -84,7 +84,12 @@ std::string quoted(const std::string& text) {
     return result + "\"";
 }
 
-#if defined(_M_ARM64)
+// ARM64 code, with MSVC or (Winelib) gcc.
+#if defined(_M_ARM64) || defined(__aarch64__)
+#define WFC_ARM64_CODE 1
+#endif
+
+#if defined(WFC_ARM64_CODE)
 // brk #0xF000: Windows reports it as a breakpoint, with the PC on it.
 constexpr std::size_t kBreakSize = 4;
 constexpr std::uint32_t kBreakCode = 0xD43E0000U;
@@ -276,7 +281,7 @@ int NativeDebugger::function_at(const std::size_t offset) const {
 // procedures with a breakpoint, and every line while the session steps or
 // watches.
 void NativeDebugger::arm() {
-#if defined(_M_ARM64)
+#if defined(WFC_ARM64_CODE)
     if (rearm_ != static_cast<std::size_t>(-1)) {
         arm_site(rearm_);  // the program has moved past it
         rearm_ = static_cast<std::size_t>(-1);
@@ -345,7 +350,7 @@ long NativeDebugger::on_exception(void* pointers) {
         // Past the instruction the breakpoint stood on: back in place.
         arm_site(rearm_);
         rearm_ = static_cast<std::size_t>(-1);
-#if !defined(_M_ARM64)
+#if !defined(WFC_ARM64_CODE)
         context->EFlags &= ~0x100U;
 #endif
         return EXCEPTION_CONTINUE_EXECUTION;
@@ -367,7 +372,7 @@ long NativeDebugger::on_exception(void* pointers) {
     armed_.erase(armed);
 #if defined(_M_X64)
     context->Rip = reinterpret_cast<DWORD64>(address);
-#elif defined(_M_ARM64)
+#elif defined(WFC_ARM64_CODE)
     context->Pc = reinterpret_cast<DWORD64>(address);
 #elif defined(_M_IX86)
     context->Eip = reinterpret_cast<DWORD>(address);
@@ -394,7 +399,7 @@ long NativeDebugger::on_exception(void* pointers) {
     }
     if (keep) {
         rearm_ = offset;
-#if defined(_M_ARM64)
+#if defined(WFC_ARM64_CODE)
         // No trap flag: every other line start is armed, and the first one
         // the program reaches puts this breakpoint back (`arm`).
         for (const auto& other : sites_) {

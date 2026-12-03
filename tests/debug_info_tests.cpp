@@ -418,6 +418,7 @@ void test_pdb_objects() {
 void test_pdb_other(const wfc::compiler::Architecture architecture,
                     const char* tag, const ULONG frame_register,
                     const ULONG pointer_size) {
+    static_cast<void>(pointer_size);  // read only where dbghelp runs (x64)
     constexpr std::string_view source =
         "Sub Main()\n"                               // 1
         "    Print Twice(4)\n"                       // 2
