@@ -180,6 +180,14 @@ int main() {
         expect(GetCursor() == LoadCursorW(nullptr, MAKEINTRESOURCEW(32650)),
                "Screen.MousePointer 13 shows over a control without one");
         host.set_screen_pointer(0);
+        host.set_right_to_left(button, true);
+        constexpr LONG_PTR bidi =
+            WS_EX_RTLREADING | WS_EX_RIGHT | WS_EX_LEFTSCROLLBAR;
+        expect((GetWindowLongPtrW(button_handle, GWL_EXSTYLE) & bidi) == bidi,
+               "RightToLeft True gives the bidirectional styles");
+        host.set_right_to_left(button, false);
+        expect((GetWindowLongPtrW(button_handle, GWL_EXSTYLE) & bidi) == 0,
+               "RightToLeft False takes them away");
 
         const WindowId label = host.create_window("Label", form);
         host.set_mnemonic(label, false);

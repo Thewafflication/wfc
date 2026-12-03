@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0112` VB6 reference and WFC conformance test
+**References:** `TC-MP0002-control-probe-5-interpret` (defaults, set and read back, event order of the intrinsic controls); `ToolTipText`, `MousePointer`/`MouseIcon`, `Screen.MousePointer` and `RightToLeft` in `TC-MP0004-win32-host`; z-order in `TC-MP0004-gui-zorder`. `RightToLeft` is accepted on every Windows and shown as a bidirectional Windows shows it (right-to-left reading, text aligned the other way, the vertical scroll bar on the left, positions not mirrored); VB6 on a Windows without a right-to-left language keeps it False (the owner's decision, 2026-12-03).
 
 Use a matrix across every visual intrinsic class for property defaults and mutation, tab navigation, focus eligibility, z-order, refresh, input event order, coordinate values, ByRef cancellation, visibility, disabled input, and invalid values.
 

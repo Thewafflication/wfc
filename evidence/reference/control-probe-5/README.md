@@ -69,6 +69,7 @@ the whole event order. The 225 lines left (all of them properties) are:
   and directory lists of the probe's folder (18), and their `ListCount`
   (2);
 - `RightToLeft`, which a Windows without a right-to-left language refuses
-  (12);
+  (12): WFC accepts it everywhere and shows it as a bidirectional Windows
+  does (the owner's decision, 2026-12-03);
 - `WindowState` of a hidden form, which stays 0 (2); `DataChanged` after
   the probe of `DataField` (4); `TabStop` of a lone OptionButton (1).

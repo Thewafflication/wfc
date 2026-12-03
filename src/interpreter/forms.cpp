@@ -2056,8 +2056,8 @@ struct FormSupport {
         return picture.host_id;
     }
 
-    // Pushes ToolTipText, MousePointer with MouseIcon and a Label's
-    // UseMnemonic to the host (REQ-0112, REQ-0117).
+    // Pushes ToolTipText, MousePointer with MouseIcon, RightToLeft and a
+    // Label's UseMnemonic to the host (REQ-0112, REQ-0117).
     static void push_pointer_and_tip(Interpreter& in, ControlObject& object) {
         if (object.window == ui::kNoWindow) {
             return;
@@ -2077,6 +2077,7 @@ struct FormSupport {
         if (object.class_key == "label") {
             host.set_mnemonic(object.window, flag_of(object, "usemnemonic"));
         }
+        host.set_right_to_left(object.window, flag_of(object, "righttoleft"));
     }
 
     // Gives a graphical button (Style = 1) the picture of its state: its
@@ -5032,7 +5033,8 @@ struct FormSupport {
             return true;
         }
         if (live && (member == "tooltiptext" || member == "mousepointer" ||
-                     member == "mouseicon" || member == "usemnemonic")) {
+                     member == "mouseicon" || member == "usemnemonic" ||
+                     member == "righttoleft")) {
             push_pointer_and_tip(in, self);
             return true;
         }

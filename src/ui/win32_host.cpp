@@ -2088,6 +2088,28 @@ bool Win32Host::apply_cursor(HWND__* hwnd) {
     return true;
 }
 
+void Win32Host::set_right_to_left(const WindowId window,
+                                  const bool right_to_left) {
+    const auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr) {
+        return;
+    }
+    // The styles a bidirectional Windows gives VB6's controls; positions
+    // are not mirrored, as in VB6 (REQ-0112).
+    constexpr LONG_PTR kBidi =
+        WS_EX_RTLREADING | WS_EX_RIGHT | WS_EX_LEFTSCROLLBAR;
+    const LONG_PTR before = GetWindowLongPtrW(entry->hwnd, GWL_EXSTYLE);
+    const LONG_PTR after = right_to_left ? (before | kBidi) : (before & ~kBidi);
+    if (after == before) {
+        return;
+    }
+    SetWindowLongPtrW(entry->hwnd, GWL_EXSTYLE, after);
+    SetWindowPos(entry->hwnd, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                     SWP_FRAMECHANGED);
+    InvalidateRect(entry->hwnd, nullptr, TRUE);
+}
+
 void Win32Host::set_screen_pointer(const long pointer) {
     if (screen_pointer_ == pointer) {
         return;

@@ -353,6 +353,12 @@ public:
         static_cast<void>(window);
         static_cast<void>(checks);
     }
+    // RightToLeft, as on a bidirectional Windows: right-to-left reading,
+    // text aligned the other way, the vertical scroll bar on the left.
+    virtual void set_right_to_left(WindowId window, bool right_to_left) {
+        static_cast<void>(window);
+        static_cast<void>(right_to_left);
+    }
     // Screen.MousePointer: while not 0 it is shown over every window.
     virtual void set_screen_pointer(long pointer) {
         static_cast<void>(pointer);
