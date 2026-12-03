@@ -7950,3 +7950,54 @@ Say FqLog()
 If FqL(1) = FqL(2) Then
 End If
 Say FqLog()
+@@ file print line breaks in text
+Dim f As Integer
+f = FreeFile
+Rm "f61.dat"
+Open Pth("f61.dat") For Output As #f
+Print #f, "a" & vbCrLf & "b"
+Print #f, "a" & vbCr & "b"
+Print #f, "a" & vbLf & "b"
+Print #f, "a" & vbCrLf
+Print #f, "a" & vbCrLf; "b"
+Print #f, "a"; vbCrLf; "b";
+Print #f, "c"
+Print #f, vbLf & "x"
+Close #f
+Say Slurp("f61.dat")
+@@ file print line breaks and zones
+Dim f As Integer
+f = FreeFile
+Rm "f62.dat"
+Open Pth("f62.dat") For Output As #f
+Print #f, "ab" & vbLf, "c"
+Print #f, "ab" & vbCr, "c"
+Print #f, "ab" & vbCrLf, "c"
+Print #f, "abcdefghijklmnop" & vbCrLf, "x"
+Print #f, "abc" & vbLf; Tab(3); "x"
+Print #f, "abc" & vbCr; Tab(3); "x"
+Print #f, "abcdefgh" & vbCrLf; Tab(5); "x"
+Print #f, "ab" & vbLf;
+Print #f, , "y"
+Close #f
+Say Slurp("f62.dat")
+@@ file print line breaks and width
+Dim f As Integer
+f = FreeFile
+Rm "f63.dat"
+Open Pth("f63.dat") For Output As #f
+Width #f, 6
+Print #f, "abc" & vbLf; "defg"
+Print #f, "abcd" & vbCr; "ef"
+Print #f, "abcde" & vbCrLf; "fghi"
+Close #f
+Say Slurp("f63.dat")
+@@ file write line breaks in text
+Dim f As Integer
+f = FreeFile
+Rm "f64.dat"
+Open Pth("f64.dat") For Output As #f
+Write #f, "a" & vbCrLf & "b", 1
+Write #f, "a" & vbCr & "b"; "c" & vbLf
+Close #f
+Say Slurp("f64.dat")

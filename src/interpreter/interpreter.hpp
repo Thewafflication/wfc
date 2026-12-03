@@ -1089,6 +1089,17 @@ private:
         bool hit_end{};    // the last Get found the end of the file
     };
 
+    // The print column after writing `c` to a file, as Visual Basic 6
+    // counts it: a CR returns to column 0, an LF leaves the column where it
+    // is, and any other character moves one column on.
+    static void advance_print_column(long& column, const char c) {
+        if (c == '\r') {
+            column = 0;
+        } else if (c != '\n') {
+            ++column;
+        }
+    }
+
     [[nodiscard]] static std::FILE* open_file(const std::string& path,
                                               const char* mode);
 

@@ -1523,6 +1523,21 @@ bool Interpreter::parse_print_statement() {
     // The print column (0-based) the next item lands in: after any text an
     // earlier `Print ...;` left on the current console line, then `text`.
     const auto print_column = [&]() -> std::size_t {
+        if (to_file) {
+            // In a file the text is written as it is, and the column goes on
+            // from where the last Print # left it (see advance_print_column).
+            long column = 0;
+            if (const auto open = files_.find(file_number);
+                open != files_.end()) {
+                column = open->second.column;
+            }
+            for (const char c : text) {
+                if ((static_cast<unsigned char>(c) & 0xC0U) != 0x80U) {
+                    advance_print_column(column, c);
+                }
+            }
+            return static_cast<std::size_t>(column);
+        }
         const auto last_break = text.rfind('\n');
         if (last_break != std::string::npos) {
             return utf16_length(text.substr(last_break + 1U));
@@ -1685,7 +1700,7 @@ bool Interpreter::parse_print_statement() {
                             static_cast<std::size_t>(*count - 1);
                         auto column = print_column();
                         if (column > target) {
-                            text.push_back('\n');
+                            text += to_file ? "\r\n" : "\n";
                             column = 0U;
                         }
                         text.append(target - column, ' ');
@@ -1760,22 +1775,9 @@ bool Interpreter::parse_print_statement() {
         }
         return true;
     }
-    if (to_file && !item_starts.empty()) {
+    if (to_file) {
         return write_print_items(file_number, text, item_starts, newline,
                                  offset_);
-    }
-    if (to_file) {
-        // the new lines inside the text (from Tab) are CR LF in a file too
-        std::string in_file;
-        for (const char c : text) {
-            if (c == '\n') {
-                in_file += "\r\n";
-            } else {
-                in_file.push_back(c);
-            }
-        }
-        return write_to_file(file_number, newline ? in_file + "\r\n" : in_file,
-                             offset_);
     }
     if (surface != nullptr) {
         return form_print(*surface, text, newline);

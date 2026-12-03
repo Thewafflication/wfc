@@ -52,24 +52,14 @@ bool Interpreter::write_to_file(const Integer number, const std::string& text,
         return raise_runtime(54, "Bad file mode", offset);
     }
     std::string bytes = text_to_ansi_bytes(text);
-    if (file->width > 0) {
+    if (file->width > 0 && file->column >= file->width && !bytes.empty() &&
+        bytes.front() != '\r' && bytes.front() != '\n') {
         // Width # starts a new line when the line already holds `width`
         // characters; what is written in one piece is not split.
-        std::string wrapped;
-        if (file->column >= file->width && !bytes.empty() &&
-            bytes.front() != '\r' && bytes.front() != '\n') {
-            wrapped = "\r\n";
-            file->column = 0;
-        }
-        for (const char c : bytes) {
-            if (c == '\n') {
-                file->column = 0;
-            } else if (c != '\r') {
-                ++file->column;
-            }
-            wrapped.push_back(c);
-        }
-        bytes = std::move(wrapped);
+        bytes.insert(0, "\r\n");
+    }
+    for (const char c : bytes) {
+        advance_print_column(file->column, c);
     }
     if (!bytes.empty() && std::fwrite(bytes.data(), 1, bytes.size(),
                                       file->handle) != bytes.size()) {
@@ -89,14 +79,13 @@ bool Interpreter::write_print_items(const Integer number,
     }
     std::string out;
     std::size_t previous = 0;
+    // The text goes to the file as it is: a line break inside a String is
+    // written unchanged (the new lines of Tab are already CR LF).
     const auto emit = [&](const std::string& piece) {
         for (const char c : piece) {
-            if (c == '\n') {
-                out += "\r\n";
-                file->column = 0;
-            } else {
-                out.push_back(c);
-                ++file->column;
+            out.push_back(c);
+            if ((static_cast<unsigned char>(c) & 0xC0U) != 0x80U) {
+                advance_print_column(file->column, c);
             }
         }
     };
@@ -121,9 +110,11 @@ bool Interpreter::write_print_items(const Integer number,
         file->column = 0;
     }
     const long width = std::exchange(file->width, 0L);
+    const long column = file->column;
     const bool written = write_to_file(number, out, offset);
     if (auto* const again = find_open_file(number, offset)) {
         again->width = width;
+        again->column = column;
     }
     return written;
 }

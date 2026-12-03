@@ -44,6 +44,11 @@ out of them:
   `With` passes the member to the procedure `Name`; an object assigned without
   `Set` is error 91; `Open` of an empty name is error 75; `Loc` of a
   sequential file counts blocks of 128 bytes from 1.
+- **Line breaks in printed text.** `Print #` and `Write #` write a CR or LF
+  inside a String as it is (`"a" & vbCrLf & "b"` is `a` CR LF `b`, a lone
+  `vbLf` stays a lone LF). For the print column (`,` zones, `Tab`,
+  `Width #`) a CR returns to column 0, an LF leaves the column where it is,
+  and the column carries on into the next `Print #` to the file.
 - **Classes and types.** `VarType` of an object whose default property takes
   no argument is the type of that property's value (a Collection stays 9);
   calling a private member of an object is error 438; `Name (a) + 1` as a

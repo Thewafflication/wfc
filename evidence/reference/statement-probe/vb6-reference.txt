@@ -1158,3 +1158,7 @@ order arguments and calls = 12;123;123;123;12;1;
 order assignment target = 12;
 order variable and call = 2;01;
 order select and if = 101;12;
+file print line breaks in text = a<U+000D><U+000A>b<U+000D><U+000A>a<U+000D>b<U+000D><U+000A>a<U+000A>b<U+000D><U+000A>a<U+000D><U+000A><U+000D><U+000A>a<U+000D><U+000A>b<U+000D><U+000A>a<U+000D><U+000A>bc<U+000D><U+000A><U+000A>x<U+000D><U+000A>;
+file print line breaks and zones = ab<U+000A>            c<U+000D><U+000A>ab<U+000D>              c<U+000D><U+000A>ab<U+000D><U+000A>              c<U+000D><U+000A>abcdefghijklmnop<U+000D><U+000A>              x<U+000D><U+000A>abc<U+000A><U+000D><U+000A>  x<U+000D><U+000A>abc<U+000D>  x<U+000D><U+000A>abcdefgh<U+000D><U+000A>    x<U+000D><U+000A>ab<U+000A>            y<U+000D><U+000A>;
+file print line breaks and width = abc<U+000A><U+000D><U+000A>defg<U+000D><U+000A>abcd<U+000D>ef<U+000D><U+000A>abcde<U+000D><U+000A>fghi<U+000D><U+000A>;
+file write line breaks in text = "a<U+000D><U+000A>b",1<U+000D><U+000A>"a<U+000D>b","c<U+000A>"<U+000D><U+000A>;
