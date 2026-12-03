@@ -1,7 +1,7 @@
 Option Explicit
 Sub Main()
     Dim l As New Loader, n As Long, p As String, f As Integer
-    p = Environ("TEMP") & Chr(92) & "wfc_com_events.xml"
+    p = Environ("TEMP") & Chr(92) & "wfc_com_events_native.xml"
     f = FreeFile
     Open p For Output As #f
     Print #f, "<root><a/></root>"

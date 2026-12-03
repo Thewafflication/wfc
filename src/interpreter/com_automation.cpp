@@ -4,9 +4,11 @@
 // objects. Internal to the WFC evaluator; not part of the public API.
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <map>
+#include <utility>
 
 #include "interpreter.hpp"
 
@@ -927,6 +929,47 @@ std::optional<Value> Interpreter::com_create_object(const std::string& progid,
     return wrapped;
 }
 
+namespace {
+
+// The error `GetObject(path)` raises when the name cannot be bound, as VB6
+// measured it: a file that cannot be opened is 432, an unreachable machine
+// 462, anything else the HRESULT itself with "Automation error" and the
+// system's text for it on a second line.
+std::pair<Integer, std::string> moniker_failure(const HRESULT status) {
+    constexpr auto win32 = [](const unsigned long code) {
+        return static_cast<HRESULT>(0x80070000UL | code);
+    };
+    if (status == MK_E_CANTOPENFILE || status == STG_E_FILENOTFOUND ||
+        status == STG_E_PATHNOTFOUND || status == win32(ERROR_FILE_NOT_FOUND) ||
+        status == win32(ERROR_PATH_NOT_FOUND)) {
+        return {432,
+                "File name or class name not found during Automation "
+                "operation"};
+    }
+    if (status == win32(RPC_S_SERVER_UNAVAILABLE)) {
+        return {462,
+                "The remote server machine does not exist or is "
+                "unavailable"};
+    }
+    std::string description = "Automation error";
+    std::array<wchar_t, 512> text{};
+    const DWORD length = FormatMessageW(
+        FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr,
+        static_cast<DWORD>(status), 0, text.data(),
+        static_cast<DWORD>(text.size()), nullptr);
+    std::size_t kept = length;
+    while (kept > 0U &&
+           (text[kept - 1U] == L'\r' || text[kept - 1U] == L'\n')) {
+        --kept;
+    }
+    if (kept > 0U) {
+        description += "\n" + narrow(text.data(), kept) + " ";
+    }
+    return {static_cast<Integer>(status), description};
+}
+
+}  // namespace
+
 std::optional<Value> Interpreter::com_get_object(const std::string& path,
                                                  const std::string& progid,
                                                  const std::size_t offset) {
@@ -956,11 +999,8 @@ std::optional<Value> Interpreter::com_get_object(const std::string& path,
         status = CoGetObject(wide.c_str(), nullptr, IID_IDispatch,
                              reinterpret_cast<void**>(&dispatch));
         if (FAILED(status) || dispatch == nullptr) {
-            static_cast<void>(raise_runtime(
-                432,
-                "File name or class name not found during Automation "
-                "operation",
-                offset));
+            const auto [number, description] = moniker_failure(status);
+            static_cast<void>(raise_runtime(number, description, offset));
             return std::nullopt;
         }
     } else {

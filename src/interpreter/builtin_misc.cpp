@@ -716,6 +716,11 @@ std::optional<Value> Interpreter::evaluate_misc_function(
                 return com_create_object(*progid, offset);
             }
         } else {
+            if (count == 0U) {
+                // VB6: the missing path is a Variant of the wrong kind.
+                static_cast<void>(raise_runtime(13, "Type mismatch", offset));
+                return std::nullopt;
+            }
             const auto* path =
                 count > 0U ? std::get_if<std::string>(&arguments[0]) : nullptr;
             const auto* progid =

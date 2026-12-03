@@ -81,7 +81,7 @@ WERM port, and have no `Proposed` requirement of their own.
 | `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Accepted), `REQ-0064` | not raised | B | S |
 | A WFC `UserControl` or OCX library control in a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294`, `COMPATIBILITY.md` of `wfc-mscomctl` | in-project only; `DllGetClassObject` refuses MSComctl controls | C | L |
 | `ObjectEvent` of `VBControlExtender` | `REQ-0068`, `REQ-0293` | absent | B | XS |
-| `GetObject` with a moniker (`"winmgmts:"`) | WERM port #10 | fails | B | S |
+| `GetObject` with a moniker (`"winmgmts:"`) | WERM port #10 | done in WP-5: monikers bound already; the errors now match VB6 (`TC-MP0002-corpus-265-getobject-moniker`) | - | - |
 | Known differences of the reference probes (`control-probe` 27, `-2` 28, `-3` 11, `-4` 1; `statement-probe`, `argument-probe`) | `evidence/reference/*/known-differences*.txt` | listed, not dispositioned | B: fix, or record each as a variance | M |
 | Operator and library edge cases (`Mid` with a Null length, `Format` pictures, `Left` of a number, `Sin` last digit) | open item of the distribution plan | open | B | S |
 | `wfc-adodb` has no requirements | `lib/wfc-adodb` | library works (WERM port) but is not in the inventory | B (write requirements) or C (outside the profile) | S |

@@ -1,0 +1,10 @@
+SWbemServicesEx
+True
+ 1 
+SWbemObjectEx Winmgmt
+badclass      -2147217406   Automation error
+nofile         432          File name or class name not found during Automation operation
+nomoniker     -2147221020   Automation error|Invalid syntax 
+noprogid       429          ActiveX component can't create object
+empty          5            Invalid procedure call or argument
+none           13           Type mismatch

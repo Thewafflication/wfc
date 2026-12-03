@@ -15,8 +15,11 @@ On Windows a program can create and drive real COM Automation objects through
   registered server of the same ProgID. A missing or unregistered class raises
   error 429.
 - `GetObject(path)` binds a file or moniker name (`winmgmts:`...) and
-  `GetObject(, progid)` returns the running instance; failures raise 432
-  or 429.
+  `GetObject(, progid)` returns the running instance. As measured in VB6: a
+  file that cannot be opened raises 432, an unreachable machine 462, any
+  other failure to bind the name the HRESULT itself (`Automation error`, then
+  the system's text for it on a second line); a class with no running
+  instance raises 429, an empty name 5 and no argument at all 13.
 - On a COM object: `obj.Member`, `obj.Method(args)`, `obj.Method a, b`,
   `obj.Prop = v`, `Set obj.Prop = o`, `obj(args)` and `obj(args) = v` (the
   default member), named arguments (`name:=value`), omitted optional
@@ -60,5 +63,8 @@ object without a type library cannot be received.
 
 `TC-MP0002-corpus-150-com-recordset` (a disconnected `ADODB.Recordset`),
 `TC-MP0002-corpus-148-com-events` (an asynchronous `DOMDocument60` load
-raising `onreadystatechange`) and `TC-MP0002-corpus-142-com-automation` (uses `WScript.Shell` and
-`MSXML2.DOMDocument.6.0`, both shipped with Windows).
+raising `onreadystatechange`), `TC-MP0002-corpus-142-com-automation` (uses
+`WScript.Shell` and `MSXML2.DOMDocument.6.0`, both shipped with Windows) and
+`TC-MP0002-corpus-265-getobject-moniker` (WMI through `winmgmts:` monikers and
+the errors of names that cannot be bound, measured with a VB6-compiled
+probe).
