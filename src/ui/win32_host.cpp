@@ -131,6 +131,8 @@ struct Win32Host::Entry {
     std::string callback_asked;            // DTPicker: the last field asked for
     std::string bold_asked;  // MonthView range GetDayBold was last asked for
     void* small_images{nullptr};
+    bool moveable{true};  // a form's Moveable
+    int window_state{0};  // a form's WindowState (0, 1 minimized, 2 max)
 };
 
 // Window procedure and helpers that need the host's internals.
@@ -413,6 +415,25 @@ struct Win32Support {
             case WM_CLOSE:
                 host->queue(UiEvent{form, "Close", {}});
                 return 0;
+            case WM_SYSCOMMAND:
+                // Moveable = False: the window menu's Move does nothing.
+                if ((wparam & 0xFFF0U) == SC_MOVE) {
+                    if (const auto* entry = host->find(form);
+                        entry != nullptr && !entry->moveable) {
+                        return 0;
+                    }
+                }
+                break;
+            case WM_NCLBUTTONDOWN:
+                // Moveable = False: the caption cannot be dragged.
+                if (wparam == HTCAPTION) {
+                    if (const auto* entry = host->find(form);
+                        entry != nullptr && !entry->moveable) {
+                        SetForegroundWindow(hwnd);
+                        return 0;
+                    }
+                }
+                break;
             case WM_ERASEBKGND:
                 if (host->paint_surface(hwnd, reinterpret_cast<HDC>(wparam))) {
                     return 1;
@@ -707,6 +728,9 @@ Win32Host::~Win32Host() {
     }
     if (close_button_ != nullptr) {
         DestroyWindow(close_button_);
+    }
+    if (taskbar_owner_ != nullptr) {
+        DestroyWindow(taskbar_owner_);
     }
     if (font_ != nullptr) {
         DeleteObject(font_);
@@ -1420,12 +1444,17 @@ void Win32Host::set_visible(const WindowId window, const bool visible) {
         return;
     }
     if (entry->hwnd != nullptr) {
-        ShowWindow(entry->hwnd, visible ? SW_SHOW : SW_HIDE);
+        // A form shows in its WindowState.
+        const int shown = !entry->is_form || entry->mdi_child ? SW_SHOW
+                          : entry->window_state == 1          ? SW_SHOWMINIMIZED
+                          : entry->window_state == 2          ? SW_SHOWMAXIMIZED
+                                                              : SW_SHOW;
+        ShowWindow(entry->hwnd, visible ? shown : SW_HIDE);
         if (visible && entry->is_form && !IsWindowVisible(entry->hwnd)) {
             // A process started with a hidden-window request (a build tool
             // starting it) has its first ShowWindow call taken for that
             // request; the second call shows the window.
-            ShowWindow(entry->hwnd, SW_SHOW);
+            ShowWindow(entry->hwnd, shown);
         }
     }
 }
@@ -1503,29 +1532,130 @@ std::string Win32Host::surface_image(const WindowId window) {
 }
 
 void Win32Host::set_form_style(const WindowId window, const int style) {
+    FormFrame frame;
+    frame.border_style = style;
+    frame.max_button = style == 2;  // as the old fixed frames had it
+    set_form_frame(window, frame);
+}
+
+void Win32Host::set_form_frame(const WindowId window, const FormFrame& frame) {
     const auto it = windows_.find(window);
     if (it == windows_.end() || it->second->hwnd == nullptr ||
         !it->second->is_form || it->second->mdi_child) {
         return;
     }
+    it->second->moveable = frame.moveable;
     if (fit_) {
         return;  // full-screen forms never have a frame
     }
-    DWORD flags = WS_CLIPCHILDREN;
-    if (style == 0) {
-        flags |= WS_POPUP;
-    } else if (style == 1) {
-        flags |= WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    } else if (style == 3) {
-        flags |= WS_CAPTION | WS_SYSMENU;
-    } else {
-        return;  // sizable (or a tool window): the default frame
-    }
     const HWND hwnd = it->second->hwnd;
+    const auto current = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE));
+    DWORD flags =
+        WS_CLIPCHILDREN |
+        (current & (WS_VISIBLE | WS_MINIMIZE | WS_MAXIMIZE | WS_DISABLED));
+    DWORD extended = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)) &
+                     ~static_cast<DWORD>(WS_EX_TOOLWINDOW |
+                                         WS_EX_DLGMODALFRAME | WS_EX_APPWINDOW);
+    // The minimize and maximize boxes need the control box.
+    const DWORD system = frame.control_box ? WS_SYSMENU : 0U;
+    const DWORD boxes =
+        frame.control_box
+            ? (frame.min_button ? static_cast<DWORD>(WS_MINIMIZEBOX) : 0U) |
+                  (frame.max_button ? static_cast<DWORD>(WS_MAXIMIZEBOX) : 0U)
+            : 0U;
+    switch (frame.border_style) {
+        case 0:
+            flags |= WS_POPUP;
+            break;
+        case 1:
+            flags |= WS_CAPTION | system | boxes;
+            break;
+        case 3:
+            flags |= WS_CAPTION | system;
+            extended |= WS_EX_DLGMODALFRAME;
+            break;
+        case 4:
+            flags |= WS_CAPTION | system;
+            extended |= WS_EX_TOOLWINDOW;
+            break;
+        case 5:
+            flags |= WS_CAPTION | WS_THICKFRAME | system;
+            extended |= WS_EX_TOOLWINDOW;
+            break;
+        default:
+            flags |= WS_CAPTION | WS_THICKFRAME | system | boxes;
+            break;
+    }
+    // ShowInTaskbar: a window with an owner has no taskbar button unless
+    // it asks for one.
+    HWND owner = nullptr;
+    if (frame.show_in_taskbar) {
+        extended |= WS_EX_APPWINDOW;
+    } else {
+        if (taskbar_owner_ == nullptr) {
+            taskbar_owner_ = CreateWindowExW(
+                0, L"STATIC", L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
+                GetModuleHandleW(nullptr), nullptr);
+        }
+        owner = taskbar_owner_;
+    }
+    SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(owner));
     SetWindowLongPtrW(hwnd, GWL_STYLE, static_cast<LONG_PTR>(flags));
+    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, static_cast<LONG_PTR>(extended));
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
                      SWP_FRAMECHANGED);
+}
+
+void Win32Host::set_window_state(const WindowId window, const int state) {
+    auto* entry = find(window);
+    if (entry == nullptr || !entry->is_form || entry->hwnd == nullptr) {
+        return;
+    }
+    entry->window_state = state;
+    if (entry->visible) {
+        ShowWindow(entry->hwnd, state == 1   ? SW_MINIMIZE
+                                : state == 2 ? SW_MAXIMIZE
+                                             : SW_RESTORE);
+    }
+}
+
+std::optional<std::pair<double, double>> Win32Host::center_form(
+    const WindowId window, const int position) {
+    auto* entry = find(window);
+    if (entry == nullptr || !entry->is_form || entry->mdi_child ||
+        entry->hwnd == nullptr || fit_ || (position != 1 && position != 2)) {
+        return std::nullopt;
+    }
+    RECT own{};
+    GetWindowRect(entry->hwnd, &own);
+    RECT area{};
+    const HWND owner = GetWindow(entry->hwnd, GW_OWNER);
+    if (position == 1 && owner != nullptr && owner != taskbar_owner_ &&
+        IsWindowVisible(owner) != FALSE) {
+        GetWindowRect(owner, &area);
+    } else {
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
+        GetMonitorInfoW(
+            MonitorFromWindow(entry->hwnd, MONITOR_DEFAULTTOPRIMARY), &monitor);
+        area = monitor.rcWork;
+    }
+    const int width = own.right - own.left;
+    const int height = own.bottom - own.top;
+    const int left = area.left + ((area.right - area.left) - width) / 2;
+    const int top = area.top + ((area.bottom - area.top) - height) / 2;
+    SetWindowPos(entry->hwnd, nullptr, left, top, 0, 0,
+                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    entry->placed[0] = left;
+    entry->placed[1] = top;
+    const double x =
+        static_cast<double>(left) * 1440.0 / static_cast<double>(dpi_x_);
+    const double y =
+        static_cast<double>(top) * 1440.0 / static_cast<double>(dpi_y_);
+    entry->bounds.left = x;
+    entry->bounds.top = y;
+    return std::pair{x, y};
 }
 
 bool Win32Host::screen_metric(const long index, long& value) const {

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -214,6 +215,18 @@ struct CommonSnapshot {
     long small_height{16};
 };
 
+// The frame of a form as its design-time properties ask (REQ-0110):
+// BorderStyle 0 none, 1 fixed single, 2 sizable, 3 fixed dialog, 4 fixed
+// tool window, 5 sizable tool window.
+struct FormFrame {
+    int border_style{2};
+    bool control_box{true};
+    bool min_button{true};
+    bool max_button{true};
+    bool moveable{true};
+    bool show_in_taskbar{true};
+};
+
 class UiHost {
 public:
     UiHost() = default;
@@ -262,6 +275,26 @@ public:
     virtual void set_form_style(WindowId window, int border_style) {
         static_cast<void>(window);
         static_cast<void>(border_style);
+    }
+    // The whole frame of a form (BorderStyle and the design-time ControlBox,
+    // MinButton, MaxButton, Moveable and ShowInTaskbar).
+    virtual void set_form_frame(WindowId window, const FormFrame& frame) {
+        set_form_style(window, frame.border_style);
+    }
+    // WindowState: 0 normal, 1 minimized, 2 maximized; a hidden form takes
+    // it when it is shown.
+    virtual void set_window_state(WindowId window, int state) {
+        static_cast<void>(window);
+        static_cast<void>(state);
+    }
+    // StartUpPosition 1 (center owner) or 2 (center screen) at the first
+    // Show: the form's new position in twips, or nothing when the host does
+    // not place windows.
+    [[nodiscard]] virtual std::optional<std::pair<double, double>> center_form(
+        WindowId window, int position) {
+        static_cast<void>(window);
+        static_cast<void>(position);
+        return std::nullopt;
     }
     // The drawing surface of a form or picture box as the bytes of a .bmp
     // file (the `Image` property); empty when the host has none.

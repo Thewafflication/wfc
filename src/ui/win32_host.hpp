@@ -53,6 +53,10 @@ public:
     void set_border(WindowId window, bool border) override;
     [[nodiscard]] std::string surface_image(WindowId window) override;
     void set_form_style(WindowId window, int border_style) override;
+    void set_form_frame(WindowId window, const FormFrame& frame) override;
+    void set_window_state(WindowId window, int state) override;
+    [[nodiscard]] std::optional<std::pair<double, double>> center_form(
+        WindowId window, int position) override;
     void set_font(WindowId window, const FontSpec& font) override;
     void set_alignment(WindowId window, int alignment) override;
     [[nodiscard]] bool screen_metric(long index, long& value) const override;
@@ -175,6 +179,8 @@ private:
     int screen_width_{0};
     int screen_height_{0};
     HWND__* close_button_{nullptr};
+    // The hidden owner of the forms with ShowInTaskbar = False.
+    HWND__* taskbar_owner_{nullptr};
     // Sizes and places a form (and the controls placed inside it) in full-
     // screen mode.
     void place_fit_form(Entry& form);

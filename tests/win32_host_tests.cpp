@@ -356,6 +356,52 @@ int main() {
         host.destroy_window(source);
     }
 
+    {
+        // The form frame (REQ-0110): the box flags, ShowInTaskbar, Moveable,
+        // WindowState and StartUpPosition reach the window.
+        const WindowId framed = host.create_window("Form", kNoWindow);
+        HWND__* const frame_handle = host.handle_of(framed);
+        host.set_bounds(framed, Rect{0, 0, 3000, 2000});
+        FormFrame frame;
+        frame.max_button = false;
+        frame.show_in_taskbar = false;
+        host.set_form_frame(framed, frame);
+        LONG_PTR style = GetWindowLongPtrW(frame_handle, GWL_STYLE);
+        LONG_PTR ex_style = GetWindowLongPtrW(frame_handle, GWL_EXSTYLE);
+        expect((style & WS_MAXIMIZEBOX) == 0 && (style & WS_MINIMIZEBOX) != 0,
+               "MaxButton False removes only the maximize box");
+        expect((ex_style & WS_EX_APPWINDOW) == 0 &&
+                   GetWindow(frame_handle, GW_OWNER) != nullptr,
+               "ShowInTaskbar False gives the form a hidden owner");
+        frame.control_box = false;
+        frame.show_in_taskbar = true;
+        host.set_form_frame(framed, frame);
+        style = GetWindowLongPtrW(frame_handle, GWL_STYLE);
+        ex_style = GetWindowLongPtrW(frame_handle, GWL_EXSTYLE);
+        expect((style & WS_SYSMENU) == 0 && (style & WS_MINIMIZEBOX) == 0,
+               "ControlBox False removes the system menu and the boxes");
+        expect((ex_style & WS_EX_APPWINDOW) != 0,
+               "ShowInTaskbar True puts the form on the taskbar");
+        const auto centred = host.center_form(framed, 2);
+        RECT area{};
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
+        RECT placed{};
+        GetWindowRect(frame_handle, &placed);
+        expect(
+            centred.has_value() && std::abs((placed.left + placed.right) / 2 -
+                                            (area.left + area.right) / 2) <= 1,
+            "StartUpPosition 2 centres the form on the screen");
+        host.set_visible(framed, true);
+        host.set_window_state(framed, 2);
+        expect(IsZoomed(frame_handle) != FALSE,
+               "WindowState 2 maximizes the form");
+        host.set_window_state(framed, 0);
+        expect(
+            IsZoomed(frame_handle) == FALSE && IsIconic(frame_handle) == FALSE,
+            "WindowState 0 restores the form");
+        host.destroy_window(framed);
+    }
+
     PostMessageW(host.handle_of(form), WM_CLOSE, 0, 0);
     expect(wait_for(host, "Close", event) && event.window == form,
            "closing the window becomes a Close event");

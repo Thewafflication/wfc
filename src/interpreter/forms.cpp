@@ -3506,6 +3506,31 @@ struct FormSupport {
                                           color("backcolor"), transparent);
     }
 
+    // The frame a form's properties ask the host for (REQ-0110).
+    [[nodiscard]] static ui::FormFrame form_frame(const ControlObject& form) {
+        const auto flag = [&form](const char* key) {
+            const auto found = form.values.find(key);
+            const Value value = found != form.values.end()
+                                    ? found->second
+                                    : property_default(form.class_key, key)
+                                          .value_or(Value{true});
+            return std::holds_alternative<bool>(value)
+                       ? std::get<bool>(value)
+                       : is_number(value) && as_double(value) != 0.0;
+        };
+        ui::FormFrame frame;
+        frame.border_style = static_cast<int>(number_of(form, "borderstyle"));
+        if (!form.values.contains("borderstyle")) {
+            frame.border_style = 2;
+        }
+        frame.control_box = flag("controlbox");
+        frame.min_button = flag("minbutton");
+        frame.max_button = flag("maxbutton");
+        frame.moveable = flag("moveable");
+        frame.show_in_taskbar = flag("showintaskbar");
+        return frame;
+    }
+
     static void mirror_all(Interpreter& in, ControlObject& object) {
         auto& host = *runtime(in).host;
         const auto number_of = [&](const char* key) {
@@ -3521,9 +3546,10 @@ struct FormSupport {
                               std::get<std::string>(found->second));
             }
         }
-        if (object.is_form && object.values.contains("borderstyle")) {
-            host.set_form_style(object.window,
-                                static_cast<int>(number_of("borderstyle")));
+        if (object.is_form) {
+            host.set_form_frame(object.window, form_frame(object));
+            host.set_window_state(object.window,
+                                  static_cast<int>(number_of("windowstate")));
         }
         host.set_bounds(
             object.window,
@@ -3723,6 +3749,18 @@ struct FormSupport {
                 if (!show(in, *parent, offset)) {
                     return false;
                 }
+            }
+        }
+        if (!object->activated && !is_mdi_child(*object)) {
+            // StartUpPosition 1 (center owner) or 2 (center screen) places
+            // the form at its first display.
+            if (const auto placed = runtime(in).host->center_form(
+                    object->window,
+                    static_cast<int>(number_of(*object, "startupposition")))) {
+                object->values["left"] =
+                    Value{static_cast<float>(std::nearbyint(placed->first))};
+                object->values["top"] =
+                    Value{static_cast<float>(std::nearbyint(placed->second))};
             }
         }
         object->shown = true;
@@ -4598,6 +4636,15 @@ struct FormSupport {
         }
         if (member == "borderstyle" && live && self.class_key == "picturebox") {
             host.set_border(self.window, flag_of(self, "borderstyle"));
+            return true;
+        }
+        if (self.is_form && live && member == "borderstyle") {
+            host.set_form_frame(self.window, form_frame(self));
+            return true;
+        }
+        if (self.is_form && live && member == "windowstate") {
+            host.set_window_state(self.window,
+                                  static_cast<int>(number_of(self, member)));
             return true;
         }
         if (member == "backcolor" && live &&
