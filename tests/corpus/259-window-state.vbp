@@ -1,0 +1,3 @@
+Type=Exe
+Form=259-window-state.frm
+Startup="Form1"
