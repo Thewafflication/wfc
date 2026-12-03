@@ -408,6 +408,12 @@ This section lists each landed step and what is left.
   frames; `TC-ADR0013-build-pdb` now runs on every architecture in GitHub
   Actions. Not checked here: running x86 and ARM64 code from the DLL and
   unwinding ARM64 frames, which only the GitHub Actions runners do.
+  Correction (2026-12-02): the x86 builds broke in CI from this step on,
+  so the x86 code DLL first ran there after it; it does not run (the code
+  the DLL maps differs from the image, or the process faults while
+  loading it). x86 programs run their code from memory again and
+  `--pdb` writes nothing for them (a note says so), until the cause is
+  found on an x86 machine; ARM64 programs run from their DLL in CI.
 - **Phase 1, step 7 (2026-12-02).** Forms repaint at a stop. `UiHost`
   has `repaint()`: the Win32 host dispatches only `WM_PAINT` (each window
   paints from its persistent surface and the controls draw themselves; no

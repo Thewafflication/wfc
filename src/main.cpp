@@ -746,10 +746,17 @@ int build_package(const int argument_count, const char* const arguments[]) {
                                wfc::compiler::serialize_image(prepared->image));
             options.emplace_back("--native-image");
             options.emplace_back("@__wfc_native.bin");
-            // x64: the code also as a DLL of its own, which debuggers see as
-            // a module (ADR-0013).
+            // x64 and ARM64: the code also as a DLL of its own, which
+            // debuggers see as a module (ADR-0013). An x86 program runs its
+            // code from memory: its code DLL does not run yet (ADR-0013).
+            const bool code_dll = prepared->image.architecture !=
+                                  wfc::compiler::Architecture::x86;
+            if (pdb && !code_dll) {
+                std::cerr << "wfc: note: --pdb is for x64 and ARM64 "
+                             "programs; no PDB is written\n";
+            }
             std::optional<wfc::compiler::PdbIdentity> identity;
-            if (pdb) {
+            if (pdb && code_dll) {
                 auto pdb_path = output;
                 pdb_path.replace_extension(".pdb");
                 identity = wfc::compiler::new_pdb_identity(pdb_path.string());
@@ -766,8 +773,10 @@ int build_package(const int argument_count, const char* const arguments[]) {
                     return 1;
                 }
             }
-            auto dll = wfc::compiler::write_code_dll(
-                prepared->image, identity ? &*identity : nullptr);
+            auto dll =
+                code_dll ? wfc::compiler::write_code_dll(
+                               prepared->image, identity ? &*identity : nullptr)
+                         : std::string();
             if (!dll.empty()) {
                 extra.emplace_back("__wfc_code.dll", std::move(dll));
                 options.emplace_back("--native-code");
