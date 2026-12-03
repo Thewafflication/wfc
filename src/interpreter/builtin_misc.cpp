@@ -11,6 +11,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -57,6 +59,62 @@ void use_process_command_line() {
 }  // namespace wfc
 
 namespace wfc::detail {
+
+std::optional<int> file_attributes(const std::string& path) {
+#ifdef _WIN32
+    const std::filesystem::path target(to_utf16_units(path));
+    const DWORD found = GetFileAttributesW(target.c_str());
+    if (found == INVALID_FILE_ATTRIBUTES) {
+        return std::nullopt;
+    }
+    return static_cast<int>(found &
+                            (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN |
+                             FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_DIRECTORY |
+                             FILE_ATTRIBUTE_ARCHIVE));
+#else
+    std::error_code ec;
+    const std::filesystem::path target(path);
+    if (!std::filesystem::exists(target, ec)) {
+        return std::nullopt;
+    }
+    const bool read_only =
+        (std::filesystem::status(target, ec).permissions() &
+         std::filesystem::perms::owner_write) == std::filesystem::perms::none;
+    return (std::filesystem::is_directory(target, ec) ? 16 : 32) |
+           (read_only ? 1 : 0);
+#endif
+}
+
+bool set_file_attributes(const std::string& path, const int attributes) {
+#ifdef _WIN32
+    const std::filesystem::path target(to_utf16_units(path));
+    if (GetFileAttributesW(target.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        return false;
+    }
+    DWORD wanted = static_cast<DWORD>(attributes) &
+                   (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN |
+                    FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_ARCHIVE);
+    if (wanted == 0) {
+        wanted = FILE_ATTRIBUTE_NORMAL;
+    }
+    return SetFileAttributesW(target.c_str(), wanted) != FALSE;
+#else
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
+        return false;
+    }
+    std::filesystem::permissions(path,
+                                 std::filesystem::perms::owner_write |
+                                     std::filesystem::perms::group_write |
+                                     std::filesystem::perms::others_write,
+                                 (attributes & 1) != 0
+                                     ? std::filesystem::perm_options::remove
+                                     : std::filesystem::perm_options::add,
+                                 ec);
+    return true;
+#endif
+}
+
 namespace {
 
 // The local time of day in seconds, with the milliseconds (Timer).
@@ -1221,19 +1279,13 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         }
         std::error_code ec;
         const std::filesystem::path target(*path);
-        if (!std::filesystem::exists(target, ec)) {
+        const auto attributes = file_attributes(*path);
+        if (!attributes) {
             static_cast<void>(raise_runtime(53, "File not found", offset));
             return std::nullopt;
         }
         if (name == "getattr") {
-            const auto permissions =
-                std::filesystem::status(target, ec).permissions();
-            const bool read_only =
-                (permissions & std::filesystem::perms::owner_write) ==
-                std::filesystem::perms::none;
-            const Integer base =
-                std::filesystem::is_directory(target, ec) ? 16 : 32;
-            return Value{static_cast<Integer>(base | (read_only ? 1 : 0))};
+            return Value{static_cast<Integer>(*attributes)};
         }
         const auto stamp = std::filesystem::last_write_time(target, ec);
         const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(

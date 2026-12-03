@@ -290,7 +290,7 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0123` | Horizontal and vertical ScrollBar behavior | A* | range, `Change`/`Scroll` (corpus 151-159); `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0124` | Timer scheduling behavior | A* | corpus, `TC-MP0004-gui-timer`; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0125` | Image, Shape, and Line presentation behavior | A* | corpus 160-166; `control-probe-5` | listed in `control-probe-5` | - |
-| `REQ-0126` | Drive, directory, and file list behavior | B | drive, directory and file lists (corpus 170) | `Archive`/`Hidden`/`ReadOnly`/`System`/`Normal` attribute filters not applied | XS |
+| `REQ-0126` | Drive, directory, and file list behavior | A | drive, directory and file lists (corpus 170); attribute filters since WP-4, measured from VB6 (corpus 262) | - | - |
 | `REQ-0127` | Menu hierarchy and command behavior | B | menus, popup menus, accelerators | `WindowList` of an MDI form | XS |
 | `REQ-0129` | Intrinsic OLE container behavior | C | container shell: property storage only | no OLE object creation, linking, insert/paste-special dialogs or in-place activation (`OleCreate*` absent) | L |
 | `REQ-0131` | Common intrinsic-control data binding | A* | generic binding for class sources (corpus 171); DAO/Jet excluded; `control-probe-5` | listed in `control-probe-5` | - |

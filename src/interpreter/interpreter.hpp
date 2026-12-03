@@ -17,6 +17,15 @@
 
 namespace wfc::detail {
 
+// The VB attributes of a file or folder (vbReadOnly 1, vbHidden 2, vbSystem
+// 4, vbDirectory 16, vbArchive 32); nullopt when it does not exist. Outside
+// Windows only the read-only bit and vbDirectory are real, and a file has
+// vbArchive.
+[[nodiscard]] std::optional<int> file_attributes(const std::string& path);
+// Sets the read-only, hidden, system and archive bits of `attributes`
+// (SetAttr); false when the file does not exist.
+bool set_file_attributes(const std::string& path, int attributes);
+
 [[nodiscard]] inline wfc::Evaluation failure(const std::string_view code,
                                              const std::string_view message,
                                              const std::size_t offset) {

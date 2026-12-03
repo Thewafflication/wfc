@@ -4553,6 +4553,25 @@ struct FormSupport {
             if (patterns.empty()) {
                 patterns.push_back("*.*");
             }
+            // The attribute filters, as measured from VB6: a hidden or
+            // system file needs Hidden or System; then Normal lists every
+            // file, and Archive, ReadOnly, Hidden and System each list the
+            // files with that attribute.
+            const bool archive = flag_of(list, "archive");
+            const bool hidden = flag_of(list, "hidden");
+            const bool normal = flag_of(list, "normal");
+            const bool read_only = flag_of(list, "readonly");
+            const bool system = flag_of(list, "system");
+            const auto listed = [&](const int attributes) {
+                const bool is_hidden = (attributes & 2) != 0;
+                const bool is_system = (attributes & 4) != 0;
+                if ((is_hidden && !hidden) || (is_system && !system)) {
+                    return false;
+                }
+                return normal || (archive && (attributes & 32) != 0) ||
+                       (read_only && (attributes & 1) != 0) ||
+                       (hidden && is_hidden) || (system && is_system);
+            };
             std::vector<std::string> files;
             for (fs::directory_iterator it(path, ignored), end;
                  !ignored && it != end; it.increment(ignored)) {
@@ -4560,6 +4579,12 @@ struct FormSupport {
                     continue;
                 }
                 const std::string name = it->path().filename().string();
+                const std::u8string utf8 = it->path().u8string();
+                if (!listed(
+                        file_attributes(std::string(utf8.begin(), utf8.end()))
+                            .value_or(0))) {
+                    continue;
+                }
                 for (const auto& pattern : patterns) {
                     // "*.*" matches names without an extension, as in VB.
                     const std::string effective =
@@ -4624,7 +4649,10 @@ struct FormSupport {
             refresh_file_list(in, self);
             return raise_table_event(in, self, "PatternChange", {}, offset);
         }
-        if (member == "filename" && self.class_key == "filelistbox") {
+        if (self.class_key == "filelistbox" &&
+            (member == "filename" || member == "archive" ||
+             member == "hidden" || member == "normal" || member == "readonly" ||
+             member == "system")) {
             refresh_file_list(in, self);
             return true;
         }
@@ -4714,7 +4742,9 @@ struct FormSupport {
         }
         if (self.is_file_list() && !self.is_form &&
             (member == "path" || member == "pattern" || member == "drive" ||
-             member == "filename")) {
+             member == "filename" || member == "archive" ||
+             member == "hidden" || member == "normal" || member == "readonly" ||
+             member == "system")) {
             return file_list_changed(in, self, member, old_value, failure);
         }
         const std::size_t offset = in.offset_;

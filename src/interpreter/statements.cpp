@@ -1094,7 +1094,7 @@ bool Interpreter::parse_statement_core() {
         }
         if (execute_ && ascii_lower(word[0]) == 's' &&
             ascii_lower(word[1]) == 'e') {
-            // SetAttr path, attributes: only the read-only bit has an effect.
+            // SetAttr path, attributes: read-only, hidden, system, archive.
             const auto* path =
                 values.empty() ? nullptr : std::get_if<std::string>(&values[0]);
             const auto attributes =
@@ -1104,18 +1104,9 @@ bool Interpreter::parse_statement_core() {
                           statement_offset);
                 return false;
             }
-            std::error_code ec;
-            if (!std::filesystem::exists(*path, ec)) {
+            if (!set_file_attributes(*path, static_cast<int>(*attributes))) {
                 return raise_runtime(53, "File not found", statement_offset);
             }
-            std::filesystem::permissions(
-                *path,
-                std::filesystem::perms::owner_write |
-                    std::filesystem::perms::group_write |
-                    std::filesystem::perms::others_write,
-                (*attributes & 1) != 0 ? std::filesystem::perm_options::remove
-                                       : std::filesystem::perm_options::add,
-                ec);
             return true;
         }
         if (execute_ && values.size() >= 3U) {

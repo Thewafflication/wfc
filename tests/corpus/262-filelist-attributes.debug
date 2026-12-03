@@ -1,0 +1,33 @@
+defaults ATrue HFalse NTrue RTrue SFalse
+A0 H0 N0 R0 S0 |
+A1 H0 N0 R0 S0 | a.txt ar.txt
+A0 H1 N0 R0 S0 | ah.txt h.txt rh.txt
+A1 H1 N0 R0 S0 | a.txt ah.txt ar.txt h.txt rh.txt
+A0 H0 N1 R0 S0 | a.txt ar.txt n.txt r.txt
+A1 H0 N1 R0 S0 | a.txt ar.txt n.txt r.txt
+A0 H1 N1 R0 S0 | a.txt ah.txt ar.txt h.txt n.txt r.txt rh.txt
+A1 H1 N1 R0 S0 | a.txt ah.txt ar.txt h.txt n.txt r.txt rh.txt
+A0 H0 N0 R1 S0 | ar.txt r.txt
+A1 H0 N0 R1 S0 | a.txt ar.txt r.txt
+A0 H1 N0 R1 S0 | ah.txt ar.txt h.txt r.txt rh.txt
+A1 H1 N0 R1 S0 | a.txt ah.txt ar.txt h.txt r.txt rh.txt
+A0 H0 N1 R1 S0 | a.txt ar.txt n.txt r.txt
+A1 H0 N1 R1 S0 | a.txt ar.txt n.txt r.txt
+A0 H1 N1 R1 S0 | a.txt ah.txt ar.txt h.txt n.txt r.txt rh.txt
+A1 H1 N1 R1 S0 | a.txt ah.txt ar.txt h.txt n.txt r.txt rh.txt
+A0 H0 N0 R0 S1 | as.txt rs.txt s.txt
+A1 H0 N0 R0 S1 | a.txt ar.txt as.txt rs.txt s.txt
+A0 H1 N0 R0 S1 | ah.txt as.txt h.txt hs.txt rh.txt rs.txt s.txt
+A1 H1 N0 R0 S1 | a.txt ah.txt ar.txt as.txt h.txt hs.txt rh.txt rs.txt s.txt
+A0 H0 N1 R0 S1 | a.txt ar.txt as.txt n.txt r.txt rs.txt s.txt
+A1 H0 N1 R0 S1 | a.txt ar.txt as.txt n.txt r.txt rs.txt s.txt
+A0 H1 N1 R0 S1 | a.txt ah.txt ar.txt as.txt h.txt hs.txt n.txt r.txt rh.txt rs.txt s.txt
+A1 H1 N1 R0 S1 | a.txt ah.txt ar.txt as.txt h.txt hs.txt n.txt r.txt rh.txt rs.txt s.txt
+A0 H0 N0 R1 S1 | ar.txt as.txt r.txt rs.txt s.txt
+A1 H0 N0 R1 S1 | a.txt ar.txt as.txt r.txt rs.txt s.txt
+A0 H1 N0 R1 S1 | ah.txt ar.txt as.txt h.txt hs.txt r.txt rh.txt rs.txt s.txt
+A1 H1 N0 R1 S1 | a.txt ah.txt ar.txt as.txt h.txt hs.txt r.txt rh.txt rs.txt s.txt
+A0 H0 N1 R1 S1 | a.txt ar.txt as.txt n.txt r.txt rs.txt s.txt
+A1 H0 N1 R1 S1 | a.txt ar.txt as.txt n.txt r.txt rs.txt s.txt
+A0 H1 N1 R1 S1 | a.txt ah.txt ar.txt as.txt h.txt hs.txt n.txt r.txt rh.txt rs.txt s.txt
+A1 H1 N1 R1 S1 | a.txt ah.txt ar.txt as.txt h.txt hs.txt n.txt r.txt rh.txt rs.txt s.txt

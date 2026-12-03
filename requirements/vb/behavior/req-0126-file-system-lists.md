@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** Planned `TC-0126` VB6 reference and WFC conformance test
+**References:** corpus 170 (drive, directory and file lists, `Pattern`, events); corpus 262 (`262-filelist-attributes`: the attribute filters, its `.debug` measured from a VB6-compiled run of the same form); `TC-MP0002-control-probe-5-interpret` (the DriveListBox, DirListBox and FileListBox lines).
 
 Use a controlled filesystem fixture and available drive types; test relative, absolute, root, UNC, missing, inaccessible, long, ANSI, and mixed-case paths; multiple patterns and attributes; refresh after mutation; selection/events; and explicit three-control synchronization.
 

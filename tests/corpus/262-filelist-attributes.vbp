@@ -1,0 +1,3 @@
+Type=Exe
+Form=262-filelist-attributes.frm
+Startup="Form1"
