@@ -14,7 +14,8 @@
 # With -DLIBRARY=<name> the generator is run with -Library <name> (the control
 # probe of MSCOMCT2).
 
-# IN_LIST needs the newer behaviour; a -P script has no project to set it.
+# Preserve empty list entries and enable IN_LIST in script mode.
+cmake_policy(SET CMP0007 NEW)
 cmake_policy(SET CMP0057 NEW)
 
 file(REMOVE_RECURSE "${WORK}")
@@ -57,16 +58,17 @@ if(NOT wanted_count EQUAL measured_count)
     "Visual Basic wrote ${wanted_count}"
   )
 endif()
+if(wanted_count EQUAL 0)
+  message(FATAL_ERROR "The Visual Basic reference is empty")
+endif()
 set(known "")
 if(DEFINED KNOWN)
   file(STRINGS "${KNOWN}" known)
 endif()
 set(different 0)
 set(report "")
-math(EXPR last "${wanted_count} - 1")
-foreach(index RANGE ${last})
-  list(GET wanted ${index} want)
-  list(GET measured ${index} have)
+# Expand each list once while pairing corresponding records.
+foreach(want have IN ZIP_LISTS wanted measured)
   string(FIND "${want}" " = " split)
   string(SUBSTRING "${want}" 0 ${split} label)
   if(NOT want STREQUAL have AND NOT label IN_LIST known)
