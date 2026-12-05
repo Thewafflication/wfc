@@ -28,3 +28,6 @@
 [submodule "lib/wfc-brun71"]
 	path = lib/wfc-brun71
 	url = https://github.com/Thewafflication/wfc-brun71.git
+[submodule "lib/wfc-gauge32"]
+	path = lib/wfc-gauge32
+	url = https://github.com/Thewafflication/wfc-gauge32.git

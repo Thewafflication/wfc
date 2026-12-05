@@ -463,7 +463,7 @@ static std::string library_folder_name(const std::string& stem) {
     static const std::pair<const char*, const char*> names[] = {
         {"msvbvm60", "wfcvbrun"},     {"mscomctl", "wfcmscomctl"},
         {"mscomct2", "wfcmscomctl2"}, {"comdlg32", "wfccomdlg32"},
-        {"mswinsck", "wfcmswinsck"},
+        {"mswinsck", "wfcmswinsck"},  {"gauge32", "wfcgauge32"},
     };
     for (const auto& [file, folder] : names) {
         if (stem == file) {
@@ -534,6 +534,7 @@ std::vector<LibraryInfo> libraries() {
         {"wfcmscomctl2", "mscomct2.ocx", WFC_MSCOMCTL2_VERSION_STRING},
         {"wfccomdlg32", "comdlg32.ocx", WFC_COMDLG32_VERSION_STRING},
         {"wfcmswinsck", "mswinsck.ocx", WFC_MSWINSCK_VERSION_STRING},
+        {"wfcgauge32", "gauge32.ocx", nullptr},
         {"wfcvbrun", "msvbvm60.dll", nullptr},
     };
     for (const auto& entry : entries) {

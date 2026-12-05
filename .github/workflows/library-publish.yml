@@ -19,7 +19,8 @@ on:
   workflow_call:
     inputs:
       library:
-        description: vbrun, mscomctl, mscomctl2, comdlg32, mswinsck or adodb
+        description: >-
+          vbrun, mscomctl, mscomctl2, comdlg32, mswinsck, adodb or gauge32
         type: string
         required: true
 

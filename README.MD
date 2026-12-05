@@ -156,6 +156,12 @@ to `lib\<name>\<version>\<arch>` of the installation and registers it, so a
 dynamically linked program gets the update without a new wfc
 (`scripts/Install-WfcLibrary.ps1`).
 
+[Gauge32](https://github.com/Thewafflication/wfc-gauge32) is pinned as
+`lib/wfc-gauge32` and builds as `gauge32.ocx` on Windows. WPM installs it
+as `wfc-gauge32`, and `wfc libs` reports the installed OCX. Windows
+registration exposes the original `GaugeLib.Gauge` ProgID and class ID
+for WFC's ActiveX host. Per-user installs use Gauge32's `DllInstall`.
+
 The command line:
 
 ```text

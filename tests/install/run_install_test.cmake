@@ -18,6 +18,7 @@ foreach(
   mscomct2.ocx
   comdlg32.ocx
   mswinsck.ocx
+  gauge32.ocx
 )
   if(EXISTS "${BIN}/${name}")
     file(COPY "${BIN}/${name}" DESTINATION "${WORK}/pkg/${ARCH}")
@@ -83,6 +84,12 @@ execute_process(
 )
 if(NOT result EQUAL 0 OR NOT libs MATCHES "wfcrt +[0-9.]+ +dynamic")
   message(FATAL_ERROR "wfc libs does not see the installation:\n${libs}")
+endif()
+if(GAUGE32)
+  file(GLOB gauge_dll "${root}/lib/wfcgauge32/*/${ARCH}/gauge32.ocx")
+  if(NOT gauge_dll OR NOT libs MATCHES "wfcgauge32 +[0-9.]+ +dynamic")
+    message(FATAL_ERROR "wfc libs does not see installed Gauge32:\n${libs}")
+  endif()
 endif()
 
 # A dynamic build with the installed wfc, no --bundle: the launcher loads the

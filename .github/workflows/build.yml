@@ -76,7 +76,7 @@ jobs:
           cmake --build --preset windows-${{ matrix.arch }}-debug-shared
           --target
           wfc_mscomctl wfc_mscomctl2 wfc_comdlg32 wfc_mswinsck wfc_vbrun
-          wfc_adodb_dll
+          wfc_adodb_dll wfc_gauge32_test wfc_gauge32_smoke_test
           mscomctl_dll_test mscomctl2_dll_test comdlg32_dll_test
           mswinsck_dll_test vbrun_dll_test adodb_dll_test
 
@@ -85,7 +85,7 @@ jobs:
         run: >
           ctest --preset windows-${{ matrix.arch }}-debug-shared
           --tests-regex
-          'TC-MP0010-.*dll|wfc-[a-z0-9]+-TC-[0-9]+-.*dll'
+          'TC-MP0010-.*dll|wfc-[a-z0-9]+-TC-[0-9]+-.*dll|wfc-gauge32-TC-'
           --no-tests=error
 
   build:
@@ -496,7 +496,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           foreach ($library in 'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32',
-              'mswinsck') {
+              'mswinsck', 'gauge32') {
             $version = (Get-Content "lib/wfc-$library/VERSION" `
                 -TotalCount 1).Trim()
             gh release download $version --repo "Thewafflication/wfc-$library" `

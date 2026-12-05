@@ -2,6 +2,10 @@
   "slow": "MP0008-|(arithmetic|library|operator|format|case|argument)-probe-",
   "modules": [
     {
+      "prefix": "lib/wfc-gauge32/",
+      "label": "gauge32|package"
+    },
+    {
       "prefix": "lib/wfc-mscomctl2/",
       "label": "mscomctl2|control"
     },

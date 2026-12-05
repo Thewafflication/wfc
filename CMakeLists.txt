@@ -28,6 +28,16 @@ add_subdirectory(lib/wfc-mscomctl)
 add_subdirectory(lib/wfc-mscomctl2)
 add_subdirectory(lib/wfc-comdlg32)
 add_subdirectory(lib/wfc-mswinsck)
+# Gauge is a Windows ActiveX server hosted through the COM control path.
+if(WIN32 AND CMAKE_GENERATOR MATCHES "^Visual Studio")
+  add_subdirectory(lib/wfc-gauge32)
+  set_target_properties(
+    wfc_gauge32
+    PROPERTIES
+      LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  )
+endif()
 # The BASIC PDS 7.1 text-mode runtime (BRUN71): text screen, keyboard and
 # console host. Not yet called by the evaluator.
 add_subdirectory(lib/wfc-brun71)
@@ -215,6 +225,9 @@ add_executable(
 )
 target_compile_features(wfc PRIVATE cxx_std_20)
 target_link_libraries(wfc PRIVATE wfc_frontend)
+if(TARGET wfc_gauge32)
+  add_dependencies(wfc wfc_gauge32)
+endif()
 if(MSVC)
   # Compiled programs run on the main thread: a deep recursion (Visual Basic
   # allows about 125,000 levels) needs more than the default 1 MB of stack.
@@ -3594,6 +3607,7 @@ Print v.x & q.x]=]
             "${CMAKE_COMMAND}" "-DPOWERSHELL=${WFC_POWERSHELL}"
             "-DINSTALLER=${CMAKE_CURRENT_SOURCE_DIR}/scripts/Install-Wfc.ps1"
             "-DBIN=$<TARGET_FILE_DIR:wfc>" "-DARCH=${wfc_architecture}"
+            "-DGAUGE32=$<TARGET_EXISTS:wfc_gauge32>"
             "-DPROJECT=${cli_fixtures}/native-default/Native.vbp"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/install-test" -P
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/install/run_install_test.cmake"

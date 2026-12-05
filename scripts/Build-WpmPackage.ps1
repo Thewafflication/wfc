@@ -18,7 +18,8 @@ Two stages (see planning/MP-0008-release-plan.md):
                                            the install scripts; it depends on
                                            the library packages (wfc-vbrun,
                                            wfc-mscomctl, wfc-mscomctl2,
-                                           wfc-comdlg32, wfc-mswinsck) at the
+                                           wfc-comdlg32, wfc-mswinsck,
+                                           wfc-gauge32) at the
                                            versions in lib/*/VERSION
                wfc-linux-any-<version>.zip for -LinuxArchitectures, from
                                            out/package-input/linux-<arch>
@@ -77,14 +78,15 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $toolFiles = @(
     'wfc.exe', 'wfcl.exe', 'wfcw2k.exe', 'wfcrt.dll', 'msvbvm60.dll',
-    'mscomctl.ocx', 'mscomct2.ocx', 'comdlg32.ocx', 'mswinsck.ocx'
+    'mscomctl.ocx', 'mscomct2.ocx', 'comdlg32.ocx', 'mswinsck.ocx',
+    'gauge32.ocx'
 )
 
 # What a wfc package carries; the library DLLs come in their own packages.
 $requiredPackageFiles = @(
     'wfc.exe', 'wfcl.exe', 'wfcrt.dll', 'vb6proj.exe', 'vb6projw.exe'
 )
-$libraries = 'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck'
+$libraries = 'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck', 'gauge32'
 
 function Get-InputDirectory([string]$Architecture) {
     return Join-Path $root "$InputRoot/$Architecture"

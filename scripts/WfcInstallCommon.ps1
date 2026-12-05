@@ -50,7 +50,7 @@ function Get-LibraryVersion([string]$Path) {
 # The libraries that register with Windows (they export DllRegisterServer).
 $script:RegisteredLibraries = @(
     'wfcvbrun', 'wfcmscomctl', 'wfcmscomctl2', 'wfccomdlg32', 'wfcmswinsck',
-    'wfcadodb'
+    'wfcadodb', 'wfcgauge32'
 )
 
 # The file each library is built as: the name of the Microsoft original it
@@ -63,6 +63,7 @@ $script:LibraryFiles = @{
     wfccomdlg32 = 'comdlg32.ocx'
     wfcmswinsck = 'mswinsck.ocx'
     wfcadodb = 'msado15.dll'
+    wfcgauge32 = 'gauge32.ocx'
 }
 
 function Get-LibraryFile([string]$Library) {
@@ -117,6 +118,10 @@ function Invoke-LibraryRegistration {
         }
         $arguments = @('/s')
         if ($Unregister) { $arguments += '/u' }
+        if ($Scope -eq 'User' -and
+            (Split-Path -Leaf $Dll) -ieq $script:LibraryFiles.wfcgauge32) {
+            $arguments += '/n', '/i:user'
+        }
         $arguments += "`"$Dll`""
         $process = Start-Process -FilePath $regsvr32 `
             -ArgumentList $arguments -Wait -PassThru -NoNewWindow

@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
 Installs or removes one WFC library (wfcvbrun, wfcmscomctl, wfccomdlg32,
-wfcmswinsck or wfcadodb) on its own, and registers it with Windows.
+wfcmswinsck, wfcadodb or wfcgauge32) on its own, and registers it with Windows.
 
 .DESCRIPTION
 The library goes to <root>\lib\<name>\<version>\<arch>, beside the other

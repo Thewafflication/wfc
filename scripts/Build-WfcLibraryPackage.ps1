@@ -16,7 +16,7 @@ WFC installation and register it with Windows.
 Nothing is signed unless -SigningKey is given, and nothing is published.
 
 .PARAMETER Library
-The library: vbrun, mscomctl, mscomctl2, comdlg32, mswinsck or adodb.
+The library: vbrun, mscomctl, mscomctl2, comdlg32, mswinsck, adodb or gauge32.
 
 .PARAMETER LibraryRoot
 The checkout of the library repository.
@@ -37,7 +37,8 @@ Optional WPM private key file; the package is unsigned without it.
 param(
     [Parameter(Mandatory)]
     [ValidateSet(
-        'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck', 'adodb'
+        'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck', 'adodb',
+        'gauge32'
     )]
     [string]$Library,
     [Parameter(Mandatory)][string]$LibraryRoot,
@@ -59,6 +60,7 @@ $dll = @{
     comdlg32 = 'comdlg32.ocx'
     mswinsck = 'mswinsck.ocx'
     adodb = 'msado15.dll'
+    gauge32 = 'gauge32.ocx'
 }[$Library]
 $versionFile = Join-Path $LibraryRoot 'VERSION'
 $version = (Get-Content $versionFile -TotalCount 1).Trim()
