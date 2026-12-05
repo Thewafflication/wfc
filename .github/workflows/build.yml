@@ -375,7 +375,6 @@ jobs:
           -DWFC_WINELIB_ARCH=${{ matrix.arch }}
           -DCMAKE_BUILD_TYPE=Release
           -DWFC_BUILD_TESTS=OFF
-          -DWFC_WARNINGS_AS_ERRORS=OFF
 
       - name: Build
         run: cmake --build out/winelib --target wfc

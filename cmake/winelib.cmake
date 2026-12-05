@@ -1,6 +1,6 @@
 # Toolchain file for a Linux build with Wine's winegcc (Winelib):
 #   cmake -S . -B out/winelib -DCMAKE_TOOLCHAIN_FILE=cmake/winelib.cmake
-#         -DWFC_WINELIB_ARCH=x64 -DWFC_WARNINGS_AS_ERRORS=OFF
+#         -DWFC_WINELIB_ARCH=x64
 # WFC_WINELIB_ARCH is x64 (default), x86 (-m32, needs the 32-bit Wine
 # development packages) or arm64 (an arm64 host). The programs are Linux
 # programs linked against Wine's Windows libraries; run them directly.
