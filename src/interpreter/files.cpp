@@ -4,6 +4,7 @@
 
 #include "interpreter.hpp"
 #include "pds_screen.hpp"
+#include "vb_local_date.hpp"
 
 namespace wfc::detail {
 
@@ -239,7 +240,7 @@ bool Interpreter::store_input_token(Value& target, const bool is_variant,
                 target = Null{};
                 return true;
             }
-            if (const auto parsed = parse_date_text(inner)) {
+            if (const auto parsed = parse_local_date_text(inner)) {
                 target = DateValue{*parsed};
                 return true;
             }
@@ -279,7 +280,7 @@ bool Interpreter::store_input_token(Value& target, const bool is_variant,
         if (inner.size() >= 2 && inner.front() == '#' && inner.back() == '#') {
             inner = inner.substr(1, inner.size() - 2);
         }
-        const auto parsed = parse_date_text(inner);
+        const auto parsed = parse_local_date_text(inner);
         target = DateValue{parsed.value_or(0.0)};
         return true;
     }

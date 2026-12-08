@@ -8,6 +8,8 @@
 #include <sstream>
 
 #include "../interpreter/builtin_class_sources.hpp"
+#include "../interpreter/vb_local_date.hpp"
+#include "../ui/control_tables.hpp"
 #include "wfc/evaluator.hpp"
 
 #include "lower.hpp"
@@ -538,6 +540,7 @@ CompileResult compile_project(const std::string_view raw_source,
         }
     }
     ParseOptions options;
+    options.reference_year = wfc::detail::local_calendar_year();
     options.module_names.insert(info.module_names.begin(),
                                 info.module_names.end());
     for (const auto& item : all) {
@@ -737,6 +740,17 @@ CompileResult compile_project(const std::string_view raw_source,
         class_pointers.push_back(&module);
     }
     LowerOptions lower_options;
+    lower_options.has_form_member = [](const std::string_view name) {
+        static const ui::ControlClass* form = ui::find_control_class("Form");
+        return form && ui::find_member(*form, name, '*');
+    };
+    {
+        char* trace = nullptr;
+        std::size_t size = 0;
+        lower_options.trace_calls =
+            _dupenv_s(&trace, &size, "WFC_TRACE_CALLS") == 0 && trace;
+        std::free(trace);
+    }
     lower_options.host_globals.insert(info.form_names.begin(),
                                       info.form_names.end());
     // Objects every program of the engine has.

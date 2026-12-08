@@ -34,7 +34,8 @@ namespace {
 
 class Lexer final {
 public:
-    explicit Lexer(const std::string_view source) : text_(source) {}
+    Lexer(const std::string_view source, const std::int64_t reference_year)
+        : text_(source), reference_year_(reference_year) {}
 
     LexResult run() {
         while (position_ < text_.size() && result_.error.empty()) {
@@ -341,7 +342,8 @@ private:
             return false;
         }
         const auto inner = text_.substr(position_ + 1U, end - position_ - 1U);
-        const auto serial = wfc::detail::parse_date_text(inner);
+        const auto serial =
+            wfc::detail::parse_date_text(inner, reference_year_);
         if (!serial.has_value()) {
             return false;
         }
@@ -414,6 +416,7 @@ private:
     }
 
     std::string_view text_;
+    std::int64_t reference_year_;
     bool at_line_start_{true};
     std::size_t position_{};
     std::size_t line_{1};
@@ -423,8 +426,9 @@ private:
 
 }  // namespace
 
-LexResult tokenize(const std::string_view source) {
-    Lexer lexer(source);
+LexResult tokenize(const std::string_view source,
+                   const std::int64_t reference_year) {
+    Lexer lexer(source, reference_year);
     return lexer.run();
 }
 

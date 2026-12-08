@@ -41,7 +41,11 @@ without the controlled evidence defined by the test strategy.
 
 CTest dispatch, stable names, labels, and failure output exist. GitHub Actions
 retains JUnit results, runner and dependency context, CTest failure output, and
-SHA-256 identities for Debug binaries and symbols per architecture. Evidence
-schema validation and milestone closeout retention remain. GitHub Actions
+SHA-256 identities for Debug binaries and symbols per architecture. Successful Windows
+Debug jobs now validate the v1 bundle with `scripts/check_test_evidence.py`:
+context and manifest must identify the same source and target, the test report
+must contain results with no failures, and collected file sizes and hashes
+must match the binaries. The checker has portable fixture tests; the first
+Windows CI run with it and milestone closeout retention still remain. GitHub Actions
 [run 33142252890](https://github.com/Thewafflication/wfc/actions/runs/33142252890)
 verified the complete retained-evidence path for x86, x64, and native ARM64.

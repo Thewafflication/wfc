@@ -3,6 +3,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "ast.hpp"
@@ -23,7 +24,10 @@ struct LowerOptions final {
     std::set<std::string> host_globals;
     // The names of the controls of each form (lower case).
     std::map<std::string, std::set<std::string>> form_controls;
-    bool has_forms{};  // the program ends by running the forms
+    // Lookup for built-in form member names, supplied by the host.
+    bool (*has_form_member)(std::string_view){};
+    bool trace_calls{};  // emit runtime trace instructions
+    bool has_forms{};    // the program ends by running the forms
     // Lines (1-based, inclusive) of the modules with `Option Compare Text`.
     std::vector<std::pair<std::size_t, std::size_t>> text_compare_lines;
     // ... and of those with `Option Explicit`.

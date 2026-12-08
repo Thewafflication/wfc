@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.28)
+project(WfcWarningFixture LANGUAGES CXX)
+
+include("${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/WfcWarnings.cmake")
+add_library(warning_fixture STATIC warning_fixture.cpp)
+target_compile_features(warning_fixture PRIVATE cxx_std_20)
+wfc_enable_strict_warnings(warning_fixture)
+if(FIXTURE_KIND STREQUAL "deprecated")
+  target_compile_definitions(warning_fixture PRIVATE WFC_TEST_DEPRECATION)
+endif()

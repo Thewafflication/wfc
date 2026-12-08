@@ -40,5 +40,12 @@ shall not silently become a cross-version or cross-platform guarantee.
 
 ## Implementation Record
 
-Not implemented. The installed reference environment and static discovery
-evidence are recorded; executable probe dispatch remains to be created.
+Partially implemented. `scripts/run_vb6_probe.py` records the provenance of
+new Windows IDE captures. `scripts/vb6_probe_record.py` validates the record and
+exact output bytes, and the existing CMake driver compares WFC with a selected
+reference file. See the [capture and comparison procedure](../../planning/reference-environment.md#capture-and-verify-a-fresh-ide-probe).
+
+The Linux-portable tests cover the record and runner integration with a
+simulated IDE run. A fresh real VB6 capture and WFC comparison are still
+required. Existing reference sets have not been retrospectively attributed;
+probes using the compiled `/make` path still need equivalent capture support.

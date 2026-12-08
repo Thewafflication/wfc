@@ -356,11 +356,43 @@ if(WIN32 AND WFC_BUILD_WIN2000)
 endif()
 
 if(BUILD_TESTING AND WFC_BUILD_TESTS)
+  if(MSVC AND NOT WFC_WINELIB)
+    set(wfc_warning_generator_args -G "${CMAKE_GENERATOR}")
+    if(CMAKE_GENERATOR_PLATFORM)
+      list(APPEND wfc_warning_generator_args -A "${CMAKE_GENERATOR_PLATFORM}")
+    endif()
+    if(CMAKE_GENERATOR_TOOLSET)
+      list(APPEND wfc_warning_generator_args -T "${CMAKE_GENERATOR_TOOLSET}")
+    endif()
+    add_test(
+      NAME TC-MP0010-strict-warning-policy
+      COMMAND
+        "${CMAKE_COMMAND}" ${wfc_warning_generator_args} -S
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/engineering/warning-policy" -B
+        "${CMAKE_CURRENT_BINARY_DIR}/warning-policy/$<CONFIG>"
+    )
+    set_tests_properties(
+      TC-MP0010-strict-warning-policy
+      PROPERTIES LABELS "integration;mp-0010;toolchain" TIMEOUT 120
+    )
+  endif()
+
   add_executable(wfc_frontend_tests tests/evaluator_tests.cpp)
   target_compile_features(wfc_frontend_tests PRIVATE cxx_std_20)
   target_link_libraries(wfc_frontend_tests PRIVATE wfc_frontend)
   wfc_enable_strict_warnings(wfc_frontend_tests)
   wsp_enable_hardening(wfc_frontend_tests)
+
+  add_executable(wfc_frontend_boundary_tests tests/engineering/frontend.cpp)
+  target_compile_features(wfc_frontend_boundary_tests PRIVATE cxx_std_20)
+  target_link_libraries(wfc_frontend_boundary_tests PRIVATE wfc_frontend)
+  wfc_enable_strict_warnings(wfc_frontend_boundary_tests)
+  wsp_enable_hardening(wfc_frontend_boundary_tests)
+  add_test(NAME TC-MP0010-frontend-boundary COMMAND wfc_frontend_boundary_tests)
+  set_tests_properties(
+    TC-MP0010-frontend-boundary
+    PROPERTIES LABELS "unit;mp-0010;compiler"
+  )
 
   # WSP-SEC-0016: inspect the final images, not the compiler options.
   find_program(WFC_PWSH pwsh REQUIRED)

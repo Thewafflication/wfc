@@ -3,7 +3,8 @@
 The probes of evidence/reference write a text file next to the project. This
 script opens the project in Visual Basic 6, presses Start With Full Compile
 (Ctrl+F5), waits until the program has ended and the file is complete, closes
-the IDE without saving, and leaves the file where the project wrote it. It uses
+the IDE without saving, and records the output and its provenance next to each
+other. It uses
 only the Python standard library (ctypes) and the Windows API.
 
 The IDE needs the desktop: it must be unlocked, and the script takes the
@@ -12,6 +13,8 @@ foreground for the minute or so that a probe runs. Do not type meanwhile.
 Usage:
     python scripts/run_vb6_probe.py <project.vbp> <output-file> [--timeout 300]
                                     [--vb6 <path to VB6.EXE>]
+                                    [--runtime <path to msvbvm60.dll>]
+                                    [--component <path to x86 DLL/OCX> ...]
 
 Example (generate the project first with scripts/New-SelectCaseProbe.ps1):
     python scripts/run_vb6_probe.py
@@ -26,9 +29,13 @@ import subprocess
 import sys
 import time
 from ctypes import wintypes
+from pathlib import Path
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+from vb6_probe_record import inputs, record_path, write_record
+
+if sys.platform == "win32":
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 DEFAULT_VB6 = r"C:\Program Files (x86)\Microsoft Visual Studio\VB98\VB6.EXE"
 
@@ -40,8 +47,9 @@ VK_F5 = 0x74
 VK_MENU = 0x12
 SW_RESTORE = 9
 
-EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND,
-                                     wintypes.LPARAM)
+if sys.platform == "win32":
+    EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND,
+                                        wintypes.LPARAM)
 
 
 def window_text(hwnd):
@@ -211,16 +219,56 @@ def run(project, output, timeout, vb6):
         print("dialog:", line)
 
 
+def capture(project, output, timeout, vb6, runtime, components):
+    project, vb6, runtime, *components = (
+        path.resolve(strict=True)
+        for path in (project, vb6, runtime, *components)
+    )
+    protected = [project, vb6, runtime, *components]
+    sidecar = record_path(output)
+    for destination in (output, sidecar):
+        if any(destination.resolve() == path.resolve() for path in protected):
+            raise ValueError("an output path would overwrite a probe input")
+        if destination.exists() and any(
+            destination.samefile(path) for path in protected
+        ):
+            raise ValueError("an output file aliases a probe input")
+    environment = inputs(project, vb6, runtime, components)
+    # A failed rerun must not leave a previous capture's provenance in place.
+    sidecar.unlink(missing_ok=True)
+    run(str(project), str(output), timeout, str(vb6))
+    if environment != inputs(project, vb6, runtime, components):
+        raise ValueError("probe inputs or settings changed during the run")
+    print(f"provenance: {write_record(output, environment)}")
+
+
+def default_runtime():
+    windows = Path(os.environ["SystemRoot"])
+    wow64 = windows / "SysWOW64"
+    return (wow64 if wow64.is_dir() else windows / "System32") / "msvbvm60.dll"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("project", help="the .vbp to run")
     parser.add_argument("output", help="the file the project writes")
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--vb6", default=DEFAULT_VB6)
+    parser.add_argument(
+        "--runtime", type=Path, help="the reference x86 msvbvm60.dll"
+    )
+    parser.add_argument("--component", type=Path, action="append", default=[],
+                        help="another x86 reference binary; may be repeated")
     arguments = parser.parse_args()
     if sys.platform != "win32":
         raise SystemExit("Windows only")
-    run(arguments.project, arguments.output, arguments.timeout, arguments.vb6)
+    try:
+        capture(Path(arguments.project), Path(arguments.output),
+                arguments.timeout,
+                Path(arguments.vb6), arguments.runtime or default_runtime(),
+                arguments.component)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"probe provenance: {exc}\n")
 
 
 if __name__ == "__main__":

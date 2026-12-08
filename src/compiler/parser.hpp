@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <set>
 #include <string>
 #include <string_view>
@@ -17,7 +18,10 @@ struct ParseOptions final {
     std::set<std::string> type_names;    // lower-case names of the Types
     std::set<std::string> module_names;  // lower-case names of the modules
     std::string name;                    // the module or class name
-    std::string display_name;            // the name as written
+    std::string display_name;
+    // Compilation supplies the local year for date literals without a year.
+    // A standalone parse uses a deterministic reference year.
+    std::int64_t reference_year{2000};  // the name as written
 };
 
 // Parses one module. On a syntax error, or on a construct the compiler does

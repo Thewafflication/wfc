@@ -3,6 +3,7 @@
 // out of src/evaluator.cpp; see src/interpreter/README.md.
 
 #include "interpreter.hpp"
+#include "vb_local_date.hpp"
 
 #include "../ui/control_tables.hpp"
 
@@ -233,7 +234,7 @@ bool Interpreter::coerce_numeric_value(Value& value,
         // A String is read as a date first and as a number of days
         // otherwise; a day outside the years 100 to 9999 overflows.
         if (const auto* text = std::get_if<std::string>(&value)) {
-            if (const auto parsed = parse_date_text(*text)) {
+            if (const auto parsed = parse_local_date_text(*text)) {
                 value = DateValue{*parsed};
             } else {
                 const auto number = parse_numeric_string(*text);
@@ -1298,8 +1299,8 @@ std::optional<Value> Interpreter::parse_primary_base() {
             set_error("WFC0006", "unterminated Date literal", literal_offset);
             return std::nullopt;
         }
-        const auto parsed =
-            parse_date_text(source_.substr(text_start, offset_ - text_start));
+        const auto parsed = parse_local_date_text(
+            source_.substr(text_start, offset_ - text_start));
         advance();
         if (!parsed.has_value()) {
             set_error("WFC0006", "invalid Date literal", literal_offset);

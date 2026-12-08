@@ -4,6 +4,8 @@ Runs the WFC canonical lint stage.
 .DESCRIPTION
 Checks the complete owned source and configuration scope recorded in
 planning/commit-checks.md:
+- approved WSP and WCRT gitlink pins (REQ-0132);
+- semantic core dependency directions (REQ-0135);
 - WSP physical style (80 columns, UTF-8, whitespace, final newline);
 - clang-format check mode for C++ (WSP-LANG-0002);
 - gersemi check mode for CMake (WSP-LANG-0010);
@@ -24,7 +26,13 @@ Import-Module (Join-Path $PSScriptRoot 'WfcChecks.psm1') -Force
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-    Write-Stage '[lint] WSP physical source style' -Reset
+    Write-Stage '[lint] controlled WSP and WCRT pins' -Reset
+    Invoke-CheckedCommand python @('scripts/check_dependency_pins.py')
+
+    Write-Stage '[lint] compiler front-end boundaries'
+    Invoke-CheckedCommand python @('scripts/check_frontend_boundaries.py')
+
+    Write-Stage '[lint] WSP physical source style'
     # tests/vb6games holds other authors' programs, kept byte for byte (they
     # are a Git submodule and not subject to this style), so it is left out.
     $testDirectories = @(Get-ChildItem -Directory tests |

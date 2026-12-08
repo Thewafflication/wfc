@@ -1,7 +1,6 @@
 #include "lower.hpp"
 
 #include "../interpreter/vb_text.hpp"
-#include "../ui/control_tables.hpp"
 
 #include "library.hpp"
 
@@ -430,20 +429,13 @@ public:
     Lowerer(const Module& module, std::vector<const Module*> class_modules,
             const LowerOptions& options)
         : module_(module),
-          class_modules_(std::move(class_modules)),
-          options_(options) {}
+          options_(options),
+          class_modules_(std::move(class_modules)) {}
 
     // Where the code being lowered is, for an error message.
     [[nodiscard]] std::string where() const { return context(); }
 
     ir::Program run() {
-        {
-            char* trace = nullptr;
-            std::size_t size = 0;
-            trace_calls_ = _dupenv_s(&trace, &size, "WFC_TRACE_CALLS") == 0 &&
-                           trace != nullptr;
-            std::free(trace);
-        }
         register_externals();
         register_classes();
         mark_interfaces();
@@ -1467,7 +1459,7 @@ private:
         builder.set_error_label(end_label_);
         error_label_ = end_label_;
         entry_index_ = builder.position();
-        if (trace_calls_) {
+        if (options_.trace_calls) {
             program_.strings.push_back(
                 (cls >= 0 ? classes_[static_cast<std::size_t>(cls)].name + "."
                           : std::string{}) +
@@ -5520,8 +5512,7 @@ private:
         if (name == "ambient") {
             return true;  // a UserControl's environment
         }
-        static const ui::ControlClass* form = ui::find_control_class("Form");
-        return form != nullptr && ui::find_member(*form, name, '*') != nullptr;
+        return options_.has_form_member && options_.has_form_member(name);
     }
 
     // Whether the name is a control of the form: it hides a function of the
@@ -7836,7 +7827,6 @@ private:
     }
 
     const Module& module_;
-    bool trace_calls_{};
     std::map<std::string, DeclareDecl> externals_;
     LowerOptions options_;
     std::vector<const Module*> class_modules_;

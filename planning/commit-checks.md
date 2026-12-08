@@ -64,6 +64,7 @@ documentation-only commits (`always_run`, `pass_filenames: false`,
 
 | WSP requirement | Check | Configuration | Notes |
 | --- | --- | --- | --- |
+| `REQ-0132` | `scripts/check_dependency_pins.py` in lint | Staged `.gitmodules`, WSP adoption record and WCRT ADR | Rejects missing or mismatched root gitlinks without initializing submodules |
 | `WSP-STYLE-0001`–`0003`, `0007` | `wsp/tools/Test-SourceStyle.ps1` in lint | Scope list in `scripts/Invoke-Lint.ps1` | Missing inputs and an empty scan fail |
 | `WSP-STYLE-0004`, `WSP-LANG-0002` | `clang-format --dry-run --Werror` in lint | `.clang-format` | All `.cpp`/`.hpp` under `src`, `include`, `tests` |
 | `WSP-LANG-0010` | `gersemi --check --warnings-as-errors` in lint | `.gersemirc` | Unknown CMake commands are findings |

@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** MP-0001 dependency and process baseline objective
 
@@ -23,8 +23,10 @@ identity or adoption decisions depend on an unrecorded local checkout.
 **Method:** Inspection and test
 
 Compare `.gitmodules`, both gitlinks, the WSP adoption record, and the WCRT ADR.
-An automated dependency check shall resolve each gitlink and require the exact
-approved commit before MP-0001 closes.
+Run `python scripts/check_dependency_pins.py` to compare both staged
+gitlinks with the staged approval records. The same check runs during lint.
+Run `python -B -m unittest discover -s tests/engineering` for positive and
+negative cases against temporary Git indexes.
 
 ## Relationships
 
@@ -40,5 +42,6 @@ record update; floating branches are not permitted for a controlled baseline.
 ## Implementation Record
 
 WSP 1.4.0 (upgraded from 1.1.0 on 2026-10-09) and WCRT 1.1.1 are pinned and
-documented. Automated agreement
-checking remains to be implemented.
+documented. The lint check rejects missing, malformed or mismatched pins
+without needing a submodule checkout. A pin upgrade must stage the record
+and its gitlink together.

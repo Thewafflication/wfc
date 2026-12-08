@@ -29,9 +29,11 @@ subproject and should not be silently reconfigured by WFC.
 
 ## Decision
 
-WFC pins WCRT release 1.1.1 at commit
-`27b42dea18d27092df26cd0baed2c8c6f6939da4` in the root `wcrt/`
-submodule. Production integration shall consume the matching WCRT release/WPM
+WFC pins WCRT release 1.1.1 in the root `wcrt/` submodule.
+
+**Pinned commit:** `27b42dea18d27092df26cd0baed2c8c6f6939da4`
+
+Production integration shall consume the matching WCRT release/WPM
 artifacts through an explicit `WCRT_ROOT` or installed `WCRT_HOME`, selecting
 the target-specific include and library paths. WFC shall not modify WCRT sources
 or build them implicitly as part of ordinary CMake configuration.

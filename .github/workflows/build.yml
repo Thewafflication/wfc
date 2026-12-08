@@ -43,6 +43,10 @@ jobs:
         shell: pwsh
         run: ./scripts/Invoke-Lint.ps1
 
+      - name: Check engineering verification fixtures
+        shell: pwsh
+        run: python -B -m unittest discover -s tests/engineering
+
   shared-libraries:
     name: Control libraries as DLLs ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
@@ -212,6 +216,19 @@ jobs:
             artifacts = $artifacts
           } | ConvertTo-Json -Depth 4 |
             Set-Content "$directory/artifacts.json" -Encoding utf8NoBOM
+
+      - name: Set up Python for evidence validation
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Validate successful Debug evidence
+        shell: pwsh
+        run: >
+          python scripts/check_test_evidence.py
+          'out/test-results/${{ matrix.arch }}'
+          'out/build/${{ matrix.preset }}/Debug'
+          '${{ github.sha }}' '${{ matrix.arch }}'
 
       - name: Upload Debug evidence
         if: always()

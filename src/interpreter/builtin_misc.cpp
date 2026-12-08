@@ -7,6 +7,7 @@
 #include "interpreter.hpp"
 #include "pds_screen.hpp"
 #include "pictures.hpp"
+#include "vb_local_date.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -1248,7 +1249,7 @@ std::optional<Value> Interpreter::evaluate_misc_function(
             return std::nullopt;
         }
         if (const auto* text = std::get_if<std::string>(&arguments[0])) {
-            if (const auto parsed = parse_date_text(*text)) {
+            if (const auto parsed = parse_local_date_text(*text)) {
                 return Value{DateValue{*parsed}};
             }
             return bad_type();
@@ -1826,7 +1827,7 @@ std::optional<Value> Interpreter::evaluate_date_function(
         if (const auto* t = std::get_if<std::string>(&v)) {
             // A String is read as a date first ("1.5" is five past one);
             // one that is only a number is that number of days.
-            if (const auto parsed = parse_date_text(*t)) {
+            if (const auto parsed = parse_local_date_text(*t)) {
                 return parsed;
             }
             const auto number = parse_numeric_string(*t);
@@ -2048,9 +2049,10 @@ std::optional<Value> Interpreter::evaluate_date_function(
             return std::nullopt;
         }
         const auto& v = arguments[0];
-        return Value{std::holds_alternative<DateValue>(v) ||
-                     (std::holds_alternative<std::string>(v) &&
-                      parse_date_text(std::get<std::string>(v)).has_value())};
+        return Value{
+            std::holds_alternative<DateValue>(v) ||
+            (std::holds_alternative<std::string>(v) &&
+             parse_local_date_text(std::get<std::string>(v)).has_value())};
     }
     if (name == "monthname") {
         if (!arity(1, 2)) {

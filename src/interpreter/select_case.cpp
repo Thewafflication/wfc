@@ -19,6 +19,7 @@
 
 #include "interpreter.hpp"
 #include "operand.hpp"
+#include "vb_local_date.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -119,7 +120,7 @@ using namespace operands;
         case Kind::empty:
             return 0.0;
         case Kind::string: {
-            if (const auto parsed = parse_date_text(operand.text)) {
+            if (const auto parsed = parse_local_date_text(operand.text)) {
                 return *parsed;
             }
             if (const auto parsed = number_of_text(operand.text)) {

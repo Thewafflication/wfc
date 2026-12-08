@@ -5,7 +5,6 @@
 #ifndef WFC_INTERPRETER_VB_DATE_HPP
 #define WFC_INTERPRETER_VB_DATE_HPP
 
-#include <ctime>
 #include <vector>
 
 #include "vb_value.hpp"
@@ -171,7 +170,7 @@ struct DateParts {
 //  - A time may come before or after the date, blanks between them.
 // Returns the serial, or nullopt when the text is none of these.
 [[nodiscard]] inline std::optional<double> parse_date_text(
-    const std::string_view text) {
+    const std::string_view text, const std::int64_t reference_year) {
     struct Token {
         char kind;  // 'n' number, 'w' word, 'p' punctuation, 's' blanks
         std::int64_t number;
@@ -407,14 +406,6 @@ struct DateParts {
         return std::nullopt;  // nothing after the last "/", "-" or ","
     }
 
-    const std::time_t now = std::time(nullptr);
-    std::tm local{};
-#ifdef _WIN32
-    localtime_s(&local, &now);
-#else
-    localtime_r(&now, &local);
-#endif
-    const std::int64_t this_year = local.tm_year + 1900;
     const auto full_year = [](const std::int64_t year) {
         return year < 100 ? year + (year < 50 ? 2000 : 1900) : year;
     };
@@ -443,7 +434,7 @@ struct DateParts {
             take(full_year(second_number), named_month, first);
             take(full_year(first), named_month, second_number);
         } else if (numbers.size() == 1U) {
-            take(this_year, named_month, numbers[0].first);
+            take(reference_year, named_month, numbers[0].first);
             take(full_year(numbers[0].first), named_month, 1);
         }
     } else if (numbers.size() == 3U) {
@@ -461,7 +452,7 @@ struct DateParts {
         } else if (numbers[1].second >= 3U) {
             take(full_year(b), a, 1);  // "1/2000", "1,000"
         } else {
-            take(this_year, a, b);
+            take(reference_year, a, b);
             take(full_year(b), a, 1);  // "1/32"
         }
     }

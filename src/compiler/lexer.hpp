@@ -49,6 +49,7 @@ struct LexResult final {
     std::size_t error_column{};
 };
 
-[[nodiscard]] LexResult tokenize(std::string_view source);
+[[nodiscard]] LexResult tokenize(std::string_view source,
+                                 std::int64_t reference_year);
 
 }  // namespace wfc::compiler

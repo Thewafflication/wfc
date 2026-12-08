@@ -1,0 +1,49 @@
+# MP-0010 Readiness Review
+
+**Status:** Open; not a release or candidate nomination
+**Reviewed:** 2026-12-07
+**Baseline observed:** WFC master `17bade9`; Gauge32 gitlink `ec2ed57`
+
+This review distinguishes published results from unlanded changes. See the
+[milestone plan](MP-0010-compatibility-closure.md) and
+[requirement triage](MP-0010-requirement-triage.md) for acceptance criteria.
+
+## Release blocker
+
+[Release ARM64](https://github.com/Thewafflication/wfc/actions/runs/47555403995/job/145784386979)
+failed `wfc-gauge32-TC-0002-gauge-automation` at the rejected-range assertion:
+one of 784 tests failed. That assertion covers the error code, clamping,
+event count, and a rejected minimum change; the log does not identify which
+condition failed. A separate Gauge32 test patch identifies the first failure
+without changing any expected behavior. GitHub did not authorize the remote
+rerun. On an authorized ARM64 job, run the instrumented test before changing
+the implementation or declaring the existing failure intermittent.
+
+The [Linux x64 Winelib job](https://github.com/Thewafflication/wfc/actions/runs/47555403995/job/145784387153)
+built and ran its smoke test on the baseline. It did not verify the proposed
+changes or the Windows x64 commit gate.
+
+## Work packages still open
+
+| Package | What remains |
+| --- | --- |
+| WP-6 | Close OLE drag and drop, control persistence, UserControl and extender events, and the listed Common Controls regressions with Windows/reference tests. |
+| WP-7 | Implement and verify the windowless accessibility properties, then retain the manual screen-reader result. |
+| WP-8 | Land the dependency-pin check and validate the strict-warning fixture, evidence checker and compiler boundary test on Windows. Run the new VB6 IDE provenance capture on Windows and compare a fresh result; close historical and compiled-probe provenance gaps and add ADODB requirements. Decide the Winelib warning-policy variance or bring it into policy. |
+| WP-9 | Verify COM client input, library edge cases, and a clean Windows install and uninstall. |
+| WP-10 | Fix or explicitly disposition the probe differences. WP-3 probe notes are evidence, not a blanket approval for the remaining differences. |
+| WP-11 | Complete the compatibility, deployment, and migration documentation; record maintainer approval of the 1.0 profile and variances. |
+| WP-12 | Resolve the ARM64 failure, run the full matrix and required local suites, retain releasable evidence, reproduce the candidate twice with equal hashes, then nominate the exact commit. |
+
+## Verification of the unlanded WFC patch
+
+- Both staged dependency pins agree with the approved records.
+- Twenty-nine portable Python tests passed, including evidence rejection for
+  mismatched commits, missing compiler identity, changed binaries, and bad
+  test results.
+- The IDE provenance runner and validator were exercised with simulated captures; no actual VB6 execution was available.
+- The portable compiler harness checked year, form metadata and tracing.
+- The clean GCC warning control built; the deprecated fixture produced the
+  expected warning-as-error diagnostic.
+- No Windows x64 gate, ARM64 diagnostic run, release nomination, or publish
+  was performed for these changes.

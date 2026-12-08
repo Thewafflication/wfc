@@ -41,4 +41,9 @@ required compatibility boundary.
 ## Implementation Record
 
 The target-scoped policy is active and current MP-0001 targets compile cleanly.
-The negative policy fixture remains to be added.
+`TC-MP0010-strict-warning-policy` configures a clean control and a
+deprecated-call fixture with the same production warning helper. It requires
+the first to build and the second to fail on the intended diagnostic.
+The portable fixture passed with GCC; the Windows CTest gate is still pending.
+Winelib currently emits the warning set without promoting it to errors, so
+this fixture does not certify the Winelib policy.

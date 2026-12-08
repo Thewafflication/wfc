@@ -294,14 +294,14 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0127` | Menu hierarchy and command behavior | A | menus, popup menus, accelerators; `WindowList` since WP-4 (`TC-MP0004-win32-host`) | - | - |
 | `REQ-0129` | Intrinsic OLE container behavior | C | container shell: property storage only | no OLE object creation, linking, insert/paste-special dialogs or in-place activation (`OleCreate*` absent) | L |
 | `REQ-0131` | Common intrinsic-control data binding | A* | generic binding for class sources (corpus 171); DAO/Jet excluded; `control-probe-5` | listed in `control-probe-5` | - |
-| `REQ-0132` | Controlled WSP and WCRT dependencies | B | WSP 1.4.0 and WCRT 1.1.1 pinned and documented | automated check that the recorded baseline and the gitlink agree | XS |
+| `REQ-0132` | Controlled WSP and WCRT dependencies | B | `check_dependency_pins.py` compares the approved WSP and WCRT commits with the staged root gitlinks in lint | Implemented (WP-8); positive and negative Git index tests | - |
 | `REQ-0133` | Reproducible native build matrix | A | `CMakePresets.json` x86/x64/ARM64; GitHub Actions builds every preset from a clean checkout | - | - |
-| `REQ-0134` | Strict compile policy | B | `/W4 /WX /permissive-` policy active on every target | the negative policy fixture (a target that must fail) | XS |
-| `REQ-0135` | Component and dependency boundaries | B | component model in `architecture/README.md` | automated dependency-direction check (parser/IR free of Win32/COM/UI) | S |
+| `REQ-0134` | Strict compile policy | B | Negative fixture registered in Windows CTest; portable GCC check passed | Windows CTest verification; Winelib warning-policy disposition | XS |
+| `REQ-0135` | Component and dependency boundaries | B | Semantic boundary guard and injected year, form lookup, and trace flag | Verify the integration in Windows CTest | S |
 | `REQ-0136` | Minimal source-to-result vertical slice | A | `wfc --eval`; the two named CTest tests | - | - |
-| `REQ-0137` | Repeatable test and evidence dispatch | B | CTest names and labels; CI keeps JUnit, context and SHA-256 identities | evidence schema check and retention of the release-candidate evidence (WP-8) | S |
+| `REQ-0137` | Repeatable test and evidence dispatch | B | Debug evidence validator and portable fixture tests added | Observe validator on Windows CI and retain release-candidate evidence | S |
 | `REQ-0138` | WCRT-linked target proof | C | WCRT is linked only by the opt-in Windows 2000 runtime (`wfcw2k.exe`) | no WCRT consumer for x64/ARM64; goes with the Windows 2000 deferment | S |
-| `REQ-0139` | VB6 reference-probe harness | B | probe generators `scripts/New-*Probe.ps1`; 13 reference sets in `evidence/reference/`; `TC-MP0002-*-probe-*` compare WFC with them | machine-readable environment identity per reference set; one documented harness entry point | XS |
+| `REQ-0139` | VB6 reference-probe harness | B | probe generators `scripts/New-*Probe.ps1`; 13 reference sets in `evidence/reference/`; `TC-MP0002-*-probe-*` compare WFC with them | IDE capture and validation available locally; real Windows comparison, prior-set provenance and compiled-probe capture pending | XS |
 | `REQ-0140` | Core expression execution subset | A | precedence parser and typed evaluator; unit and CLI tests | - | - |
 | `REQ-0141` | Module statement and variable subset | A | module statements, variables; unit and CLI tests | - | - |
 | `REQ-0306` | Implicit loop variables and default-property assignment | A | corpus `197-implicit-loop-variables`, `198-default-property-assignment` | - | - |

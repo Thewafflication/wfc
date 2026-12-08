@@ -42,5 +42,11 @@ accepted ADR describing why interface injection cannot preserve the behavior.
 ## Implementation Record
 
 The initial component model, ownership rules, target matrix, and open decisions
-are recorded in `architecture/README.md`. Automated enforcement is pending the
-creation of the corresponding targets.
+are recorded in `architecture/README.md`. The semantic
+core receives the date-literal reference year, built-in form metadata lookup,
+and tracing flag through its callers. Lint runs
+`scripts/check_frontend_boundaries.py` against the lexer, parser, lowerer,
+IR, and shared semantic headers. It checks known source dependencies and
+direct platform-use patterns, not arbitrary effects in compiled objects.
+`TC-MP0010-frontend-boundary` exercises the injected inputs. The portable
+checks passed; verification in the Windows CTest gate is pending.

@@ -64,6 +64,16 @@ Dependencies point from product shells toward semantic cores and abstract
 runtime interfaces. Parser, binder, and IR code shall not call Win32, COM, UI,
 filesystem, process, registry, environment, or wall-clock APIs directly.
 
+The compiler entry point supplies the calendar year for a VB date literal
+with no year, the built-in form member lookup, and the trace flag. The lexer
+and binder receive those inputs without reading the clock or environment or
+including UI headers. The shared date parser accepts an explicit year; the
+interpreter supplies the runtime year through its own boundary.
+
+The lint check in `scripts/check_frontend_boundaries.py` constrains the
+semantic files and their shared source-header dependencies. Its platform-use
+patterns are a regression guard, not a whole-program static analysis.
+
 ## State and Ownership
 
 - A compilation owns source buffers, syntax, symbols, diagnostics, and semantic

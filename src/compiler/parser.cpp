@@ -2770,7 +2770,7 @@ private:
 ParseResult parse_module(const std::string_view source,
                          const ParseOptions& options) {
     ParseResult result;
-    auto lexed = tokenize(source);
+    auto lexed = tokenize(source, options.reference_year);
     if (!lexed.error.empty()) {
         result.error = lexed.error;
         result.error_at = Position{lexed.error_line, lexed.error_column};
