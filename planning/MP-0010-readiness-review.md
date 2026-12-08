@@ -23,6 +23,20 @@ The [Linux x64 Winelib job](https://github.com/Thewafflication/wfc/actions/runs/
 built and ran its smoke test on the baseline. It did not verify the proposed
 changes or the Windows x64 commit gate.
 
+### Windows and ARM64 follow-up
+
+The Windows x64 full suite passed **790/790** on WFC `ce502a7`, including
+the reference comparisons and submodule tests. The
+[Release ARM64 job](https://github.com/Thewafflication/wfc/actions/runs/47971090581/job/147157085476)
+still failed one of 786 tests. The Gauge32 diagnostic identified the exact
+mismatch: assigning `Value = -1` returned success (`0x0`) instead of VB error
+380 (`0x800a017c`). Debug ARM64 and the other build/test jobs passed.
+
+Gauge32 `de2b25d` adapts the signed 32-bit range comparison from the
+existing fix branch and exercises both rejected bounds without a spurious
+`Change` event. The standalone Windows x64 gate passed. The Release ARM64
+test must pass against the updated WFC gitlink before closing this blocker.
+
 ## Work packages still open
 
 | Package | What remains |
