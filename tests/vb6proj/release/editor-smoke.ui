@@ -1,0 +1,7 @@
+get frmEditor.mnuSave enabled
+answer open @WORK@/Sample.vbp
+ui frmEditor.barTools button open
+get frmEditor.lstFiles listcount
+get frmEditor.mnuSave enabled
+get frmEditor.mnuRun enabled
+close frmEditor

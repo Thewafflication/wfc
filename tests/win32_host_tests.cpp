@@ -202,6 +202,20 @@ int main() {
     }
 
     {
+        const WindowId pane = host.create_window("PictureBox", form);
+        const WindowId toolbar = host.create_window("Toolbar", pane);
+        SendMessageW(host.handle_of(pane), WM_COMMAND, MAKEWPARAM(2, 0),
+                     reinterpret_cast<LPARAM>(host.handle_of(toolbar)));
+        expect(wait_for(host, "ComctlInput", event) &&
+                   event.window == toolbar &&
+                   std::get<std::string>(event.arguments[0]) == "button" &&
+                   std::get<std::string>(event.arguments[1]) == "2",
+               "a toolbar dispatches button commands inside a PictureBox");
+        host.destroy_window(toolbar);
+        host.destroy_window(pane);
+    }
+
+    {
         // MaskColor (REQ-0120): with a mask color, the bitmap's pixels of
         // that color show the button's background. A 2x1 24-bit bitmap:
         // red, then blue.

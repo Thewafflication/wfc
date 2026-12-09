@@ -182,7 +182,7 @@ rest) and checks a project's binary records (ADR-0014).
 
 [WFC Editor](tools/vb6proj/WFC-Editor.md) is a standalone VB6 project built
 by WFC. It opens projects, edits source and form layouts, and launches the
-WFC compiler and debugger.
+WFC compiler and debugger. Windows packages install it as `wfceditor.exe`.
 
 A mistake in an option names it and suggests the nearest one (`unknown option
 '--natve' (did you mean '--native'?)`); a missing file says so; the exit codes

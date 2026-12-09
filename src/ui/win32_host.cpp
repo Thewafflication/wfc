@@ -562,6 +562,19 @@ struct Win32Support {
             reinterpret_cast<std::uintptr_t>(GetPropW(hwnd, kIdProperty)));
     }
 
+    static bool toolbar_command(Win32Host& host, WPARAM wparam, LPARAM lparam) {
+        const WindowId control = id_of(reinterpret_cast<HWND>(lparam));
+        const auto* entry = host.find(control);
+        if (entry == nullptr || entry->kind != "Toolbar") {
+            return false;
+        }
+        host.queue(
+            UiEvent{control,
+                    "ComctlInput",
+                    {std::string{"button"}, std::to_string(LOWORD(wparam))}});
+        return true;
+    }
+
     // WM_PAINT of a form or picture box: the persistent surface is copied
     // to the screen. Drawing invalidates the window without erasing it, so
     // the background message alone would leave the new drawing unshown
@@ -692,11 +705,7 @@ struct Win32Support {
                 if (entry == nullptr) {
                     break;
                 }
-                if (entry->kind == "Toolbar") {
-                    host->queue(UiEvent{control,
-                                        "ComctlInput",
-                                        {std::string{"button"},
-                                         std::to_string(LOWORD(wparam))}});
+                if (toolbar_command(*host, wparam, lparam)) {
                     return 0;
                 }
                 if (entry->kind == "ImageCombo") {
@@ -837,6 +846,10 @@ struct Win32Support {
         }
         if (host != nullptr && message == WM_PAINT) {
             paint(host, hwnd, wparam);
+            return 0;
+        }
+        if (host != nullptr && message == WM_COMMAND && lparam != 0 &&
+            toolbar_command(*host, wparam, lparam)) {
             return 0;
         }
         if (host != nullptr &&

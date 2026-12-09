@@ -33,6 +33,8 @@ layout placeholders.
 Drag the **Tools**, **Project files**, **Properties**, or **Console**
 header to float that pane. Drag its header back to its dock edge to snap
 it in. Double-click a header to switch between floating and docked.
+The native Tools toolbar groups Open and Save separately from Run, Build,
+and Debug. Its command availability follows the menu bar.
 Closing a floating pane returns its controls to the editor. The console
 records editor activity and follows new messages when the caret is at
 the end. See the [WFC UI source library](wfc-ui/README.md) for reuse.

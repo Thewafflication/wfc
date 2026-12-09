@@ -7,13 +7,13 @@ Two stages (see planning/MP-0008-release-plan.md):
 
   -Collect   Run on each architecture's own machine: copies that
              architecture's Release binaries into out/package-input/<arch>,
-             then builds and tests vb6proj.exe and vb6projw.exe there.
+             then builds the project tools and runs their smoke tests.
 
   (default)  Assembles from out/package-input:
                wfc-<arch>-<version>.zip    for each of -Architectures (x86,
                                            x64, arm64): wfc.exe, wfcl.exe,
-                                           wfcw2k.exe, wfcrt.dll and both
-                                           vb6proj executables in an
+                                           wfcw2k.exe, wfcrt.dll and the
+                                           VB6 project tools in an
                                            <arch> folder, LICENSE, README.MD,
                                            the install scripts; it depends on
                                            the library packages (wfc-vbrun,
@@ -84,7 +84,8 @@ $toolFiles = @(
 
 # What a wfc package carries; the library DLLs come in their own packages.
 $requiredPackageFiles = @(
-    'wfc.exe', 'wfcl.exe', 'wfcrt.dll', 'vb6proj.exe', 'vb6projw.exe'
+    'wfc.exe', 'wfcl.exe', 'wfcrt.dll', 'vb6proj.exe', 'vb6projw.exe',
+    'wfceditor.exe'
 )
 $libraries = 'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck', 'gauge32'
 
@@ -107,7 +108,7 @@ function Invoke-Collect([string]$Architecture) {
     }
 
     $compiler = Join-Path $build 'wfc.exe'
-    foreach ($name in 'vb6proj', 'vb6projw') {
+    foreach ($name in 'vb6proj', 'vb6projw', 'wfceditor') {
         & $compiler build "tools/vb6proj/$name.vbp" --link dynamic `
             -o (Join-Path $target "$name.exe")
         if ($LASTEXITCODE -ne 0) {
@@ -130,6 +131,16 @@ function Invoke-Collect([string]$Architecture) {
         if ($LASTEXITCODE -ne 0) {
             throw "Packaged $($test.Tool) failed on $Architecture."
         }
+    }
+    # Drive the editor from its project so WFC supplies the headless UI host.
+    $scratch = Join-Path $root "out/package-test/$Architecture/editor"
+    & cmake "-DWFC=$compiler" "-DTOOL=$root/tools/vb6proj/vb6proj.vbp" `
+        "-DFORM_PROJECT=$root/tools/vb6proj/wfceditor.vbp" `
+        "-DFIXTURES=$tests/fixtures" "-DCASE=$tests/release/editor-smoke.ui" `
+        "-DEXPECTED=$tests/release/editor-smoke.expected" "-DSCRATCH=$scratch" `
+        -P "$tests/run_vb6proj_case.cmake"
+    if ($LASTEXITCODE -ne 0) {
+        throw "The editor smoke test failed on $Architecture."
     }
 }
 

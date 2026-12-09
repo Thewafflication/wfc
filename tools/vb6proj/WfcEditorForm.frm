@@ -28,7 +28,7 @@ Begin VB.Form frmEditor
       Left            =   120
       Top             =   540
       Width           =   12930
-      Height          =   720
+      Height          =   840
       BorderStyle     =   0
       TabStop         =   0
       Begin VB.PictureBox gripToolbar
@@ -41,46 +41,45 @@ Begin VB.Form frmEditor
          AutoRedraw      =   -1
          TabStop         =   0
       End
-      Begin VB.CommandButton cmdOpen
+      Begin MSComctlLib.Toolbar barTools
          Left            =   0
-         Top             =   345
-         Width           =   960
-         Height          =   330
-         TabIndex        =   2
-         Caption         =   "&Open..."
+         Top             =   315
+         Width           =   12930
+         Height          =   510
+         Style           =   1
+         TextAlignment   =   1
+         Wrappable       =   0
       End
-      Begin VB.CommandButton cmdSave
-         Left            =   1050
-         Top             =   345
-         Width           =   960
-         Height          =   330
-         TabIndex        =   3
-         Caption         =   "&Save"
-      End
-      Begin VB.CommandButton cmdRun
-         Left            =   2100
-         Top             =   345
-         Width           =   840
-         Height          =   330
-         TabIndex        =   4
-         Caption         =   "&Run"
-      End
-      Begin VB.CommandButton cmdBuild
-         Left            =   3030
-         Top             =   345
-         Width           =   960
-         Height          =   330
-         TabIndex        =   5
-         Caption         =   "&Build..."
-      End
-      Begin VB.CommandButton cmdDebug
-         Left            =   4080
-         Top             =   345
-         Width           =   1020
-         Height          =   330
-         TabIndex        =   6
-         Caption         =   "De&bug"
-      End
+   End
+   Begin MSComctlLib.ImageList icoTools
+      Left            =   12540
+      Top             =   7470
+      _Version        =   393216
+      ImageWidth      =   16
+      ImageHeight     =   16
+      BeginProperty Images {2C247F25-8591-11D1-B16A-00C0F0283628}
+         NumListImages   =   5
+         BeginProperty ListImage1 {2C247F27-8591-11D1-B16A-00C0F0283628}
+            Picture         =   "WfcEditorForm.frx":0000
+            Key             =   "open"
+         EndProperty
+         BeginProperty ListImage2 {2C247F27-8591-11D1-B16A-00C0F0283628}
+            Picture         =   "WfcEditorForm.frx":0342
+            Key             =   "save"
+         EndProperty
+         BeginProperty ListImage3 {2C247F27-8591-11D1-B16A-00C0F0283628}
+            Picture         =   "WfcEditorForm.frx":0684
+            Key             =   "run"
+         EndProperty
+         BeginProperty ListImage4 {2C247F27-8591-11D1-B16A-00C0F0283628}
+            Picture         =   "WfcEditorForm.frx":09C6
+            Key             =   "build"
+         EndProperty
+         BeginProperty ListImage5 {2C247F27-8591-11D1-B16A-00C0F0283628}
+            Picture         =   "WfcEditorForm.frx":0D08
+            Key             =   "debug"
+         EndProperty
+      EndProperty
    End
    Begin VB.PictureBox paneFiles
       Left            =   120
@@ -493,12 +492,19 @@ Private Sub Form_Load()
     Set inspectorDock = New WfcDockPane
     Set consoleDock = New WfcDockPane
     Set editorConsole = New WfcConsole
-    toolsDock.Attach Me, paneToolbar, gripToolbar, "Tools", "top", 5400, 1200
+    toolsDock.Attach Me, paneToolbar, gripToolbar, "Tools", "top", 5850, 1320
     filesDock.Attach Me, paneFiles, gripFiles, "Project files", "left", 2700, 5400
     inspectorDock.Attach Me, paneInspector, gripInspector, "Properties", "right", 2800, 6180
     consoleDock.Attach Me, paneConsole, gripConsole, "Console", "bottom", 7200, 3120
     editorConsole.Attach txtConsole
     editorConsole.WriteLine "WFC Editor"
+    Set barTools.ImageList = icoTools
+    barTools.Buttons.Add , "open", "Open...", , "open"
+    barTools.Buttons.Add , "save", "Save", , "save"
+    barTools.Buttons.Add , "separator", , tbrSeparator
+    barTools.Buttons.Add , "run", "Run", , "run"
+    barTools.Buttons.Add , "build", "Build...", , "build"
+    barTools.Buttons.Add , "debug", "Debug", , "debug"
     panesReady = True
     cboParts.AddItem "CommandButton"
     cboParts.AddItem "Label"
@@ -531,8 +537,8 @@ Public Sub ArrangeEditor()
     txtWorkspace.Width = w - txtWorkspace.Left - 150
     workTop = 1050
     If toolsDock.Docked Then
-        toolsDock.DockBounds 120, 540, w - 240, 720
-        workTop = 1785
+        toolsDock.DockBounds 120, 540, w - 240, 840
+        workTop = 1905
     End If
     workBottom = h - 1005
     If consoleDock.Docked Then
@@ -567,6 +573,7 @@ End Sub
 Public Sub SizeDockContents()
     Dim room As Long, width As Long
     If Not panesReady Then Exit Sub
+    barTools.Width = paneToolbar.ScaleWidth
     width = paneFiles.ScaleWidth
     room = paneFiles.ScaleHeight
     If room > 1000 And width > 600 Then
@@ -666,8 +673,8 @@ Private Sub EditorStatus(ByVal text As String)
     If Not editorConsole Is Nothing Then editorConsole.WriteLine text
 End Sub
 
-Private Sub SyncMenus()
-    mnuSave.Enabled = cmdSave.Enabled
+Private Sub SyncCommands()
+    mnuSave.Enabled = Len(activePath) > 0
     mnuUndo.Enabled = cmdUndo.Enabled
     mnuDesign.Enabled = cmdDesign.Enabled
     mnuSource.Enabled = cmdSource.Enabled
@@ -675,17 +682,21 @@ Private Sub SyncMenus()
     mnuSource.Checked = Not designing And Len(activePath) > 0
     mnuAddFile.Enabled = cmdLink.Enabled
     mnuRemoveFile.Enabled = cmdUnlink.Enabled
-    mnuRun.Enabled = cmdRun.Enabled
-    mnuBuild.Enabled = cmdBuild.Enabled
-    mnuDebug.Enabled = cmdDebug.Enabled
+    mnuRun.Enabled = Len(runTarget) > 0
+    mnuBuild.Enabled = mnuRun.Enabled
+    mnuDebug.Enabled = mnuRun.Enabled
+    barTools.Buttons("save").Enabled = mnuSave.Enabled
+    barTools.Buttons("run").Enabled = mnuRun.Enabled
+    barTools.Buttons("build").Enabled = mnuBuild.Enabled
+    barTools.Buttons("debug").Enabled = mnuDebug.Enabled
 End Sub
 
 Private Sub mnuOpen_Click()
-    cmdOpen_Click
+    OpenFromDialog
 End Sub
 
 Private Sub mnuSave_Click()
-    cmdSave_Click
+    SaveActiveFile
 End Sub
 
 Private Sub mnuExit_Click()
@@ -713,15 +724,25 @@ Private Sub mnuRemoveFile_Click()
 End Sub
 
 Private Sub mnuRun_Click()
-    cmdRun_Click
+    RunProject
 End Sub
 
 Private Sub mnuBuild_Click()
-    cmdBuild_Click
+    BuildProject
 End Sub
 
 Private Sub mnuDebug_Click()
-    cmdDebug_Click
+    DebugProject
+End Sub
+
+Private Sub barTools_ButtonClick(ByVal Button As MSComctlLib.Button)
+    Select Case Button.Key
+    Case "open": OpenFromDialog
+    Case "save": SaveActiveFile
+    Case "run": RunProject
+    Case "build": BuildProject
+    Case "debug": DebugProject
+    End Select
 End Sub
 
 Private Function PickPath(ByVal title As String, ByVal filter As String, _
@@ -744,7 +765,7 @@ Private Function PickPath(ByVal title As String, ByVal filter As String, _
 Cancelled:
 End Function
 
-Private Sub cmdOpen_Click()
+Private Sub OpenFromDialog()
     Dim path As String
     path = PickPath("Open Visual Basic file", _
         "Visual Basic files|*.vbp;*.frm;*.bas;*.cls;*.ctl|All files|*.*", _
@@ -820,7 +841,7 @@ Private Sub SelectFileInList()
     cmdUnlink.Enabled = ExtensionOf(workspacePath) = "vbp" And _
                         lstFiles.ListIndex > 0
     settingLists = False
-    SyncMenus
+    SyncCommands
 End Sub
 
 Private Sub lstFiles_Click()
@@ -830,7 +851,7 @@ Private Sub lstFiles_Click()
     If index < 0 Then Exit Sub
     If Not IsSource(files(index)) Then
         cmdUnlink.Enabled = index > 0
-        SyncMenus
+        SyncCommands
         EditorStatus "This project member is a binary resource."
         Exit Sub
     End If
@@ -919,7 +940,7 @@ Private Function CanSwitch() As Boolean
     End If
 End Function
 
-Private Sub cmdSave_Click()
+Private Sub SaveActiveFile()
     If Len(activePath) > 0 Then Call SaveDocument
 End Sub
 
@@ -965,14 +986,10 @@ Private Sub ShowView(ByVal wantDesign As Boolean)
     cmdUndo.Enabled = designing And hasUndo
     cmdSource.Enabled = Len(activePath) > 0 And designing
     cmdDesign.Enabled = ExtensionOf(activePath) = "frm" And Not designing
-    cmdSave.Enabled = Len(activePath) > 0
-    cmdRun.Enabled = Len(runTarget) > 0
-    cmdBuild.Enabled = cmdRun.Enabled
-    cmdDebug.Enabled = cmdRun.Enabled
     cmdLink.Enabled = ExtensionOf(workspacePath) = "vbp"
     cmdUnlink.Enabled = cmdLink.Enabled And lstFiles.ListIndex > 0
     txtSource.Locked = Len(activePath) = 0
-    SyncMenus
+    SyncCommands
     If designing Then
         stsEditor.Panels("mode").Text = "Design"
     ElseIf Len(activePath) > 0 Then
@@ -1267,11 +1284,11 @@ Failed:
     EditorStatus "Could not start WFC. Select wfc.exe using Browse."
 End Sub
 
-Private Sub cmdRun_Click()
+Private Sub RunProject()
     StartWfc Arg(runTarget), "Started the project."
 End Sub
 
-Private Sub cmdBuild_Click()
+Private Sub BuildProject()
     Dim path As String
     path = Left$(runTarget, Len(runTarget) - 4) & ".exe"
     path = PickPath("Build an executable", "Executables|*.exe", path, True)
@@ -1279,7 +1296,7 @@ Private Sub cmdBuild_Click()
     StartWfc "build " & Arg(runTarget) & " -o " & Arg(path), "Started the build."
 End Sub
 
-Private Sub cmdDebug_Click()
+Private Sub DebugProject()
     StartWfc "debug " & Arg(runTarget), _
              "Started the WFC debugger. Use break, run, next, or step in its console."
 End Sub

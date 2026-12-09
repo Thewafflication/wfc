@@ -11,7 +11,8 @@
 # line is one run's command line ("quotes" group words), or
 # `same <file>`, which checks that the copy of <file> is still byte for byte
 # the fixture. The output of all runs is compared.
-# A .ui case drives the forms program (vb6projw.vbp beside TOOL) with a
+# A .ui case drives the forms program (FORM_PROJECT, or vb6projw.vbp
+# beside TOOL) with a
 # wfc UI script on a fresh copy of the fixtures (@WORK@); its `same <file>`
 # lines are checked after the run.
 # ACTUAL, when given, receives the output (to write a new expected file).
@@ -65,8 +66,11 @@ if(CASE MATCHES "\\.ui$")
   endforeach()
   file(WRITE "${SCRATCH}/case.ui" "${script}")
   if(NOT DEFINED PROGRAM)
-    get_filename_component(tool_dir "${TOOL}" DIRECTORY)
-    set(program "${WFC}" "${tool_dir}/vb6projw.vbp")
+    if(NOT DEFINED FORM_PROJECT)
+      get_filename_component(tool_dir "${TOOL}" DIRECTORY)
+      set(FORM_PROJECT "${tool_dir}/vb6projw.vbp")
+    endif()
+    set(program "${WFC}" "${FORM_PROJECT}")
   endif()
   run_tool(--ui-script "${SCRATCH}/case.ui")
   foreach(name IN LISTS checks)

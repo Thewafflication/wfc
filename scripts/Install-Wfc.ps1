@@ -12,6 +12,7 @@ C:\wfc\users\<name>) is removed first.
 Layout below the root:
 
   bin\                     wfc.exe, wfcl.exe, vb6proj.exe, vb6projw.exe,
+                           wfceditor.exe,
                            wfc-prompt.cmd of this
                            machine's architecture; bin\<arch>\ for another
                            architecture installed beside it
@@ -311,7 +312,7 @@ foreach ($architecture in $architectures) {
         Copy-Item -LiteralPath (Join-Path $from $name) -Destination $archBin `
             -Force
     }
-    foreach ($name in 'vb6proj.exe', 'vb6projw.exe') {
+    foreach ($name in 'vb6proj.exe', 'vb6projw.exe', 'wfceditor.exe') {
         $file = Join-Path $from $name
         if (Test-Path -LiteralPath $file -PathType Leaf) {
             Copy-Item -LiteralPath $file -Destination $archBin -Force
