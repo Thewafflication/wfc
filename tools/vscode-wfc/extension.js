@@ -3,6 +3,7 @@
 "use strict";
 
 const vscode = require("vscode");
+const { FormEditor } = require("./form-editor");
 
 class WfcAdapterFactory {
   createDebugAdapterDescriptor() {
@@ -34,6 +35,10 @@ class WfcConfigurationProvider {
 
 function activate(context) {
   context.subscriptions.push(
+    vscode.window.registerCustomEditorProvider(
+      "wfc.formEditor",
+      new FormEditor(context.extensionUri)
+    ),
     vscode.debug.registerDebugAdapterDescriptorFactory(
       "wfc",
       new WfcAdapterFactory()

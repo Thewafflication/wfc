@@ -1,8 +1,8 @@
 {
   "name": "wfc-debug",
   "displayName": "WFC Visual Basic Debugger",
-  "description": "Debug Visual Basic 6 programs run by wfc (ADR-0013).",
-  "version": "0.1.0",
+  "description": "Design Visual Basic 6 forms and debug programs run by wfc.",
+  "version": "0.2.0",
   "publisher": "thewafflication",
   "license": "SEE LICENSE IN ../../LICENSE",
   "engines": {
@@ -12,6 +12,14 @@
   "main": "./extension.js",
   "activationEvents": ["onDebugResolve:wfc", "onDebugDynamicConfigurations:wfc"],
   "contributes": {
+    "customEditors": [
+      {
+        "viewType": "wfc.formEditor",
+        "displayName": "WFC Form Editor",
+        "selector": [{ "filenamePattern": "*.frm" }],
+        "priority": "option"
+      }
+    ],
     "breakpoints": [{ "language": "vb" }, { "language": "vbscript" }],
     "languages": [
       {

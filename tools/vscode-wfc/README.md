@@ -1,4 +1,4 @@
-# WFC Visual Basic Debugger for VS Code
+# WFC Visual Basic Tools for VS Code
 
 **Content type:** Tool guide
 
@@ -19,6 +19,20 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.vscode\extensions\wfc-debug
 ```
 
 `wfc` must be on `PATH`, or set `wfc.path` to its full path.
+
+## Edit a form
+
+Right-click an existing VB6 `.frm` file in the Explorer and select
+**Open With… → WFC Form Editor**. Select a form or control in the list
+to edit its position, size, caption, or text where supported. Drag a control
+to move it within its current container. Choose a control type and select
+**Add control** to insert it into the selected form or container. Layout
+measurements use twips. Save and undo work through VS Code.
+
+The design surface is a layout preview for forms that use twip coordinates.
+It shows controls with stored bounds and keeps other objects in the list.
+Use **Open source** for event code, custom properties, and project-specific
+control setup. Existing resource references stay in the form file.
 
 ## Use
 
