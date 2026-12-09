@@ -4,6 +4,6 @@
 
 namespace wfc {
 
-inline constexpr std::string_view version = "0.9.2";
+inline constexpr std::string_view version = "0.9.3";
 
 }  // namespace wfc
