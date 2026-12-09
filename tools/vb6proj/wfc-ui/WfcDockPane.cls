@@ -22,6 +22,8 @@ Private Declare Function ClientToScreen Lib "user32" ( _
     ByVal hwnd As Long, position As ScreenPoint) As Long
 Private Declare Function GetWindowRect Lib "user32" ( _
     ByVal hwnd As Long, bounds As ScreenRect) As Long
+Private Declare Function GetClientRect Lib "user32" ( _
+    ByVal hwnd As Long, bounds As ScreenRect) As Long
 Private Declare Function SetCapture Lib "user32" (ByVal hwnd As Long) As Long
 Private Declare Function ReleaseCapture Lib "user32" () As Long
 Private Declare Function SetParent Lib "user32" ( _
@@ -41,12 +43,15 @@ Private Const RepaintChildren As Long = &H185
 Private dockOwner As Object
 Private panel As Object
 Private grip As Object
+Private closeButton As Object
 Private palette As frmWfcDockFloat
 Private title As String
 Private homeEdge As String
 Private pressAt As ScreenPoint
 Private isDragging As Boolean
 Private paneVisible As Boolean
+Private requested As Boolean
+Private toolbarGrip As Boolean
 Private floatWidth As Long
 Private floatHeight As Long
 
@@ -61,12 +66,33 @@ Public Sub Attach(ByVal owner As Object, ByVal content As Object, _
     floatWidth = width
     floatHeight = height
     paneVisible = True
+    requested = True
+    PaintGrip
+End Sub
+
+Public Sub SetChrome(ByVal closer As Object, ByVal compact As Boolean)
+    Set closeButton = closer
+    toolbarGrip = compact
     PaintGrip
 End Sub
 
 Public Property Get Docked() As Boolean
     Docked = palette Is Nothing
 End Property
+
+Public Property Get Visible() As Boolean
+    Visible = paneVisible
+End Property
+
+Public Property Get IsOpen() As Boolean
+    IsOpen = requested
+End Property
+
+Public Sub SetOpen(ByVal value As Boolean)
+    requested = value
+    ShowPane value
+    UpdateOwner
+End Sub
 
 Public Sub DockBounds(ByVal x As Long, ByVal y As Long, _
                       ByVal width As Long, ByVal height As Long)
@@ -91,6 +117,19 @@ Public Sub ShowPane(ByVal visible As Boolean)
 End Sub
 
 Private Sub PaintGrip()
+    Dim y As Long
+    If Not closeButton Is Nothing Then
+        closeButton.Left = panel.ScaleWidth - closeButton.Width - 30
+    End If
+    If toolbarGrip Then
+        grip.Width = 180
+        grip.Cls
+        For y = 120 To 420 Step 75
+            grip.PSet (60, y), &H807365
+            grip.PSet (75, y + 15), &HF8F8F8
+        Next y
+        Exit Sub
+    End If
     grip.Width = panel.ScaleWidth
     grip.Cls
     grip.CurrentX = 105
@@ -199,9 +238,16 @@ Private Sub SetPaletteOwner(ByVal window As Long, ByVal owner As Long)
 End Sub
 
 Public Sub ResizePalette()
+    Dim bounds As ScreenRect, w As Long, h As Long
     If palette Is Nothing Then Exit Sub
-    If palette.ScaleWidth < 420 Or palette.ScaleHeight < 300 Then Exit Sub
-    panel.Move 0, 0, palette.ScaleWidth, palette.ScaleHeight
+    w = palette.ScaleWidth
+    h = palette.ScaleHeight
+    If GetClientRect(palette.hwnd, bounds) <> 0 Then
+        w = bounds.Right * Screen.TwipsPerPixelX
+        h = bounds.Bottom * Screen.TwipsPerPixelY
+    End If
+    If w < 420 Or h < 300 Then Exit Sub
+    panel.Move 0, 0, w, h
     PaintGrip
     dockOwner.SizeDockContents
 End Sub
@@ -214,6 +260,8 @@ Public Function RedockOnClose() As Boolean
     Call SetParent(panel.hwnd, dockOwner.hwnd)
     If GetParent(panel.hwnd) <> dockOwner.hwnd Then Exit Function
     Set palette = Nothing
+    requested = False
+    ShowPane False
     UpdateOwner
     RedockOnClose = True
 End Function
@@ -237,4 +285,5 @@ Public Sub Shutdown()
     Set dockOwner = Nothing
     Set panel = Nothing
     Set grip = Nothing
+    Set closeButton = Nothing
 End Sub

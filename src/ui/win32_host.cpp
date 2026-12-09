@@ -575,6 +575,61 @@ struct Win32Support {
         return true;
     }
 
+    static bool control_command(Win32Host& host, WPARAM wparam, LPARAM lparam) {
+        const int code = HIWORD(wparam);
+        const WindowId control = id_of(reinterpret_cast<HWND>(lparam));
+        if (control == kNoWindow) {
+            return false;
+        }
+        const auto* entry = host.find(control);
+        if (entry == nullptr) {
+            return false;
+        }
+        if (toolbar_command(host, wparam, lparam)) {
+            return true;
+        }
+        if (entry->kind == "ImageCombo") {
+            if (entry->applying) {
+                return true;
+            }
+            if (code == CBN_SELCHANGE) {
+                host.queue(UiEvent{
+                    control,
+                    "ComctlInput",
+                    {std::string{"select"},
+                     std::to_string(SendMessageW(reinterpret_cast<HWND>(lparam),
+                                                 CB_GETCURSEL, 0, 0) +
+                                    1)}});
+            } else if (code == CBN_DROPDOWN) {
+                host.queue(UiEvent{control,
+                                   "ComctlInput",
+                                   {std::string{"dropdown"}, std::string{}}});
+            } else if (code == CBN_EDITCHANGE) {
+                host.queue(UiEvent{control,
+                                   "ComctlInput",
+                                   {std::string{"type"}, host.text(control)}});
+            }
+            return true;
+        }
+        if (code == BN_CLICKED && !list_box_kind(entry->kind) &&
+            entry->kind != "ComboBox" && entry->kind != "DriveListBox") {
+            host.queue(UiEvent{control, "Click", {}});
+        } else if (code == BN_DBLCLK) {
+            host.queue(UiEvent{control, "DblClick", {}});
+        } else if (code == EN_CHANGE || code == CBN_EDITCHANGE) {
+            host.queue(UiEvent{control, "Change", {}});
+        } else if (code == LBN_SELCHANGE || code == CBN_SELCHANGE) {
+            const LRESULT chosen = SendMessageW(
+                reinterpret_cast<HWND>(lparam),
+                list_box_kind(entry->kind) ? LB_GETCURSEL : CB_GETCURSEL, 0, 0);
+            host.queue(
+                UiEvent{control, "UserSelect", {static_cast<long>(chosen)}});
+        } else if (code == LBN_DBLCLK) {
+            host.queue(UiEvent{control, "DblClick", {}});
+        }
+        return true;
+    }
+
     // WM_PAINT of a form or picture box: the persistent surface is copied
     // to the screen. Drawing invalidates the window without erasing it, so
     // the background message alone would leave the new drawing unshown
@@ -643,6 +698,22 @@ struct Win32Support {
                     }
                 }
                 break;
+            case WM_NCRBUTTONUP:
+                if (wparam == HTMENU && form != kNoWindow) {
+                    POINT point{static_cast<short>(LOWORD(lparam)),
+                                static_cast<short>(HIWORD(lparam))};
+                    ScreenToClient(hwnd, &point);
+                    host->queue(
+                        UiEvent{form,
+                                "MouseUp",
+                                {2L, 0L,
+                                 static_cast<double>(point.x) * 1440.0 /
+                                     static_cast<double>(host->dpi_x_),
+                                 static_cast<double>(point.y) * 1440.0 /
+                                     static_cast<double>(host->dpi_y_)}});
+                    return 0;
+                }
+                break;
             case WM_ERASEBKGND:
                 if (host->paint_surface(hwnd, reinterpret_cast<HDC>(wparam))) {
                     return 1;
@@ -684,7 +755,6 @@ struct Win32Support {
                 break;
             }
             case WM_COMMAND: {
-                const int code = HIWORD(wparam);
                 if (lparam == 0) {
                     // A menu command.
                     for (const auto& [id, entry] : host->windows_) {
@@ -697,63 +767,10 @@ struct Win32Support {
                     }
                     return 0;
                 }
-                const WindowId control = id_of(reinterpret_cast<HWND>(lparam));
-                if (control == kNoWindow) {
-                    break;
-                }
-                const auto* entry = host->find(control);
-                if (entry == nullptr) {
-                    break;
-                }
-                if (toolbar_command(*host, wparam, lparam)) {
+                if (control_command(*host, wparam, lparam)) {
                     return 0;
                 }
-                if (entry->kind == "ImageCombo") {
-                    if (entry->applying) {
-                        return 0;
-                    }
-                    if (code == CBN_SELCHANGE) {
-                        host->queue(UiEvent{
-                            control,
-                            "ComctlInput",
-                            {std::string{"select"},
-                             std::to_string(
-                                 SendMessageW(reinterpret_cast<HWND>(lparam),
-                                              CB_GETCURSEL, 0, 0) +
-                                 1)}});
-                    } else if (code == CBN_DROPDOWN) {
-                        host->queue(
-                            UiEvent{control,
-                                    "ComctlInput",
-                                    {std::string{"dropdown"}, std::string{}}});
-                    } else if (code == CBN_EDITCHANGE) {
-                        host->queue(UiEvent{
-                            control,
-                            "ComctlInput",
-                            {std::string{"type"}, host->text(control)}});
-                    }
-                    return 0;
-                }
-                if (code == BN_CLICKED && !list_box_kind(entry->kind) &&
-                    entry->kind != "ComboBox" &&
-                    entry->kind != "DriveListBox") {
-                    host->queue(UiEvent{control, "Click", {}});
-                } else if (code == BN_DBLCLK) {
-                    host->queue(UiEvent{control, "DblClick", {}});
-                } else if (code == EN_CHANGE || code == CBN_EDITCHANGE) {
-                    host->queue(UiEvent{control, "Change", {}});
-                } else if (code == LBN_SELCHANGE || code == CBN_SELCHANGE) {
-                    const LRESULT chosen =
-                        SendMessageW(reinterpret_cast<HWND>(lparam),
-                                     list_box_kind(entry->kind) ? LB_GETCURSEL
-                                                                : CB_GETCURSEL,
-                                     0, 0);
-                    host->queue(UiEvent{
-                        control, "UserSelect", {static_cast<long>(chosen)}});
-                } else if (code == LBN_DBLCLK) {
-                    host->queue(UiEvent{control, "DblClick", {}});
-                }
-                return 0;
+                break;
             }
             case WM_HSCROLL:
             case WM_VSCROLL: {
@@ -849,7 +866,7 @@ struct Win32Support {
             return 0;
         }
         if (host != nullptr && message == WM_COMMAND && lparam != 0 &&
-            toolbar_command(*host, wparam, lparam)) {
+            control_command(*host, wparam, lparam)) {
             return 0;
         }
         if (host != nullptr &&

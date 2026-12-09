@@ -250,16 +250,15 @@ End Function
 ' Reads the Key=Value lines of a project, group or workspace file. Returns
 ' the number of entries, or -1 when the file cannot be read.
 Public Function ReadKeyFile(ByVal path As String, entries() As KeyEntry) As Long
-    Dim f As Integer, text As String, section As String
-    Dim count As Long, equals As Long
+    Dim text As String, contents As String, section As String, rows() As String
+    Dim count As Long, equals As Long, row As Long
     On Error GoTo Failed
-    If Not FileExists(path) Then GoTo Failed
+    If Not ReadFileText(path, contents) Then GoTo Failed
     ReDim entries(0 To 0)
-    f = FreeFile
-    Open path For Input As #f
-    Do While Not EOF(f)
-        Line Input #f, text
-        text = Trim$(text)
+    contents = Replace(Replace(contents, vbCrLf, vbLf), vbCr, vbLf)
+    rows = Split(contents, vbLf)
+    For row = 0 To UBound(rows)
+        text = Trim$(rows(row))
         If Left$(text, 1) = "[" And Right$(text, 1) = "]" Then
             section = Mid$(text, 2, Len(text) - 2)
         ElseIf Len(text) > 0 Then
@@ -274,8 +273,7 @@ Public Function ReadKeyFile(ByVal path As String, entries() As KeyEntry) As Long
                 entries(count - 1).Key = text
             End If
         End If
-    Loop
-    Close #f
+    Next row
     ReadKeyFile = count
     Exit Function
 Failed:

@@ -2,16 +2,32 @@
   Project files
   Properties
   Console
-  Tools
+  Project files
+  Properties
+  Console
   Console
   Project files
-  Tools
   Console
   Project files
 frmEditor.mnuSave.enabled = False
-  Tools
   Console
   Project files
 frmEditor.lstFiles.listcount = 7
+frmEditor.caption = Sample - WFC Editor
 frmEditor.mnuSave.enabled = True
 frmEditor.mnuRun.enabled = True
+  Console
+  Project files
+frmEditor.lblDocument.caption = Module1.bas
+  Console
+frmEditor.paneFiles.visible = False
+  Console
+  Project files
+frmEditor.paneFiles.visible = True
+  Console
+  Project files
+  Properties
+frmEditor.lblDocument.caption = Created.frm
+frmEditor.lstFiles.listcount = 8
+
+same Form1.frx

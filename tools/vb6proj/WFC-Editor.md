@@ -16,6 +16,10 @@ and browse its project members. Select a member
 to edit its source. **Add file…** and **Remove** change the project
 membership. You can also open a form or module on its own.
 
+**File → New Form…** writes a new form and adds it to the open project.
+**Window → New Window** opens a second editor on the current project. The
+first window keeps its unsaved edits. The project name appears in the title.
+
 Use **File → Save** or Ctrl+S to save the active file. The status bar
 shows the latest editor message and whether you are in Design or Source view.
 
@@ -30,16 +34,17 @@ boxes, frames, lists, combo boxes, and scrollbars. It shows supported text
 and list data from the companion `.frx`. Image and custom controls use
 layout placeholders.
 
-Drag the **Tools**, **Project files**, **Properties**, or **Console**
-header to float that pane. Drag its header back to its dock edge to snap
-it in. Double-click a header to switch between floating and docked.
+Drag the toolbar's dotted grip or a pane's header to float it. Drag it
+back to its dock edge to snap it in. Double-click the grip or header to
+switch between floating and docked.
 The native Tools toolbar groups Open and Save separately from Run, Build,
 and Debug. Its command availability follows the menu bar.
-Closing a floating pane returns its controls to the editor. The console
-records editor activity and follows new messages when the caret is at
-the end. See the [WFC UI source library](wfc-ui/README.md) for reuse.
+Use a pane's close button to hide it. Restore it from **Window** or by
+right-clicking the menu bar. The console records editor activity and
+streams standard output and errors from builds. See the
+[WFC UI source library](wfc-ui/README.md) for reuse.
 
-**Run**, **Build…**, and **Debug** use `wfc.exe` on PATH or the executable
-selected next to **WFC exe**. Debug opens WFC's debugger console, where
+**Run**, **Build…**, and **Debug** use the installed `wfc.exe` or the
+executable selected next to **WFC exe**. Debug opens WFC's debugger console, where
 commands such as `break Module1.bas:12`, `run`, `next`, `step`,
 `backtrace`, and `info locals` work as usual.

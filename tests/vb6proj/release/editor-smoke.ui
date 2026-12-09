@@ -2,6 +2,18 @@ get frmEditor.mnuSave enabled
 answer open @WORK@/Sample.vbp
 ui frmEditor.barTools button open
 get frmEditor.lstFiles listcount
+get frmEditor caption
 get frmEditor.mnuSave enabled
 get frmEditor.mnuRun enabled
+select frmEditor.lstFiles 2
+get frmEditor.lblDocument caption
+click frmEditor.closeFiles
+get frmEditor.paneFiles visible
+click frmEditor.mnuFilesPane
+get frmEditor.paneFiles visible
+answer save @WORK@/Created.frm
+click frmEditor.mnuNewForm
+get frmEditor.lblDocument caption
+get frmEditor.lstFiles listcount
+same Form1.frx
 close frmEditor

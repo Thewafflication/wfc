@@ -3,6 +3,7 @@ Object = "{F9043C88-F6F2-101A-A3C9-08002B2F49FB}#1.2#0"; "comdlg32.ocx"
 Object = "{831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0"; "MSCOMCTL.OCX"
 Begin VB.Form frmEditor
    Caption         =   "WFC Editor"
+   Icon            =   "WfcEditorForm.frx":104A
    ClientHeight    =   10350
    ClientWidth     =   13200
    ScaleHeight     =   10350
@@ -10,6 +11,10 @@ Begin VB.Form frmEditor
    StartUpPosition =   2
    Begin VB.Timer tmrDockDrag
       Interval        =   30
+      Enabled         =   0
+   End
+   Begin VB.Timer tmrBuild
+      Interval        =   75
       Enabled         =   0
    End
    Begin MSComDlg.CommonDialog dlgFile
@@ -28,27 +33,36 @@ Begin VB.Form frmEditor
       Left            =   120
       Top             =   540
       Width           =   12930
-      Height          =   840
+      Height          =   540
       BorderStyle     =   0
       TabStop         =   0
       Begin VB.PictureBox gripToolbar
          Left            =   0
          Top             =   0
-         Width           =   12930
-         Height          =   300
+         Width           =   180
+         Height          =   510
          BorderStyle     =   0
          BackColor       =   &H00E4DDD1&
          AutoRedraw      =   -1
          TabStop         =   0
       End
       Begin MSComctlLib.Toolbar barTools
-         Left            =   0
-         Top             =   315
-         Width           =   12930
+         Left            =   180
+         Top             =   0
+         Width           =   12420
          Height          =   510
          Style           =   1
          TextAlignment   =   1
          Wrappable       =   0
+      End
+      Begin VB.CommandButton closeTools
+         Caption         =   "x"
+         Left            =   12600
+         Top             =   45
+         Width           =   270
+         Height          =   255
+         TabStop         =   0
+         ToolTipText     =   "Hide Tools"
       End
    End
    Begin MSComctlLib.ImageList icoTools
@@ -105,6 +119,15 @@ Begin VB.Form frmEditor
          Height          =   5190
          TabIndex        =   8
       End
+      Begin VB.CommandButton closeFiles
+         Caption         =   "x"
+         Left            =   1800
+         Top             =   30
+         Width           =   270
+         Height          =   255
+         TabStop         =   0
+         ToolTipText     =   "Hide Project Files"
+      End
       Begin VB.CommandButton cmdLink
          Left            =   0
          Top             =   5580
@@ -146,6 +169,15 @@ Begin VB.Form frmEditor
          Height          =   255
          TabIndex        =   17
          Caption         =   "Form and controls"
+      End
+      Begin VB.CommandButton closeProperties
+         Caption         =   "x"
+         Left            =   2205
+         Top             =   30
+         Width           =   270
+         Height          =   255
+         TabStop         =   0
+         ToolTipText     =   "Hide Properties"
       End
       Begin VB.ListBox lstObjects
          Left            =   0
@@ -294,6 +326,15 @@ Begin VB.Form frmEditor
             Size            =   9
          EndProperty
       End
+      Begin VB.CommandButton closeConsole
+         Caption         =   "x"
+         Left            =   12600
+         Top             =   30
+         Width           =   270
+         Height          =   255
+         TabStop         =   0
+         ToolTipText     =   "Hide Console"
+      End
    End
    Begin VB.TextBox txtWorkspace
       Left            =   1035
@@ -402,6 +443,9 @@ Begin VB.Form frmEditor
    End
    Begin VB.Menu mnuFile
       Caption         =   "&File"
+      Begin VB.Menu mnuNewForm
+         Caption         =   "&New Form..."
+      End
       Begin VB.Menu mnuOpen
          Caption         =   "&Open...	Ctrl+O"
          Shortcut        =   ^O
@@ -455,6 +499,27 @@ Begin VB.Form frmEditor
          Shortcut        =   {F5}
       End
    End
+   Begin VB.Menu mnuWindow
+      Caption         =   "&Window"
+      Begin VB.Menu mnuNewWindow
+         Caption         =   "&New Window"
+      End
+      Begin VB.Menu mnuWindowSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuToolsPane
+         Caption         =   "&Tools"
+      End
+      Begin VB.Menu mnuFilesPane
+         Caption         =   "&Project Files"
+      End
+      Begin VB.Menu mnuPropertiesPane
+         Caption         =   "P&roperties"
+      End
+      Begin VB.Menu mnuConsolePane
+         Caption         =   "&Console"
+      End
+   End
 End
 Attribute VB_Name = "frmEditor"
 Attribute VB_PredeclaredId = True
@@ -484,6 +549,10 @@ Private inspectorDock As WfcDockPane
 Private consoleDock As WfcDockPane
 Private editorConsole As WfcConsole
 Private panesReady As Boolean
+Private buildLog As String
+Private buildDone As String
+Private buildOffset As Long
+Private buildProcess As Long
 
 Private Sub Form_Load()
     Dim path As String
@@ -496,6 +565,10 @@ Private Sub Form_Load()
     filesDock.Attach Me, paneFiles, gripFiles, "Project files", "left", 2700, 5400
     inspectorDock.Attach Me, paneInspector, gripInspector, "Properties", "right", 2800, 6180
     consoleDock.Attach Me, paneConsole, gripConsole, "Console", "bottom", 7200, 3120
+    toolsDock.SetChrome closeTools, True
+    filesDock.SetChrome closeFiles, False
+    inspectorDock.SetChrome closeProperties, False
+    consoleDock.SetChrome closeConsole, False
     editorConsole.Attach txtConsole
     editorConsole.WriteLine "WFC Editor"
     Set barTools.ImageList = icoTools
@@ -506,6 +579,9 @@ Private Sub Form_Load()
     barTools.Buttons.Add , "build", "Build...", , "build"
     barTools.Buttons.Add , "debug", "Debug", , "debug"
     panesReady = True
+    SetEditorIcon Me.hwnd
+    path = ResolveCompiler("")
+    If Len(path) > 0 Then txtWfc.Text = path
     cboParts.AddItem "CommandButton"
     cboParts.AddItem "Label"
     cboParts.AddItem "TextBox"
@@ -525,38 +601,43 @@ End Sub
 
 Public Sub ArrangeEditor()
     Dim w As Long, h As Long, sideX As Long, workX As Long, workTop As Long
-    Dim workBottom As Long, contentWidth As Long
+    Dim workBottom As Long, contentWidth As Long, consoleHeight As Long
     If Not panesReady Then Exit Sub
     w = Me.ScaleWidth
     h = Me.ScaleHeight
+    EditorClient Me.hwnd, w, h
+    If w < 4200 Or h < 3000 Then Exit Sub
     stsEditor.Move 0, h - stsEditor.Height, w
     If w > stsEditor.Panels("mode").Width Then
         stsEditor.Panels("message").Width = w - stsEditor.Panels("mode").Width
     End If
-    If w < 9000 Or h < 6800 Then Exit Sub
     txtWorkspace.Width = w - txtWorkspace.Left - 150
     workTop = 1050
-    If toolsDock.Docked Then
-        toolsDock.DockBounds 120, 540, w - 240, 840
-        workTop = 1905
+    If toolsDock.Docked And toolsDock.Visible Then
+        toolsDock.DockBounds 120, 540, w - 240, 540
+        workTop = 1605
     End If
     workBottom = h - 1005
-    If consoleDock.Docked Then
-        consoleDock.DockBounds 120, workBottom - 1470, w - 240, 1470
-        workBottom = workBottom - 1590
+    If consoleDock.Docked And consoleDock.Visible Then
+        consoleHeight = h \ 6
+        If consoleHeight > 1470 Then consoleHeight = 1470
+        consoleDock.DockBounds 120, workBottom - consoleHeight, w - 240, consoleHeight
+        workBottom = workBottom - consoleHeight - 120
     End If
+    If workBottom < workTop + 240 Then workBottom = workTop + 240
     workX = 120
-    If filesDock.Docked Then
+    If filesDock.Docked And filesDock.Visible Then
         filesDock.DockBounds 120, workTop, 2115, workBottom - workTop
         workX = 2355
     End If
     sideX = w - 120
-    If designing And inspectorDock.Docked Then
+    If inspectorDock.Docked And inspectorDock.Visible Then
         sideX = w - 2640
         inspectorDock.DockBounds sideX, workTop, 2520, workBottom - workTop
         sideX = sideX - 120
     End If
     contentWidth = sideX - workX
+    If contentWidth < 240 Then contentWidth = 240
     cmdDesign.Move workX, workTop - 435
     cmdSource.Move workX + 1080, cmdDesign.Top
     cmdUndo.Move workX + 2160, cmdDesign.Top
@@ -567,13 +648,15 @@ Public Sub ArrangeEditor()
     lblWfc.Top = txtWfc.Top + 60
     cmdWfc.Top = txtWfc.Top
     SizeDockContents
+    SyncWindowMenus
     If designing Then DrawLayout
 End Sub
 
 Public Sub SizeDockContents()
-    Dim room As Long, width As Long
+    Dim room As Long, width As Long, y As Long, listHeight As Long
     If Not panesReady Then Exit Sub
-    barTools.Width = paneToolbar.ScaleWidth
+    width = paneToolbar.ScaleWidth - barTools.Left - closeTools.Width - 60
+    If width > 60 Then barTools.Width = width
     width = paneFiles.ScaleWidth
     room = paneFiles.ScaleHeight
     If room > 1000 And width > 600 Then
@@ -583,7 +666,26 @@ Public Sub SizeDockContents()
         cmdUnlink.Top = cmdLink.Top
     End If
     width = paneInspector.ScaleWidth
+    room = paneInspector.ScaleHeight
     If width > 2100 Then
+        listHeight = room - 3795
+        If listHeight < 600 Then listHeight = 600
+        lstObjects.Height = listHeight
+        y = lstObjects.Top + lstObjects.Height + 105
+        lblPosition.Top = y
+        txtX.Top = y + 315
+        txtY.Top = txtX.Top + 375
+        txtW.Top = txtY.Top + 375
+        txtH.Top = txtW.Top + 375
+        txtCaption.Top = txtH.Top + 375
+        lblX.Top = txtX.Top + 45
+        lblY.Top = txtY.Top + 45
+        lblW.Top = txtW.Top + 45
+        lblH.Top = txtH.Top + 45
+        lblCaption.Top = txtCaption.Top + 45
+        cmdApply.Top = txtCaption.Top + 405
+        cboParts.Top = cmdApply.Top + 465
+        cmdAdd.Top = cboParts.Top
         lstObjects.Width = width
         txtX.Width = width - 975
         txtY.Width = txtX.Width
@@ -601,6 +703,11 @@ Public Sub SizeDockContents()
 End Sub
 
 Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+    If Len(buildDone) > 0 Then
+        EditorStatus "A build is running. Wait for it to finish before closing."
+        Cancel = 1
+        Exit Sub
+    End If
     If Not CanSwitch() Then
         Cancel = 1
         Exit Sub
@@ -612,6 +719,69 @@ Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
         inspectorDock.Shutdown
         consoleDock.Shutdown
     End If
+End Sub
+
+Private Sub SyncWindowMenus()
+    mnuToolsPane.Checked = toolsDock.Visible
+    mnuFilesPane.Checked = filesDock.Visible
+    mnuPropertiesPane.Checked = inspectorDock.Visible
+    mnuPropertiesPane.Enabled = ExtensionOf(activePath) = "frm"
+    mnuConsolePane.Checked = consoleDock.Visible
+End Sub
+
+Private Sub TogglePane(ByVal id As Long)
+    Select Case id
+    Case 1: toolsDock.SetOpen Not toolsDock.Visible
+    Case 2: filesDock.SetOpen Not filesDock.Visible
+    Case 3
+        If ExtensionOf(activePath) <> "frm" Then Exit Sub
+        If Not designing Then
+            SyncSource
+            inspectorDock.SetOpen True
+            ShowView True
+        Else
+            inspectorDock.SetOpen Not inspectorDock.IsOpen
+        End If
+    Case 4: consoleDock.SetOpen Not consoleDock.Visible
+    End Select
+End Sub
+
+Private Sub Form_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    If Button <> 2 Or Y >= 0 Or Not panesReady Then Exit Sub
+    TogglePane PaneContextMenu(Me.hwnd, toolsDock.Visible, filesDock.Visible, _
+                              inspectorDock.Visible, consoleDock.Visible)
+End Sub
+
+Private Sub mnuToolsPane_Click()
+    TogglePane 1
+End Sub
+
+Private Sub mnuFilesPane_Click()
+    TogglePane 2
+End Sub
+
+Private Sub mnuPropertiesPane_Click()
+    TogglePane 3
+End Sub
+
+Private Sub mnuConsolePane_Click()
+    TogglePane 4
+End Sub
+
+Private Sub closeTools_Click()
+    toolsDock.SetOpen False
+End Sub
+
+Private Sub closeFiles_Click()
+    filesDock.SetOpen False
+End Sub
+
+Private Sub closeProperties_Click()
+    inspectorDock.SetOpen False
+End Sub
+
+Private Sub closeConsole_Click()
+    consoleDock.SetOpen False
 End Sub
 
 Private Sub gripToolbar_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
@@ -683,7 +853,7 @@ Private Sub SyncCommands()
     mnuAddFile.Enabled = cmdLink.Enabled
     mnuRemoveFile.Enabled = cmdUnlink.Enabled
     mnuRun.Enabled = Len(runTarget) > 0
-    mnuBuild.Enabled = mnuRun.Enabled
+    mnuBuild.Enabled = mnuRun.Enabled And Len(buildDone) = 0
     mnuDebug.Enabled = mnuRun.Enabled
     barTools.Buttons("save").Enabled = mnuSave.Enabled
     barTools.Buttons("run").Enabled = mnuRun.Enabled
@@ -693,6 +863,26 @@ End Sub
 
 Private Sub mnuOpen_Click()
     OpenFromDialog
+End Sub
+
+Private Sub mnuNewForm_Click()
+    NewFormFile
+End Sub
+
+Private Sub mnuNewWindow_Click()
+    Dim executable As String, arguments As String, result As Long
+    executable = EditorExecutable()
+    If Len(workspacePath) > 0 Then arguments = Arg(workspacePath)
+    If LCase$(FileTitle(executable)) = "wfc.exe" Then
+        arguments = Arg(App.Path & "\wfceditor.vbp") & " -- " & arguments
+    End If
+    result = LaunchEditorProgram(Me.hwnd, executable, arguments, "")
+    If result > 32 Then
+        EditorStatus "Opened a new editor window."
+    Else
+        EditorStatus "Could not open another editor window (Windows error " & _
+                     CStr(result) & ")."
+    End If
 End Sub
 
 Private Sub mnuSave_Click()
@@ -746,7 +936,8 @@ Private Sub barTools_ButtonClick(ByVal Button As MSComctlLib.Button)
 End Sub
 
 Private Function PickPath(ByVal title As String, ByVal filter As String, _
-                          ByVal current As String, ByVal saveAs As Boolean) As String
+                          ByVal current As String, ByVal saveAs As Boolean, _
+                          Optional ByVal suffix As String = "exe") As String
     On Error GoTo Cancelled
     dlgFile.CancelError = True
     dlgFile.DialogTitle = title
@@ -754,11 +945,11 @@ Private Function PickPath(ByVal title As String, ByVal filter As String, _
     dlgFile.FilterIndex = 1
     dlgFile.FileName = current
     If saveAs Then
-        dlgFile.DefaultExt = "exe"
-        dlgFile.Flags = 2
+        dlgFile.DefaultExt = suffix
+        dlgFile.Flags = 10
         dlgFile.ShowSave
     Else
-        dlgFile.Flags = 4096
+        dlgFile.Flags = 4104
         dlgFile.ShowOpen
     End If
     PickPath = dlgFile.FileName
@@ -766,11 +957,80 @@ Cancelled:
 End Function
 
 Private Sub OpenFromDialog()
-    Dim path As String
+    Dim path As String, i As Long
     path = PickPath("Open Visual Basic file", _
         "Visual Basic files|*.vbp;*.frm;*.bas;*.cls;*.ctl|All files|*.*", _
         workspacePath, False)
-    If Len(path) > 0 Then OpenWorkspace path
+    If Len(path) = 0 Then Exit Sub
+    path = FullEditorPath(path)
+    For i = 0 To fileCount - 1
+        If LCase$(files(i)) = LCase$(path) Then
+            If path = activePath Then Exit Sub
+            If CanSwitch() Then LoadDocument path
+            Exit Sub
+        End If
+    Next i
+    OpenWorkspace path
+End Sub
+
+Private Function NewFormName(ByVal path As String) As String
+    Dim name As String, letter As String, i As Long
+    name = FileTitle(path)
+    name = Left$(name, Len(name) - 4)
+    For i = 1 To Len(name)
+        letter = Mid$(name, i, 1)
+        If letter Like "[A-Za-z0-9_]" Then
+            NewFormName = NewFormName & letter
+        Else
+            NewFormName = NewFormName & "_"
+        End If
+    Next i
+    If Not Left$(NewFormName, 1) Like "[A-Za-z]" Then
+        NewFormName = "Form" & NewFormName
+    End If
+    NewFormName = Left$(NewFormName, 40)
+End Function
+
+Private Sub NewFormFile()
+    Dim path As String, text As String, name As String
+    Dim problem As String, detail As String
+    path = PickPath("Create a Visual Basic form", "Visual Basic forms|*.frm", _
+        FolderOf(workspacePath) & "Form1.frm", True, "frm")
+    If Len(path) = 0 Then Exit Sub
+    If ExtensionOf(path) <> "frm" Or FileExists(path) Then
+        EditorStatus "Choose an unused .frm file name."
+        Exit Sub
+    End If
+    If Not CanSwitch() Then Exit Sub
+    path = FullEditorPath(path)
+    name = NewFormName(path)
+    text = "VERSION 5.00" & vbCrLf & "Begin VB.Form " & name & vbCrLf & _
+        "   Caption         =   " & Arg(name) & vbCrLf & _
+        "   ClientHeight    =   3600" & vbCrLf & _
+        "   ClientWidth     =   4800" & vbCrLf & "End" & vbCrLf & _
+        "Attribute VB_Name = " & Arg(name) & vbCrLf & _
+        "Attribute VB_PredeclaredId = True" & vbCrLf & "Option Explicit" & vbCrLf
+    If FileExists(path) Or Not WriteFileText(path, text) Then
+        EditorStatus "Could not create " & FileTitle(path) & "."
+        Exit Sub
+    End If
+    If ExtensionOf(workspacePath) = "vbp" Then
+        problem = AddMember(workspacePath, path, detail)
+        LoadFileList
+        If Len(problem) > 0 Then AddFileToList path, FileTitle(path)
+        LoadDocument path
+        If Len(problem) > 0 Then
+            EditorStatus "Created form. Could not add it to the project: " & problem
+        Else
+            EditorStatus "Created " & FileTitle(path) & " in the project."
+        End If
+    Else
+        workspacePath = path
+        txtWorkspace.Text = path
+        runTarget = ""
+        LoadFileList
+        LoadDocument path
+    End If
 End Sub
 
 Private Function IsSource(ByVal path As String) As Boolean
@@ -786,7 +1046,7 @@ Private Sub OpenWorkspace(ByVal path As String)
         Exit Sub
     End If
     If Not CanSwitch() Then Exit Sub
-    workspacePath = ResolvePath(CurDir$ & "\", path)
+    workspacePath = FullEditorPath(path)
     runTarget = ""
     If ExtensionOf(path) = "vbp" Or ExtensionOf(path) = "bas" Then
         runTarget = workspacePath
@@ -798,6 +1058,7 @@ End Sub
 
 Private Sub AddFileToList(ByVal path As String, ByVal label As String)
     Dim i As Long
+    path = FullEditorPath(path)
     For i = 0 To fileCount - 1
         If LCase$(files(i)) = LCase$(path) Then Exit Sub
     Next i
@@ -809,14 +1070,18 @@ End Sub
 
 Private Sub LoadFileList()
     Dim entries() As KeyEntry, n As Long, i As Long, path As String
-    Dim kind As String
+    Dim kind As String, projectName As String
     settingLists = True
     lstFiles.Clear
     fileCount = 0
     AddFileToList workspacePath, FileTitle(workspacePath)
     If ExtensionOf(workspacePath) = "vbp" Then
+        projectName = FileTitle(workspacePath)
         n = ReadKeyFile(workspacePath, entries)
         For i = 0 To n - 1
+            If LCase$(entries(i).Key) = "name" And Len(Unquote(entries(i).Value)) > 0 Then
+                projectName = Unquote(entries(i).Value)
+            End If
             kind = MemberKind(entries(i).Key)
             If Len(kind) > 0 Then
                 path = ResolvePath(FolderOf(workspacePath), _
@@ -825,6 +1090,8 @@ Private Sub LoadFileList()
             End If
         Next i
     End If
+    Me.Caption = "WFC Editor"
+    If Len(projectName) > 0 Then Me.Caption = projectName & " - " & Me.Caption
     settingLists = False
 End Sub
 
@@ -845,7 +1112,7 @@ Private Sub SelectFileInList()
 End Sub
 
 Private Sub lstFiles_Click()
-    Dim index As Long
+    Dim index As Long, path As String
     If settingLists Then Exit Sub
     index = lstFiles.ListIndex
     If index < 0 Then Exit Sub
@@ -855,8 +1122,9 @@ Private Sub lstFiles_Click()
         EditorStatus "This project member is a binary resource."
         Exit Sub
     End If
-    If files(index) <> activePath Then
-        If CanSwitch() Then LoadDocument files(index)
+    path = files(index)
+    If path <> activePath Then
+        If CanSwitch() Then LoadDocument path
     End If
     SelectFileInList
 End Sub
@@ -982,7 +1250,7 @@ Private Sub ShowView(ByVal wantDesign As Boolean)
     designing = wantDesign
     txtSource.Visible = Not designing
     picLayout.Visible = designing
-    inspectorDock.ShowPane designing
+    inspectorDock.ShowPane designing And inspectorDock.IsOpen
     cmdUndo.Enabled = designing And hasUndo
     cmdSource.Enabled = Len(activePath) > 0 And designing
     cmdDesign.Enabled = ExtensionOf(activePath) = "frm" And Not designing
@@ -1270,18 +1538,28 @@ Private Function Arg(ByVal value As String) As String
     Arg = """" & value & """"
 End Function
 
+Private Function ToolForTarget() As String
+    Dim tool As String
+    If Len(runTarget) = 0 Then Exit Function
+    If Not SaveDocument() Then Exit Function
+    tool = ResolveCompiler(txtWfc.Text)
+    If Len(tool) = 0 Then
+        EditorStatus "Cannot find wfc.exe. Select it using Browse."
+    Else
+        ToolForTarget = tool
+    End If
+End Function
+
 Private Sub StartWfc(ByVal arguments As String, ByVal done As String)
-    Dim process As Double, tool As String
-    On Error GoTo Failed
-    If Len(runTarget) = 0 Then Exit Sub
-    If Not SaveDocument() Then Exit Sub
-    tool = Unquote(Trim$(txtWfc.Text))
-    If Len(tool) = 0 Then tool = "wfc.exe"
-    process = Shell(Arg(tool) & " " & arguments, vbNormalFocus)
-    EditorStatus done
-    Exit Sub
-Failed:
-    EditorStatus "Could not start WFC. Select wfc.exe using Browse."
+    Dim tool As String, result As Long
+    tool = ToolForTarget()
+    If Len(tool) = 0 Then Exit Sub
+    result = LaunchEditorProgram(Me.hwnd, tool, arguments, FolderOf(runTarget))
+    If result > 32 Then
+        EditorStatus done
+    Else
+        EditorStatus "Could not start " & tool & " (Windows error " & CStr(result) & ")."
+    End If
 End Sub
 
 Private Sub RunProject()
@@ -1289,11 +1567,55 @@ Private Sub RunProject()
 End Sub
 
 Private Sub BuildProject()
-    Dim path As String
+    Dim path As String, tool As String, log As String, done As String
+    If Len(runTarget) = 0 Or Len(buildDone) > 0 Then Exit Sub
     path = Left$(runTarget, Len(runTarget) - 4) & ".exe"
     path = PickPath("Build an executable", "Executables|*.exe", path, True)
     If Len(path) = 0 Then Exit Sub
-    StartWfc "build " & Arg(runTarget) & " -o " & Arg(path), "Started the build."
+    tool = ToolForTarget()
+    If Len(tool) = 0 Then Exit Sub
+    If Not LaunchEditorBuild(tool, runTarget, path, log, done, buildProcess) Then
+        EditorStatus "Could not start the build with " & tool & "."
+        Exit Sub
+    End If
+    buildLog = log
+    buildDone = done
+    buildOffset = 0
+    consoleDock.SetOpen True
+    EditorStatus "Building " & FileTitle(runTarget) & "..."
+    SyncCommands
+    tmrBuild.Enabled = True
+End Sub
+
+Private Sub tmrBuild_Timer()
+    Dim output As String, result As String, log As String, done As String
+    Dim state As Long, reported As Boolean
+    output = BuildLogChunk(buildLog, buildOffset)
+    If Len(output) > 0 Then editorConsole.Append output
+    reported = ReadFileText(buildDone, result)
+    If Not reported Then
+        If Not BuildProcessFinished(buildProcess, state) Then Exit Sub
+        reported = ReadFileText(buildDone, result)
+        If Not reported Then result = CStr(state)
+    End If
+    output = BuildLogChunk(buildLog, buildOffset)
+    If Len(output) > 0 Then editorConsole.Append output
+    log = buildLog: done = buildDone
+    buildLog = "": buildDone = ""
+    CloseBuildProcess buildProcess
+    buildProcess = 0
+    tmrBuild.Enabled = False
+    SyncCommands
+    If Not reported Then
+        EditorStatus "Build process ended before reporting a result (exit " & result & ")."
+    ElseIf Trim$(result) = "0" Then
+        EditorStatus "Build succeeded."
+    Else
+        EditorStatus "Build failed (exit " & Trim$(result) & ")."
+    End If
+    On Error Resume Next
+    If FileExists(log) Then Kill log
+    If FileExists(done) Then Kill done
 End Sub
 
 Private Sub DebugProject()

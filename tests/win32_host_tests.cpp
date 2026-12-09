@@ -211,8 +211,30 @@ int main() {
                    std::get<std::string>(event.arguments[0]) == "button" &&
                    std::get<std::string>(event.arguments[1]) == "2",
                "a toolbar dispatches button commands inside a PictureBox");
+        const WindowId members = host.create_window("ListBox", pane);
+        host.set_items(members, {"Form1.frm", "Module1.bas"});
+        SendMessageW(host.handle_of(members), LB_SETCURSEL, 1, 0);
+        SendMessageW(host.handle_of(pane), WM_COMMAND,
+                     MAKEWPARAM(0, LBN_SELCHANGE),
+                     reinterpret_cast<LPARAM>(host.handle_of(members)));
+        expect(wait_for(host, "UserSelect", event) && event.window == members &&
+                   std::get<long>(event.arguments[0]) == 1,
+               "a docked list forwards selection changes to its form");
+        host.destroy_window(members);
         host.destroy_window(toolbar);
         host.destroy_window(pane);
+    }
+
+    {
+        HWND handle = host.handle_of(form);
+        POINT menu_position{20, -5};
+        ClientToScreen(handle, &menu_position);
+        SendMessageW(handle, WM_NCRBUTTONUP, HTMENU,
+                     MAKELPARAM(menu_position.x, menu_position.y));
+        expect(wait_for(host, "MouseUp", event) && event.window == form &&
+                   std::get<long>(event.arguments[0]) == 2 &&
+                   std::get<double>(event.arguments[3]) < 0.0,
+               "a menu-bar right click is delivered above the form client");
     }
 
     {
