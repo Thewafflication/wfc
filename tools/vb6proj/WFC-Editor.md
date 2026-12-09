@@ -11,9 +11,13 @@ wfc build tools/vb6proj/wfceditor.vbp -o out/wfceditor.exe --gui
 You can pass a `.vbp`, `.frm`, or `.bas` path when launching. During
 development, run the project directly with `wfc tools/vb6proj/wfceditor.vbp`.
 
-**Open** an existing `.vbp` to browse its project members. Select a member
+Choose **File → Open…** or press Ctrl+O to open an existing `.vbp`
+and browse its project members. Select a member
 to edit its source. **Add file…** and **Remove** change the project
 membership. You can also open a form or module on its own.
+
+Use **File → Save** or Ctrl+S to save the active file. The status bar
+shows the latest editor message and whether you are in Design or Source view.
 
 For a form, **Design** shows the layout in twips. Select an object on the
 canvas or in the list, drag it to move it, or enter dimensions and a

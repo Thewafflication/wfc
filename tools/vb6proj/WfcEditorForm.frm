@@ -1,5 +1,6 @@
 VERSION 5.00
 Object = "{F9043C88-F6F2-101A-A3C9-08002B2F49FB}#1.2#0"; "comdlg32.ocx"
+Object = "{831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0"; "MSCOMCTL.OCX"
 Begin VB.Form frmEditor
    Caption         =   "WFC Editor"
    ClientHeight    =   10350
@@ -381,13 +382,79 @@ Begin VB.Form frmEditor
       TabIndex        =   35
       Caption         =   "Browse..."
    End
-   Begin VB.Label lblStatus
-      Left            =   120
-      Top             =   9930
-      Width           =   12930
-      Height          =   255
-      TabIndex        =   36
-      Caption         =   "Open a project, form, or module."
+   Begin MSComctlLib.StatusBar stsEditor
+      Left            =   0
+      Top             =   10020
+      Width           =   13200
+      Height          =   330
+      _Version        =   393216
+      BeginProperty Panels {8E3867A5-8586-11D1-B16A-00C0F0283628}
+         NumPanels       =   2
+         BeginProperty Panel1 {8E3867AB-8586-11D1-B16A-00C0F0283628}
+            Object.Width    =   11850
+            Key             =   "message"
+            Text            =   "Open a project, form, or module."
+         EndProperty
+         BeginProperty Panel2 {8E3867AB-8586-11D1-B16A-00C0F0283628}
+            Object.Width    =   1350
+            Key             =   "mode"
+         EndProperty
+      EndProperty
+   End
+   Begin VB.Menu mnuFile
+      Caption         =   "&File"
+      Begin VB.Menu mnuOpen
+         Caption         =   "&Open...	Ctrl+O"
+         Shortcut        =   ^O
+      End
+      Begin VB.Menu mnuSave
+         Caption         =   "&Save	Ctrl+S"
+         Shortcut        =   ^S
+      End
+      Begin VB.Menu mnuFileSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuExit
+         Caption         =   "E&xit"
+      End
+   End
+   Begin VB.Menu mnuEdit
+      Caption         =   "&Edit"
+      Begin VB.Menu mnuUndo
+         Caption         =   "&Undo Layout"
+      End
+   End
+   Begin VB.Menu mnuView
+      Caption         =   "&View"
+      Begin VB.Menu mnuDesign
+         Caption         =   "&Design"
+      End
+      Begin VB.Menu mnuSource
+         Caption         =   "&Source"
+      End
+   End
+   Begin VB.Menu mnuProject
+      Caption         =   "&Project"
+      Begin VB.Menu mnuAddFile
+         Caption         =   "&Add File..."
+      End
+      Begin VB.Menu mnuRemoveFile
+         Caption         =   "&Remove File..."
+      End
+   End
+   Begin VB.Menu mnuRunMenu
+      Caption         =   "Ru&n"
+      Begin VB.Menu mnuRun
+         Caption         =   "&Run	Ctrl+F5"
+         Shortcut        =   ^{F5}
+      End
+      Begin VB.Menu mnuBuild
+         Caption         =   "&Build..."
+      End
+      Begin VB.Menu mnuDebug
+         Caption         =   "&Debug	F5"
+         Shortcut        =   {F5}
+      End
    End
 End
 Attribute VB_Name = "frmEditor"
@@ -456,6 +523,10 @@ Public Sub ArrangeEditor()
     If Not panesReady Then Exit Sub
     w = Me.ScaleWidth
     h = Me.ScaleHeight
+    stsEditor.Move 0, h - stsEditor.Height, w
+    If w > stsEditor.Panels("mode").Width Then
+        stsEditor.Panels("message").Width = w - stsEditor.Panels("mode").Width
+    End If
     If w < 9000 Or h < 6800 Then Exit Sub
     txtWorkspace.Width = w - txtWorkspace.Left - 150
     workTop = 1050
@@ -489,8 +560,6 @@ Public Sub ArrangeEditor()
     txtWfc.Top = h - 870
     lblWfc.Top = txtWfc.Top + 60
     cmdWfc.Top = txtWfc.Top
-    lblStatus.Top = h - 420
-    lblStatus.Width = w - 240
     SizeDockContents
     If designing Then DrawLayout
 End Sub
@@ -593,8 +662,66 @@ Private Sub tmrDockDrag_Timer()
 End Sub
 
 Private Sub EditorStatus(ByVal text As String)
-    lblStatus.Caption = text
+    stsEditor.Panels("message").Text = text
     If Not editorConsole Is Nothing Then editorConsole.WriteLine text
+End Sub
+
+Private Sub SyncMenus()
+    mnuSave.Enabled = cmdSave.Enabled
+    mnuUndo.Enabled = cmdUndo.Enabled
+    mnuDesign.Enabled = cmdDesign.Enabled
+    mnuSource.Enabled = cmdSource.Enabled
+    mnuDesign.Checked = designing
+    mnuSource.Checked = Not designing And Len(activePath) > 0
+    mnuAddFile.Enabled = cmdLink.Enabled
+    mnuRemoveFile.Enabled = cmdUnlink.Enabled
+    mnuRun.Enabled = cmdRun.Enabled
+    mnuBuild.Enabled = cmdBuild.Enabled
+    mnuDebug.Enabled = cmdDebug.Enabled
+End Sub
+
+Private Sub mnuOpen_Click()
+    cmdOpen_Click
+End Sub
+
+Private Sub mnuSave_Click()
+    cmdSave_Click
+End Sub
+
+Private Sub mnuExit_Click()
+    Unload Me
+End Sub
+
+Private Sub mnuUndo_Click()
+    cmdUndo_Click
+End Sub
+
+Private Sub mnuDesign_Click()
+    cmdDesign_Click
+End Sub
+
+Private Sub mnuSource_Click()
+    cmdSource_Click
+End Sub
+
+Private Sub mnuAddFile_Click()
+    cmdLink_Click
+End Sub
+
+Private Sub mnuRemoveFile_Click()
+    cmdUnlink_Click
+End Sub
+
+Private Sub mnuRun_Click()
+    cmdRun_Click
+End Sub
+
+Private Sub mnuBuild_Click()
+    cmdBuild_Click
+End Sub
+
+Private Sub mnuDebug_Click()
+    cmdDebug_Click
 End Sub
 
 Private Function PickPath(ByVal title As String, ByVal filter As String, _
@@ -693,6 +820,7 @@ Private Sub SelectFileInList()
     cmdUnlink.Enabled = ExtensionOf(workspacePath) = "vbp" And _
                         lstFiles.ListIndex > 0
     settingLists = False
+    SyncMenus
 End Sub
 
 Private Sub lstFiles_Click()
@@ -702,6 +830,7 @@ Private Sub lstFiles_Click()
     If index < 0 Then Exit Sub
     If Not IsSource(files(index)) Then
         cmdUnlink.Enabled = index > 0
+        SyncMenus
         EditorStatus "This project member is a binary resource."
         Exit Sub
     End If
@@ -843,6 +972,14 @@ Private Sub ShowView(ByVal wantDesign As Boolean)
     cmdLink.Enabled = ExtensionOf(workspacePath) = "vbp"
     cmdUnlink.Enabled = cmdLink.Enabled And lstFiles.ListIndex > 0
     txtSource.Locked = Len(activePath) = 0
+    SyncMenus
+    If designing Then
+        stsEditor.Panels("mode").Text = "Design"
+    ElseIf Len(activePath) > 0 Then
+        stsEditor.Panels("mode").Text = "Source"
+    Else
+        stsEditor.Panels("mode").Text = ""
+    End If
     If designing Then
         RefreshLayouts
     Else
