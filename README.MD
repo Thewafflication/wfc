@@ -180,6 +180,10 @@ line. `tools/vb6proj` is such a tool, written in VB6: it shows what the
 files of a VB6 project hold (`.vbp`, `.frm` with `.frx`, `.res` and the
 rest) and checks a project's binary records (ADR-0014).
 
+[WFC Editor](tools/vb6proj/WFC-Editor.md) is a standalone VB6 project built
+by WFC. It opens projects, edits source and form layouts, and launches the
+WFC compiler and debugger.
+
 A mistake in an option names it and suggests the nearest one (`unknown option
 '--natve' (did you mean '--native'?)`); a missing file says so; the exit codes
 are 0 done, 1 the program failed, 2 usage error, 3 compile error.
