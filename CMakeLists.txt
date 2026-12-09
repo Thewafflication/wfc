@@ -3751,6 +3751,18 @@ Print v.x & q.x]=]
     )
   endif()
 
+  add_test(
+    NAME TC-MP0008-package-missing-module
+    COMMAND
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+      "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/package-missing-module" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_missing_module_test.cmake"
+  )
+  set_tests_properties(
+    TC-MP0008-package-missing-module
+    PROPERTIES LABELS "integration;mp-0008;package"
+  )
+
   foreach(package_case 194-comctl-persisted 195-comctl-refine)
     set(package_dir "${CMAKE_CURRENT_SOURCE_DIR}/lib/wfc-mscomctl/tests/corpus")
     add_test(

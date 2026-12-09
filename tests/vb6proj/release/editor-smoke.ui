@@ -7,6 +7,15 @@ get frmEditor.mnuSave enabled
 get frmEditor.mnuRun enabled
 select frmEditor.lstFiles 2
 get frmEditor.lblDocument caption
+set frmEditor.txtSource ' unsaved change
+answer msgbox 2
+select frmEditor.lstFiles 0
+get frmEditor.lblDocument caption
+get frmEditor.txtSource text
+answer msgbox 7
+select frmEditor.lstFiles 0
+get frmEditor.lblDocument caption
+same Module1.bas
 click frmEditor.closeFiles
 get frmEditor.paneFiles visible
 click frmEditor.mnuFilesPane

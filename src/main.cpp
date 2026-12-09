@@ -726,8 +726,8 @@ int build_package(const int argument_count, const char* const arguments[]) {
         }
     }
     // The program carries machine code unless --interpret asks for the
-    // interpreter. Without --native a project that cannot be compiled is
-    // packaged for the interpreter; with it the error is an error of the build.
+    // interpreter. A loaded project that cannot be compiled can fall back to
+    // the interpreter unless --native requires machine code.
     if (native || !interpret) {
         const std::string project_text = project.string();
         const char* compile_arguments[] = {"wfc", project_text.c_str()};
@@ -737,7 +737,7 @@ int build_package(const int argument_count, const char* const arguments[]) {
         const auto directory = std::filesystem::current_path(ignored);
         const int failure = prepare_native(2, compile_arguments, 1, *prepared);
         std::filesystem::current_path(directory, ignored);
-        if (failure != 0 && native) {
+        if (!prepared->project.ok || (failure != 0 && native)) {
             return failure;
         }
         native = failure == 0;

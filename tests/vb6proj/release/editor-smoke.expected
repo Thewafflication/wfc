@@ -19,6 +19,11 @@ frmEditor.mnuRun.enabled = True
   Console
   Project files
 frmEditor.lblDocument.caption = Module1.bas
+frmEditor.lblDocument.caption = Module1.bas *
+frmEditor.txtSource.text = ' unsaved change
+  Console
+  Project files
+frmEditor.lblDocument.caption = Sample.vbp
   Console
 frmEditor.paneFiles.visible = False
   Console
@@ -30,4 +35,5 @@ frmEditor.paneFiles.visible = True
 frmEditor.lblDocument.caption = Created.frm
 frmEditor.lstFiles.listcount = 8
 
+same Module1.bas
 same Form1.frx
