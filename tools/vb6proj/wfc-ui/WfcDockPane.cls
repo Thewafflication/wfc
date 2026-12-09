@@ -130,7 +130,11 @@ Private Sub PaintGrip()
         Next y
         Exit Sub
     End If
-    grip.Width = panel.ScaleWidth
+    If closeButton Is Nothing Then
+        grip.Width = panel.ScaleWidth
+    ElseIf closeButton.Left > 0 Then
+        grip.Width = closeButton.Left
+    End If
     grip.Cls
     grip.CurrentX = 105
     grip.CurrentY = 35
