@@ -2,11 +2,15 @@ VERSION 5.00
 Object = "{F9043C88-F6F2-101A-A3C9-08002B2F49FB}#1.2#0"; "comdlg32.ocx"
 Begin VB.Form frmEditor
    Caption         =   "WFC Editor"
-   ClientHeight    =   8310
+   ClientHeight    =   10350
    ClientWidth     =   13200
-   ScaleHeight     =   8310
+   ScaleHeight     =   10350
    ScaleWidth      =   13200
    StartUpPosition =   2
+   Begin VB.Timer tmrDockDrag
+      Interval        =   30
+      Enabled         =   0
+   End
    Begin MSComDlg.CommonDialog dlgFile
       Left            =   12540
       Top             =   7470
@@ -19,88 +23,289 @@ Begin VB.Form frmEditor
       TabIndex        =   0
       Caption         =   "File"
    End
+   Begin VB.PictureBox paneToolbar
+      Left            =   120
+      Top             =   540
+      Width           =   12930
+      Height          =   720
+      BorderStyle     =   0
+      TabStop         =   0
+      Begin VB.PictureBox gripToolbar
+         Left            =   0
+         Top             =   0
+         Width           =   12930
+         Height          =   300
+         BorderStyle     =   0
+         BackColor       =   &H00E4DDD1&
+         AutoRedraw      =   -1
+         TabStop         =   0
+      End
+      Begin VB.CommandButton cmdOpen
+         Left            =   0
+         Top             =   345
+         Width           =   960
+         Height          =   330
+         TabIndex        =   2
+         Caption         =   "&Open..."
+      End
+      Begin VB.CommandButton cmdSave
+         Left            =   1050
+         Top             =   345
+         Width           =   960
+         Height          =   330
+         TabIndex        =   3
+         Caption         =   "&Save"
+      End
+      Begin VB.CommandButton cmdRun
+         Left            =   2100
+         Top             =   345
+         Width           =   840
+         Height          =   330
+         TabIndex        =   4
+         Caption         =   "&Run"
+      End
+      Begin VB.CommandButton cmdBuild
+         Left            =   3030
+         Top             =   345
+         Width           =   960
+         Height          =   330
+         TabIndex        =   5
+         Caption         =   "&Build..."
+      End
+      Begin VB.CommandButton cmdDebug
+         Left            =   4080
+         Top             =   345
+         Width           =   1020
+         Height          =   330
+         TabIndex        =   6
+         Caption         =   "De&bug"
+      End
+   End
+   Begin VB.PictureBox paneFiles
+      Left            =   120
+      Top             =   1785
+      Width           =   2115
+      Height          =   5940
+      BorderStyle     =   0
+      TabStop         =   0
+      Begin VB.PictureBox gripFiles
+         Left            =   0
+         Top             =   0
+         Width           =   2115
+         Height          =   300
+         BorderStyle     =   0
+         BackColor       =   &H00E4DDD1&
+         AutoRedraw      =   -1
+         TabStop         =   0
+      End
+      Begin VB.ListBox lstFiles
+         Left            =   0
+         Top             =   360
+         Width           =   2115
+         Height          =   5190
+         TabIndex        =   8
+      End
+      Begin VB.CommandButton cmdLink
+         Left            =   0
+         Top             =   5580
+         Width           =   1020
+         Height          =   330
+         TabIndex        =   9
+         Caption         =   "Add file..."
+      End
+      Begin VB.CommandButton cmdUnlink
+         Left            =   1095
+         Top             =   5580
+         Width           =   960
+         Height          =   330
+         TabIndex        =   10
+         Caption         =   "Remove"
+      End
+   End
+   Begin VB.PictureBox paneInspector
+      Left            =   10560
+      Top             =   1785
+      Width           =   2520
+      Height          =   5940
+      BorderStyle     =   0
+      TabStop         =   0
+      Begin VB.PictureBox gripInspector
+         Left            =   0
+         Top             =   0
+         Width           =   2520
+         Height          =   300
+         BorderStyle     =   0
+         BackColor       =   &H00E4DDD1&
+         AutoRedraw      =   -1
+         TabStop         =   0
+      End
+      Begin VB.Label lblControls
+         Left            =   0
+         Top             =   360
+         Width           =   2490
+         Height          =   255
+         TabIndex        =   17
+         Caption         =   "Form and controls"
+      End
+      Begin VB.ListBox lstObjects
+         Left            =   0
+         Top             =   645
+         Width           =   2490
+         Height          =   1620
+         TabIndex        =   18
+      End
+      Begin VB.Label lblPosition
+         Left            =   0
+         Top             =   2340
+         Width           =   2490
+         Height          =   255
+         TabIndex        =   19
+         Caption         =   "Position and size (twips)"
+      End
+      Begin VB.Label lblX
+         Left            =   0
+         Top             =   2700
+         Width           =   825
+         Height          =   255
+         TabIndex        =   20
+         Caption         =   "Left"
+      End
+      Begin VB.TextBox txtX
+         Left            =   900
+         Top             =   2640
+         Width           =   1485
+         Height          =   330
+         TabIndex        =   21
+      End
+      Begin VB.Label lblY
+         Left            =   0
+         Top             =   3105
+         Width           =   825
+         Height          =   255
+         TabIndex        =   22
+         Caption         =   "Top"
+      End
+      Begin VB.TextBox txtY
+         Left            =   900
+         Top             =   3045
+         Width           =   1485
+         Height          =   330
+         TabIndex        =   23
+      End
+      Begin VB.Label lblW
+         Left            =   0
+         Top             =   3510
+         Width           =   825
+         Height          =   255
+         TabIndex        =   24
+         Caption         =   "Width"
+      End
+      Begin VB.TextBox txtW
+         Left            =   900
+         Top             =   3450
+         Width           =   1485
+         Height          =   330
+         TabIndex        =   25
+      End
+      Begin VB.Label lblH
+         Left            =   0
+         Top             =   3915
+         Width           =   825
+         Height          =   255
+         TabIndex        =   26
+         Caption         =   "Height"
+      End
+      Begin VB.TextBox txtH
+         Left            =   900
+         Top             =   3855
+         Width           =   1485
+         Height          =   330
+         TabIndex        =   27
+      End
+      Begin VB.Label lblCaption
+         Left            =   0
+         Top             =   4320
+         Width           =   825
+         Height          =   255
+         TabIndex        =   28
+         Caption         =   "Caption"
+      End
+      Begin VB.TextBox txtCaption
+         Left            =   900
+         Top             =   4260
+         Width           =   1485
+         Height          =   330
+         TabIndex        =   29
+      End
+      Begin VB.CommandButton cmdApply
+         Left            =   0
+         Top             =   4695
+         Width           =   2385
+         Height          =   330
+         TabIndex        =   30
+         Caption         =   "&Apply properties"
+      End
+      Begin VB.ComboBox cboParts
+         Left            =   0
+         Top             =   5160
+         Width           =   1530
+         Height          =   330
+         TabIndex        =   31
+         Style           =   2
+      End
+      Begin VB.CommandButton cmdAdd
+         Left            =   1635
+         Top             =   5160
+         Width           =   750
+         Height          =   330
+         TabIndex        =   32
+         Caption         =   "Add"
+      End
+   End
+   Begin VB.PictureBox paneConsole
+      Left            =   120
+      Top             =   7875
+      Width           =   12930
+      Height          =   1470
+      BorderStyle     =   0
+      TabStop         =   0
+      Begin VB.PictureBox gripConsole
+         Left            =   0
+         Top             =   0
+         Width           =   12930
+         Height          =   300
+         BorderStyle     =   0
+         BackColor       =   &H00E4DDD1&
+         AutoRedraw      =   -1
+         TabStop         =   0
+      End
+      Begin VB.TextBox txtConsole
+         Left            =   0
+         Top             =   360
+         Width           =   12930
+         Height          =   1100
+         Locked          =   -1
+         MultiLine       =   -1
+         ScrollBars      =   2
+         BackColor       =   &H003F3328&
+         ForeColor       =   &H00F7F5F1&
+         BeginProperty Font
+            Name            =   "Consolas"
+            Size            =   9
+         EndProperty
+      End
+   End
    Begin VB.TextBox txtWorkspace
       Left            =   1035
       Top             =   120
-      Width           =   6690
+      Width           =   12015
       Height          =   330
       TabIndex        =   1
       Locked          =   -1
    End
-   Begin VB.CommandButton cmdOpen
-      Left            =   7830
-      Top             =   120
-      Width           =   960
-      Height          =   330
-      TabIndex        =   2
-      Caption         =   "&Open..."
-   End
-   Begin VB.CommandButton cmdSave
-      Left            =   8910
-      Top             =   120
-      Width           =   960
-      Height          =   330
-      TabIndex        =   3
-      Caption         =   "&Save"
-   End
-   Begin VB.CommandButton cmdRun
-      Left            =   9990
-      Top             =   120
-      Width           =   840
-      Height          =   330
-      TabIndex        =   4
-      Caption         =   "&Run"
-   End
-   Begin VB.CommandButton cmdBuild
-      Left            =   10950
-      Top             =   120
-      Width           =   960
-      Height          =   330
-      TabIndex        =   5
-      Caption         =   "&Build..."
-   End
-   Begin VB.CommandButton cmdDebug
-      Left            =   12030
-      Top             =   120
-      Width           =   1020
-      Height          =   330
-      TabIndex        =   6
-      Caption         =   "De&bug"
-   End
-   Begin VB.Label lblFiles
-      Left            =   120
-      Top             =   660
-      Width           =   2040
-      Height          =   255
-      TabIndex        =   7
-      Caption         =   "Project files"
-   End
-   Begin VB.ListBox lstFiles
-      Left            =   120
-      Top             =   990
-      Width           =   2055
-      Height          =   5925
-      TabIndex        =   8
-   End
-   Begin VB.CommandButton cmdLink
-      Left            =   120
-      Top             =   6960
-      Width           =   1020
-      Height          =   330
-      TabIndex        =   9
-      Caption         =   "Add file..."
-   End
-   Begin VB.CommandButton cmdUnlink
-      Left            =   1215
-      Top             =   6960
-      Width           =   960
-      Height          =   330
-      TabIndex        =   10
-      Caption         =   "Remove"
-   End
    Begin VB.CommandButton cmdDesign
       Left            =   2310
-      Top             =   585
+      Top             =   1335
       Width           =   975
       Height          =   330
       TabIndex        =   11
@@ -108,7 +313,7 @@ Begin VB.Form frmEditor
    End
    Begin VB.CommandButton cmdSource
       Left            =   3390
-      Top             =   585
+      Top             =   1335
       Width           =   975
       Height          =   330
       TabIndex        =   12
@@ -116,7 +321,7 @@ Begin VB.Form frmEditor
    End
    Begin VB.CommandButton cmdUndo
       Left            =   4470
-      Top             =   585
+      Top             =   1335
       Width           =   1470
       Height          =   330
       TabIndex        =   13
@@ -124,7 +329,7 @@ Begin VB.Form frmEditor
    End
    Begin VB.Label lblDocument
       Left            =   6090
-      Top             =   645
+      Top             =   1395
       Width           =   4095
       Height          =   255
       TabIndex        =   14
@@ -136,147 +341,25 @@ Begin VB.Form frmEditor
          Weight          =   400
       EndProperty
       Left            =   2310
-      Top             =   990
+      Top             =   1785
       Width           =   10740
-      Height          =   6300
+      Height          =   5940
       TabIndex        =   15
       MultiLine       =   -1
       ScrollBars      =   3
    End
    Begin VB.PictureBox picLayout
       Left            =   2310
-      Top             =   990
+      Top             =   1785
       Width           =   8130
-      Height          =   6300
+      Height          =   5940
       TabIndex        =   16
       BackColor       =   &H00F3F3F3&
       AutoRedraw      =   -1
    End
-   Begin VB.Label lblControls
-      Left            =   10560
-      Top             =   990
-      Width           =   2490
-      Height          =   255
-      TabIndex        =   17
-      Caption         =   "Form and controls"
-   End
-   Begin VB.ListBox lstObjects
-      Left            =   10560
-      Top             =   1305
-      Width           =   2490
-      Height          =   2370
-      TabIndex        =   18
-   End
-   Begin VB.Label lblPosition
-      Left            =   10560
-      Top             =   3795
-      Width           =   2490
-      Height          =   255
-      TabIndex        =   19
-      Caption         =   "Position and size (twips)"
-   End
-   Begin VB.Label lblX
-      Left            =   10560
-      Top             =   4180
-      Width           =   825
-      Height          =   255
-      TabIndex        =   20
-      Caption         =   "Left"
-   End
-   Begin VB.TextBox txtX
-      Left            =   11460
-      Top             =   4125
-      Width           =   1485
-      Height          =   330
-      TabIndex        =   21
-   End
-   Begin VB.Label lblY
-      Left            =   10560
-      Top             =   4595
-      Width           =   825
-      Height          =   255
-      TabIndex        =   22
-      Caption         =   "Top"
-   End
-   Begin VB.TextBox txtY
-      Left            =   11460
-      Top             =   4545
-      Width           =   1485
-      Height          =   330
-      TabIndex        =   23
-   End
-   Begin VB.Label lblW
-      Left            =   10560
-      Top             =   5015
-      Width           =   825
-      Height          =   255
-      TabIndex        =   24
-      Caption         =   "Width"
-   End
-   Begin VB.TextBox txtW
-      Left            =   11460
-      Top             =   4965
-      Width           =   1485
-      Height          =   330
-      TabIndex        =   25
-   End
-   Begin VB.Label lblH
-      Left            =   10560
-      Top             =   5435
-      Width           =   825
-      Height          =   255
-      TabIndex        =   26
-      Caption         =   "Height"
-   End
-   Begin VB.TextBox txtH
-      Left            =   11460
-      Top             =   5385
-      Width           =   1485
-      Height          =   330
-      TabIndex        =   27
-   End
-   Begin VB.Label lblCaption
-      Left            =   10560
-      Top             =   5855
-      Width           =   825
-      Height          =   255
-      TabIndex        =   28
-      Caption         =   "Caption"
-   End
-   Begin VB.TextBox txtCaption
-      Left            =   11460
-      Top             =   5805
-      Width           =   1485
-      Height          =   330
-      TabIndex        =   29
-   End
-   Begin VB.CommandButton cmdApply
-      Left            =   10560
-      Top             =   6255
-      Width           =   2385
-      Height          =   330
-      TabIndex        =   30
-      Caption         =   "&Apply properties"
-   End
-   Begin VB.ComboBox cboParts
-      Left            =   10560
-      Top             =   6840
-      Width           =   1530
-      Height          =   330
-      TabIndex        =   31
-      Style           =   2
-   End
-   Begin VB.CommandButton cmdAdd
-      Left            =   12195
-      Top             =   6840
-      Width           =   750
-      Height          =   330
-      TabIndex        =   32
-      Caption         =   "Add"
-   End
    Begin VB.Label lblWfc
       Left            =   120
-      Top             =   7505
+      Top             =   9540
       Width           =   870
       Height          =   255
       TabIndex        =   33
@@ -284,7 +367,7 @@ Begin VB.Form frmEditor
    End
    Begin VB.TextBox txtWfc
       Left            =   1035
-      Top             =   7440
+      Top             =   9480
       Width           =   4785
       Height          =   330
       TabIndex        =   34
@@ -292,7 +375,7 @@ Begin VB.Form frmEditor
    End
    Begin VB.CommandButton cmdWfc
       Left            =   5940
-      Top             =   7440
+      Top             =   9480
       Width           =   915
       Height          =   330
       TabIndex        =   35
@@ -300,7 +383,7 @@ Begin VB.Form frmEditor
    End
    Begin VB.Label lblStatus
       Left            =   120
-      Top             =   7880
+      Top             =   9930
       Width           =   12930
       Height          =   255
       TabIndex        =   36
@@ -329,9 +412,27 @@ Private dragging As Boolean
 Private startX As Single
 Private startY As Single
 Private Const Margin As Long = 210
+Private toolsDock As WfcDockPane
+Private filesDock As WfcDockPane
+Private inspectorDock As WfcDockPane
+Private consoleDock As WfcDockPane
+Private editorConsole As WfcConsole
+Private panesReady As Boolean
 
 Private Sub Form_Load()
     Dim path As String
+    Set toolsDock = New WfcDockPane
+    Set filesDock = New WfcDockPane
+    Set inspectorDock = New WfcDockPane
+    Set consoleDock = New WfcDockPane
+    Set editorConsole = New WfcConsole
+    toolsDock.Attach Me, paneToolbar, gripToolbar, "Tools", "top", 5400, 1200
+    filesDock.Attach Me, paneFiles, gripFiles, "Project files", "left", 2700, 5400
+    inspectorDock.Attach Me, paneInspector, gripInspector, "Properties", "right", 2800, 6180
+    consoleDock.Attach Me, paneConsole, gripConsole, "Console", "bottom", 7200, 3120
+    editorConsole.Attach txtConsole
+    editorConsole.WriteLine "WFC Editor"
+    panesReady = True
     cboParts.AddItem "CommandButton"
     cboParts.AddItem "Label"
     cboParts.AddItem "TextBox"
@@ -346,50 +447,154 @@ Private Sub Form_Load()
 End Sub
 
 Private Sub Form_Resize()
-    Dim w As Long, h As Long, sideX As Long
+    ArrangeEditor
+End Sub
+
+Public Sub ArrangeEditor()
+    Dim w As Long, h As Long, sideX As Long, workX As Long, workTop As Long
+    Dim workBottom As Long, contentWidth As Long
+    If Not panesReady Then Exit Sub
     w = Me.ScaleWidth
     h = Me.ScaleHeight
-    If w < 9400 Or h < 8200 Then Exit Sub
-    sideX = w - 2640
-    txtWorkspace.Width = w - 6510
-    cmdOpen.Left = w - 5370
-    cmdSave.Left = w - 4290
-    cmdRun.Left = w - 3210
-    cmdBuild.Left = w - 2250
-    cmdDebug.Left = w - 1170
-    lstFiles.Height = h - 2385
-    cmdLink.Top = h - 1350
-    cmdUnlink.Top = cmdLink.Top
-    txtSource.Width = w - txtSource.Left - 150
-    txtSource.Height = h - 2010
-    picLayout.Width = sideX - picLayout.Left - 120
-    picLayout.Height = txtSource.Height
-    lblControls.Left = sideX
-    lstObjects.Left = sideX
-    lblPosition.Left = sideX
-    lblX.Left = sideX
-    lblY.Left = sideX
-    lblW.Left = sideX
-    lblH.Left = sideX
-    lblCaption.Left = sideX
-    txtX.Left = sideX + 900
-    txtY.Left = txtX.Left
-    txtW.Left = txtX.Left
-    txtH.Left = txtX.Left
-    txtCaption.Left = txtX.Left
-    cmdApply.Left = sideX
-    cboParts.Left = sideX
-    cmdAdd.Left = sideX + 1635
+    If w < 9000 Or h < 6800 Then Exit Sub
+    txtWorkspace.Width = w - txtWorkspace.Left - 150
+    workTop = 1050
+    If toolsDock.Docked Then
+        toolsDock.DockBounds 120, 540, w - 240, 720
+        workTop = 1785
+    End If
+    workBottom = h - 1005
+    If consoleDock.Docked Then
+        consoleDock.DockBounds 120, workBottom - 1470, w - 240, 1470
+        workBottom = workBottom - 1590
+    End If
+    workX = 120
+    If filesDock.Docked Then
+        filesDock.DockBounds 120, workTop, 2115, workBottom - workTop
+        workX = 2355
+    End If
+    sideX = w - 120
+    If designing And inspectorDock.Docked Then
+        sideX = w - 2640
+        inspectorDock.DockBounds sideX, workTop, 2520, workBottom - workTop
+        sideX = sideX - 120
+    End If
+    contentWidth = sideX - workX
+    cmdDesign.Move workX, workTop - 435
+    cmdSource.Move workX + 1080, cmdDesign.Top
+    cmdUndo.Move workX + 2160, cmdDesign.Top
+    lblDocument.Move workX + 3780, cmdDesign.Top + 60
+    txtSource.Move workX, workTop, contentWidth, workBottom - workTop
+    picLayout.Move workX, workTop, contentWidth, workBottom - workTop
     txtWfc.Top = h - 870
     lblWfc.Top = txtWfc.Top + 60
     cmdWfc.Top = txtWfc.Top
     lblStatus.Top = h - 420
     lblStatus.Width = w - 240
+    SizeDockContents
     If designing Then DrawLayout
 End Sub
 
+Public Sub SizeDockContents()
+    Dim room As Long, width As Long
+    If Not panesReady Then Exit Sub
+    width = paneFiles.ScaleWidth
+    room = paneFiles.ScaleHeight
+    If room > 1000 And width > 600 Then
+        lstFiles.Width = width
+        lstFiles.Height = room - 760
+        cmdLink.Top = room - 360
+        cmdUnlink.Top = cmdLink.Top
+    End If
+    width = paneInspector.ScaleWidth
+    If width > 2100 Then
+        lstObjects.Width = width
+        txtX.Width = width - 975
+        txtY.Width = txtX.Width
+        txtW.Width = txtX.Width
+        txtH.Width = txtX.Width
+        txtCaption.Width = txtX.Width
+        cmdApply.Width = width - 90
+    End If
+    width = paneConsole.ScaleWidth
+    room = paneConsole.ScaleHeight
+    If room > 400 And width > 90 Then
+        txtConsole.Width = width
+        txtConsole.Height = room - txtConsole.Top
+    End If
+End Sub
+
 Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
-    If Not CanSwitch() Then Cancel = 1
+    If Not CanSwitch() Then
+        Cancel = 1
+        Exit Sub
+    End If
+    If panesReady Then
+        panesReady = False
+        toolsDock.Shutdown
+        filesDock.Shutdown
+        inspectorDock.Shutdown
+        consoleDock.Shutdown
+    End If
+End Sub
+
+Private Sub gripToolbar_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    If toolsDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
+End Sub
+
+Private Sub gripToolbar_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    toolsDock.EndDrag
+End Sub
+
+Private Sub gripToolbar_DblClick()
+    toolsDock.Toggle
+End Sub
+
+Private Sub gripFiles_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    If filesDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
+End Sub
+
+Private Sub gripFiles_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    filesDock.EndDrag
+End Sub
+
+Private Sub gripFiles_DblClick()
+    filesDock.Toggle
+End Sub
+
+Private Sub gripInspector_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    If inspectorDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
+End Sub
+
+Private Sub gripInspector_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    inspectorDock.EndDrag
+End Sub
+
+Private Sub gripInspector_DblClick()
+    inspectorDock.Toggle
+End Sub
+
+Private Sub gripConsole_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    If consoleDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
+End Sub
+
+Private Sub gripConsole_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    consoleDock.EndDrag
+End Sub
+
+Private Sub gripConsole_DblClick()
+    consoleDock.Toggle
+End Sub
+
+Private Sub tmrDockDrag_Timer()
+    If Not panesReady Then Exit Sub
+    tmrDockDrag.Enabled = toolsDock.PollDrag() Or filesDock.PollDrag() Or _
+                          inspectorDock.PollDrag() Or consoleDock.PollDrag()
+End Sub
+
+Private Sub EditorStatus(ByVal text As String)
+    lblStatus.Caption = text
+    If Not editorConsole Is Nothing Then editorConsole.WriteLine text
 End Sub
 
 Private Function PickPath(ByVal title As String, ByVal filter As String, _
@@ -429,7 +634,7 @@ End Function
 
 Private Sub OpenWorkspace(ByVal path As String)
     If Not IsSource(path) Or Not FileExists(path) Then
-        lblStatus.Caption = "Choose a readable Visual Basic project or source file."
+        EditorStatus "Choose a readable Visual Basic project or source file."
         Exit Sub
     End If
     If Not CanSwitch() Then Exit Sub
@@ -497,7 +702,7 @@ Private Sub lstFiles_Click()
     If index < 0 Then Exit Sub
     If Not IsSource(files(index)) Then
         cmdUnlink.Enabled = index > 0
-        lblStatus.Caption = "This project member is a binary resource."
+        EditorStatus "This project member is a binary resource."
         Exit Sub
     End If
     If files(index) <> activePath Then
@@ -509,15 +714,15 @@ End Sub
 Private Sub LoadDocument(ByVal path As String)
     Dim text As String
     If Not IsSource(path) Then
-        lblStatus.Caption = "This project member is a binary resource."
+        EditorStatus "This project member is a binary resource."
         Exit Sub
     End If
     If Not ReadFileText(path, text) Then
-        lblStatus.Caption = "Cannot open " & FileTitle(path)
+        EditorStatus "Cannot open " & FileTitle(path)
         Exit Sub
     End If
     If InStr(text, Chr$(0)) > 0 Then
-        lblStatus.Caption = "This file is not supported as text."
+        EditorStatus "This file is not supported as text."
         Exit Sub
     End If
     activePath = path
@@ -526,7 +731,7 @@ Private Sub LoadDocument(ByVal path As String)
     hasUndo = False
     picked = 0
     SelectFileInList
-    lblStatus.Caption = "Opened " & FileTitle(path)
+    EditorStatus "Opened " & FileTitle(path)
     ShowView ExtensionOf(path) = "frm"
 End Sub
 
@@ -559,7 +764,7 @@ Private Function SaveDocument() As Boolean
     If documentText <> savedText Then
         problem = SaveEditorFile(activePath, savedText, documentText)
         If Len(problem) > 0 Then
-            lblStatus.Caption = problem
+            EditorStatus problem
             Exit Function
         End If
         savedText = documentText
@@ -569,7 +774,7 @@ Private Function SaveDocument() As Boolean
         End If
     End If
     lblDocument.Caption = FileTitle(activePath)
-    lblStatus.Caption = "Saved " & FileTitle(activePath)
+    EditorStatus "Saved " & FileTitle(activePath)
     SaveDocument = True
 End Function
 
@@ -612,7 +817,7 @@ End Sub
 
 Private Sub AfterProjectEdit(ByVal problem As String, ByVal detail As String)
     If Len(problem) > 0 Then
-        lblStatus.Caption = problem
+        EditorStatus problem
         Exit Sub
     End If
     If activePath = workspacePath Then
@@ -620,29 +825,14 @@ Private Sub AfterProjectEdit(ByVal problem As String, ByVal detail As String)
     End If
     LoadFileList
     SelectFileInList
-    lblStatus.Caption = detail
+    EditorStatus detail
 End Sub
 
 Private Sub ShowView(ByVal wantDesign As Boolean)
     designing = wantDesign
     txtSource.Visible = Not designing
     picLayout.Visible = designing
-    lblControls.Visible = designing
-    lstObjects.Visible = designing
-    lblPosition.Visible = designing
-    lblX.Visible = designing
-    lblY.Visible = designing
-    lblW.Visible = designing
-    lblH.Visible = designing
-    lblCaption.Visible = designing
-    txtX.Visible = designing
-    txtY.Visible = designing
-    txtW.Visible = designing
-    txtH.Visible = designing
-    txtCaption.Visible = designing
-    cmdApply.Visible = designing
-    cboParts.Visible = designing
-    cmdAdd.Visible = designing
+    inspectorDock.ShowPane designing
     cmdUndo.Enabled = designing And hasUndo
     cmdSource.Enabled = Len(activePath) > 0 And designing
     cmdDesign.Enabled = ExtensionOf(activePath) = "frm" And Not designing
@@ -659,6 +849,7 @@ Private Sub ShowView(ByVal wantDesign As Boolean)
         txtSource.Text = WindowsLines(documentText)
         sourceShown = txtSource.Text
     End If
+    ArrangeEditor
     lblDocument.Caption = FileTitle(activePath)
     If documentText <> savedText Then lblDocument.Caption = lblDocument.Caption & " *"
 End Sub
@@ -691,7 +882,7 @@ Private Sub RefreshLayouts()
         If picked >= ItemCount Then picked = 0
         lstObjects.ListIndex = picked
     Else
-        lblStatus.Caption = "Cannot read this form header. Open Source to edit it."
+        EditorStatus "Cannot read this form header. Open Source to edit it."
     End If
     settingLists = False
     ShowProperties
@@ -745,7 +936,10 @@ End Sub
 
 Private Sub DrawLayout()
     Dim i As Long, x As Double, y As Double, w As Double, h As Double
-    Dim edge As Long, fill As Long, label As String
+    Dim formRight As Double, formBottom As Double, label As String
+    Dim selectionX As Double, selectionY As Double
+    Dim selectionW As Double, selectionH As Double
+    Dim background As Long
     picLayout.Cls
     If ItemCount = 0 Then Exit Sub
     w = Items(0).W
@@ -762,26 +956,37 @@ Private Sub DrawLayout()
     If scaleFactor <= 0 Then Exit Sub
     w = w * scaleFactor
     h = h * scaleFactor
-    picLayout.Line (Margin, Margin)-(Margin + w, Margin + h), vbWhite, BF
-    picLayout.Line (Margin, Margin)-(Margin + w, Margin + h), &H605448, B
+    formRight = Margin + w
+    formBottom = Margin + h
+    background = WindowsFormColor()
+    picLayout.Line (Margin, Margin)-(formRight, formBottom), background, BF
+    picLayout.Line (Margin, Margin)-(formRight, formBottom), &H605448, B
     For i = 1 To ItemCount - 1
         If Items(i).W > 0 And Items(i).H > 0 Then
             x = Margin + Items(i).AbsX * scaleFactor
             y = Margin + Items(i).AbsY * scaleFactor
             w = Items(i).W * scaleFactor
             h = Items(i).H * scaleFactor
-            edge = &H9C8F81
-            fill = &HF9F5F0
-            If i = picked Then edge = &HA16A13: fill = &HFFF1D9
-            picLayout.Line (x, y)-(x + w, y + h), fill, BF
-            picLayout.Line (x, y)-(x + w, y + h), edge, B
-            label = Items(i).LabelText
-            If Len(label) = 0 Then label = Items(i).Name
-            picLayout.CurrentX = x + 45
-            picLayout.CurrentY = y + 15
-            picLayout.Print Left$(label, CLng(w / 120))
+            If Not PaintNativePreview(picLayout, activePath, i, x, y, w, h, _
+                                      Margin, formRight, formBottom) Then
+                picLayout.Line (x, y)-(x + w, y + h), &HF9F5F0, BF
+                picLayout.Line (x, y)-(x + w, y + h), &H9C8F81, B
+                label = Items(i).LabelText
+                If Len(label) = 0 Then label = Items(i).Name
+                picLayout.CurrentX = x + 45
+                picLayout.CurrentY = y + 15
+                picLayout.Print Left$(label, CLng(w / 120))
+            End If
+            If i = picked Then
+                selectionX = x: selectionY = y
+                selectionW = w: selectionH = h
+            End If
         End If
     Next i
+    If selectionW > 0 Then
+        picLayout.Line (selectionX, selectionY)- _
+            (selectionX + selectionW, selectionY + selectionH), &HA16A13, B
+    End If
 End Sub
 
 Private Sub picLayout_MouseDown(Button As Integer, Shift As Integer, _
@@ -835,7 +1040,7 @@ Private Sub cmdApply_Click()
     If ItemCount = 0 Then Exit Sub
     If txtX.Enabled Then
         If Not ValidTwips(txtX.Text, -32768) Or Not ValidTwips(txtY.Text, -32768) Then
-            lblStatus.Caption = "Enter whole twips for Left and Top."
+            EditorStatus "Enter whole twips for Left and Top."
             Exit Sub
         End If
     End If
@@ -844,7 +1049,7 @@ Private Sub cmdApply_Click()
         height = Trim$(txtH.Text)
         If width <> CStr(Items(picked).W) And Not ValidTwips(width, 1) Or _
            height <> CStr(Items(picked).H) And Not ValidTwips(height, 1) Then
-            lblStatus.Caption = "Width and Height must be positive whole twips."
+            EditorStatus "Width and Height must be positive whole twips."
             Exit Sub
         End If
     End If
@@ -891,7 +1096,7 @@ Private Sub CommitLayout(ByVal changed As String)
     hasUndo = True
     documentText = changed
     ShowView True
-    lblStatus.Caption = "Layout changed. Save to write the form file."
+    EditorStatus "Layout changed. Save to write the form file."
 End Sub
 
 Private Sub cmdUndo_Click()
@@ -919,10 +1124,10 @@ Private Sub StartWfc(ByVal arguments As String, ByVal done As String)
     tool = Unquote(Trim$(txtWfc.Text))
     If Len(tool) = 0 Then tool = "wfc.exe"
     process = Shell(Arg(tool) & " " & arguments, vbNormalFocus)
-    lblStatus.Caption = done
+    EditorStatus done
     Exit Sub
 Failed:
-    lblStatus.Caption = "Could not start WFC. Select wfc.exe using Browse."
+    EditorStatus "Could not start WFC. Select wfc.exe using Browse."
 End Sub
 
 Private Sub cmdRun_Click()

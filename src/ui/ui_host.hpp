@@ -631,6 +631,11 @@ public:
     virtual void set_timer(WindowId window, long interval_ms) = 0;
     virtual void kill_timer(WindowId window) = 0;
 
+    // The host window exposed to VB6 code through hWnd, or zero.
+    [[nodiscard]] virtual std::intptr_t native_handle(WindowId window) const {
+        static_cast<void>(window);
+        return 0;
+    }
     // The device context of the drawing surface of a form or picture box
     // (0 when the host has none), so GDI calls made through `Declare` draw on
     // it; `refresh_surfaces` then shows what such calls drew.

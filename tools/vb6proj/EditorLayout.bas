@@ -24,6 +24,19 @@ Public Type EditorItem
     LabelKey As String
     LabelText As String
     LabelInResource As Boolean
+    LabelReference As String
+    ListReference As String
+    Checked As Long
+    Disabled As Boolean
+    Alignment As Long
+    BorderStyle As Long
+    ControlStyle As Long
+    ScrollBars As Long
+    BackColor As Long
+    CustomColor As Boolean
+    Multiline As Boolean
+    Locked As Boolean
+    IsDefault As Boolean
 End Type
 
 Public Items() As EditorItem
@@ -100,10 +113,24 @@ Private Sub ReadProperty(ByVal id As Long, ByVal rowText As String)
     Case "scalemode": Items(id).ScaleMode = CLng(Val(value))
     Case "scalewidth": Items(id).ScaleW = value
     Case "scaleheight": Items(id).ScaleH = value
+    Case "value": Items(id).Checked = CLng(Val(value))
+    Case "enabled": Items(id).Disabled = value = "0" Or LCase$(value) = "false"
+    Case "alignment": Items(id).Alignment = CLng(Val(value))
+    Case "borderstyle": Items(id).BorderStyle = CLng(Val(value))
+    Case "style": Items(id).ControlStyle = CLng(Val(value))
+    Case "scrollbars": Items(id).ScrollBars = CLng(Val(value))
+    Case "multiline": Items(id).Multiline = Val(value) <> 0
+    Case "locked": Items(id).Locked = Val(value) <> 0
+    Case "default": Items(id).IsDefault = Val(value) <> 0
+    Case "backcolor"
+        Items(id).BackColor = CLng(Val(value))
+        Items(id).CustomColor = True
+    Case "list": Items(id).ListReference = value
     End Select
     If key = LCase$(Items(id).LabelKey) Then
         Items(id).LabelInResource = Left$(value, 2) = "$""" Or _
             (Right$(value, 1) <> """" And InStr(value, """:") > 0)
+        Items(id).LabelReference = value
         If Not Items(id).LabelInResource Then
             Items(id).LabelText = Replace(Unquote(value), """""", """")
         End If
@@ -140,7 +167,10 @@ Public Function ReadLayout(ByVal text As String) As Boolean
                 Items(id).TabOrder = -1
                 Items(id).ScaleMode = 1
                 Select Case LCase$(Items(id).Kind)
-                Case "vb.textbox": Items(id).LabelKey = "Text"
+                Case "vb.textbox", "vb.combobox"
+                    Items(id).LabelKey = "Text"
+                    Items(id).BorderStyle = 1
+                Case "vb.picturebox": Items(id).BorderStyle = 1
                 Case "vb.form", "vb.mdiform", "vb.commandbutton", "vb.label", _
                      "vb.checkbox", "vb.optionbutton", "vb.frame", "vb.menu"
                     Items(id).LabelKey = "Caption"

@@ -6671,6 +6671,11 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
         return true;
     }
     if (const auto* getter = ui::find_member(*cls, member, 'g')) {
+        if (member == "hwnd") {
+            result = Value{static_cast<Integer>(
+                FormSupport::runtime(in).host->native_handle(window))};
+            return true;
+        }
         const auto found = values.find(member);
         if (found != values.end()) {
             result = found->second;

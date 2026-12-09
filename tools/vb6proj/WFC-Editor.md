@@ -21,7 +21,17 @@ caption in the inspector and choose **Apply properties**. Select a control
 type and choose **Add** to insert it in the selected container. **Undo
 layout** reverses the last layout edit. **Save** writes the changed form.
 The editor patches the form header and preserves event code and resource
-references. The preview draws control bounds and captions.
+references. The preview uses Windows controls for buttons, labels, text
+boxes, frames, lists, combo boxes, and scrollbars. It shows supported text
+and list data from the companion `.frx`. Image and custom controls use
+layout placeholders.
+
+Drag the **Tools**, **Project files**, **Properties**, or **Console**
+header to float that pane. Drag its header back to its dock edge to snap
+it in. Double-click a header to switch between floating and docked.
+Closing a floating pane returns its controls to the editor. The console
+records editor activity and follows new messages when the caret is at
+the end. See the [WFC UI source library](wfc-ui/README.md) for reuse.
 
 **Run**, **Build…**, and **Debug** use `wfc.exe` on PATH or the executable
 selected next to **WFC exe**. Debug opens WFC's debugger console, where

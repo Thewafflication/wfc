@@ -31,10 +31,14 @@ Option Explicit
 Private Declare Function BitBlt Lib "gdi32" (ByVal hDestDC As Long, ByVal x As Long, ByVal y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As Long, ByVal xSrc As Long, ByVal ySrc As Long, ByVal dwRop As Long) As Long
 Private Declare Function SetPixelV Lib "gdi32" (ByVal hdc As Long, ByVal x As Long, ByVal y As Long, ByVal crColor As Long) As Long
 Private Declare Function GetPixel Lib "gdi32" (ByVal hdc As Long, ByVal x As Long, ByVal y As Long) As Long
+Private Declare Function IsWindow Lib "user32" (ByVal hwnd As Long) As Long
 Private n As Long
 Private Sub Timer1_Timer()
     n = n + 1
     If n = 1 Then
+        If IsWindow(Me.hWnd) = 0 Or IsWindow(Target.hWnd) = 0 Then
+            Err.Raise 5, , "Expected native window handles for the form and PictureBox."
+        End If
         Source.Line (10, 10)-(60, 60), RGB(255, 0, 0), BF
         Dim ok As Long
         ok = SetPixelV(Source.hdc, 70, 70, RGB(0, 0, 255))

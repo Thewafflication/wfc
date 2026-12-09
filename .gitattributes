@@ -7,6 +7,8 @@ tests/vb6proj/fixtures/** -text
 tools/vb6proj/*.bas -text
 tools/vb6proj/*.vbp -text
 tools/vb6proj/*.frm -text
+tools/vb6proj/wfc-ui/*.cls -text
+tools/vb6proj/wfc-ui/*.frm -text
 
 # Preserve the exact bytes hashed by the VB6 reference capture runner.
 evidence/reference/*/capture/** -text

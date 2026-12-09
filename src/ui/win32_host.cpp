@@ -964,6 +964,10 @@ HWND__* Win32Host::handle_of(const WindowId window) const {
     return entry != nullptr ? entry->hwnd : nullptr;
 }
 
+std::intptr_t Win32Host::native_handle(const WindowId window) const {
+    return reinterpret_cast<std::intptr_t>(handle_of(window));
+}
+
 WindowId Win32Host::create_window(const std::string& kind,
                                   const WindowId parent) {
     auto entry = std::make_unique<Entry>();
