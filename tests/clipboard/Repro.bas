@@ -19,6 +19,9 @@ Sub Main()
     Select Case Command$
     Case "write"
         text = "WFC " & ChrW$(&H3BB) & ChrW$(&HD83D) & ChrW$(&HDE80) & vbCrLf & "text"
+        ' Rebuild the UTF-16 units so the expected string uses the same
+        ' representation as text imported from Windows.
+        text = Mid$(text, 1, Len(text))
         Clipboard.SetText text
         If Clipboard.GetText <> text Then Err.Raise 5, , "WFC write round trip failed."
         If Not Clipboard.GetFormat(vbCFText) Then Err.Raise 5, , "Text format missing."
