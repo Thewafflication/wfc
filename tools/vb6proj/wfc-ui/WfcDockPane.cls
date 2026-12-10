@@ -119,6 +119,7 @@ End Sub
 Private Sub PaintGrip()
     Dim y As Long
     If Not closeButton Is Nothing Then
+        closeButton.Visible = Not toolbarGrip Or Docked
         closeButton.Left = panel.ScaleWidth - closeButton.Width - 30
     End If
     If toolbarGrip Then

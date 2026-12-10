@@ -655,7 +655,8 @@ End Sub
 Public Sub SizeDockContents()
     Dim room As Long, width As Long, y As Long, listHeight As Long
     If Not panesReady Then Exit Sub
-    width = paneToolbar.ScaleWidth - barTools.Left - closeTools.Width - 60
+    width = paneToolbar.ScaleWidth - barTools.Left - 30
+    If closeTools.Visible Then width = width - closeTools.Width - 30
     If width > 60 Then barTools.Width = width
     width = paneFiles.ScaleWidth
     room = paneFiles.ScaleHeight
