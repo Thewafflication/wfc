@@ -242,6 +242,9 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                 set_error("WFC0135", "unknown member", field_offset);
                 return false;
             }
+            // The field goes with its object, which what runs before the
+            // target is written to can let go of.
+            hold_object(*result.ptr);
             result.ptr = &field->second;
             const auto fixed =
                 instance->data->fields.fixed_string_lengths.find(*field_name);

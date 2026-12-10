@@ -1,0 +1,5 @@
+Type=Exe
+Module=Terminating; Terminating.bas
+Class=Node; Node.cls
+Startup="Sub Main"
+Name="Terminating"

@@ -63,9 +63,13 @@ bool Interpreter::dispatch_event_to_sinks(
         if (method == sink_class->second.methods.end()) {
             continue;
         }
+        // The statement around an event can run for long (DoEvents, a modal
+        // form): it does not hold what the handlers used.
+        const auto held = held_objects_.size();
         if (!invoke_definition(method->second, handler, arguments, offset,
                                sink_class->second.source, sink.get())
-                 .has_value()) {
+                 .has_value() ||
+            !release_held_objects(held)) {
             return false;
         }
     }
@@ -689,6 +693,9 @@ std::optional<Value> Interpreter::invoke_definition(
             argument_ptr = &synthesized_argument;
         }
         auto& argument = *argument_ptr;
+        if (parameter.by_val || argument.byref_target == nullptr) {
+            hold_object(argument.value);
+        }
         if (parameter.is_object_reference) {
             if (!std::holds_alternative<Nothing>(argument.value) &&
                 !std::holds_alternative<ObjectInstance>(argument.value)) {
@@ -890,6 +897,11 @@ std::optional<Value> Interpreter::invoke_definition(
         }
     }
 
+    if (instance != nullptr && binding_name != "class_terminate") {
+        hold_object(Value{ObjectInstance{instance->shared_from_this()}});
+    }
+    const auto enclosing_held_base =
+        std::exchange(held_base_, held_objects_.size());
     scopes_.push_back(std::move(frame));
     const std::size_t lent_before = lent_arrays_.size();
     for (std::size_t index = 0U;
@@ -972,8 +984,9 @@ std::optional<Value> Interpreter::invoke_definition(
     // once an error is fatal to the whole program anyway, whether a
     // Static happened to get one more write makes no observable
     // difference, so this simply is not reached for a failed call.
-    bool statics_copy_back_ok = true;
-    if (ran_ok) {
+    const auto held_mark = std::exchange(held_base_, enclosing_held_base);
+    bool statics_copy_back_ok = !ran_ok || release_held_objects(held_mark);
+    if (ran_ok && statics_copy_back_ok) {
         for (const auto& name : scopes_.back().static_variable_names) {
             // REQ-0230: the persistent slot being overwritten here may
             // itself be the *last* reference to an ObjectInstance (a
@@ -1022,6 +1035,7 @@ std::optional<Value> Interpreter::invoke_definition(
             const auto saved_execute = execute_;
             error_ = wfc::Evaluation{};
             execute_ = true;
+            static_cast<void>(release_held_objects(held_mark));
             static_cast<void>(drain_scope_instances(scopes_.back()));
             execute_ = saved_execute;
             error_ = raised;
@@ -1154,6 +1168,9 @@ std::optional<Value> Interpreter::invoke_definition(
         definition.return_is_variant) {
         note_variant_value(*result);
     }
+    if (result.has_value()) {
+        hold_object(*result);
+    }
     return result;
 }
 
@@ -1213,6 +1230,40 @@ std::optional<Value> Interpreter::me_value(const std::size_t offset) {
         return std::nullopt;
     }
     return Value{ObjectInstance{instance->shared_from_this()}};
+}
+
+void Interpreter::hold_object(const Value& value) {
+    if (statement_depth_ > 0U &&
+        std::holds_alternative<ObjectInstance>(value)) {
+        held_objects_.push_back(value);
+    }
+}
+
+bool Interpreter::release_held_objects(const std::size_t mark) {
+    if (held_objects_.size() <= mark) {
+        return true;
+    }
+    const auto first =
+        held_objects_.begin() + static_cast<std::ptrdiff_t>(mark);
+    // Class_Terminate runs statements, which note objects of their own.
+    std::vector<Value> held(std::make_move_iterator(first),
+                            std::make_move_iterator(held_objects_.end()));
+    held_objects_.resize(mark);
+    for (auto& value : held) {
+        if (!terminate_if_last_reference(value)) {
+            return false;
+        }
+        value = Value{Empty{}};
+    }
+    return true;
+}
+
+bool Interpreter::settle_held_objects() {
+    if (held_objects_.size() <= held_base_ || !execute_ ||
+        control_exit_requested()) {
+        return true;
+    }
+    return release_held_objects(held_base_);
 }
 
 bool Interpreter::terminate_if_last_reference(Value& value) {

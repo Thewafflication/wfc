@@ -1881,6 +1881,19 @@ private:
     // dying instance's own shared_ptr is still alive and its `fields` Scope
     // still populated, rather than waiting for ~InstanceData to reach them.
     [[nodiscard]] bool terminate_if_last_reference(Value& value);
+    // A running statement can hold the last reference to an instance: the
+    // object of a call, a ByVal argument, the result of a call or the object
+    // of a With block. The points above see another reference then and leave
+    // the instance alone, so the statement notes such objects here and
+    // checks them when it ends (and before a nested statement starts).
+    // Nothing is noted outside a statement: the caller holds its objects.
+    void hold_object(const Value& value);
+    // Terminates the noted objects from `mark` on that nothing else refers
+    // to, and forgets the others: whoever holds those terminates them.
+    [[nodiscard]] bool release_held_objects(const std::size_t mark);
+    // The same for the statements of the running procedure, unless the
+    // statement is skipped or is leaving a block or the procedure.
+    [[nodiscard]] bool settle_held_objects();
     // Form_Terminate of an unloaded form whose last reference goes (VB6
     // raises it then, not at Unload); true for any other instance.
     [[nodiscard]] bool terminate_released_form(InstanceData& instance);
@@ -2655,6 +2668,9 @@ private:
     std::size_t jump_target_{};
     // REQ-0236 With-block state.
     std::unordered_map<std::string, Value> with_slots_;
+    std::vector<Value> held_objects_;  // see hold_object
+    std::size_t held_base_{};          // where the running procedure's start
+    std::size_t statement_depth_{};    // statements that are running
     Scope with_scope_;
     std::vector<std::string> with_names_;
     std::size_t with_counter_{};

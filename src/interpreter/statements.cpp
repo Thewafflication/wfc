@@ -100,6 +100,14 @@ bool Interpreter::recover_runtime_error(const std::size_t statement_start) {
 }
 
 bool Interpreter::parse_statement() {
+    struct Running final {
+        std::size_t& depth;
+        explicit Running(std::size_t& count) : depth(count) { ++depth; }
+        ~Running() { --depth; }
+        Running(const Running&) = delete;
+        Running& operator=(const Running&) = delete;
+    };
+    const Running running(statement_depth_);
     // ON KEY (ADR-0011): a trapped key runs its handler before the next
     // statement of the module level.
     if (execute_ && pds::events_armed() && !in_procedure_body() &&
@@ -133,7 +141,8 @@ bool Interpreter::parse_statement() {
 bool Interpreter::parse_statement_once() {
     const auto start = offset_;
     const bool entry_execute = execute_;
-    if (parse_statement_core()) {
+    if (settle_held_objects() && parse_statement_core() &&
+        settle_held_objects()) {
         return true;
     }
     if (!entry_execute || jump_pending_) {
@@ -2274,6 +2283,7 @@ bool Interpreter::parse_with_statement(const std::size_t statement_offset) {
     const auto cleanup = [&] {
         with_names_.pop_back();
         if (!with_err) {
+            hold_object(with_slots_[name]);
             with_slots_.erase(name);
         }
     };

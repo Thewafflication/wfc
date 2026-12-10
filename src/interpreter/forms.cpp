@@ -3403,11 +3403,12 @@ struct FormSupport {
             call.push_back(CallArgument{argument, &argument, false, {}});
         }
         const auto keep = form.shared_from_this();
+        const auto held = in.held_objects_.size();
         return in.invoke_definition(method->second, handler, std::move(call),
                                     offset, class_iterator->second.source,
                                     keep.get())
                    .has_value() &&
-               to_sinks();
+               in.release_held_objects(held) && to_sinks();
     }
 
     // The event's arguments converted per the event table.

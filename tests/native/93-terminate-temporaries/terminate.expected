@@ -1,0 +1,48 @@
+1
+self self
+terminate self
+2
+ 3 
+terminate get
+3
+size let 7 
+terminate let
+4
+show late x
+terminate late
+5
+ 6 
+terminate result
+6
+take argument
+terminate argument
+7
+dropped global
+terminate global
+8
+show child z
+self parent
+terminate parent
+terminate child
+9
+terminate condition
+inside
+10
+terminate kept
+after kept
+11
+terminate byref
+field
+terminate written back
+12
+show with w
+terminate with
+13
+self loop1
+terminate loop1
+self loop2
+terminate loop2
+14
+terminate failing
+error 5 
+end

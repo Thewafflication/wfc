@@ -1,8 +1,9 @@
 # Runs a program through the interpreter and as native machine code and
 # requires the same output and the same exit code (ADR-0008: the interpreter
 # is the oracle).
-# A project runs natively by default, so a project that must be held against
-# more than that has the output it must print in <project>.expected.
+# A project runs natively by default. One with the output it must print in
+# <project>.expected runs in the interpreter too (--interpret), and both runs
+# must print that.
 # Usage: cmake -DWFC=<wfc> -DPROGRAM=<.bas> -P run_native_compare.cmake
 function(normalized text out)
   string(REPLACE "\r\n" "\n" text "${text}")
@@ -10,8 +11,13 @@ function(normalized text out)
   set(${out} "${text}" PARENT_SCOPE)
 endfunction()
 
+string(REGEX REPLACE "[.][^./]*$" ".expected" expected_file "${PROGRAM}")
+set(interpret "")
+if(EXISTS "${expected_file}")
+  set(interpret --interpret)
+endif()
 execute_process(
-  COMMAND "${WFC}" "${PROGRAM}"
+  COMMAND "${WFC}" ${interpret} "${PROGRAM}"
   RESULT_VARIABLE interpreted_code
   OUTPUT_VARIABLE interpreted_output
   ERROR_VARIABLE interpreted_errors
@@ -24,7 +30,6 @@ execute_process(
 )
 normalized("${interpreted_output}" interpreted_output)
 normalized("${native_output}" native_output)
-string(REGEX REPLACE "[.][^./]*$" ".expected" expected_file "${PROGRAM}")
 if(EXISTS "${expected_file}")
   file(READ "${expected_file}" expected_output)
   normalized("${expected_output}" expected_output)

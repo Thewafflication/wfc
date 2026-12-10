@@ -61,6 +61,7 @@ Sub Main()
     Fresh "three"
     G.Show Drop()
     Fresh "four"
+    G.Tag = ""
     Replace G.Item
     Fresh "five"
     G.Note = "note"
