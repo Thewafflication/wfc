@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   WFC
-  VERSION 0.9.8
+  VERSION 0.9.9
   DESCRIPTION "Waughtal Foundation Classes"
   LANGUAGES CXX
 )
@@ -439,6 +439,27 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   target_link_libraries(wfc_win32_host_tests PRIVATE wfc_frontend)
   wfc_enable_strict_warnings(wfc_win32_host_tests)
   wsp_enable_hardening(wfc_win32_host_tests)
+  if(WIN32)
+    add_executable(wfc_clipboard_tests tests/clipboard_win32_tests.cpp)
+    target_compile_features(wfc_clipboard_tests PRIVATE cxx_std_20)
+    target_link_libraries(wfc_clipboard_tests PRIVATE user32)
+    wfc_enable_strict_warnings(wfc_clipboard_tests)
+    wsp_enable_hardening(wfc_clipboard_tests)
+    add_test(
+      NAME TC-MP0004-clipboard-interoperability
+      COMMAND
+        wfc_clipboard_tests "$<TARGET_FILE:wfc>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard/Repro.vbp"
+        "${CMAKE_CURRENT_BINARY_DIR}/clipboard-test"
+    )
+    set_tests_properties(
+      TC-MP0004-clipboard-interoperability
+      PROPERTIES
+        LABELS "integration;mp-0004;windows"
+        TIMEOUT 90
+        SKIP_RETURN_CODE 77
+    )
+  endif()
   # Singles and Doubles to and from a DLL routine (REQ-0307): a test DLL of
   # stdcall routines, which the program finds in the working directory, run
   # by the interpreter and as native code.

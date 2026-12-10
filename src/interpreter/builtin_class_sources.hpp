@@ -217,8 +217,27 @@ WfcItems = WfcStore(13, Me)
 End Function
 )VB";
 
-// The global `App` object (the properties a console-style program reads).
+// The global Clipboard object delegates native Windows text to User32.
 inline constexpr std::string_view kClipboardSource =
+#if defined(_WIN32) && !defined(__WINE__)
+    R"VB(Public Sub Clear()
+Dim ignored As Variant
+ignored = WfcClipboardText("clear")
+End Sub
+Public Sub SetText(ByVal Str As String, Optional ByVal Format As Variant)
+Dim ignored As Variant
+If IsMissing(Format) Then Format = 1
+ignored = WfcClipboardText("set", Format, Str)
+End Sub
+Public Function GetText(Optional ByVal Format As Variant) As String
+If IsMissing(Format) Then Format = 1
+GetText = WfcClipboardText("get", Format)
+End Function
+Public Function GetFormat(ByVal Format As Integer) As Boolean
+GetFormat = WfcClipboardText("format", Format)
+End Function
+)VB";
+#else
     R"VB(Private mText As String
 Private mHasText As Boolean
 Public Sub Clear()
@@ -236,6 +255,7 @@ Public Function GetFormat(ByVal Format As Integer) As Boolean
 GetFormat = mHasText And (Format = 1 Or Format = 13)
 End Function
 )VB";
+#endif
 
 inline constexpr std::string_view kScreenSource =
     R"VB(Private mPointer As Integer

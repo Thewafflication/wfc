@@ -9,8 +9,10 @@
 #include "pictures.hpp"
 #include "vb_local_date.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <optional>
@@ -123,6 +125,98 @@ bool set_file_attributes(const std::string& path, const int attributes) {
 }
 
 namespace {
+
+#if defined(_WIN32) && !defined(__WINE__)
+class ClipboardSession final {
+public:
+    explicit ClipboardSession(const bool writing) {
+        if (writing) {
+            owner_ = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 0, 0,
+                                     nullptr, nullptr, nullptr, nullptr);
+            if (owner_ == nullptr) {
+                return;
+            }
+        }
+        // Another process may have the clipboard open briefly.
+        for (int attempt = 0; attempt < 6; ++attempt) {
+            if (OpenClipboard(owner_)) {
+                open_ = true;
+                return;
+            }
+            if (attempt < 5) {
+                Sleep(10);
+            }
+        }
+    }
+
+    ~ClipboardSession() {
+        if (open_) {
+            CloseClipboard();
+        }
+        if (owner_ != nullptr) {
+            DestroyWindow(owner_);
+        }
+    }
+    ClipboardSession(const ClipboardSession&) = delete;
+    ClipboardSession& operator=(const ClipboardSession&) = delete;
+
+    [[nodiscard]] bool open() const { return open_; }
+
+private:
+    HWND owner_{};
+    bool open_{};
+};
+
+// Read Unicode even for the default vbCFText request. Windows synthesizes
+// CF_UNICODETEXT if the source application supplied only CF_TEXT.
+std::string clipboard_text() {
+    const HANDLE data = GetClipboardData(CF_UNICODETEXT);
+    if (data == nullptr) {
+        return {};
+    }
+    const std::size_t size = GlobalSize(data) / sizeof(char16_t);
+    const auto* text = static_cast<const char16_t*>(GlobalLock(data));
+    if (text == nullptr) {
+        return {};
+    }
+    const auto* end = std::find(text, text + size, u'\0');
+    const auto result = from_utf16_units(
+        std::u16string_view(text, static_cast<std::size_t>(end - text)));
+    GlobalUnlock(data);
+    return result;
+}
+
+long set_clipboard_text(const std::string_view text) {
+    const auto units = to_utf16_units(text);
+    const auto bytes = (units.size() + 1U) * sizeof(char16_t);
+    const HGLOBAL data = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (data == nullptr) {
+        return 7;
+    }
+    void* const buffer = GlobalLock(data);
+    if (buffer == nullptr) {
+        GlobalFree(data);
+        return 7;
+    }
+    std::memcpy(buffer, units.c_str(), bytes);
+    GlobalUnlock(data);
+    const ClipboardSession clipboard(true);
+    if (!clipboard.open()) {
+        GlobalFree(data);
+        return 521;
+    }
+    if (!EmptyClipboard()) {
+        GlobalFree(data);
+        return 520;
+    }
+    if (SetClipboardData(CF_UNICODETEXT, data) == nullptr) {
+        GlobalFree(data);
+        return 521;
+    }
+    // Windows now owns and frees the movable block.
+    return 0;
+}
+#endif
 
 // The local time of day in seconds, with the milliseconds (Timer).
 double seconds_since_midnight() {
@@ -326,6 +420,9 @@ bool Interpreter::is_misc_function_name(const std::string_view name) {
                                                        "loadpicture",
                                                        "wfcsys",
                                                        "wfcsysfont",
+#if defined(_WIN32) && !defined(__WINE__)
+                                                       "wfcclipboardtext",
+#endif
                                                        "wfcstore"};
     return names.contains(std::string(name));
 }
@@ -862,6 +959,70 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         }
         return Value{system_metric(index, forms_ && forms_->headless)};
     }
+#if defined(_WIN32) && !defined(__WINE__)
+    if (name == "wfcclipboardtext") {
+        if (!arity(1, 3)) {
+            return std::nullopt;
+        }
+        const auto* operation = std::get_if<std::string>(&arguments[0]);
+        if (operation == nullptr) {
+            return bad_type();
+        }
+        const auto error = [&](const Integer number) -> std::optional<Value> {
+            static_cast<void>(
+                raise_runtime(number, vb_error_description(number), offset));
+            return std::nullopt;
+        };
+        const auto format =
+            count >= 2 ? whole_value(arguments[1]).value_or(0) : CF_TEXT;
+        const bool text_format = format == CF_TEXT || format == CF_UNICODETEXT;
+        if (*operation == "format") {
+            return Value{
+                execute_ && text_format &&
+                IsClipboardFormatAvailable(static_cast<UINT>(format)) != FALSE};
+        }
+        if (*operation == "get") {
+            if (!execute_) {
+                return Value{std::string{}};
+            }
+            if (!text_format) {
+                return error(460);
+            }
+            const ClipboardSession clipboard(false);
+            if (!clipboard.open()) {
+                return error(521);
+            }
+            return Value{clipboard_text()};
+        }
+        if (!execute_) {
+            return Value{Empty{}};
+        }
+        if (*operation == "set") {
+            if (!text_format) {
+                return error(460);
+            }
+            const auto* text =
+                count == 3 ? std::get_if<std::string>(&arguments[2]) : nullptr;
+            if (text == nullptr) {
+                return bad_type();
+            }
+            const auto failure = set_clipboard_text(*text);
+            return failure == 0 ? std::optional<Value>(Value{Empty{}})
+                                : error(static_cast<Integer>(failure));
+        }
+        if (*operation == "clear") {
+            const ClipboardSession clipboard(false);
+            if (!clipboard.open()) {
+                return error(521);
+            }
+            if (!EmptyClipboard()) {
+                return error(520);
+            }
+            return Value{Empty{}};
+        }
+        return bad_type();
+    }
+#endif
     if (name == "wfcstore") {
         if (arguments.size() < 2U) {
             return bad_type();
