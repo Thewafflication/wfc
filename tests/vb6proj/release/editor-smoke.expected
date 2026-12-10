@@ -34,6 +34,77 @@ frmEditor.paneFiles.visible = True
   Properties
 frmEditor.lblDocument.caption = Created.frm
 frmEditor.lstFiles.listcount = 8
+frmEditor.lblDocument.caption = Created.frm
+  Console
+  Project files
+  Properties
+frmEditor.lblDocument.caption = New_DemoForm.frm
+frmEditor.lstFiles.listcount = 2
+frmEditor.cboParts.listcount = 18
+  Console
+  Project files
+  Properties
+Timer1
+Timer
+  Console
+  Project files
+  Properties
+Timer1
+Timer
+frmEditor.lstObjects.listcount = 3
+frmEditor.lstObjects.list(1) = Line1
+frmEditor.lstObjects.list(2) = Timer1
+frmEditor.lblDocument.caption = New_DemoForm.frm
+  Console
+  Project files
+  Console
+  Project files
+Timer1
+Timer
+  Console
+  Project files
+  Properties
+Timer1
+Timer
+frmEditor.lblDocument.caption = New_DemoForm.frm
+frmEditor.lstObjects.listcount = 3
+Button1
+VB.CommandBu
+Shape1
+VB.Shape
+Timer1
+Timer
+Dir1
+VB.DirListBox
+File1
+VB.FileListBox
+Widget1
+Unsupported Vendor.Unknown
+ProgressBar1
+MSComctlLib.ProgressBar
+  Console
+  Project files
+  Properties
+Button1
+VB.CommandBu
+Shape1
+VB.Shape
+Timer1
+Timer
+Dir1
+VB.DirListBox
+File1
+VB.FileListBox
+Widget1
+Unsupported Vendor.Unknown
+ProgressBar1
+MSComctlLib.ProgressBar
+frmEditor.lstObjects.listcount = 10
+frmEditor.lstObjects.list(3) = Line1
+frmEditor.lstObjects.list(4) = Timer1
+frmEditor.lstObjects.list(7) = Widget1
+frmEditor.lstObjects.list(8) = Image1
 
 same Module1.bas
 same Form1.frx
+same PreviewAudit.frm

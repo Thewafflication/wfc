@@ -25,4 +25,40 @@ click frmEditor.mnuNewForm
 get frmEditor.lblDocument caption
 get frmEditor.lstFiles listcount
 same Form1.frx
+answer save @WORK@/Sample.vbp
+click frmEditor.mnuNewProject
+get frmEditor.lblDocument caption
+answer save @WORK@/New Demo.vbp
+click frmEditor.mnuNewProject
+wait 100
+get frmEditor.caption
+get frmEditor.lblDocument caption
+get frmEditor.lstFiles listcount
+get frmEditor.cboParts listcount
+select frmEditor.cboParts 16
+click frmEditor.cmdAdd
+select frmEditor.cboParts 17
+click frmEditor.cmdAdd
+get frmEditor.lstObjects listcount
+get frmEditor.lstObjects list(1)
+get frmEditor.lstObjects list(2)
+click frmEditor.mnuSave
+answer save @WORK@/New_Demo.vbp
+click frmEditor.mnuNewProject
+get frmEditor.lblDocument caption
+answer open @WORK@/Sample.vbp
+click frmEditor.mnuOpen
+answer open @WORK@/New Demo.vbp
+click frmEditor.mnuOpen
+select frmEditor.lstFiles 1
+get frmEditor.lblDocument caption
+get frmEditor.lstObjects listcount
+answer open @WORK@/PreviewAudit.frm
+click frmEditor.mnuOpen
+get frmEditor.lstObjects listcount
+get frmEditor.lstObjects list(3)
+get frmEditor.lstObjects list(4)
+get frmEditor.lstObjects list(7)
+get frmEditor.lstObjects list(8)
+same PreviewAudit.frm
 close frmEditor

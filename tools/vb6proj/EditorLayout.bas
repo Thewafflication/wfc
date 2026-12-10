@@ -3,6 +3,34 @@ Option Explicit
 
 Private Declare Function MoveFileEx Lib "kernel32" Alias "MoveFileExA" ( _
     ByVal source As String, ByVal target As String, ByVal flags As Long) As Long
+Private Declare Function GetTempFileName Lib "kernel32" Alias "GetTempFileNameA" ( _
+    ByVal folder As String, ByVal prefix As String, ByVal unique As Long, _
+    ByVal fileName As String) As Long
+
+Public Function EditorTempPath(ByVal folder As String) As String
+    Dim path As String
+    path = Space$(260)
+    If GetTempFileName(folder, "wfc", 0, path) <> 0 Then
+        EditorTempPath = Left$(path, InStr(path, Chr$(0)) - 1)
+    End If
+End Function
+
+Public Function CreateEditorFile(ByVal path As String, ByVal text As String) As Boolean
+    Dim temporary As String, f As Integer
+    On Error GoTo CleanUp
+    temporary = EditorTempPath(FolderOf(path))
+    If Len(temporary) = 0 Then Exit Function
+    f = FreeFile
+    Open temporary For Binary Access Write As #f
+    Put #f, 1, text
+    Close #f
+    f = 0
+    CreateEditorFile = MoveFileEx(temporary, path, 0) <> 0
+CleanUp:
+    On Error Resume Next
+    If f <> 0 Then Close #f
+    If Len(temporary) > 0 And Not CreateEditorFile Then Kill temporary
+End Function
 
 Public Type EditorItem
     Name As String
@@ -37,6 +65,19 @@ Public Type EditorItem
     Multiline As Boolean
     Locked As Boolean
     IsDefault As Boolean
+    X1 As Long
+    Y1 As Long
+    X2 As Long
+    Y2 As Long
+    Shape As Long
+    BorderColor As Long
+    FillColor As Long
+    FillStyle As Long
+    Minimum As Long
+    Maximum As Long
+    HasMaximum As Boolean
+    PictureReference As String
+    Stretch As Boolean
 End Type
 
 Public Items() As EditorItem
@@ -114,6 +155,20 @@ Private Sub ReadProperty(ByVal id As Long, ByVal rowText As String)
     Case "scalewidth": Items(id).ScaleW = value
     Case "scaleheight": Items(id).ScaleH = value
     Case "value": Items(id).Checked = CLng(Val(value))
+    Case "min": Items(id).Minimum = CLng(Val(value))
+    Case "max"
+        Items(id).Maximum = CLng(Val(value))
+        Items(id).HasMaximum = True
+    Case "x1": Items(id).X1 = CLng(Val(value))
+    Case "y1": Items(id).Y1 = CLng(Val(value))
+    Case "x2": Items(id).X2 = CLng(Val(value))
+    Case "y2": Items(id).Y2 = CLng(Val(value))
+    Case "shape": Items(id).Shape = CLng(Val(value))
+    Case "bordercolor": Items(id).BorderColor = CLng(Val(value))
+    Case "fillcolor": Items(id).FillColor = CLng(Val(value))
+    Case "fillstyle": Items(id).FillStyle = CLng(Val(value))
+    Case "picture": Items(id).PictureReference = value
+    Case "stretch": Items(id).Stretch = Val(value) <> 0
     Case "enabled": Items(id).Disabled = value = "0" Or LCase$(value) = "false"
     Case "alignment": Items(id).Alignment = CLng(Val(value))
     Case "borderstyle": Items(id).BorderStyle = CLng(Val(value))
@@ -166,6 +221,7 @@ Public Function ReadLayout(ByVal text As String) As Boolean
                 Items(id).Name = Trim$(Mid$(rest, spaceAt + 1))
                 Items(id).TabOrder = -1
                 Items(id).ScaleMode = 1
+                Items(id).FillStyle = 1
                 Select Case LCase$(Items(id).Kind)
                 Case "vb.textbox", "vb.combobox"
                     Items(id).LabelKey = "Text"
@@ -193,6 +249,14 @@ Public Function ReadLayout(ByVal text As String) As Boolean
     If lower <> "vb.form" And lower <> "vb.mdiform" Then GoTo Invalid
     For id = 1 To ItemCount - 1
         current = Items(id).Parent
+        If LCase$(Items(id).Kind) = "vb.line" Then
+            Items(id).X = Items(id).X1
+            If Items(id).X2 < Items(id).X Then Items(id).X = Items(id).X2
+            Items(id).Y = Items(id).Y1
+            If Items(id).Y2 < Items(id).Y Then Items(id).Y = Items(id).Y2
+            Items(id).W = Abs(CDbl(Items(id).X2) - Items(id).X1) + 30
+            Items(id).H = Abs(CDbl(Items(id).Y2) - Items(id).Y1) + 30
+        End If
         Items(id).AbsX = Items(current).AbsX + Items(id).X
         Items(id).AbsY = Items(current).AbsY + Items(id).Y
     Next id
@@ -310,6 +374,12 @@ Public Function AddLayoutItem(ByVal text As String, ByVal parent As Long, _
         width = 1440: height = 360: labelKey = "Caption"
     Case "Frame": width = 2400: height = 1440: labelKey = "Caption"
     Case "PictureBox": width = 2400: height = 1440
+    Case "ListBox", "DirListBox", "FileListBox": width = 1800: height = 960
+    Case "ComboBox", "DriveListBox": width = 1800: height = 315
+    Case "HScrollBar": width = 1800: height = 255
+    Case "VScrollBar": width = 255: height = 1440
+    Case "Image", "Shape": width = 1440: height = 900
+    Case "Line", "Timer"
     Case Else: Exit Function
     End Select
     If Not IsContainer(parent) Then parent = Items(parent).Parent
@@ -338,11 +408,22 @@ Public Function AddLayoutItem(ByVal text As String, ByVal parent As Long, _
                                      """" & name & """") & ending
     End If
     indent = indent & "   "
-    block = block & PropertyLine(indent, "Height", CStr(height)) & ending
-    block = block & PropertyLine(indent, "Left", CStr(position)) & ending
-    block = block & PropertyLine(indent, "TabIndex", CStr(tabOrder + 1)) & ending
-    block = block & PropertyLine(indent, "Top", CStr(position)) & ending
-    block = block & PropertyLine(indent, "Width", CStr(width)) & ending
+    If kind = "Line" Then
+        block = block & PropertyLine(indent, "X1", CStr(position)) & ending
+        block = block & PropertyLine(indent, "Y1", CStr(position)) & ending
+        block = block & PropertyLine(indent, "X2", CStr(position + 1440)) & ending
+        block = block & PropertyLine(indent, "Y2", CStr(position + 360)) & ending
+    Else
+        block = block & PropertyLine(indent, "Left", CStr(position)) & ending
+        block = block & PropertyLine(indent, "Top", CStr(position)) & ending
+        If kind <> "Timer" Then
+            block = block & PropertyLine(indent, "Height", CStr(height)) & ending
+            block = block & PropertyLine(indent, "Width", CStr(width)) & ending
+            If kind <> "Shape" And kind <> "Image" Then
+                block = block & PropertyLine(indent, "TabIndex", CStr(tabOrder + 1)) & ending
+            End If
+        End If
+    End If
     block = block & Left$(indent, Len(indent) - 3) & "End" & ending
     lines(Items(parent).Last) = block & lines(Items(parent).Last)
     AddLayoutItem = Join(lines, vbLf)

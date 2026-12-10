@@ -443,6 +443,9 @@ Begin VB.Form frmEditor
    End
    Begin VB.Menu mnuFile
       Caption         =   "&File"
+      Begin VB.Menu mnuNewProject
+         Caption         =   "New &Project..."
+      End
       Begin VB.Menu mnuNewForm
          Caption         =   "&New Form..."
       End
@@ -589,6 +592,17 @@ Private Sub Form_Load()
     cboParts.AddItem "OptionButton"
     cboParts.AddItem "Frame"
     cboParts.AddItem "PictureBox"
+    cboParts.AddItem "ListBox"
+    cboParts.AddItem "ComboBox"
+    cboParts.AddItem "HScrollBar"
+    cboParts.AddItem "VScrollBar"
+    cboParts.AddItem "DriveListBox"
+    cboParts.AddItem "DirListBox"
+    cboParts.AddItem "FileListBox"
+    cboParts.AddItem "Image"
+    cboParts.AddItem "Shape"
+    cboParts.AddItem "Line"
+    cboParts.AddItem "Timer"
     cboParts.ListIndex = 0
     path = Unquote(Trim$(Command$))
     ShowView False
@@ -870,6 +884,46 @@ Private Sub mnuNewForm_Click()
     NewFormFile
 End Sub
 
+Private Sub mnuNewProject_Click()
+    Dim path As String, formPath As String, name As String, startup As String
+    Dim projectText As String, formText As String, disk As String
+    path = PickPath("Create a Visual Basic project", "Visual Basic projects|*.vbp", _
+        FolderOf(workspacePath) & "Project1.vbp", True, "vbp")
+    If Len(path) = 0 Then Exit Sub
+    path = FullEditorPath(path)
+    If ExtensionOf(path) <> "vbp" Or FileExists(path) Then
+        EditorStatus "Choose an unused .vbp file name."
+        Exit Sub
+    End If
+    name = NewFormName(path)
+    startup = name & "Form"
+    formPath = FolderOf(path) & startup & ".frm"
+    If FileExists(formPath) Then
+        EditorStatus FileTitle(formPath) & " already exists. Choose a different project name."
+        Exit Sub
+    End If
+    If Not CanSwitch() Then Exit Sub
+    formText = StarterForm(startup)
+    projectText = "Type=Exe" & vbCrLf & "Form=" & FileTitle(formPath) & vbCrLf & _
+        "Startup=" & Arg(startup) & vbCrLf & "Name=" & Arg(name) & vbCrLf
+    If Not CreateEditorFile(formPath, formText) Then
+        EditorStatus "Could not create " & FileTitle(formPath) & "."
+        Exit Sub
+    End If
+    If Not CreateEditorFile(path, projectText) Then
+        On Error Resume Next
+        If ReadFileText(formPath, disk) Then
+            If disk = formText Then Kill formPath
+        End If
+        On Error GoTo 0
+        EditorStatus "Could not create " & FileTitle(path) & "."
+        Exit Sub
+    End If
+    SetWorkspace path
+    LoadDocument formPath
+    EditorStatus "Created " & FileTitle(path) & " and " & FileTitle(formPath) & "."
+End Sub
+
 Private Sub mnuNewWindow_Click()
     Dim executable As String, arguments As String, result As Long
     executable = EditorExecutable()
@@ -992,6 +1046,15 @@ Private Function NewFormName(ByVal path As String) As String
     NewFormName = Left$(NewFormName, 40)
 End Function
 
+Private Function StarterForm(ByVal name As String) As String
+    StarterForm = "VERSION 5.00" & vbCrLf & "Begin VB.Form " & name & vbCrLf & _
+        "   Caption         =   " & Arg(name) & vbCrLf & _
+        "   ClientHeight    =   3600" & vbCrLf & _
+        "   ClientWidth     =   4800" & vbCrLf & "End" & vbCrLf & _
+        "Attribute VB_Name = " & Arg(name) & vbCrLf & _
+        "Attribute VB_PredeclaredId = True" & vbCrLf & "Option Explicit" & vbCrLf
+End Function
+
 Private Sub NewFormFile()
     Dim path As String, text As String, name As String
     Dim problem As String, detail As String
@@ -1005,13 +1068,8 @@ Private Sub NewFormFile()
     If Not CanSwitch() Then Exit Sub
     path = FullEditorPath(path)
     name = NewFormName(path)
-    text = "VERSION 5.00" & vbCrLf & "Begin VB.Form " & name & vbCrLf & _
-        "   Caption         =   " & Arg(name) & vbCrLf & _
-        "   ClientHeight    =   3600" & vbCrLf & _
-        "   ClientWidth     =   4800" & vbCrLf & "End" & vbCrLf & _
-        "Attribute VB_Name = " & Arg(name) & vbCrLf & _
-        "Attribute VB_PredeclaredId = True" & vbCrLf & "Option Explicit" & vbCrLf
-    If FileExists(path) Or Not WriteFileText(path, text) Then
+    text = StarterForm(name)
+    If Not CreateEditorFile(path, text) Then
         EditorStatus "Could not create " & FileTitle(path) & "."
         Exit Sub
     End If
@@ -1047,6 +1105,11 @@ Private Sub OpenWorkspace(ByVal path As String)
         Exit Sub
     End If
     If Not CanSwitch() Then Exit Sub
+    SetWorkspace path
+    LoadDocument workspacePath
+End Sub
+
+Private Sub SetWorkspace(ByVal path As String)
     workspacePath = FullEditorPath(path)
     runTarget = ""
     If ExtensionOf(path) = "vbp" Or ExtensionOf(path) = "bas" Then
@@ -1054,7 +1117,6 @@ Private Sub OpenWorkspace(ByVal path As String)
     End If
     txtWorkspace.Text = workspacePath
     LoadFileList
-    LoadDocument workspacePath
 End Sub
 
 Private Sub AddFileToList(ByVal path As String, ByVal label As String)
@@ -1334,7 +1396,8 @@ Private Sub ShowProperties()
     txtH.Text = ""
     txtCaption.Text = ""
     If ItemCount = 0 Then Exit Sub
-    hasBounds = picked = 0 Or (Items(picked).W > 0 And Items(picked).H > 0)
+    hasBounds = (picked = 0 Or (Items(picked).W > 0 And Items(picked).H > 0)) _
+                And LCase$(Items(picked).Kind) <> "vb.line"
     If hasBounds Then
         txtX.Enabled = picked > 0
         txtY.Enabled = picked > 0
@@ -1357,24 +1420,68 @@ Private Sub ShowProperties()
     cmdApply.Enabled = hasBounds Or txtCaption.Enabled
 End Sub
 
+Private Function InComponentTray(ByVal id As Long) As Boolean
+    InComponentTray = Items(id).W <= 0 Or Items(id).H <= 0
+End Function
+
+Private Sub DrawPlaceholder(ByVal id As Long, ByVal x As Double, ByVal y As Double, _
+    ByVal w As Double, ByVal h As Double)
+    Dim label As String, note As String, capacity As Long
+    If w <= 0 Or h <= 0 Then Exit Sub
+    label = Items(id).Name
+    Select Case LCase$(Items(id).Kind)
+    Case "vb.timer": note = "Timer"
+    Case "vb.menu": note = "Menu"
+    Case "vb.image": note = "Image"
+    Case "vb.ole": note = "OLE container"
+    Case "mscomdlg.commondialog", "comctllib.imagelist", "mscomctllib.imagelist": note = Items(id).Kind
+    Case Else
+        note = Items(id).Kind
+        If Left$(LCase$(note), 3) <> "vb." And Left$(LCase$(note), 11) <> "mscomctllib" Then
+            note = "Unsupported " & note
+        End If
+    End Select
+    picLayout.Line (x, y)-(x + w, y + h), &HF9F5F0, BF
+    picLayout.Line (x, y)-(x + w, y + h), &H9C8F81, B
+    capacity = Int(w / 105)
+    picLayout.CurrentX = x + 45
+    picLayout.CurrentY = y + 15
+    If h >= 315 Then
+        picLayout.Print RTrim$(Left$(label, capacity))
+        picLayout.CurrentX = x + 45
+        picLayout.CurrentY = y + 200
+        picLayout.Print RTrim$(Left$(note, capacity))
+    Else
+        picLayout.Print RTrim$(Left$(label & " | " & note, capacity))
+    End If
+End Sub
+
 Private Sub DrawLayout()
     Dim i As Long, x As Double, y As Double, w As Double, h As Double
-    Dim formRight As Double, formBottom As Double, label As String
+    Dim formRight As Double, formBottom As Double
     Dim selectionX As Double, selectionY As Double
     Dim selectionW As Double, selectionH As Double
-    Dim background As Long
+    Dim background As Long, trays As Long, columns As Long, room As Double
     picLayout.Cls
     If ItemCount = 0 Then Exit Sub
     w = Items(0).W
     h = Items(0).H
     If w <= 0 Then w = 4800
     If h <= 0 Then h = 3600
+    For i = 1 To ItemCount - 1
+        If InComponentTray(i) Then trays = trays + 1
+    Next i
+    columns = Int((picLayout.ScaleWidth - Margin) / 2280)
+    If columns < 1 Then columns = 1
+    room = picLayout.ScaleHeight - 2 * Margin
+    If trays > 0 Then room = room - 180 - ((trays + columns - 1) \ columns) * 525
+    If room < picLayout.ScaleHeight / 2 Then room = picLayout.ScaleHeight / 2
     scaleFactor = 1
     If w > picLayout.ScaleWidth - 2 * Margin Then
         scaleFactor = (picLayout.ScaleWidth - 2 * Margin) / w
     End If
-    If h * scaleFactor > picLayout.ScaleHeight - 2 * Margin Then
-        scaleFactor = (picLayout.ScaleHeight - 2 * Margin) / h
+    If h * scaleFactor > room Then
+        scaleFactor = room / h
     End If
     If scaleFactor <= 0 Then Exit Sub
     w = w * scaleFactor
@@ -1384,26 +1491,28 @@ Private Sub DrawLayout()
     background = WindowsFormColor()
     picLayout.Line (Margin, Margin)-(formRight, formBottom), background, BF
     picLayout.Line (Margin, Margin)-(formRight, formBottom), &H605448, B
+    trays = 0
     For i = 1 To ItemCount - 1
-        If Items(i).W > 0 And Items(i).H > 0 Then
+        If InComponentTray(i) Then
+            x = Margin + (trays Mod columns) * 2280
+            y = formBottom + 180 + (trays \ columns) * 525
+            w = 2160
+            h = 435
+            trays = trays + 1
+            DrawPlaceholder i, x, y, w, h
+        Else
             x = Margin + Items(i).AbsX * scaleFactor
             y = Margin + Items(i).AbsY * scaleFactor
             w = Items(i).W * scaleFactor
             h = Items(i).H * scaleFactor
             If Not PaintNativePreview(picLayout, activePath, i, x, y, w, h, _
-                                      Margin, formRight, formBottom) Then
-                picLayout.Line (x, y)-(x + w, y + h), &HF9F5F0, BF
-                picLayout.Line (x, y)-(x + w, y + h), &H9C8F81, B
-                label = Items(i).LabelText
-                If Len(label) = 0 Then label = Items(i).Name
-                picLayout.CurrentX = x + 45
-                picLayout.CurrentY = y + 15
-                picLayout.Print Left$(label, CLng(w / 120))
+                                      Margin, formRight, formBottom, scaleFactor) Then
+                DrawPlaceholder i, x, y, w, h
             End If
-            If i = picked Then
-                selectionX = x: selectionY = y
-                selectionW = w: selectionH = h
-            End If
+        End If
+        If i = picked Then
+            selectionX = x: selectionY = y
+            selectionW = w: selectionH = h
         End If
     Next i
     If selectionW > 0 Then
@@ -1438,15 +1547,22 @@ End Sub
 
 Private Sub picLayout_MouseUp(Button As Integer, Shift As Integer, _
                               X As Single, Y As Single)
-    Dim changed As String
+    Dim changed As String, dx As Long, dy As Long
     If Not dragging Then Exit Sub
     dragging = False
     If picked < 1 Or scaleFactor <= 0 Then Exit Sub
     If Abs(X - startX) + Abs(Y - startY) < 35 Then Exit Sub
-    changed = ChangeLayoutValue(documentText, picked, "Left", _
-              CStr(Items(picked).X + CLng((X - startX) / scaleFactor)))
-    changed = ChangeLayoutValue(changed, picked, "Top", _
-              CStr(Items(picked).Y + CLng((Y - startY) / scaleFactor)))
+    dx = CLng((X - startX) / scaleFactor)
+    dy = CLng((Y - startY) / scaleFactor)
+    If LCase$(Items(picked).Kind) = "vb.line" Then
+        changed = ChangeLayoutValue(documentText, picked, "X1", CStr(Items(picked).X1 + dx))
+        changed = ChangeLayoutValue(changed, picked, "Y1", CStr(Items(picked).Y1 + dy))
+        changed = ChangeLayoutValue(changed, picked, "X2", CStr(Items(picked).X2 + dx))
+        changed = ChangeLayoutValue(changed, picked, "Y2", CStr(Items(picked).Y2 + dy))
+    Else
+        changed = ChangeLayoutValue(documentText, picked, "Left", CStr(Items(picked).X + dx))
+        changed = ChangeLayoutValue(changed, picked, "Top", CStr(Items(picked).Y + dy))
+    End If
     CommitLayout changed
 End Sub
 

@@ -23,6 +23,8 @@ and browse its project members. Select a member
 to edit its source. **Add file…** and **Remove** change the project
 membership. You can also open a form or module on its own.
 
+**File → New Project…** writes a project and its startup form beside it, then
+opens the form in Design view. Choose a location where both names are unused.
 **File → New Form…** writes a new form and adds it to the open project.
 **Window → New Window** opens a second editor on the current project. The
 first window keeps its unsaved edits. The project name appears in the title.
@@ -36,10 +38,12 @@ caption in the inspector and choose **Apply properties**. Select a control
 type and choose **Add** to insert it in the selected container. **Undo
 layout** reverses the last layout edit. **Save** writes the changed form.
 The editor patches the form header and preserves event code and resource
-references. The preview uses Windows controls for buttons, labels, text
-boxes, frames, lists, combo boxes, and scrollbars. It shows supported text
-and list data from the companion `.frx`. Image and custom controls use
-layout placeholders.
+references. The toolbox includes the standard VB widgets. The designer uses
+Windows controls for buttons, text boxes, lists, scrollbars, and selected
+common controls. It draws shapes and lines and loads supported pictures, text,
+and list data from the companion `.frx`. Nonvisual components appear below the
+form. Unsupported controls show their name and class without loading the
+component. Preview content added by application code only appears at run time.
 
 Drag the toolbar's dotted grip or a pane's header to float it. Drag it
 back to its dock edge to snap it in. Double-click the grip or header to
