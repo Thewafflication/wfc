@@ -1,0 +1,5 @@
+Type=Exe
+Module=ObjectHeld; ObjectHeld.bas
+Class=Node; Node.cls
+Startup="Sub Main"
+Name="ObjectHeld"

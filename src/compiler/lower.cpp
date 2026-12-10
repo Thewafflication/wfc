@@ -109,6 +109,18 @@ struct OwnedRecord final {
     int udt{-1};
 };
 
+[[nodiscard]] Service assign_service(const VbType type) {
+    return type == VbType::string    ? Service::string_assign
+           : type == VbType::variant ? Service::variant_assign
+                                     : Service::object_assign;
+}
+
+// Consecutive slots that hold handles for one statement.
+struct Hold final {
+    ir::Service release{ir::Service::string_release};
+    std::vector<Operand> slots;
+};
+
 // A handle held by a variable of the procedure: released when it ends.
 struct Owned final {
     Operand slot;
@@ -1406,6 +1418,9 @@ private:
         owned_slots_.clear();
         owned_records_.clear();
         pending_.clear();
+        holds_.clear();
+        active_holds_.clear();
+        free_holds_.clear();
         fields_.clear();
         current_ = &procedure;
         current_class_ = cls;
@@ -1503,6 +1518,10 @@ private:
         }
         for (const auto& record : owned_records_) {
             release_record(record);
+        }
+        // What an error left held (empty otherwise).
+        for (const auto& hold : holds_) {
+            builder.runtime(hold.release, {hold.slot});
         }
         record_debug_locals(function);
         builder.ret();
@@ -1773,6 +1792,10 @@ private:
         // No handler: the error stays pending and leaves the procedure.
         builder_->branch(Opcode::branch_nonzero, none, end_label_);
         builder_->runtime(Service::error_acknowledge, {});
+        // The statement that failed did not get to let go of what it held.
+        for (const auto& hold : holds_) {
+            release_hold(hold);
+        }
         const auto resume_next = builder_->new_temp();
         builder_->compare(resume_next, handler_slot_, ir::immediate(1),
                           Condition::equal);
@@ -2302,6 +2325,184 @@ private:
             builder_->runtime(temp.release, {temp.slot});
         }
         pending_.clear();
+        for (auto& hold : active_holds_) {
+            for (const auto& slot : hold.slots) {
+                release_hold(Owned{slot, hold.release});
+            }
+            free_holds_[{hold.release, hold.slots.size()}].push_back(
+                std::move(hold.slots));
+        }
+        active_holds_.clear();
+    }
+
+    // ----- Holding values during a call ------------------------------------
+    //
+    // A handle read from a variable is borrowed: the variable owns it. Code
+    // that runs before the handle is used for the last time (a later argument,
+    // the called procedure) can give the variable another value, which would
+    // free the one in use. The statement then holds a reference of its own.
+    // Unlike the temporaries in `pending_`, held slots are zeroed at entry and
+    // after each use, so they are also released when an error leaves the
+    // statement, and later statements use them again.
+
+    // `count` consecutive slots that own handles until the statement ends.
+    [[nodiscard]] std::vector<Operand> take_hold(const Service release,
+                                                 const std::size_t count) {
+        std::vector<Operand> slots;
+        auto& free = free_holds_[{release, count}];
+        if (!free.empty()) {
+            slots = std::move(free.back());
+            free.pop_back();
+        } else {
+            for (std::size_t i = 0; i < count; ++i) {
+                slots.push_back(builder_->new_temp());
+                late_zero_.push_back(slots.back());
+                holds_.push_back(Owned{slots.back(), release});
+            }
+        }
+        active_holds_.push_back(Hold{release, slots});
+        return slots;
+    }
+
+    void release_hold(const Owned& hold) {
+        builder_->runtime(hold.release, {hold.slot});
+        builder_->move_wide(hold.slot, ir::immediate(0));
+    }
+
+    // Whether the handle lives to the end of the statement by itself: it is
+    // Nothing or a literal, a temporary of the statement, Me (the caller holds
+    // it) or the object of a With block.
+    [[nodiscard]] bool outlives_statement(const Operand& operand) const {
+        if (operand.kind == OperandKind::immediate ||
+            operand.kind == OperandKind::literal) {
+            return true;
+        }
+        const auto same = [&operand](const Operand& other) {
+            return operand.kind == other.kind && operand.value == other.value;
+        };
+        return same(me_) ||
+               std::any_of(
+                   pending_.begin(), pending_.end(),
+                   [&](const Owned& owned) { return same(owned.slot); }) ||
+               std::any_of(
+                   with_targets_.begin(), with_targets_.end(),
+                   [&](const WithTarget& with) { return same(with.operand); });
+    }
+
+    // The value, with a reference of the statement's own when it needs one.
+    [[nodiscard]] Value held(Value value) {
+        if (!is_handle(value.type) || outlives_statement(value.operand)) {
+            return value;
+        }
+        Operand source = value.operand;
+        if (source.kind != OperandKind::slot) {
+            source = builder_->new_temp();  // handles are read through a slot
+            builder_->move_wide(source, value.operand);
+        }
+        value.operand = take_hold(release_service(value.type), 1U).front();
+        builder_->runtime(assign_service(value.type),
+                          {address_of(value.operand), source});
+        return value;
+    }
+
+    // Whether evaluating the expression (none: an omitted argument) and
+    // converting its value runs no code that could change a variable. A
+    // Variant or an object can run its default member.
+    [[nodiscard]] bool is_inert(const Expr* expression) {
+        if (expression == nullptr) {
+            return true;
+        }
+        const auto operands_inert = [&] {
+            return std::all_of(expression->operands.begin(),
+                               expression->operands.end(),
+                               [&](const ExprPtr& operand) {
+                                   return is_inert(operand.get());
+                               });
+        };
+        switch (expression->kind) {
+            case ExprKind::integer_literal:
+            case ExprKind::real_literal:
+            case ExprKind::string_literal:
+            case ExprKind::date_literal:
+            case ExprKind::boolean_literal:
+                return true;
+            case ExprKind::unary:
+            case ExprKind::binary:
+                return operands_inert();
+            case ExprKind::name: {
+                if (!has_variable(expression->text)) {
+                    return false;
+                }
+                const auto type =
+                    find_variable(expression->text, expression->at).type;
+                return type == VbType::string || is_numeric(type);
+            }
+            case ExprKind::call: {
+                if (const auto array = find_array(expression->text)) {
+                    return (array->type == VbType::string ||
+                            is_numeric(array->type)) &&
+                           operands_inert();
+                }
+                return !has_variable(expression->text) &&
+                       !signatures_.contains(expression->text) &&
+                       own_member(expression->text) == nullptr &&
+                       std::any_of(std::begin(kBuiltins), std::end(kBuiltins),
+                                   [&](const Builtin& builtin) {
+                                       return expression->text == builtin.name;
+                                   }) &&
+                       operands_inert();
+            }
+            default:
+                return false;
+        }
+    }
+
+    [[nodiscard]] bool are_inert(const std::vector<const Expr*>& expressions,
+                                 const std::size_t first = 0) {
+        for (std::size_t i = first; i < expressions.size(); ++i) {
+            if (!is_inert(expressions[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The object of a call. The called code can reach every variable but a
+    // local one, which only the arguments can change.
+    [[nodiscard]] Value held_receiver(
+        const Value& object, const std::vector<const Expr*>& arguments) {
+        const bool is_local =
+            object.operand.kind == OperandKind::slot &&
+            std::any_of(locals_.begin(), locals_.end(), [&](const auto& local) {
+                return local.second.operand.kind == OperandKind::slot &&
+                       local.second.operand.value == object.operand.value;
+            });
+        return is_local && are_inert(arguments) ? object : held(object);
+    }
+
+    // The value of `name(items) = value`, which is evaluated before the items.
+    [[nodiscard]] Value held_for_items(const Stmt& statement) {
+        const auto value = lower_expression(*statement.expr);
+        const bool inert = std::all_of(
+            statement.items.begin(), statement.items.end(),
+            [&](const ExprPtr& item) { return is_inert(item.get()); });
+        return inert ? value : held(value);
+    }
+
+    // The value assigned to `target` (`object.member(arguments)`), which is
+    // evaluated before the object and the arguments.
+    [[nodiscard]] Value held_for_target(const Value& value,
+                                        const Expr& target) {
+        const Expr& object = *target.operands[0];
+        bool inert = object.kind == ExprKind::with_target ||
+                     (object.kind == ExprKind::name &&
+                      (object.text == "me" ||
+                       (has_variable(object.text) &&
+                        !find_variable(object.text, object.at).auto_new)));
+        for (std::size_t i = 1; i < target.operands.size(); ++i) {
+            inert = inert && is_inert(target.operands[i].get());
+        }
+        return inert ? value : held(value);
     }
 
     // ----- Statements ------------------------------------------------------
@@ -2533,7 +2734,7 @@ private:
         if (current_class_ < 0 && !has_variable(statement.text) &&
             module_setters_.contains(statement.text)) {
             // A Property Let of the module.
-            const auto value = lower_expression(*statement.expr);
+            const auto value = held_for_items(statement);
             std::vector<const Expr*> arguments;
             for (const auto& item : statement.items) {
                 arguments.push_back(item.get());
@@ -2552,7 +2753,7 @@ private:
             const auto& info = classes_[static_cast<std::size_t>(target.udt)];
             if (const auto found = info.letters.find(info.default_member);
                 found != info.letters.end()) {
-                const auto value = lower_expression(*statement.expr);
+                const auto value = held_for_items(statement);
                 if (target.auto_new) {
                     ensure_object(target);
                 }
@@ -2721,7 +2922,7 @@ private:
             static_cast<void>(emit_engine_statement(text, list, statement.at));
             return;
         }
-        const auto value = lower_expression(*statement.expr);
+        const auto value = held_for_items(statement);
         if (!statement.items.empty()) {
             if (!target.is_array) {
                 fail("'" + statement.text + "' is not an array", statement.at);
@@ -4203,7 +4404,7 @@ private:
                     {me_, name_literal(name.substr(9)),
                      ir::immediate(static_cast<std::int64_t>(boxed.size())),
                      block});
-                write_back_arguments(boxed, slots, list, at);
+                write_back_arguments(slots, list, at);
                 return Value{builder_->new_temp(), VbType::none};
             }
             if (name == "wfcaddressof") {
@@ -4712,7 +4913,8 @@ private:
         std::uint32_t double_args = 0;
         const std::size_t shift = me.has_value() ? 1U : 0U;
         if (me.has_value()) {
-            passed.push_back(*me);
+            passed.push_back(
+                held_receiver(Value{*me, VbType::object}, arguments).operand);
         }
         for (std::size_t i = 0; i < signature.parameters.size(); ++i) {
             const auto& parameter = signature.parameters[i];
@@ -4751,9 +4953,13 @@ private:
             if (parameter.by_value) {
                 const auto value =
                     is_trailing ? *trailing : lower_expression(*arguments[i]);
-                passed.push_back(
+                const Value given_value{
                     pass_value(parameter, signature.parameter_cls[i], value,
-                               is_trailing ? at : arguments[i]->at));
+                               is_trailing ? at : arguments[i]->at),
+                    parameter.type};
+                passed.push_back(are_inert(arguments, i + 1U)
+                                     ? given_value.operand
+                                     : held(given_value).operand);
                 continue;
             }
             passed.push_back(
@@ -4861,7 +5067,10 @@ private:
         if (!argument.parenthesized && !through_temporary && !member_is_value &&
             (argument.kind == ExprKind::member || record_member || is_element ||
              (type == VbType::record && argument.kind == ExprKind::name))) {
+            // The address is inside the object of a field: the object stays.
+            hold_field_owner_ = true;
             const auto place = lower_place(argument);
+            hold_field_owner_ = false;
             if (place.type != type) {
                 fail("ByRef argument type mismatch", argument.at);
             }
@@ -5629,7 +5838,9 @@ private:
                 boxed.push_back(missing);
                 continue;
             }
-            boxed.push_back(to_variant(lower_expression(*argument), at));
+            const auto value = to_variant(lower_expression(*argument), at);
+            boxed.push_back(
+                are_inert(arguments, boxed.size() + 1U) ? value : held(value));
         }
         return boxed;
     }
@@ -5640,22 +5851,22 @@ private:
             static_cast<std::int64_t>(program_.strings.size() - 1U));
     }
 
-    // The slots now hold the values after the call (the service released the
-    // old ones): the temporaries own them, and a variable that was passed gets
-    // its value back (by reference).
-    void write_back_arguments(const std::vector<Value>& boxed,
-                              const std::vector<Operand>& slots,
+    // Each slot owns the value after the call. Assign it back to a variable
+    // passed by reference before releasing the slot at statement cleanup.
+    void write_back_arguments(const std::vector<Operand>& slots,
                               const std::vector<const Expr*>& arguments,
                               const Position at) {
-        for (std::size_t i = 0; i < boxed.size(); ++i) {
-            builder_->move_wide(boxed[i].operand, slots[boxed.size() - 1 - i]);
+        for (std::size_t i = 0; i < slots.size(); ++i) {
             const Expr* argument = arguments[i];
             if (argument != nullptr && argument->kind == ExprKind::name &&
                 !argument->parenthesized && has_variable(argument->text)) {
                 const auto variable = find_variable(argument->text, at);
                 if (!variable.is_array && variable.type != VbType::record &&
                     variable.type != VbType::object) {
-                    store_value(variable, boxed[i], at);
+                    store_value(
+                        variable,
+                        Value{slots[slots.size() - 1 - i], VbType::variant},
+                        at);
                 }
             }
         }
@@ -5665,7 +5876,7 @@ private:
     [[nodiscard]] Value late_get(const Value& base, const std::string& name,
                                  const std::vector<const Expr*>& arguments,
                                  const Position at) {
-        const auto object = to_variant(base, at);
+        const auto object = held_receiver(to_variant(base, at), arguments);
         const auto boxed = box_arguments(arguments, at);
         std::vector<Operand> slots;
         const Operand block = argument_block(boxed, &slots);
@@ -5677,7 +5888,7 @@ private:
             {object.operand, name_literal(name),
              ir::immediate(static_cast<std::int64_t>(boxed.size())), block},
             result.operand, true);
-        write_back_arguments(boxed, slots, arguments, at);
+        write_back_arguments(slots, arguments, at);
         return result;
     }
 
@@ -5685,7 +5896,7 @@ private:
     void late_put(const Value& base, const std::string& name,
                   const std::vector<const Expr*>& arguments, const Value& value,
                   const bool is_set, const Position at) {
-        const auto object = to_variant(base, at);
+        const auto object = held_receiver(to_variant(base, at), arguments);
         const auto boxed = box_arguments(arguments, at);
         const Operand block = argument_block(boxed);
         const auto assigned = to_variant(value, at);
@@ -5995,7 +6206,11 @@ private:
 
     // The place of a field of an object.
     [[nodiscard]] Variable lower_object_field(const Expr& expression) {
-        const auto base = lower_expression(*expression.operands[0]);
+        const bool hold_owner = std::exchange(hold_field_owner_, false);
+        auto base = lower_expression(*expression.operands[0]);
+        if (hold_owner) {
+            base = held(base);
+        }
         const auto& info = class_of_value(base, expression.at);
         builder_->runtime(Service::object_check, {base.operand});
         for (const auto& field : info.layout.fields) {
@@ -6297,7 +6512,8 @@ private:
     // `obj.Member = value`: a field, or Property Let.
     void lower_object_assignment(const Stmt& statement) {
         const Expr& target = *statement.target;
-        const auto value = lower_expression(*statement.expr);
+        const auto value =
+            held_for_target(lower_expression(*statement.expr), target);
         const auto base = lower_expression(*target.operands[0]);
         std::vector<const Expr*> arguments;
         for (std::size_t i = 1; i < target.operands.size(); ++i) {
@@ -6347,9 +6563,18 @@ private:
     // `Set target = value`.
     void lower_set(const Stmt& statement) {
         const Expr& target = *statement.target;
-        const auto value = lower_expression(*statement.expr);
+        auto value = lower_expression(*statement.expr);
         if (value.type != VbType::object && value.type != VbType::variant) {
             fail("Set needs an object", statement.at);
+        }
+        if (target.kind == ExprKind::member ||
+            target.kind == ExprKind::member_call) {
+            value = held_for_target(value, target);
+        } else if (!std::all_of(target.operands.begin(), target.operands.end(),
+                                [&](const ExprPtr& index) {
+                                    return is_inert(index.get());
+                                })) {
+            value = held(value);
         }
         if (target.kind == ExprKind::name && !has_variable(target.text) &&
             target.text == "printer" &&
@@ -6696,11 +6921,11 @@ private:
             result.operand = outputs[0];
             return result;
         }
-        std::vector<Value> boxed;
+        std::vector<const Expr*> pointers;
         for (const auto& argument : arguments) {
-            boxed.push_back(to_variant(lower_expression(*argument), at));
+            pointers.push_back(argument.get());
         }
-        return emit_library_call(name, boxed, at);
+        return emit_library_call(name, box_arguments(pointers, at), at);
     }
 
     // The handles of boxed arguments in consecutive slots, as the services
@@ -6711,14 +6936,23 @@ private:
         std::vector<Operand>* slots_out = nullptr) {
         const std::size_t count = boxed.size();
         std::vector<Operand> slots;
-        for (std::size_t i = 0; i < count; ++i) {
-            slots.push_back(builder_->new_temp());
-        }
-        if (slots_out != nullptr) {
+        if (slots_out != nullptr && count > 0) {
+            // The runtime releases and replaces the handle in each slot, so
+            // each one owns its handle, also when two refer to one value.
+            slots = take_hold(Service::variant_release, count);
             *slots_out = slots;
-        }
-        for (std::size_t i = 0; i < count; ++i) {
-            builder_->move_wide(slots[count - 1 - i], boxed[i].operand);
+            for (std::size_t i = 0; i < count; ++i) {
+                builder_->runtime(
+                    Service::variant_assign,
+                    {address_of(slots[count - 1 - i]), boxed[i].operand});
+            }
+        } else {
+            for (std::size_t i = 0; i < count; ++i) {
+                slots.push_back(builder_->new_temp());
+            }
+            for (std::size_t i = 0; i < count; ++i) {
+                builder_->move_wide(slots[count - 1 - i], boxed[i].operand);
+            }
         }
         Operand block = ir::immediate(0);
         if (count > 0) {
@@ -6965,6 +7199,13 @@ private:
                     variant_mask |= std::int64_t{1} << i;
                 }
                 boxed = to_variant(value, at);
+            }
+            if (!std::all_of(list.begin() + static_cast<std::ptrdiff_t>(i) + 1,
+                             list.end(), [&](const EngineArgument& later) {
+                                 return later.value.has_value() ||
+                                        is_inert(later.expr);
+                             })) {
+                boxed = held(boxed);
             }
             builder_->move_wide(inputs[count - 1 - i], boxed.operand);
             builder_->move_wide(outputs[count - 1 - i], ir::immediate(0));
@@ -7614,6 +7855,9 @@ private:
     [[nodiscard]] Value lower_binary(const Expr& expression) {
         const std::string& op = expression.text;
         auto left = lower_expression(*expression.operands[0]);
+        if (!is_inert(expression.operands[1].get())) {
+            left = held(left);
+        }
         auto right = lower_expression(*expression.operands[1]);
         if (op != "is") {
             left = default_value(left, expression.at);
@@ -7856,6 +8100,11 @@ private:
     std::vector<OwnedRecord> owned_records_;
     std::map<int, int> descriptors_;  // record type -> string blob index
     std::vector<Owned> pending_;      // handle temporaries of a statement
+    std::vector<Owned> holds_;        // every slot that can hold a handle
+    std::vector<Hold> active_holds_;  // those the statement uses
+    // Those no statement uses, by service and number of slots.
+    std::map<std::pair<Service, std::size_t>, std::vector<std::vector<Operand>>>
+        free_holds_;
     std::map<std::string, Value> constants_;        // module constants
     std::map<std::string, Value> local_constants_;  // a procedure's constants
     std::map<std::string, int> labels_;
@@ -7866,6 +8115,7 @@ private:
     int error_label_{-1};
     int temp_counter_{0};
     bool uses_errors_{};
+    bool hold_field_owner_{};  // the place is lowered to pass it ByRef
     Operand handler_slot_;
     Operand saved_handler_slot_;
     Operand stmt_id_slot_;
