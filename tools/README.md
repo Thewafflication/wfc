@@ -1,10 +1,22 @@
-# Retired Discovery Tools
+# Tools
 
 **Content type:** Tool directory guide
 
+## Live tools
+
+| Tool | What it is |
+| --- | --- |
+| [`vb6proj/`](vb6proj/README.md) | A tool written in VB6 that looks inside the files of a VB6 project (`.vbp`, `.frm` and `.frx`, `.res` and the rest), checks and edits them (ADR-0014) |
+| [`vb6proj/wfceditor.vbp`](vb6proj/WFC-Editor.md) | WFC Editor, a standalone editor for VB6 projects, also written in VB6 |
+| [`vscode-wfc/`](vscode-wfc/README.md) | The VS Code extension: the debugger and the form editor |
+| `file-icons/` | The icons the installer gives the Visual Basic file types |
+| `fuzz_native_vs_interpreter.py` | Writes random programs, runs each with `--interpret` and with `--native`, and keeps the ones that differ (see MP-0010) |
+
+## Retired discovery scripts
+
 **Status:** Retired (maintainer decision, 2026-10-09)
 
-These PowerShell scripts performed the MP-0001 static discovery. They exported
+The PowerShell scripts in this folder performed the MP-0001 static discovery. They exported
 the installed VB6, VBA, `stdole`, `MSComctlLib`, and `MSVBVM60.DLL` type
 information into `evidence/reference/*.json` and generated the initial
 requirement records (`REQ-0001`–`REQ-0131`) from it.
@@ -15,15 +27,7 @@ requirement records (`REQ-0001`–`REQ-0131`) from it.
 | `Export-VbRuntime.ps1` | `msvbvm60-6.0-runtime.json` export inventory |
 | `New-*Requirements.ps1` | Initial requirement records and their indexes |
 
-`fuzz_native_vs_interpreter.py` is the exception: a live developer tool, not
-a provenance script. It writes random programs, runs each with `--interpret`
-and with `--native`, and keeps the ones that differ (see MP-0010).
-
-`vb6proj/` is live too: a tool written in VB6 that looks inside the files
-of a VB6 project (`.vbp`, `.frm` and `.frx`, `.res` and the rest); see
-its [README](vb6proj/README.md) and ADR-0014.
-
-The PowerShell scripts are kept for provenance only and must not be re-run against the
+They are kept for provenance only and must not be re-run against the
 repository: the generated requirements have since been edited by hand (status
 changes, dispositions, tailoring), and a re-run would overwrite those
 decisions. Running them also needs the VB6 type-library tools and 32-bit

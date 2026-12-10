@@ -21,6 +21,10 @@ param(
     [int]$FrameMilliseconds = 400,
     [int]$Width = 0,
     [int]$ExitAfter = 60000,
+    # Frames to leave out at the start, taken before the form was shown.
+    [int]$Skip = 0,
+    # How long the last frame stays before the recording starts again.
+    [int]$HoldMilliseconds = 2000,
     [string]$FrameOn = '^(click|drag|type|key)\s'
 )
 
@@ -60,14 +64,15 @@ if ($LASTEXITCODE -ne 0) { throw "wfc exited with $LASTEXITCODE" }
 $first = Get-ChildItem $frames -Filter "$Form-f*.png" | Select-Object -First 1
 if ($null -eq $first) { throw 'no frames were captured' }
 $scale = if ($Width -gt 0) { "scale=${Width}:-1:flags=lanczos," } else { '' }
-$filter = "${scale}split[a][b];[a]palettegen=stats_mode=diff[p];" +
+$hold = 'tpad=stop_mode=clone:stop_duration={0}ms,' -f $HoldMilliseconds
+$filter = "${hold}${scale}split[a][b];[a]palettegen=stats_mode=diff[p];" +
     '[b][p]paletteuse=dither=bayer:bayer_scale=5'
 $rate = 1000.0 / $FrameMilliseconds
 $outputFull = Join-Path $root $Output
 New-Item -ItemType Directory -Force -Path (Split-Path $outputFull) | Out-Null
 $pattern = Join-Path $frames "$Form-f%03d.png"
-& ffmpeg -y -loglevel error -framerate $rate -i $pattern `
+& ffmpeg -y -loglevel error -framerate $rate -start_number $Skip -i $pattern `
     -vf $filter -loop 0 $outputFull
 if ($LASTEXITCODE -ne 0) { throw "ffmpeg exited with $LASTEXITCODE" }
 Remove-Item -Recurse -Force $work
-'{0}: {1} frames' -f $Output, ($count + 1)
+'{0}: {1} frames' -f $Output, ($count + 1 - $Skip)

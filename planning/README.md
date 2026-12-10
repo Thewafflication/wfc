@@ -37,7 +37,7 @@ the [MP-0010 plan](MP-0010-compatibility-closure.md) and the
 
 The side plan
 [Distribution, Libraries and Command Line](distribution-and-libraries.md) (the
-installer under `C:\wfc`, versioned libraries, static or dynamic linking,
+installer, versioned libraries, static or dynamic linking,
 the command line) ran as "MP-0010" from 2026-10-29 and was closed on
 2026-12-02; its open items moved to the MP-0010 plan.
 

@@ -1,106 +1,111 @@
 # WFC — Waughtal Foundation Classes
 
-A C++ reimplementation of the VB6 ecosystem:
+WFC runs and compiles Visual Basic 6 programs without Visual Basic. It is a
+C++ reimplementation of the VB6 ecosystem: the VB and VBA language and
+libraries, the `MSVBVM60` runtime, forms and their controls, and the Microsoft
+control libraries that VB6 projects use.
 
-* VB
-* VBA
-* VBRUN
-* stdole
-* MSComctlLib
+- `wfc project.vbp` runs a project, compiled to machine code.
+- `wfc build project.vbp -o app.exe` writes a program that needs nothing
+  installed.
+- `wfc debug project.vbp`, WFC Editor and the VS Code extension debug it.
 
-The project targets Windows x86, x64, and ARM64 and uses WCRT and WSP as its
-runtime and engineering-process foundations.
+It targets Windows x86, x64 and ARM64, and uses WCRT and WSP as its runtime
+and engineering-process foundations.
 
-## Current Progress
+## See It Run
 
-Milestones MP-0002 through MP-0008 are closed: the VB/VBA language runtime,
-classes, projects and COM Automation, forms and intrinsic controls, ActiveX
-hosting and component authoring, the nine `MSComctlLib` common controls, and
-packaged programs (`wfc --build`). MP-0008 (running real VB6 projects,
-starting with archived games) is closed and released as `0.8.0`; MP-0009 (native
-x86, AMD64 and ARM64 code generation) is next. See [the roadmap](planning/roadmap-1.0.md).
+Seven real VB6 games being played in WFC. Their source is in the
+[`vb6games`](https://github.com/Thewafflication/vb6games) corpus, with the
+author and license of each:
 
-The captures below come from the test suite, running real VB6 form projects in
-native Win32 windows.
+<table>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="evidence/screenshots/play-captureking-game.gif" width="640"
+        alt="Capture King, a whole game of chess"><br>
+      <b>Capture King</b>: chess, a whole local game with chat
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="evidence/screenshots/play-clix.gif" width="400"
+        alt="Clix being played"><br>
+      <b>Clix</b>: groups of balls marked and removed
+    </td>
+    <td align="center">
+      <img src="evidence/screenshots/play-connect4.gif" width="400"
+        alt="Connect 4 being played"><br>
+      <b>Connect 4</b>: with Undo and Redo
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="evidence/screenshots/play-executioner.gif" width="400"
+        alt="Executioner being played"><br>
+      <b>Executioner</b>: hangman, from 1999
+    </td>
+    <td align="center">
+      <img src="evidence/screenshots/play-pipes.gif" width="400"
+        alt="Pipes being played"><br>
+      <b>Pipes</b>: a pipe laid from the inlet
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="evidence/screenshots/play-restaum.gif" width="300"
+        alt="Resta Um being solved"><br>
+      <b>Resta Um</b>: the 31-move solution of peg solitaire
+    </td>
+    <td align="center">
+      <img src="evidence/screenshots/play-sumboku.gif" width="300"
+        alt="SuMBOku solving an example"><br>
+      <b>SuMBOku</b>: sudoku, solved step by step
+    </td>
+  </tr>
+</table>
 
-**Real VB6 games (MP-0008).** Capture King, a network chess game by Christopher
-McKirgan (GPL), run from the
-[`vb6games`](https://github.com/Thewafflication/vb6games) corpus: 150 picture
-boxes as the board, menus, buttons with pictures, Winsock and Common Dialog
-controls, here after four scripted moves. Two copies of it also play a whole
-game against each other over real sockets in the test suite (a virtual LAN of
-loopback addresses). Its form is laid out as in the author's user guide.
+The recordings come from scripted play sessions: `scripts/New-PlayGif.ps1` runs
+one in a native window and takes a frame after each move. The test suite plays
+the games too, two copies of Capture King against each other over real
+sockets among them.
 
-![Capture King, a VB6 chess game, running in WFC](evidence/screenshots/vb6games-captureking.png)
+**WFC Editor** is itself a VB6 project built by WFC. It edits the source and
+the layout of forms, and runs, builds and debugs projects
+([guide](tools/vb6proj/WFC-Editor.md)):
 
-Five more games from the corpus run in WFC without changes to their code. Clix
-(a Jawbreaker-style puzzle, MIT) and Executioner (a hangman game from 1999,
-GPL-3.0, with sounds and pictures):
+![WFC Editor with the source of a form open](evidence/screenshots/wfc-editor-source.png)
 
-![Clix, a VB6 puzzle game](evidence/screenshots/vb6games-clix.png)
-![Executioner, a VB6 hangman game](evidence/screenshots/vb6games-executioner.png)
-
-Pipes (GPL-3.0; compared with a build of the same source made with the real
-VB6 compiler), Resta Um (peg solitaire, MIT), SuMBOku (a sudoku game, GPL-3.0)
-and Connect 4 (GPL-3.0). Connect 4 and the current SuMBOku name the dialog
-classes of the author's `Win_Dialogs` library; WFC supplies `ColorDialog`,
-`FontDialog`, `OpenFileDialog` and `SaveFileDialog` over its native dialogs:
-
-![Pipes, a VB6 puzzle game](evidence/screenshots/vb6games-pipes.png)
-![Resta Um, a VB6 peg solitaire](evidence/screenshots/vb6games-restaum.png)
-![SuMBOku, a VB6 sudoku game](evidence/screenshots/vb6games-sumboku.png)
-![Connect 4, a VB6 game](evidence/screenshots/vb6games-connect4.png)
-
-**Watch them play.** These recordings are made from the scripted play sessions
-of the test suite (`scripts/New-PlayGif.ps1` runs a session in a native window,
-takes a frame after each move and joins them with ffmpeg). Connect 4: yellow
-stacks a column, red answers, and Undo and Redo take a chip back and return it.
-Resta Um: the standard 31-move solution, ending with one peg. SuMBOku: the
-Open dialog (answered by the script) and eight presses of Solve. Capture King:
-a whole local game of random moves and chat to a check mate. Pipes: the pipe is laid from the inlet to the
-outlet and the water runs. Executioner: letters guessed until the phrase is
-found. Clix: groups of balls marked and removed. The interactive showcase: a
-text box, buttons, a list, a combo box and a scroll bar driven by the script.
-
-![Connect 4 being played](evidence/screenshots/play-connect4.gif)
-![Resta Um being solved](evidence/screenshots/play-restaum.gif)
-![SuMBOku solving an example](evidence/screenshots/play-sumboku.gif)
-![Capture King, a whole game](evidence/screenshots/play-captureking-game.gif)
-![Pipes being played](evidence/screenshots/play-pipes.gif)
-![Executioner being played](evidence/screenshots/play-executioner.gif)
-![Clix being played](evidence/screenshots/play-clix.gif)
-![The interactive form showcase](evidence/screenshots/play-showcase.gif)
-
-**Common controls (MP-0006).** Toolbar, tab strip, progress bar, slider,
-image combo, tree view, list view and status bar, with images from an
-`ImageList` (`tests/gui/gui-comctl.vbp`):
+**Windows Common Controls**, from `lib/wfc-mscomctl`
+([project](https://github.com/Thewafflication/wfc-mscomctl/tree/master/examples/common-controls)):
 
 ![MSComctlLib controls in a native window](evidence/screenshots/gui-comctl-closing.png)
 
-**Intrinsic controls (MP-0004).** Frames, option and check boxes, text box,
-list and combo boxes, scroll bar, a timer-driven label, a menu bar, and a
-picture box drawn with `Line`, `Circle` and `Print`
-(`tests/gui/gui-showcase.vbp`):
+**Intrinsic controls**, with a menu bar and a picture box drawn by `Line`,
+`Circle` and `Print` ([`tests/gui/gui-showcase.vbp`](tests/gui/gui-showcase.vbp)),
+and an **MDI** parent with a child form:
 
-![WFC running the form showcase in a native window](evidence/screenshots/gui-showcase-closing.png)
-
-**MDI forms (MP-0004).** A parent form with a child window:
+![The form showcase driven by a script](evidence/screenshots/play-showcase.gif)
 
 ![An MDI parent and child form](evidence/screenshots/gui-mdi-closing.png)
 
+## Current Progress
+
+Milestones MP-0001 through MP-0009 are closed: the VB/VBA language and its
+libraries, classes and COM Automation, forms and intrinsic controls, ActiveX
+hosting and component authoring, the common controls, packaged programs, real
+VB6 projects, and native code for x86, x64 and ARM64. MP-0010, the
+compatibility closure candidate (`0.10.0`), is active. WFC is not yet a
+complete replacement for VB6; the
+[1.0 compatibility profile](planning/compatibility-profile-1.0.md) says what
+that will mean and what is left out.
+
 ## Planning
 
-The [1.0 compatibility profile](planning/compatibility-profile-1.0.md) defines
-the mostly complete replacement claim and its explicit exclusions. The
-[roadmap to 1.0.0](planning/roadmap-1.0.md) divides delivery into evidence-gated
-milestones from `0.1.0` through release.
-
-The initial work plan was [MP-0001 — Foundation and
-Feasibility](planning/MP-0001-foundation-and-feasibility.md), now complete.
-The active milestone is MP-0002 — Core VB/VBA Language Execution, tracked in
-[`planning/work-log-mp-0002.md`](planning/work-log-mp-0002.md) with delivered
-scope indexed in [`requirements/language/README.md`](requirements/language/README.md);
-see [`planning/README.md`](planning/README.md) for the full planning index.
+The [roadmap to 1.0.0](planning/roadmap-1.0.md) divides delivery into
+evidence-gated milestones. The [planning index](planning/README.md) lists them
+with their plans, work logs and closeout records; the active one is
+[MP-0010](planning/MP-0010-compatibility-closure.md).
 The [VB6 discovery baseline](planning/reference-environment.md) records the
 installed reference components and inspection tools.
 
@@ -133,8 +138,7 @@ the current user into `%LOCALAPPDATA%\Programs\WFC`. An installation of WFC
 
 - puts `bin` on the PATH and sets `WFC_HOME`;
 - keeps each library in its own versioned folder,
-  `lib\<name>\<version>\<arch>` (`wfcrt`, `wfcvbrun`, and `wfcmscomctl`,
-  `wfccomdlg32`, `wfcmswinsck` when built shared), so versions sit side by side;
+  `lib\<name>\<version>\<arch>`, so versions sit side by side;
 - adds the Start menu entry "WFC Editor", and a Start menu entry and a Windows
   Terminal profile "WFC Command Prompt": a console with `wfc` on the PATH
   (`bin\wfc-prompt.cmd`);
@@ -154,27 +158,33 @@ the current user into `%LOCALAPPDATA%\Programs\WFC`. An installation of WFC
   (`MSComctlLib.ListView.2`) as well; the entries that were there are kept and
   come back with the uninstall. `-NoRegister` skips all of it.
 
-The libraries are versioned for the Microsoft component they replace and stay
-`0.x` until they match it: `wfcvbrun` 0.6.0 (`MSVBVM60.DLL` 6.0), and
-`wfcmscomctl`, `wfccomdlg32`, `wfcmswinsck` 0.6.1 (the 6.1 OCXs of Visual Basic
-6.0 SP6). Each library is also a WPM package of its own (`wfc-vbrun`,
-`wfc-mscomctl`, `wfc-comdlg32`, `wfc-mswinsck`); installing one copies the DLL
-to `lib\<name>\<version>\<arch>` of the installation and registers it, so a
-dynamically linked program gets the update without a new wfc
-(`scripts/Install-WfcLibrary.ps1`).
+Each library is versioned for the Microsoft component it replaces and stays
+`0.x` until it matches it:
 
-[Gauge32](https://github.com/Thewafflication/wfc-gauge32) is pinned as
-`lib/wfc-gauge32` and builds as `gauge32.ocx` on Windows. WPM installs it
-as `wfc-gauge32`, and `wfc libs` reports the installed OCX. Windows
-registration exposes the original `GaugeLib.Gauge` ProgID and class ID
-for WFC's ActiveX host. Per-user installs use Gauge32's `DllInstall`.
+| Package | Version | Replaces | Contents |
+| --- | --- | --- | --- |
+| [`wfc-vbrun`](lib/wfc-vbrun) | 0.8.0 | `msvbvm60.dll` | the VB6 runtime: all 635 named exports |
+| [`wfc-mscomctl`](lib/wfc-mscomctl) | 0.6.2 | `mscomctl.ocx` | TabStrip, Toolbar, StatusBar, ProgressBar, TreeView, ListView, ImageList, Slider, ImageCombo |
+| [`wfc-mscomctl2`](lib/wfc-mscomctl2) | 0.6.1 | `mscomct2.ocx` | Animation, UpDown, MonthView, DTPicker, FlatScrollBar |
+| [`wfc-comdlg32`](lib/wfc-comdlg32) | 0.6.2 | `comdlg32.ocx` | CommonDialog |
+| [`wfc-mswinsck`](lib/wfc-mswinsck) | 0.6.2 | `mswinsck.ocx` | Winsock |
+| [`wfc-adodb`](lib/wfc-adodb) | 0.4.0 | `msado15.dll` | ADODB over SQLite or ODBC |
+| [`wfc-gauge32`](lib/wfc-gauge32) | 1.0.0 | `gauge32.ocx` | the MicroHelp Gauge control |
+| [`wfc-brun71`](lib/wfc-brun71) | 0.7.1 | `BRUN71.EXE` | the BASIC PDS 7.1 text screen (part of WFC, no package of its own) |
+
+Installing a library package copies the DLL to
+`lib\<name>\<version>\<arch>` of the installation and registers it, so a
+dynamically linked program gets the update without a new wfc
+(`scripts/Install-WfcLibrary.ps1`). `wfc libs` lists the libraries and
+versions in use.
 
 The command line:
 
 ```text
 wfc <project.vbp>                  run a project (compiled to machine code)
 wfc check <project.vbp>            compile only, report the first error
-wfc build <project.vbp> -o app.exe [--gui] [--link static|dynamic] [--bundle]
+wfc build <project.vbp> -o app.exe [--gui] [--link static|dynamic] [--bundle] [--pdb]
+wfc debug <project.vbp>            debug a project in the interpreter
 wfc libs                           the libraries and their versions
 wfc env                            where wfc is installed and what it finds
 wfc completion powershell          tab completion (| Out-String | Invoke-Expression)
@@ -187,9 +197,9 @@ line. `tools/vb6proj` is such a tool, written in VB6: it shows what the
 files of a VB6 project hold (`.vbp`, `.frm` with `.frx`, `.res` and the
 rest) and checks a project's binary records (ADR-0014).
 
-[WFC Editor](tools/vb6proj/WFC-Editor.md) is a standalone VB6 project built
-by WFC. It opens projects, edits source and form layouts, and launches the
-WFC compiler and debugger. Windows packages install it as `wfceditor.exe`.
+The [VS Code extension](tools/vscode-wfc/README.md) debugs VB6 programs and
+edits form layouts. `wfc build --pdb` writes a PDB for Visual Studio, WinDbg
+and cdb.
 
 A mistake in an option names it and suggests the nearest one (`unknown option
 '--natve' (did you mean '--native'?)`); a missing file says so; the exit codes
@@ -219,23 +229,17 @@ default: the program is one file holding the whole runtime. `--link dynamic`
 writes a small launcher (`wfcl.exe`) that loads `wfcrt.dll` when it starts,
 from beside the program (`--bundle` copies it there), from `%WFC_HOME%`, or
 from the installation; it refuses a runtime of another major.minor version
-and says which file it found. The same holds for the libraries: the three
-control libraries (`wfc-mscomctl`, `wfc-comdlg32`, `wfc-mswinsck`) are linked
-statically unless CMake is configured with `-DWFC_OCX_SHARED=ON`, which builds
-`wfcmscomctl.dll`, `wfccomdlg32.dll` and `wfcmswinsck.dll`; `wfc-vbrun` is built both as
-`wfcvbrun.dll` and as the static library `wfcvbrun_static.lib`. The game
+and says which file it found. The same holds for the libraries: the control
+libraries are linked statically unless CMake is configured with
+`-DWFC_OCX_SHARED=ON`, which builds `mscomctl.ocx`, `mscomct2.ocx`,
+`comdlg32.ocx` and `mswinsck.ocx`; `wfc-vbrun` is built both as
+`msvbvm60.dll` and as the static library `wfcvbrun_static.lib`. The game
 packages carry every game both ways (`<game>-x64.exe`, `<game>-x64-dynamic.exe`).
 
-The libraries live in `lib/wfc-vbrun` (the `MSVBVM60` replacement),
-`lib/wfc-mscomctl` (`mscomctl.ocx`: TabStrip, Toolbar, StatusBar, ProgressBar,
-TreeView, ListView, ImageList, Slider, ImageCombo), `lib/wfc-comdlg32`
-(`comdlg32.ocx`: CommonDialog) and `lib/wfc-mswinsck` (`mswinsck.ocx`:
-Winsock), each with its own sources, `VERSION` and version resource, ready to
-become submodules (`scripts/Convert-LibrariesToSubmodules.ps1`).
-`lib/wfc-mscomctl2` (`mscomct2.ocx`: Animation, UpDown, MonthView, DTPicker,
-FlatScrollBar) is a submodule too; it has the member tables and the
-registration, and the controls themselves are not implemented yet.
-`lib/wfc-brun71` (a submodule) is a BASIC PDS 7.1 runtime (`BRUN71`): the
+The libraries are submodules below `lib/`, each with its own sources,
+`VERSION` and version resource.
+
+**Text-mode programs.** `lib/wfc-brun71` is a BASIC PDS 7.1 runtime (`BRUN71`): the
 text screen of `SCREEN 0`, `INKEY$` and a Windows console host. wfc runs PDS
 and QuickBASIC programs on it, interpreted and as native code: `CLS`,
 `LOCATE`, `COLOR`, `WIDTH`, `VIEW PRINT`, `INPUT`, `LINE INPUT`, `INKEY$`,
@@ -275,9 +279,10 @@ cmake --build --preset windows-x64-debug
 ctest --preset windows-x64-debug
 ```
 
-Before committing, install the commit gate, which runs lint, build, and the
-full tests on every commit (see [commit checks](planning/commit-checks.md)
-for tool versions and the canonical `scripts/Invoke-*.ps1` commands):
+Before committing, install the commit gate, which runs lint, the build
+and the tests of the changed modules on every commit (see [commit checks](planning/commit-checks.md)
+for tool versions and the canonical `scripts/Invoke-*.ps1` commands; pushing a
+release tag runs the full suite):
 
 ```powershell
 python -m pip install --user --requirement requirements-dev.txt
@@ -328,9 +333,8 @@ a test can compare it; `Debug.Print` goes to standard error. A test is a
 file holds the standard output); re-run `cmake --preset windows-x64-debug` so
 CTest picks the new case up.
 
-**Real windows.** `--gui` runs the same project in real Win32 windows (no input
-script is used; you operate the form, and closing the last form ends the
-program):
+**Real windows.** `--gui` runs the same project in real Win32 windows. You
+operate the form, and closing the last form ends the program:
 
 ```powershell
 out/build/windows-x64-debug/Debug/wfc.exe tests/gui/gui-showcase.vbp --gui
@@ -355,19 +359,17 @@ tests fail rather than pass.
 A reference capture of the showcase form is kept in
 [`evidence/screenshots`](evidence/screenshots/gui-showcase-closing.png).
 
-**Packaged programs.** `--build` writes a self-contained executable: a copy of
-the running `wfc` plus the project's files. It has the architecture of the `wfc`
-that built it and needs nothing installed (`--gui` stores that option for forms):
+**Packaged programs.** `wfc build` writes a program that needs nothing
+installed, for the architecture of the `wfc` that builds it. It holds machine
+code and the WFC runtime; a project the compiler cannot take yet is carried for
+the interpreter instead (`--native` makes that an error). `--gui` makes the
+program show its forms in windows:
 
 ```powershell
-out/build/windows-x64-debug/Debug/wfc.exe --build tests/gui/gui-showcase.vbp `
+out/build/windows-x64-debug/Debug/wfc.exe build tests/gui/gui-showcase.vbp `
   -o out/showcase.exe --gui
 out/showcase.exe
 ```
-
-The program is still interpreted; machine-code generation is not part of
-`0.7.0` (see `architecture/adr-0007-native-packaging-and-vbrun.md`). The build
-also produces `wfcvbrun.dll`, the `MSVBVM60` export directory with stub exports.
 
 **Running someone else's project.** `--exit-after <ms>` ends a `--gui` run after
 that long (closing the forms), and `--ui-script <file>` supplies scripted
@@ -427,6 +429,9 @@ chronological build-out and the remaining gaps.
 A representative sample (the exhaustive, always-current set of runnable
 examples is the `TC-MP0002-*-cli` integration tests in `CMakeLists.txt`):
 
+<details>
+<summary>Show the examples</summary>
+
 ```powershell
 # Basics and control flow
 out/build/windows-x64-debug/Debug/wfc.exe --eval 'Print "Hello, WFC!"'
@@ -464,6 +469,8 @@ out/build/windows-x64-debug/Debug/wfc.exe --class Counter "Public value As Long`
 out/build/windows-x64-debug/Debug/wfc.exe --class Foo "Private n As Long`n`nSub Class_Initialize()`nn = 100`nEnd Sub`n`nSub Class_Terminate()`nPrint `"term `" & n`nEnd Sub`n`nSub Bump()`nn = n + 1`nPrint Me.n`nEnd Sub" --eval "Dim x As New Foo`nCall x.Bump()`nSet x = Nothing"
 out/build/windows-x64-debug/Debug/wfc.exe --class Pair "Public a As Long`nPublic b As Long`n`nProperty Get Item(i As Long) As Long`nIf i = 0 Then`nItem = a`nElse`nItem = b`nEnd If`nEnd Property`n`nProperty Let Item(i As Long, v As Long)`nIf i = 0 Then`na = v`nElse`nb = v`nEnd If`nEnd Property" --eval "Dim p As New Pair`np.Item(0) = 10`np.Item(1) = 20`nPrint p.Item(0) & `" `" & p.Item(1)"
 ```
+
+</details>
 
 ## License
 

@@ -6,7 +6,8 @@ Debugs Visual Basic 6 programs in the WFC interpreter from VS Code, through
 `wfc debug --dap` (ADR-0013). Breakpoints (with conditions, hit counts and
 log messages), procedure breakpoints, break on errors, stepping, the call
 stack, Locals and Module variables, watches, hovers and the Debug Console
-(the Immediate window: `x = 5` assigns, `?x` prints) all work.
+(the Immediate window: `x = 5` assigns, `?x` prints) all work. It also adds a
+layout editor for `.frm` files (below).
 
 ## Install
 
