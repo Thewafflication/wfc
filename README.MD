@@ -135,8 +135,15 @@ the current user into `%LOCALAPPDATA%\Programs\WFC`. An installation of WFC
 - keeps each library in its own versioned folder,
   `lib\<name>\<version>\<arch>` (`wfcrt`, `wfcvbrun`, and `wfcmscomctl`,
   `wfccomdlg32`, `wfcmswinsck` when built shared), so versions sit side by side;
-- adds a Start menu entry and a Windows Terminal profile, "WFC Command Prompt":
-  a console with `wfc` on the PATH (`bin\wfc-prompt.cmd`);
+- adds the Start menu entry "WFC Editor", and a Start menu entry and a Windows
+  Terminal profile "WFC Command Prompt": a console with `wfc` on the PATH
+  (`bin\wfc-prompt.cmd`);
+- opens the Visual Basic file types in WFC Editor and gives them icons. A type
+  that another program has (Visual Basic itself, for example) stays with it:
+  the editor is then in its "Open with" menu, and Settings > Apps > Default
+  apps > WFC Editor hands the types over;
+- puts the VS Code extension in the install folder. Add it to VS Code with
+  `code --install-extension "<install folder>\wfc-vscode.vsix"`;
 - adds an Apps & features entry; `Install-Wfc.ps1 -Uninstall` (or `wpm remove
   wfc`) takes it all away.
 - registers the libraries with Windows (`regsvr32`): `HKLM` for a machine

@@ -14,7 +14,10 @@ Two stages (see planning/MP-0008-release-plan.md):
                                            x64, arm64): wfc.exe, wfcl.exe,
                                            wfcw2k.exe, wfcrt.dll and the
                                            VB6 project tools in an
-                                           <arch> folder, LICENSE, README.MD,
+                                           <arch> folder, the icons of the
+                                           Visual Basic file types, the VS Code
+                                           extension (wfc-vscode.vsix),
+                                           LICENSE, README.MD and
                                            the install scripts; it depends on
                                            the library packages (wfc-vbrun,
                                            wfc-mscomctl, wfc-mscomctl2,
@@ -241,6 +244,11 @@ try {
                 '-Uninstall || exit /b 1'
             'exit /b 0'
         )
+        $icons = Join-Path $tool 'icons'
+        New-Item -ItemType Directory -Force -Path $icons | Out-Null
+        Copy-Item tools/file-icons/*.ico $icons
+        & (Join-Path $PSScriptRoot 'New-VsCodePackage.ps1') `
+            -Path (Join-Path $tool 'wfc-vscode.vsix')
         Copy-Item README.MD $tool
         Copy-Item planning/compatibility-profile-1.0.md $tool
         Write-PackageInfo $tool 'wfc' `

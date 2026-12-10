@@ -25,6 +25,39 @@ foreach(
   endif()
 endforeach()
 
+get_filename_component(scripts "${INSTALLER}" DIRECTORY)
+file(
+  COPY "${scripts}/../tools/file-icons/vbp.ico"
+  DESTINATION "${WORK}/pkg/icons"
+)
+execute_process(
+  COMMAND
+    "${POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -File
+    "${scripts}/New-VsCodePackage.ps1" -Path "${WORK}/pkg/wfc-vscode.vsix"
+  RESULT_VARIABLE result
+  ERROR_VARIABLE err
+)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "the VS Code package was not written: ${err}")
+endif()
+file(
+  ARCHIVE_EXTRACT
+  INPUT "${WORK}/pkg/wfc-vscode.vsix"
+  DESTINATION "${WORK}/vsix"
+)
+foreach(
+  file
+  extension.vsixmanifest
+  extension/package.json
+  extension/extension.js
+  extension/form-editor/editor.js
+  extension/LICENSE.txt
+)
+  if(NOT EXISTS "${WORK}/vsix/${file}")
+    message(FATAL_ERROR "the VS Code package has no ${file}")
+  endif()
+endforeach()
+
 function(run_installer)
   execute_process(
     COMMAND
@@ -56,6 +89,8 @@ foreach(
   bin/wfc-prompt.cmd
   install.json
   Install-Wfc.ps1
+  icons/vbp.ico
+  wfc-vscode.vsix
 )
   if(NOT EXISTS "${root}/${file}")
     message(FATAL_ERROR "the install did not write ${file}")

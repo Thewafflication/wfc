@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   WFC
-  VERSION 0.9.5
+  VERSION 0.9.6
   DESCRIPTION "Waughtal Foundation Classes"
   LANGUAGES CXX
 )
@@ -3652,6 +3652,18 @@ Print v.x & q.x]=]
 
       set(wfc_scripts "${CMAKE_CURRENT_SOURCE_DIR}/scripts")
       set(wfc_install_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/install")
+      # The editor's file types, below a scratch registry key.
+      add_test(
+        NAME TC-MP0010-file-types
+        COMMAND
+          "${WFC_POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -File
+          "${wfc_install_tests}/Test-FileType.ps1" -Common
+          "${CMAKE_CURRENT_SOURCE_DIR}/scripts/WfcInstallCommon.ps1"
+      )
+      set_tests_properties(
+        TC-MP0010-file-types
+        PROPERTIES LABELS "integration;mp-0010;package"
+      )
       # One library on its own: the versioned folder, install.json and the
       # registration with Windows (the registry of the current user), through
       # regsvr32. The control libraries are DLLs only with WFC_OCX_SHARED.

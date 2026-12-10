@@ -10,9 +10,17 @@ stack, Locals and Module variables, watches, hovers and the Debug Console
 
 ## Install
 
-The extension has no build step. Copy or link this folder into the VS Code
-extensions folder, or package it with `vsce package` and install the
-`.vsix`:
+The Windows packages of WFC bring the extension as `wfc-vscode.vsix` in the
+install folder (`Program Files\WFC`, or `%LOCALAPPDATA%\Programs\WFC` for one
+user):
+
+```powershell
+code --install-extension "$env:WFC_HOME\wfc-vscode.vsix"
+```
+
+From a checkout, `scripts/New-VsCodePackage.ps1 -Path wfc-vscode.vsix` writes
+the same file. The extension has no build step, so its folder can also be
+linked into the VS Code extensions folder:
 
 ```powershell
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.vscode\extensions\wfc-debug" -Target "$PWD\tools\vscode-wfc"

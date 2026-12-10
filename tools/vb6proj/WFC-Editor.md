@@ -8,8 +8,12 @@ wfc build tools/vb6proj/wfceditor.vbp -o out/wfceditor.exe --gui
 .\out\wfceditor.exe
 ```
 
-You can pass a `.vbp`, `.frm`, or `.bas` path when launching. During
-development, run the project directly with `wfc tools/vb6proj/wfceditor.vbp`.
+You can pass a `.vbp`, `.frm`, or `.bas` path when launching. The Windows
+install opens the Visual Basic file types this way, with an icon for each; a
+type that another program already has stays with it and lists the editor
+under **Open with**.
+
+During development, run the project directly with `wfc tools/vb6proj/wfceditor.vbp`.
 
 Choose **File → Open…** or press Ctrl+O to open an existing `.vbp`
 and browse its project members. Select a member

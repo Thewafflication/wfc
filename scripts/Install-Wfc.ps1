@@ -19,12 +19,17 @@ Layout below the root:
   lib\<name>\<ver>\<arch>\ the libraries, each in its own versioned folder
                            (wfcrt, msvbvm60, and mscomctl, comdlg32,
                            mswinsck when present)
+  icons\                   the icons of the Visual Basic file types
+  wfc-vscode.vsix          the VS Code extension
   install.json             what is installed, with versions
   Install-Wfc.ps1          this script, for the uninstall
 
 The install puts bin on the PATH of the machine (or of the user), sets
-WFC_HOME, adds a Start menu entry "WFC Command Prompt" (a console with wfc on
-the PATH), a Windows Terminal profile, and an Apps & features entry.
+WFC_HOME, adds the Start menu entries "WFC Editor" and "WFC Command Prompt" (a
+console with wfc on the PATH), a Windows Terminal profile, and an Apps &
+features entry. The editor opens the Visual Basic file types (.vbp, .frm, .bas,
+.cls, .ctl, .pag, .dsr, .dob); a type that already belongs to another program
+stays with it and gets the editor in its "Open with" menu.
 
 .PARAMETER Source
 The folder of the package: one folder per architecture (x64, x86, arm64)
@@ -53,8 +58,8 @@ default: HKLM for a machine install, HKCU for a user install).
 
 .PARAMETER FilesOnly
 Copies the files and writes install.json, but leaves the PATH, WFC_HOME, the
-Start menu, Windows Terminal, Apps & features and the registration of the
-libraries alone (for tests).
+Start menu, Windows Terminal, Apps & features, the file types and the
+registration of the libraries alone (for tests).
 
 .EXAMPLE
 powershell -NoProfile -File Install-Wfc.ps1 -Source .
@@ -119,14 +124,17 @@ $fragments = if ($Scope -eq 'Machine') {
 } else {
     Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\WFC'
 }
-$uninstallKey = if ($Scope -eq 'Machine') {
-    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WFC'
-} else {
-    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WFC'
+$software = if ($Scope -eq 'Machine') { 'HKLM:\Software' } else {
+    'HKCU:\Software'
 }
+$uninstallKey = "$software\Microsoft\Windows\CurrentVersion\Uninstall\WFC"
+$editor = Join-Path $bin 'wfceditor.exe'
+$icons = Join-Path $Root 'icons'
+$extensionPackage = Join-Path $Root 'wfc-vscode.vsix'
 
-# What the install adds outside the root: the PATH, WFC_HOME, a Start menu
-# shortcut, a Windows Terminal profile and the Apps & features entry.
+# What the install adds outside the root: the PATH, WFC_HOME, the Start menu
+# shortcuts, the Visual Basic file types, a Windows Terminal profile and the
+# Apps & features entry.
 function Register-Integration([string]$Version) {
     Add-PathEntry $bin $target
     [Environment]::SetEnvironmentVariable('WFC_HOME', $Root, $target)
@@ -139,6 +147,17 @@ function Register-Integration([string]$Version) {
     $link.WorkingDirectory = $env:USERPROFILE
     $link.Description = 'A command prompt with wfc on the PATH'
     $link.Save()
+    if (Test-Path -LiteralPath $editor) {
+        $link = $shell.CreateShortcut((Join-Path $menu 'WFC Editor.lnk'))
+        $link.TargetPath = $editor
+        $link.WorkingDirectory = $env:USERPROFILE
+        $link.Description = 'Edits, runs and builds Visual Basic 6 projects'
+        $link.Save()
+        if (Test-Path -LiteralPath $icons) {
+            Register-FileType -Software $software -Editor $editor -Icons $icons
+            Update-ShellAssociation
+        }
+    }
 
     New-Item -ItemType Directory -Force -Path $fragments | Out-Null
     # The PowerShell profile has wfc on the PATH and tab completion for it.
@@ -215,10 +234,9 @@ if ($Uninstall) {
     if (-not $FilesOnly -and -not $NoRegister) {
         Unregister-InstalledLibrary
     }
-    if (-not $FilesOnly -and -not $NoRegister) {
-        Unregister-InstalledLibrary
-    }
     if (-not $FilesOnly) {
+        Unregister-FileType -Software $software
+        Update-ShellAssociation
         Remove-PathEntry $bin $target
         [Environment]::SetEnvironmentVariable('WFC_HOME', $null, $target)
         foreach ($path in @($menu, $fragments, $uninstallKey)) {
@@ -356,6 +374,15 @@ if ($PSCommandPath -ne (Join-Path $Root 'Install-Wfc.ps1')) {
             -Destination (Join-Path $Root $name) -Force
     }
 }
+$from = Join-Path $Source 'icons'
+if ((Test-Path -LiteralPath $from) -and $from -ne $icons) {
+    New-Item -ItemType Directory -Force -Path $icons | Out-Null
+    Copy-Item -Path (Join-Path $from '*.ico') -Destination $icons -Force
+}
+$from = Join-Path $Source 'wfc-vscode.vsix'
+if ((Test-Path -LiteralPath $from) -and $from -ne $extensionPackage) {
+    Copy-Item -LiteralPath $from -Destination $extensionPackage -Force
+}
 # Keep what other packages recorded: the library packages WPM installs before
 # wfc (its dependencies) and the wfc package of another architecture.
 $recordPath = Join-Path $Root 'install.json'
@@ -407,3 +434,7 @@ $record = [ordered]@{
 [IO.File]::WriteAllText((Join-Path $Root 'install.json'),
     ($record | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
 Write-Output "Installed WFC $version for $Scope at $Root"
+if (Test-Path -LiteralPath $extensionPackage) {
+    Write-Output ('VS Code extension: code --install-extension ' +
+        "`"$extensionPackage`"")
+}
