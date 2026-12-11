@@ -103,9 +103,15 @@ function Get-ProgId([string]$Prefix) {
     return $found
 }
 
+# The entries of a PATH, without the empty ones.
+function Get-PathEntry([string]$Text) {
+    return (@($Text -split ';' | Where-Object { $_ -ne '' })) -join ';'
+}
+
 function Get-Snapshot {
     return [ordered]@{
-        Path = [Environment]::GetEnvironmentVariable('Path', $target)
+        Path = Get-PathEntry (
+            [Environment]::GetEnvironmentVariable('Path', $target))
         Home = [Environment]::GetEnvironmentVariable('WFC_HOME', $target)
         Menu = Test-Path -LiteralPath $menu
         Fragments = Test-Path -LiteralPath $fragments
@@ -113,6 +119,8 @@ function Get-Snapshot {
         Vbp = Get-Value "$classes\.vbp" '(default)'
         Frm = Get-Value "$classes\.frm" '(default)'
         WfcProgIds = (Get-ProgId 'WFC.').Count
+        Gauge = ((Get-ProgId 'GaugeLib.').GetEnumerator() |
+            ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ';'
         Microsoft = ((Get-ProgId 'MSComctlLib.').GetEnumerator() |
             ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ';'
         Root = Test-Path -LiteralPath (Join-Path $root 'bin')
@@ -180,10 +188,16 @@ if (-not $before.Vbp) {
         (Get-Value "$classes\.vbp" '(default)') -eq 'WFC.Project')
 }
 
+# The wfc package carries the runtime and Gauge; the other controls come in
+# packages of their own, with WFC's ProgIDs (WFC.MSComctlLib.ListView ...).
+$architecture = Get-NativeArchitecture
+$packaged = Join-Path $Package $architecture
+if (Test-Path -LiteralPath (Join-Path $packaged 'gauge32.ocx')) {
+    $gauge = Get-ProgId 'GaugeLib.'
+    $ours = @($gauge.Values | Where-Object { $_ -and $_.StartsWith($root) })
+    Test-That 'Gauge is registered from the install folder' ($ours.Count -gt 0)
+}
 $wfc = Get-ProgId 'WFC.'
-$served = @($wfc.Values | Where-Object { $_ })
-Test-That "the libraries are registered ($($served.Count) WFC ProgIDs)" (
-    $served.Count -gt 0)
 $elsewhere = @($wfc.GetEnumerator() | Where-Object {
         $_.Value -and -not $_.Value.StartsWith($root)
     })
@@ -192,7 +206,8 @@ Test-That 'every WFC ProgID leads into the install folder' (
 foreach ($entry in $elsewhere) {
     Write-Output "     $($entry.Key) -> $($entry.Value)"
 }
-if ($RegisterMicrosoftIds) {
+if ($RegisterMicrosoftIds -and
+    (Test-Path -LiteralPath (Join-Path $packaged 'mscomctl.ocx'))) {
     $microsoft = Get-ProgId 'MSComctlLib.'
     $ours = @($microsoft.Values | Where-Object {
             $_ -and $_.StartsWith($root)
