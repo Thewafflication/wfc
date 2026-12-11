@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "version_order.hpp"
 #include "wfc/version.hpp"
 
 namespace fs = std::filesystem;
@@ -101,9 +102,11 @@ fs::path library_folder(const fs::path& root, const std::wstring& name) {
     for (const auto& entry :
          fs::directory_iterator(root / L"lib" / name, error)) {
         const auto candidate = entry.path() / kArchitecture;
+        const auto folder = entry.path().filename().wstring();
         if (entry.is_directory(error) && fs::is_directory(candidate, error) &&
-            entry.path().filename().wstring() > best_version) {
-            best_version = entry.path().filename().wstring();
+            (best.empty() ||
+             wfc::version_less<wchar_t>(best_version, folder))) {
+            best_version = folder;
             best = candidate;
         }
     }

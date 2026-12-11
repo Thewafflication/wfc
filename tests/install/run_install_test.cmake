@@ -110,6 +110,10 @@ if(NOT record MATCHES "\"wfcrt ${ARCH}\"")
   message(FATAL_ERROR "install.json does not list the libraries:\n${record}")
 endif()
 
+# An older version beside this one, which is above 0.9.10 as text: neither wfc
+# nor the launcher may take it (the file is no DLL).
+file(WRITE "${root}/lib/wfcrt/0.9.9/${ARCH}/wfcrt.dll" "not a DLL")
+
 # The installed wfc finds its libraries in the versioned folders.
 set(ENV{WFC_HOME} "${root}")
 execute_process(

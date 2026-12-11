@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   WFC
-  VERSION 0.9.9
+  VERSION 0.9.10
   DESCRIPTION "Waughtal Foundation Classes"
   LANGUAGES CXX
 )
@@ -260,6 +260,7 @@ if(WIN32)
     src/main.cpp
     src/package.cpp
     src/package.hpp
+    src/version_order.hpp
     "${CMAKE_CURRENT_BINARY_DIR}/wfcrt.rc"
   )
   target_compile_definitions(wfc_runtime PRIVATE WFC_RUNTIME_DLL)

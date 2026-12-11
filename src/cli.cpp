@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <iostream>
 
+#include "version_order.hpp"
 #include "wfc/version.hpp"
 
 #ifdef _WIN32
@@ -504,9 +505,10 @@ std::string find_runtime_file(const std::string_view file) {
     fs::path best;
     for (const auto& entry : fs::directory_iterator(library, error)) {
         const auto candidate = entry.path() / kArchitecture / file;
+        const auto folder = entry.path().filename().string();
         if (fs::exists(candidate, error) &&
-            entry.path().filename().string() > best_version) {
-            best_version = entry.path().filename().string();
+            (best.empty() || wfc::version_less<char>(best_version, folder))) {
+            best_version = folder;
             best = candidate;
         }
     }
