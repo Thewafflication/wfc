@@ -2330,6 +2330,9 @@ struct FormSupport {
     struct FocusPath {
         std::vector<ControlObject*> hosts;
         ControlObject* leaf{};
+        // The events of a path can unload its form: the path keeps the
+        // controls alive until the last of them has run.
+        std::vector<std::shared_ptr<InstanceData>> kept;
 
         [[nodiscard]] ControlObject* at(const std::size_t level) const {
             return level < hosts.size() ? hosts[level] : leaf;
@@ -2355,6 +2358,8 @@ struct FormSupport {
         path.leaf = leaf;
         for (const ControlObject* item = leaf; item != nullptr;) {
             const auto form = item->form.lock();
+            path.kept.push_back(item->self.lock());
+            path.kept.push_back(form);
             const ControlObject* owner =
                 form != nullptr ? control_of(*form) : nullptr;
             ControlObject* host = owner != nullptr ? host_of(*owner) : nullptr;
@@ -4731,6 +4736,9 @@ struct FormSupport {
                                           const FocusPath& path,
                                           const std::size_t level) {
         for (std::size_t i = level; i < path.hosts.size(); ++i) {
+            if (path.hosts[i]->window == ui::kNoWindow) {
+                return true;  // an event has unloaded the form
+            }
             if (!raise_hosted(in, *path.hosts[i], "enterfocus")) {
                 return false;
             }
@@ -4742,12 +4750,16 @@ struct FormSupport {
                                         const std::size_t level,
                                         const std::size_t offset) {
         for (std::size_t i = level; i < path.hosts.size(); ++i) {
+            if (path.hosts[i]->window == ui::kNoWindow) {
+                return true;  // an event has unloaded the form
+            }
             if (!raise_table_event(in, *path.hosts[i], "GotFocus", {},
                                    offset)) {
                 return false;
             }
         }
-        return leaf_focus(in, *path.leaf, "GotFocus", offset);
+        return path.leaf->window == ui::kNoWindow ||
+               leaf_focus(in, *path.leaf, "GotFocus", offset);
     }
 
     // Ambient.DisplayAsDefault of the UserControls of a form that act as a
