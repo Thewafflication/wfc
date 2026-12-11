@@ -318,8 +318,13 @@ private:
             info_.nPage = std::max(wanted.nPage, 1U);
         }
         if ((wanted.fMask & SIF_POS) != 0) {
+            const int before = info_.nPos;
             info_.nPos =
                 std::clamp(wanted.nPos, info_.nMin, info_.nMin + range());
+            if (info_.nPos != before) {
+                NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, hwnd_, OBJID_CLIENT,
+                               CHILDID_SELF);
+            }
         }
         redraw();
     }

@@ -8,6 +8,9 @@
 #include <windows.h>
 // After windows.h, which it needs.
 #include <commctrl.h>
+#include <objbase.h>
+#include <oleacc.h>
+#undef small  // a macro of rpcndr.h
 
 #include <cmath>
 #include <cstdlib>
@@ -15,6 +18,7 @@
 #include <string>
 #include <thread>
 #include <variant>
+#include <vector>
 
 #include "win32_host.hpp"
 
@@ -52,6 +56,104 @@ int dpi() {
     const int value = GetDeviceCaps(screen, LOGPIXELSX);
     ReleaseDC(nullptr, screen);
     return value;
+}
+
+// What a screen reader is told (REQ-0322): one line for each object below a
+// window, with its role, name, value and state; only in this test's own
+// windows. The libraries are loaded as a screen reader loads them.
+struct Told {
+    long role{0};
+    std::wstring name;
+    std::wstring value;
+    long state{0};
+    RECT place{};
+    bool drawn{false};  // a child that has no object of its own
+};
+
+std::wstring taken(const BSTR text) {
+    std::wstring out = text != nullptr ? text : L"";
+    SysFreeString(text);
+    return out;
+}
+
+Told told_of(IAccessible* object, const long child) {
+    Told out;
+    VARIANT self{};
+    self.vt = VT_I4;
+    self.lVal = child;
+    BSTR text = nullptr;
+    object->get_accName(self, &text);
+    out.name = taken(text);
+    text = nullptr;
+    object->get_accValue(self, &text);
+    out.value = taken(text);
+    VARIANT number{};
+    object->get_accRole(self, &number);
+    out.role = number.vt == VT_I4 ? number.lVal : 0;
+    number = VARIANT{};
+    object->get_accState(self, &number);
+    out.state = number.vt == VT_I4 ? number.lVal : 0;
+    LONG width = 0;
+    LONG height = 0;
+    object->accLocation(&out.place.left, &out.place.top, &width, &height, self);
+    out.place.right = out.place.left + width;
+    out.place.bottom = out.place.top + height;
+    out.drawn = child != 0;
+    return out;
+}
+
+// The object of a window's client area, as a screen reader asks for it; the
+// caller releases it. Null without oleacc.dll.
+IAccessible* object_of(const HWND window) {
+    using FromWindow = HRESULT(WINAPI*)(HWND, DWORD, REFIID, void**);
+    static const auto from_window = reinterpret_cast<FromWindow>(GetProcAddress(
+        LoadLibraryW(L"oleacc.dll"), "AccessibleObjectFromWindow"));
+    constexpr GUID kAccessible{
+        0x618736E0,
+        0x3C3D,
+        0x11CF,
+        {0x81, 0x0C, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
+    void* object = nullptr;
+    if (from_window == nullptr ||
+        FAILED(from_window(window, static_cast<DWORD>(OBJID_CLIENT),
+                           kAccessible, &object))) {
+        return nullptr;
+    }
+    return static_cast<IAccessible*>(object);
+}
+
+Told told_of(const HWND window) {
+    Told out;
+    if (IAccessible* object = object_of(window)) {
+        out = told_of(object, 0);
+        object->Release();
+    }
+    return out;
+}
+
+// The children of a window that have no window of their own.
+std::vector<Told> drawn_children(const HWND window) {
+    std::vector<Told> out;
+    IAccessible* object = object_of(window);
+    if (object == nullptr) {
+        return out;
+    }
+    void* list = nullptr;
+    if (SUCCEEDED(object->QueryInterface(IID_IEnumVARIANT, &list))) {
+        auto* children = static_cast<IEnumVARIANT*>(list);
+        children->Reset();
+        VARIANT child{};
+        ULONG got = 0;
+        while (children->Next(1, &child, &got) == S_OK && got == 1) {
+            if (child.vt == VT_I4) {
+                out.push_back(told_of(object, child.lVal));
+            }
+            VariantClear(&child);
+        }
+        children->Release();
+    }
+    object->Release();
+    return out;
 }
 
 }  // namespace
@@ -890,6 +992,113 @@ int main() {
                             0, 0) == 0x4159 + 2,
                "extended styles of a ListView");
         host.destroy_window(view);
+    }
+
+    {
+        // What a screen reader is told of controls the system knows nothing
+        // of (REQ-0322).
+        const WindowId frame = host.create_window("Frame", form);
+        host.set_bounds(frame, Rect{3000, 100, 2400, 1500});
+        host.set_visible(frame, true);
+        const WindowId image = host.create_window("Image", form);
+        const WindowId hidden = host.create_window("Image", form);
+        const WindowId line = host.create_window("Line", form);
+        const WindowId shape = host.create_window("Shape", frame);
+        host.set_bounds(image, Rect{1500, 2700, 600, 300});
+        host.set_tooltip(image, "Logo");
+        host.set_bounds(line, Rect{1500, 3150, 900, 0});
+        host.set_bounds(shape, Rect{300, 300, 300, 300});
+        host.set_visible(image, true);
+        host.set_visible(line, true);
+        host.set_visible(shape, true);
+        const HWND window = host.handle_of(form);
+        auto drawn = drawn_children(window);
+        expect(drawn.size() == 2 && drawn[0].role == ROLE_SYSTEM_GRAPHIC &&
+                   drawn[0].name == L"Logo" &&
+                   drawn[1].role == ROLE_SYSTEM_SEPARATOR,
+               "a visible Image and a Line are children of their form");
+        if (!drawn.empty()) {
+            POINT corner{MulDiv(1500, dpi(), 1440), MulDiv(2700, dpi(), 1440)};
+            ClientToScreen(window, &corner);
+            expect(
+                drawn[0].place.left == corner.x &&
+                    drawn[0].place.top == corner.y &&
+                    drawn[0].place.right - corner.x == MulDiv(600, dpi(), 1440),
+                "the place of an Image on the screen");
+            VARIANT hit{};
+            IAccessible* object = object_of(window);
+            expect(object != nullptr &&
+                       object->accHitTest(corner.x + 3, corner.y + 3, &hit) ==
+                           S_OK &&
+                       hit.vt == VT_I4 && hit.lVal == static_cast<LONG>(image),
+                   "the Image under the pointer");
+            if (object != nullptr) {
+                object->Release();
+            }
+        }
+        host.set_visible(hidden, true);
+        host.set_enabled(hidden, false);
+        drawn = drawn_children(window);
+        expect(drawn.size() == 3 && drawn[1].name.empty() &&
+                   drawn[1].state == STATE_SYSTEM_UNAVAILABLE,
+               "a disabled Image without a ToolTipText");
+        drawn = drawn_children(host.handle_of(frame));
+        expect(drawn.size() == 1 && drawn[0].role == ROLE_SYSTEM_GRAPHIC,
+               "a Shape is a child of its Frame");
+
+        const WindowId picture_button =
+            host.create_window("CommandButton", form);
+        host.set_tooltip(picture_button, "Save");
+        const HWND face = host.handle_of(picture_button);
+        Told told = told_of(face);
+        expect(told.role == ROLE_SYSTEM_PUSHBUTTON && told.name == L"Save",
+               "a button without a caption has its ToolTipText as name");
+        host.set_text(picture_button, "Store");
+        expect(told_of(face).name == L"Store", "a caption is the name");
+
+        const WindowId checks = host.create_window("ListBox:c", form);
+        host.set_items(checks, {"one", "two"});
+        host.set_list_checks(checks, {false, true});
+        if (IAccessible* object = object_of(host.handle_of(checks))) {
+            const Told one = told_of(object, 1);
+            const Told two = told_of(object, 2);
+            expect(one.role == ROLE_SYSTEM_CHECKBUTTON && one.name == L"one" &&
+                       (one.state & STATE_SYSTEM_CHECKED) == 0 &&
+                       two.name == L"two" &&
+                       (two.state & STATE_SYSTEM_CHECKED) != 0,
+                   "the items of a list with check boxes");
+            VARIANT first{};
+            first.vt = VT_I4;
+            first.lVal = 1;
+            object->accDoDefaultAction(first);
+            expect(wait_for(host, "UserCheck", event) && event.window == checks,
+                   "a screen reader checks an item");
+            // The object answers after its window is gone.
+            host.destroy_window(checks);
+            expect(told_of(object, 1).role != ROLE_SYSTEM_CHECKBUTTON,
+                   "an object that outlives its window");
+            object->Release();
+        } else {
+            expect(false, "the object of a list with check boxes");
+        }
+
+        const WindowId bar = host.create_window("FlatHScrollBar", form);
+        host.set_scroll(bar, 0, 200, 50, 1, 1);
+        told = told_of(host.handle_of(bar));
+        expect(told.role == ROLE_SYSTEM_SCROLLBAR && told.value == L"25",
+               "the role and value of a flat scroll bar");
+
+        const WindowId picker = host.create_window("DTPicker:00", form);
+        told = told_of(host.handle_of(picker));
+        expect(told.role == ROLE_SYSTEM_COMBOBOX && !told.value.empty(),
+               "the date of a DTPicker");
+        const WindowId month = host.create_window("MonthView", form);
+        expect(!told_of(host.handle_of(month)).value.empty(),
+               "the date of a MonthView");
+        for (const WindowId window_id :
+             {month, picker, bar, picture_button, line, hidden, image, frame}) {
+            host.destroy_window(window_id);
+        }
     }
 
     PostMessageW(host.handle_of(form), WM_CLOSE, 0, 0);

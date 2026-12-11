@@ -76,7 +76,7 @@ WERM port, and have no `Proposed` requirement of their own.
 | --- | --- | --- | --- | --- |
 | `AddressOf` callbacks (subclassing, `EnumWindows`, timers) | profile "language"; MP-0008/0009 carry-over | done in WP-5, interpreter and compiled code (`TC-MP0010-addressof`, `-native`) | - | - |
 | Floating-point `Declare` arguments on x64/ARM64 | `REQ-0307` known limits; carry-over | done in WP-5 (`TC-MP0010-declare-floats`) | - | - |
-| Accessibility (names and roles for screen readers) | profile "forms and controls"; roadmap suites | windowed controls inherit Win32 MSAA; windowless controls (Label, Image, Shape, Line) have none; no test | B (audit and windowless names) or variance | M |
+| Accessibility (names and roles for screen readers) | profile "forms and controls"; roadmap suites | done in WP-7 (`REQ-0322`; `TC-MP0004-win32-host` reads them as a screen reader does) | - | - |
 | Per-monitor DPI | MP-0004 deferral | system DPI only | C (variance: system DPI) or B | M |
 | `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Implemented), `REQ-0064` | done in WP-6 (corpus 266, 268, 269 and 271) | - | - |
 | A WFC `UserControl` or OCX library control in a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294`, `COMPATIBILITY.md` of `wfc-mscomctl` | in-project only; `DllGetClassObject` refuses MSComctl controls | C | L |

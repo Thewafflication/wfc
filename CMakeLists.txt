@@ -149,7 +149,10 @@ target_sources(
     src/ui/ui_host.hpp
     src/ui/win32_host.cpp
     src/ui/win32_host.hpp
+    src/ui/win32_access.inc
+    src/ui/win32_comctl.inc
     src/ui/win32_dialogs.inc
+    src/ui/win32_flat_bar.inc
     src/ui/win32_ole.inc
     src/interpreter/ocx_dispatch.inc
     src/interpreter/ocx_support.inc
@@ -602,6 +605,21 @@ all  11  hello there.*options  0 True"
       PASS_REGULAR_EXPRESSION
         "design red.*shape1-back green.*shape1-front red.*shape2-front green"
   )
+  # An Image moved or hidden by the program takes its clicks there, or none.
+  add_test(
+    NAME TC-MP0010-gui-image-clicks
+    COMMAND
+      wfc --interpret
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/gui-image-clicks.vbp" --gui
+  )
+  set_tests_properties(
+    TC-MP0010-gui-image-clicks
+    PROPERTIES
+      RESOURCE_LOCK desktop
+      LABELS "integration;windows;mp-0010;forms"
+      TIMEOUT 60
+      PASS_REGULAR_EXPRESSION "clicks: form moved form"
+  )
   # Frames in front of a TabStrip paint their background when first shown, and
   # ZOrder orders the overlapping windows (REQ-0111).
   set(
@@ -808,7 +826,7 @@ all  11  hello there.*options  0 True"
   set_tests_properties(
     TC-MP0004-win32-host
     PROPERTIES
-      LABELS "integration;windows;mp-0004;forms"
+      LABELS "integration;windows;mp-0004;forms;accessibility"
       SKIP_RETURN_CODE 77
       RESOURCE_LOCK desktop
       TIMEOUT 120

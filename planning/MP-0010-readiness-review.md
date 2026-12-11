@@ -47,8 +47,8 @@ passed in the Windows jobs of the same run.
 
 | Package | What remains |
 | --- | --- |
-| WP-6 | Close OLE drag and drop, control persistence, UserControl and extender events, and the listed Common Controls regressions with Windows/reference tests. |
-| WP-7 | Implement and verify the windowless accessibility properties, then retain the manual screen-reader result. |
+| WP-6 | Nothing; closed 2026-12-11. |
+| WP-7 | The manual screen-reader pass, with WP-12. |
 | WP-8 | Run the new VB6 IDE provenance capture on Windows and compare a fresh result; close historical and compiled-probe provenance gaps and add ADODB requirements. Decide the Winelib warning-policy variance or bring it into policy. |
 | WP-9 | Verify COM client input, library edge cases, and a clean Windows install and uninstall. |
 | WP-10 | Fix or explicitly disposition the probe differences. WP-3 probe notes are evidence, not a blanket approval for the remaining differences. |

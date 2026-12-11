@@ -20,6 +20,7 @@ confirms defaults, ordering, errors, rendering, and platform-sensitive behavior.
 - [REQ-0111 — Control containment, lookup, and control arrays](req-0111-containment-control-arrays.md)
 - [REQ-0113 — Form and PictureBox coordinate and drawing behavior](req-0113-coordinates-drawing.md)
 - [REQ-0321 — Printer and Printers reach the Windows printers](req-0321-printer-output.md)
+- [REQ-0322 — Forms and controls for screen readers](req-0322-accessibility.md)
 - [REQ-0115 — Form and intrinsic-control persistence](req-0115-form-control-persistence.md)
 
 ## Common control behavior

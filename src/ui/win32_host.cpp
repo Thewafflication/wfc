@@ -15,6 +15,7 @@
 #include <commdlg.h>
 #include <objbase.h>
 #include <ocidl.h>
+#include <oleacc.h>
 #include <olectl.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -56,6 +57,7 @@ bool running_under_wine() {
 constexpr wchar_t kFormClass[] = L"WfcForm";
 constexpr wchar_t kPictureClass[] = L"WfcPicture";
 constexpr wchar_t kIdProperty[] = L"WfcId";
+constexpr wchar_t kRoleGiven[] = L"WfcRole";
 constexpr wchar_t kCloseClass[] = L"WfcClose";
 
 [[nodiscard]] std::wstring widen(const std::string& text) {
@@ -118,6 +120,9 @@ struct Win32Host::Entry {
     bool checked{false};
     bool window_list{false};  // a menu's WindowList
     std::string caption;
+    std::string tip;           // ToolTipText
+    bool asked{false};         // a screen reader asked for the window
+    bool named_by_tip{false};  // and knows it by the ToolTipText
     long timer_interval{0};
     // The persistent drawing surface of a form or picture box.
     HDC surface_dc{nullptr};
@@ -390,6 +395,14 @@ struct Win32Support {
                 if (host != nullptr && reinterpret_cast<HWND>(wparam) == hwnd &&
                     LOWORD(lparam) == HTCLIENT && host->apply_cursor(hwnd)) {
                     return TRUE;
+                }
+                return DefSubclassProc(hwnd, message, wparam, lparam);
+            case WM_GETOBJECT:
+                if (host != nullptr) {
+                    if (const LRESULT answer =
+                            host->answer_accessibility(hwnd, wparam, lparam)) {
+                        return answer;
+                    }
                 }
                 return DefSubclassProc(hwnd, message, wparam, lparam);
             case WM_NCHITTEST: {
@@ -995,6 +1008,8 @@ struct Win32Support {
     }
 };
 
+#include "win32_access.inc"
+
 Win32Host::Win32Host() {
     INITCOMMONCONTROLSEX controls{
         sizeof(controls), ICC_WIN95_CLASSES | ICC_BAR_CLASSES |
@@ -1043,6 +1058,9 @@ Win32Host::~Win32Host() {
     }
     for (const WindowId id : forms) {
         destroy_window(id);
+    }
+    if (access_host_ != nullptr) {
+        *access_host_ = nullptr;
     }
     for (auto& [id, picture] : pictures_) {
         static_cast<IPicture*>(picture)->Release();
@@ -1408,10 +1426,14 @@ void Win32Host::destroy_window(const WindowId window) {
         DeleteDC(entry->surface_dc);
         DeleteObject(entry->surface_bitmap);
     }
+    const bool named_by_tip = entry->named_by_tip;
     HFONT own_font = entry->font;
     const HBITMAP own_images[] = {entry->button_image.owned,
                                   entry->button_down.owned};
     windows_.erase(window);
+    if (named_by_tip) {
+        annotate(handle, {}, 0);
+    }
     if (handle != nullptr) {
         refuse_ole_drops(handle);
     }
@@ -1613,8 +1635,14 @@ void Win32Host::set_list_checks(const WindowId window,
     if (entry == nullptr || !entry->check_list || entry->hwnd == nullptr) {
         return;
     }
-    entry->checks = checks;
+    const std::vector<bool> before = std::exchange(entry->checks, checks);
     InvalidateRect(entry->hwnd, nullptr, TRUE);
+    for (std::size_t i = 0; i < checks.size(); ++i) {
+        if (i < before.size() && before[i] != checks[i]) {
+            NotifyWinEvent(EVENT_OBJECT_STATECHANGE, entry->hwnd, OBJID_CLIENT,
+                           static_cast<LONG>(i + 1));
+        }
+    }
 }
 
 bool Win32Host::draw_button(const void* draw_item_struct) {
@@ -1787,6 +1815,12 @@ struct FitSupport {
                 break;
             case WM_MOUSEACTIVATE:
                 return MA_NOACTIVATE;
+            case WM_GETOBJECT:
+                if (GetPropW(hwnd, kRoleGiven) == nullptr) {
+                    SetPropW(hwnd, kRoleGiven, hwnd);  // once
+                    annotate(hwnd, {}, ROLE_SYSTEM_PUSHBUTTON);
+                }
+                break;
             case WM_LBUTTONUP:
                 if (host != nullptr) {
                     host->close_all_forms();
@@ -1883,8 +1917,9 @@ void Win32Host::set_fit(const double reference_width,
     const int side = std::max(48, std::min(screen_width_, screen_height_) / 14);
     close_button_ = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED,
-        kCloseClass, L"", WS_POPUP, screen_x_ + screen_width_ - side, screen_y_,
-        side, side, nullptr, nullptr, GetModuleHandleW(nullptr), this);
+        kCloseClass, L"Close", WS_POPUP, screen_x_ + screen_width_ - side,
+        screen_y_, side, side, nullptr, nullptr, GetModuleHandleW(nullptr),
+        this);
     if (close_button_ != nullptr) {
         SetLayeredWindowAttributes(close_button_, 0, 170, LWA_ALPHA);
         ShowWindow(close_button_, SW_SHOWNOACTIVATE);
@@ -2172,9 +2207,16 @@ std::optional<std::pair<long, long>> Win32Host::edit_selection(
 }
 
 void Win32Host::set_tooltip(const WindowId window, const std::string& text) {
-    const auto* entry = find(window);
-    if (entry == nullptr || entry->hwnd == nullptr) {
+    auto* entry = find(window);
+    if (entry == nullptr) {
         return;
+    }
+    entry->tip = text;
+    if (entry->hwnd == nullptr) {
+        return;
+    }
+    if (entry->asked) {
+        name_by_tip(*entry);
     }
     if (tooltip_ == nullptr) {
         if (text.empty()) {
@@ -2626,6 +2668,9 @@ void Win32Host::set_text(const WindowId window, const std::string& text) {
         refresh_menu_bar(form);
     } else if (entry->hwnd != nullptr) {
         SetWindowTextW(entry->hwnd, widen(text).c_str());
+        if (entry->asked) {
+            name_by_tip(*entry);
+        }
     }
 }
 
@@ -2852,8 +2897,9 @@ void Win32Host::paint_frame(const Entry& frame, HDC__* target) {
             inside->kind == "Timer") {
             continue;
         }
-        RECT area = client;
-        if (inside->bounds.width > 0.0 && inside->bounds.height > 0.0) {
+        RECT area = client;  // (a Line may be thicker than its bounds)
+        if (inside->kind != "Line" && inside->bounds.width > 0.0 &&
+            inside->bounds.height > 0.0) {
             const auto pixels = [](const double twips, const int dpi) {
                 return static_cast<LONG>(
                     std::lround(twips * static_cast<double>(dpi) / 1440.0));

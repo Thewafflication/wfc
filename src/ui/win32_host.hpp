@@ -175,6 +175,7 @@ private:
     friend struct Win32Support;
     friend class Win32DropTarget;
     friend struct FitSupport;
+    friend class WindowAccess;
 
     [[nodiscard]] Entry* find(WindowId window);
     [[nodiscard]] const Entry* find(WindowId window) const;
@@ -229,6 +230,14 @@ private:
     // The hidden owner of the forms with ShowInTaskbar = False.
     HWND__* taskbar_owner_{nullptr};
     HWND__* tooltip_{nullptr};  // shows every ToolTipText
+    // Screen readers (win32_access.inc): the answer to WM_GETOBJECT, 0 for
+    // the system's own; the name of a control without a caption; and this
+    // host, as the objects given out know it (null once it is gone).
+    [[nodiscard]] std::intptr_t answer_accessibility(HWND__* hwnd,
+                                                     std::uintptr_t wparam,
+                                                     std::intptr_t lparam);
+    static void name_by_tip(Entry& entry);
+    std::shared_ptr<Win32Host*> access_host_;
     // Sizes and places a form (and the controls placed inside it) in full-
     // screen mode.
     void place_fit_form(Entry& form);

@@ -4962,6 +4962,38 @@ struct FormSupport {
             bytes(selection->first + selection->second) - start)};
     }
 
+    // The place of a control without a window, for clicks and screen readers.
+    static void push_place(Interpreter& in, const ControlObject& object) {
+        ui::Rect place{number_of(object, "left"), number_of(object, "top"),
+                       number_of(object, "width"), number_of(object, "height")};
+        if (object.class_key == "line") {
+            const auto [left, right] =
+                std::minmax({number_of(object, "x1"), number_of(object, "x2")});
+            const auto [top, bottom] =
+                std::minmax({number_of(object, "y1"), number_of(object, "y2")});
+            place = ui::Rect{left, top, right - left, bottom - top};
+        }
+        runtime(in).host->set_bounds(object.window, place);
+    }
+
+    // The program changed `member` of a control without a window.
+    static void push_drawn(Interpreter& in, ControlObject& object,
+                           const std::string& member) {
+        auto& host = *runtime(in).host;
+        if (member == "visible") {
+            host.set_visible(object.window, flag_of(object, "visible"));
+        } else if (member == "enabled") {
+            host.set_enabled(object.window, flag_of(object, "enabled"));
+        } else if (member == "tooltiptext" || member == "mousepointer" ||
+                   member == "mouseicon" || member == "oledropmode" ||
+                   member == "oledragmode") {
+            push_pointer_and_tip(in, object);
+        } else if (is_geometry_member(object, member) || member == "picture" ||
+                   member == "stretch" || member == "borderstyle") {
+            push_place(in, object);  // a picture may size its Image
+        }
+    }
+
     static void mirror_all(Interpreter& in, ControlObject& object) {
         auto& host = *runtime(in).host;
         const auto number_of = [&](const char* key) {
@@ -4986,12 +5018,16 @@ struct FormSupport {
             host.set_window_state(object.window,
                                   static_cast<int>(number_of("windowstate")));
         }
-        host.set_bounds(
-            object.window,
-            ui::Rect{
-                number_of("left"), number_of("top"),
-                object.is_form ? client_width(object) : number_of("width"),
-                object.is_form ? client_height(object) : number_of("height")});
+        if (object.class_key == "line") {
+            push_place(in, object);
+        } else {
+            host.set_bounds(object.window,
+                            ui::Rect{number_of("left"), number_of("top"),
+                                     object.is_form ? client_width(object)
+                                                    : number_of("width"),
+                                     object.is_form ? client_height(object)
+                                                    : number_of("height")});
+        }
         if (takes_host_colors(object)) {
             push_label_style(in, object);
         }
@@ -6408,6 +6444,7 @@ struct FormSupport {
             fit_image(self, member, old_value);
         }
         if (is_lightweight(self) && live) {
+            push_drawn(in, self, member);
             if (const auto owner = self.form.lock()) {
                 double dx = 0.0;
                 double dy = 0.0;
