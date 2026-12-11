@@ -48,6 +48,15 @@ must contain results with no failures, and collected file sizes and hashes
 must match the binaries. The checker has portable fixture tests, and it
 accepted the bundles of GitHub Actions
 [run 48698475577](https://github.com/Thewafflication/wfc/actions/runs/48698475577);
-milestone closeout retention still remains. GitHub Actions
+`scripts/retain_milestone_evidence.py` keeps the evidence of a milestone
+closeout beyond the 14 days of GitHub Actions: it downloads the Debug bundles
+of the closing run, checks each again against its binaries, and copies
+`context.json`, `artifacts.json` and `ctest.xml` of every architecture with a
+`record.json` (run, URL, time) into
+`evidence/milestones/<milestone>/<revision>/` (about 750 KB; the binaries
+are identified by their hashes). Tested by
+`tests/engineering/test_retain_milestone_evidence.py` and once against the
+green run 48867232590 of 3f06f9c; a milestone's own evidence is retained at
+its closeout. GitHub Actions
 [run 33142252890](https://github.com/Thewafflication/wfc/actions/runs/33142252890)
 verified the complete retained-evidence path for x86, x64, and native ARM64.

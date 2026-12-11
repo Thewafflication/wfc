@@ -47,4 +47,10 @@ the first to build and the second to fail on the intended diagnostic.
 The fixture passed with GCC, and with MSVC in the Windows jobs of GitHub Actions
 [run 48698475577](https://github.com/Thewafflication/wfc/actions/runs/48698475577).
 Winelib currently emits the warning set without promoting it to errors, so
-this fixture does not certify the Winelib policy.
+this fixture does not certify the Winelib policy. A full Winelib build of
+`wfc` on 2026-12-11 (GCC 12, Release) gave 219 warnings at 112 places, all
+but 11 (the C++ library headers) in WFC's own code: 127
+`-Wmissing-field-initializers` (aggregates that leave members to their
+defaults), 52 `-Wcast-function-type` (`GetProcAddress` results), 11
+`-Wrestrict`, 7 `-Wswitch`, 7 `-Wnarrowing` and a few single ones. Bringing
+Winelib into the policy means fixing these and then turning on `-Werror`.
