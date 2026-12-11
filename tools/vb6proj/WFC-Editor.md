@@ -8,7 +8,7 @@ wfc build tools/vb6proj/wfceditor.vbp -o out/wfceditor.exe --gui
 .\out\wfceditor.exe
 ```
 
-![WFC Editor with the source of a form open](../../evidence/screenshots/wfc-editor-source.png)
+![WFC Editor with a form in Design view](../../evidence/screenshots/wfc-editor-design.png)
 
 You can pass the full path of a `.vbp`, `.frm`, or `.bas` file when
 launching. The Windows

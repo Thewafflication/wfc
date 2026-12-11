@@ -170,11 +170,19 @@ private:
     void refresh_menu_bar(WindowId form);
     std::map<long, HBRUSH__*> label_brushes_;
     // Paints the persistent surface of the window `hwnd` onto `target`;
-    // false when the window has none.
+    // or its background where it has none; false for a form never drawn on.
     bool paint_surface(HWND__* hwnd, HDC__* target,
                        const tagRECT* area = nullptr);
     // The window's drawing surface, sized to its client area.
     Entry* ensure_surface(WindowId window);
+    // Paints a Frame's BackColor, and over it what its surface holds for the
+    // Shapes, Lines and Images inside the frame.
+    void paint_frame(const Entry& frame, HDC__* target);
+    // Repaints the frames of a surface that show a part of it.
+    void invalidate_frames(const Entry& surface, const tagRECT& area);
+    // The nearest form or picture box around a control, which the windowless
+    // controls inside it are drawn on.
+    [[nodiscard]] const Entry* surface_around(const Entry& control) const;
 
     std::map<WindowId, std::unique_ptr<Entry>> windows_;
     // How many destroy_window calls are running (a form destroys its children

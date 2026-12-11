@@ -74,7 +74,7 @@ sockets among them.
 the layout of forms, and runs, builds and debugs projects
 ([guide](tools/vb6proj/WFC-Editor.md)):
 
-![WFC Editor with the source of a form open](evidence/screenshots/wfc-editor-source.png)
+![WFC Editor with a form in Design view](evidence/screenshots/wfc-editor-design.png)
 
 **Windows Common Controls**, from `lib/wfc-mscomctl`
 ([project](https://github.com/Thewafflication/wfc-mscomctl/tree/master/examples/common-controls)):

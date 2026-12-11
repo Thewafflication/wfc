@@ -47,6 +47,13 @@ bool wait_for(wfc::ui::Win32Host& host, const std::string& name,
     return false;
 }
 
+int dpi() {
+    const HDC screen = GetDC(nullptr);
+    const int value = GetDeviceCaps(screen, LOGPIXELSX);
+    ReleaseDC(nullptr, screen);
+    return value;
+}
+
 }  // namespace
 
 int main() {
@@ -712,6 +719,117 @@ int main() {
                "the WindowList menu lists the children");
         host.destroy_window(plain);
         host.destroy_window(frame);
+    }
+
+    {
+        // A Frame and a picture box paint their own background, also where a
+        // control was moved away and where the window grew.
+        const COLORREF face = GetSysColor(COLOR_BTNFACE);
+        const COLORREF garbage = RGB(255, 0, 255);
+        const WindowId page = host.create_window("Form", kNoWindow);
+        const WindowId frame = host.create_window("Frame", page);
+        const WindowId inside = host.create_window("CommandButton", frame);
+        const WindowId badge = host.create_window("Shape", frame);
+        const WindowId pane = host.create_window("PictureBox", page);
+        const WindowId mover = host.create_window("CommandButton", pane);
+        host.set_bounds(page, Rect{0, 0, 6000, 4000});
+        host.set_bounds(frame, Rect{150, 150, 2700, 2700});
+        host.set_bounds(inside, Rect{300, 600, 900, 300});
+        host.set_bounds(badge, Rect{1500, 600, 600, 600});
+        host.set_bounds(pane, Rect{3000, 150, 1500, 1500});
+        host.set_bounds(mover, Rect{300, 300, 600, 300});
+        host.set_label_style(frame, -1, -1, false);
+        for (const WindowId window : {page, frame, inside, pane, mover}) {
+            host.set_visible(window, true);
+        }
+        const auto settle = [&] {
+            UpdateWindow(host.handle_of(page));
+            while (host.next_event(false)) {
+            }
+        };
+        const auto pixel = [&](const WindowId window, const double left,
+                               const double top) {
+            const HWND handle = host.handle_of(window);
+            const HDC dc = GetDC(handle);
+            const COLORREF color =
+                GetPixel(dc, MulDiv(static_cast<int>(left), dpi(), 1440),
+                         MulDiv(static_cast<int>(top), dpi(), 1440));
+            ReleaseDC(handle, dc);
+            return color;
+        };
+        // Leaves something in the window that only its own painting removes.
+        const auto spoil = [&](const WindowId window) {
+            const HWND handle = host.handle_of(window);
+            const HDC dc = GetDC(handle);
+            const HBRUSH brush = CreateSolidBrush(garbage);
+            RECT client{};
+            GetClientRect(handle, &client);
+            FillRect(dc, &client, brush);
+            DeleteObject(brush);
+            ReleaseDC(handle, dc);
+        };
+        const auto repaint = [&] {
+            RedrawWindow(
+                host.handle_of(page), nullptr, nullptr,
+                RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+            settle();
+        };
+        settle();
+        spoil(frame);
+        spoil(pane);
+        repaint();
+        expect(pixel(frame, 1200, 2000) == face, "a Frame paints its inside");
+        expect(pixel(pane, 1200, 1200) == face,
+               "a picture box without a drawing paints its background");
+        spoil(frame);
+        repaint();
+        host.set_bounds(inside, Rect{300, 1500, 900, 300});
+        host.set_bounds(mover, Rect{300, 900, 600, 300});
+        settle();
+        expect(pixel(frame, 750, 750) == face,
+               "a Frame paints where a control was");
+        expect(pixel(pane, 600, 450) == face,
+               "a picture box paints where a control was");
+
+        // What is drawn for a Shape in the frame shows in the frame, on the
+        // frame's own color.
+        host.set_label_style(frame, -1, RGB(10, 120, 200), false);
+        DrawOp shape;
+        shape.kind = "line";
+        shape.x1 = 150 + 1650;
+        shape.y1 = 150 + 750;
+        shape.x2 = 150 + 1950;
+        shape.y2 = 150 + 1050;
+        shape.box = true;
+        shape.filled = true;
+        shape.color = 0x00C000;
+        host.draw(page, shape);
+        settle();
+        expect(pixel(frame, 1800, 900) == RGB(0, 192, 0),
+               "a Shape in a Frame shows");
+        expect(pixel(frame, 1200, 2000) == RGB(10, 120, 200),
+               "a Frame has its BackColor");
+        expect(pixel(frame, 1530, 1170) == RGB(10, 120, 200),
+               "around a Shape too");
+
+        // Both have a drawing surface now; the part a larger window adds is
+        // painted as well.
+        DrawOp clear;
+        clear.kind = "cls";
+        clear.color = 0x00FFFF;
+        host.draw(pane, clear);
+        settle();
+        host.set_bounds(page, Rect{0, 0, 8000, 6000});
+        host.set_bounds(pane, Rect{3000, 150, 3000, 3000});
+        settle();
+        spoil(page);
+        spoil(pane);
+        repaint();
+        expect(pixel(pane, 2700, 2700) == RGB(255, 255, 0),
+               "a picture box that grew paints all of itself");
+        expect(pixel(page, 7500, 5500) == face,
+               "a form that grew paints all of itself");
+        host.destroy_window(page);
     }
 
     PostMessageW(host.handle_of(form), WM_CLOSE, 0, 0);

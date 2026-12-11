@@ -344,6 +344,14 @@ struct Win32Support {
         bool down = false;
         bool up = false;
         switch (message) {
+            case WM_ERASEBKGND:
+                if (const auto* entry =
+                        host != nullptr ? host->find(id_of(hwnd)) : nullptr;
+                    entry != nullptr && entry->kind == "Frame") {
+                    host->paint_frame(*entry, reinterpret_cast<HDC>(wparam));
+                    return 1;
+                }
+                return DefSubclassProc(hwnd, message, wparam, lparam);
             case WM_CTLCOLORSTATIC:
             case WM_CTLCOLOREDIT:
             case WM_CTLCOLORLISTBOX:
@@ -1066,8 +1074,8 @@ WindowId Win32Host::create_window(const std::string& kind,
     } else if (kind == "OptionButton") {
         make_child(L"BUTTON", BS_RADIOBUTTON | WS_TABSTOP);
     } else if (kind == "Frame") {
-        // Transparent, so what is drawn on the form behind it shows.
-        make_child(L"BUTTON", BS_GROUPBOX, WS_EX_TRANSPARENT);
+        // A group box leaves its inside to others; paint_frame paints it.
+        make_child(L"BUTTON", BS_GROUPBOX | WS_CLIPCHILDREN);
     } else if (kind == "Label") {
         make_child(L"STATIC", SS_LEFT);
     } else if (kind == "TextBox") {
@@ -1155,7 +1163,9 @@ WindowId Win32Host::create_window(const std::string& kind,
             CreateWindowExW(WS_EX_CLIENTEDGE, kPictureClass, L"",
                             WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0,
                             0, 0, parent_handle, id_value, instance, this);
-        entry->surface_background = 0xFFFFFF;
+        entry->surface_background =
+            kind == "OLE" ? 0xFFFFFF
+                          : static_cast<long>(GetSysColor(COLOR_BTNFACE));
     } else {
         entry->lightweight = true;  // Timer, Shape, Line, Image, ...
     }
@@ -2568,11 +2578,35 @@ bool Win32Host::paint_surface(HWND__* hwnd, HDC__* target,
                               const tagRECT* area) {
     const WindowId window = Win32Support::id_of(hwnd);
     auto* entry = find(window);
-    if (entry == nullptr || entry->surface_dc == nullptr) {
+    if (entry == nullptr) {
         return false;
     }
     RECT client{};
     GetClientRect(hwnd, &client);
+    if (entry->surface_dc == nullptr) {
+        if (entry->is_form) {
+            return false;  // the window class has a background
+        }
+        HBRUSH background =
+            CreateSolidBrush(to_colorref(entry->surface_background));
+        FillRect(target, area != nullptr ? area : &client, background);
+        DeleteObject(background);
+        return true;
+    }
+    if (client.right > entry->surface_width ||
+        client.bottom > entry->surface_height) {
+        // The window grew since the last drawing: the new part is empty.
+        HBRUSH background =
+            CreateSolidBrush(to_colorref(entry->surface_background));
+        const RECT right{entry->surface_width, 0, client.right, client.bottom};
+        const RECT below{0, entry->surface_height, client.right, client.bottom};
+        for (const RECT& added : {right, below}) {
+            if (IsRectEmpty(&added) == FALSE) {
+                FillRect(target, &added, background);
+            }
+        }
+        DeleteObject(background);
+    }
     client.right = std::min<LONG>(client.right, entry->surface_width);
     client.bottom = std::min<LONG>(client.bottom, entry->surface_height);
     RECT copy = client;
@@ -2583,6 +2617,81 @@ bool Win32Host::paint_surface(HWND__* hwnd, HDC__* target,
            copy.bottom - copy.top, entry->surface_dc, copy.left, copy.top,
            SRCCOPY);
     return true;
+}
+
+const Win32Host::Entry* Win32Host::surface_around(const Entry& control) const {
+    const auto* around = find(control.parent);
+    while (around != nullptr && !around->is_form &&
+           around->kind != "PictureBox" && around->kind != "UserControl") {
+        around = find(around->parent);
+    }
+    return around;
+}
+
+void Win32Host::paint_frame(const Entry& frame, HDC__* target) {
+    RECT client{};
+    GetClientRect(frame.hwnd, &client);
+    const COLORREF back = frame.label_back >= 0
+                              ? static_cast<COLORREF>(frame.label_back)
+                              : GetSysColor(COLOR_BTNFACE);
+    HBRUSH background = CreateSolidBrush(back);
+    FillRect(target, &client, background);
+    DeleteObject(background);
+    const auto* surface = surface_around(frame);
+    if (surface == nullptr || surface->surface_dc == nullptr) {
+        return;
+    }
+    POINT origin{0, 0};
+    MapWindowPoints(frame.hwnd, surface->hwnd, &origin, 1);
+    for (const auto& [id, inside] : windows_) {
+        if (!inside->lightweight || inside->parent != frame.id ||
+            inside->kind == "Timer") {
+            continue;
+        }
+        RECT area = client;
+        if (inside->bounds.width > 0.0 && inside->bounds.height > 0.0) {
+            const auto pixels = [](const double twips, const int dpi) {
+                return static_cast<LONG>(
+                    std::lround(twips * static_cast<double>(dpi) / 1440.0));
+            };
+            const Rect& bounds = inside->bounds;
+            area = RECT{pixels(bounds.left, dpi_x_), pixels(bounds.top, dpi_y_),
+                        pixels(bounds.left + bounds.width, dpi_x_),
+                        pixels(bounds.top + bounds.height, dpi_y_)};
+            InflateRect(&area, 2, 2);  // half of a border lies outside
+        }
+        const RECT held{-origin.x, -origin.y, surface->surface_width - origin.x,
+                        surface->surface_height - origin.y};
+        RECT shown{};
+        if (IntersectRect(&shown, &area, &client) == FALSE ||
+            IntersectRect(&shown, &shown, &held) == FALSE) {
+            continue;
+        }
+        const int width = shown.right - shown.left;
+        const int height = shown.bottom - shown.top;
+        // The surface's own background is not part of the control.
+        GdiTransparentBlt(target, shown.left, shown.top, width, height,
+                          surface->surface_dc, shown.left + origin.x,
+                          shown.top + origin.y, width, height,
+                          to_colorref(surface->surface_background));
+    }
+}
+
+void Win32Host::invalidate_frames(const Entry& surface, const RECT& area) {
+    for (const auto& [id, inside] : windows_) {
+        if (!inside->lightweight || inside->kind == "Timer") {
+            continue;
+        }
+        const auto* frame = find(inside->parent);
+        if (frame == nullptr || frame->kind != "Frame" ||
+            frame->hwnd == nullptr || surface_around(*frame) != &surface) {
+            continue;
+        }
+        RECT touched = area;
+        MapWindowPoints(surface.hwnd, frame->hwnd,
+                        reinterpret_cast<POINT*>(&touched), 2);
+        InvalidateRect(frame->hwnd, &touched, TRUE);
+    }
 }
 
 std::optional<long> Win32Host::message_box(const WindowId owner,
@@ -3170,6 +3279,7 @@ void Win32Host::draw(const WindowId window, const DrawOp& operation) {
         }
     }
     InvalidateRect(entry->hwnd, &touched, FALSE);
+    invalidate_frames(*entry, touched);
 }
 
 TextMetrics Win32Host::measure_text(const WindowId window,
