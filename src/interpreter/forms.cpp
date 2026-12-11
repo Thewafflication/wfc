@@ -71,6 +71,36 @@ namespace {
     return result;
 }
 
+// The class that stands for the original control with the lower-case ProgID
+// `progid` (`MSComctlLib.TreeCtrl.2`), or nullptr.
+[[nodiscard]] const ui::ControlClass* common_control_class(
+    std::string_view progid) {
+    static const std::map<std::string_view, std::string_view> classes = {
+        {"mscomctllib.tabstrip", "tabstrip"},
+        {"mscomctllib.toolbar", "toolbar"},
+        {"mscomctllib.sbarctrl", "statusbar"},
+        {"mscomctllib.progctrl", "progressbar"},
+        {"mscomctllib.treectrl", "treeview"},
+        {"mscomctllib.listviewctrl", "listview"},
+        {"mscomctllib.imagelistctrl", "imagelist"},
+        {"mscomctllib.slider", "slider"},
+        {"mscomctllib.imagecomboctl", "imagecombo"},
+        {"mscomctl2.animation", "animation"},
+        {"mscomctl2.updown", "updown"},
+        {"mscomctl2.monthview", "monthview"},
+        {"mscomctl2.dtpicker", "dtpicker"},
+        {"mscomctl2.flatscrollbar", "flatscrollbar"},
+        {"mscomdlg.commondialog", "commondialog"},
+        {"mswinsock.winsock", "winsock"}};
+    const auto dot = progid.rfind('.');
+    if (dot != std::string_view::npos && dot + 2U == progid.size() &&
+        (progid.back() == '1' || progid.back() == '2')) {
+        progid.remove_suffix(2U);
+    }
+    const auto found = classes.find(progid);
+    return found == classes.end() ? nullptr : comctl_class(found->second);
+}
+
 // The zero value of a type-library type name.
 [[nodiscard]] Value default_for_type(const std::string& type) {
     if (type == "String") {
@@ -8236,6 +8266,13 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
         result = inner;
         return true;
     }
+    if (comctl != nullptr && member == "object") {
+        // The control without its container: the same object here.
+        if (auto own = self.lock()) {
+            result = Value{ObjectInstance{std::move(own)}};
+            return true;
+        }
+    }
     if (comctl != nullptr &&
         ComctlSupport::get(in, *this, member, arguments, result, failure)) {
         return true;
@@ -9707,6 +9744,9 @@ bool FormSupport::controls_edit(Interpreter& in,
         "line",          "image"};
     const ui::ControlClass* control_class =
         addable.contains(progid) ? ui::find_control_class(progid) : nullptr;
+    if (control_class == nullptr) {
+        control_class = common_control_class(progid);
+    }
     std::string clsid;
     // A UserControl of the project: `Project.Class`.
     std::string user_control;
@@ -9747,6 +9787,7 @@ bool FormSupport::controls_edit(Interpreter& in,
         std::make_shared<ControlObject>(control_class, text_of(1), -1L, false);
     object->form = form;
     object->activex_clsid = clsid;
+    ComctlSupport::init(*object);
     if (!user_control.empty()) {
         object->usercontrol_class = user_control;
         object->type_label =
@@ -9764,6 +9805,19 @@ bool FormSupport::controls_edit(Interpreter& in,
         }
     }
     object->values["visible"] = Value{false};
+    if (object->comctl != nullptr) {
+        ComctlSupport::add_defaults(*object);
+        // The sizes VB6 gives a new control (Toolbar and StatusBar are as
+        // wide as the form).
+        const std::string& key = object->class_key;
+        const bool bar = key == "toolbar" || key == "statusbar";
+        object->values["width"] = Value{static_cast<float>(
+            bar && owner != nullptr ? client_width(*owner) : 1500.0)};
+        object->values["height"] = Value{key == "toolbar"      ? 660.0F
+                                         : key == "statusbar"  ? 375.0F
+                                         : key == "imagecombo" ? 330.0F
+                                                               : 750.0F};
+    }
     object->design = object->values;
     auto data = std::make_shared<InstanceData>();
     data->class_name = "wfcnative";

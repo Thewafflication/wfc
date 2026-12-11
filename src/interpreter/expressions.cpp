@@ -3,6 +3,7 @@
 // out of src/evaluator.cpp; see src/interpreter/README.md.
 
 #include "interpreter.hpp"
+#include "library_constants.hpp"
 #include "vb_local_date.hpp"
 
 #include "../ui/control_tables.hpp"
@@ -1460,40 +1461,20 @@ std::optional<Value> Interpreter::parse_primary_base() {
             !class_definitions_.contains(*identifier)) {
             // `ColorConstants.vbYellow`, `VbMsgBoxResult.vbOK`: a constant
             // named through its VBA enumeration.
-            static const std::unordered_set<std::string_view> enumerations{
-                "colorconstants",
-                "vbmsgboxresult",
-                "vbmsgboxstyle",
-                "systemcolorconstants",
-                "vbcomparemethod",
-                "vbtristate",
-                "vbvartype",
-                "vbdayofweek",
-                "vbfirstweekofyear",
-                "vbdateformat",
-                "vbcalendar",
-                "vbstrconv",
-                "vbappwinstyle",
-                "vbfileattribute",
-                "vbqueryclose",
-                "keycodeconstants",
-                "shiftconstants",
-                "mousebuttonconstants",
-                "drawstyleconstants",
-                "fillstyleconstants",
-                "scalemodeconstants",
-                "alignmentconstants",
-                "borderstyleconstants",
-                "mousepointerconstants",
-                "windowstateconstants",
-                "formshowconstants",
+            static const std::unordered_set<std::string_view> others{
+                "vbtristate", "vbdateformat", "vbappwinstyle", "vbqueryclose",
                 "visualbasic.vbmsgboxresult"};
-            if (enumerations.contains(*identifier)) {
+            if (others.contains(*identifier) ||
+                is_library_enumeration(*identifier)) {
                 const auto before_dot = offset_;
                 advance();
                 char member_type_character{};
                 const auto member = parse_identifier(&member_type_character);
                 if (member.has_value() && member_type_character == '\0') {
+                    if (const auto constant =
+                            enumeration_constant(*identifier, *member)) {
+                        return Value{*constant};
+                    }
                     if (const auto constant = vba_constant_value(*member)) {
                         return Value{*constant};
                     }
@@ -1688,7 +1669,16 @@ std::optional<Value> Interpreter::parse_primary_base() {
                 return value;
             }
         }
+        // The constants of the other libraries come after every name of the
+        // program.
+        const auto library_value =
+            type_character == '\0' || type_character == '&'
+                ? library_constant(*identifier)
+                : std::nullopt;
         if (!allow_identifiers_) {
+            if (library_value.has_value()) {
+                return Value{*library_value};
+            }
             set_error("WFC0002", "expected expression", identifier_offset);
             return std::nullopt;
         }
@@ -1793,6 +1783,9 @@ std::optional<Value> Interpreter::parse_primary_base() {
                     return result;
                 }
                 error_ = wfc::Evaluation{};
+            }
+            if (library_value.has_value()) {
+                return Value{*library_value};
             }
             if (!strict_here() && type_character == '\0' &&
                 !constant_expression_ && !in_with_identifier(*identifier)) {

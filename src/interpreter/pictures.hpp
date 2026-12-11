@@ -5,8 +5,10 @@
 #ifndef WFC_INTERPRETER_PICTURES_HPP
 #define WFC_INTERPRETER_PICTURES_HPP
 
+#include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "interpreter.hpp"
 
@@ -88,6 +90,25 @@ private:
 [[nodiscard]] Value make_picture_value(std::string bytes,
                                        const PictureInfo& info);
 [[nodiscard]] Value make_empty_picture_value();
+
+// The pixels of a picture at a size, row by row from the top: the color as
+// 0x00BBGGRR and whether it is part of the picture (an icon has a mask).
+// False without Windows and for an empty picture.
+[[nodiscard]] bool picture_pixels(PictureObject& picture, long width,
+                                  long height,
+                                  std::vector<std::uint32_t>& color,
+                                  std::vector<bool>& opaque);
+// A bitmap and an icon of such pixels.
+[[nodiscard]] Value picture_from_pixels(
+    long width, long height, const std::vector<std::uint32_t>& color);
+[[nodiscard]] Value icon_from_pixels(long width, long height,
+                                     const std::vector<std::uint32_t>& color,
+                                     const std::vector<bool>& opaque);
+// Puts the opaque pixels on a device context of the program.
+void draw_pixels(long dc, long x, long y, long width, long height,
+                 const std::vector<std::uint32_t>& color,
+                 const std::vector<bool>& opaque);
+[[nodiscard]] std::uint32_t system_highlight_color();
 
 }  // namespace wfc::detail
 

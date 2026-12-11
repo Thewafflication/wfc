@@ -1,0 +1,14 @@
+MSComctlLib.TabStrip.2 TabStrip a 1500 750 False
+MSComctlLib.SBarCtrl.2 StatusBar c 4500 375 False
+MSComctlLib.ProgCtrl.2 ProgressBar d 1500 750 False
+MSComctlLib.TreeCtrl.2 TreeView e 1500 750 False
+MSComctlLib.ListViewCtrl.2 ListView f 1500 750 False
+MSComctlLib.Slider.2 Slider g 1500 750 False
+MSComctlLib.ImageComboCtl.2 ImageCombo h 1500 330 False
+MSComctlLib.TreeCtrl TreeView i 1500 750 False
+MSComctlLib.TreeView error 711
+MSComctlLib.TreeView.2 error 711
+100 1500 0
+Root 8
+1 1
+left 7

@@ -762,7 +762,7 @@ inline void merge_byte_halves(std::string& text, const std::size_t left_size) {
         {"vbprpsfanfoldlglgerman", 41},
         {"vbprpsuser", 256},
         // DragConstants / DragOverConstants
-        {"vbenddrag", 0},
+        {"vbenddrag", 2},
         {"vbbegindrag", 1},
         {"vbenter", 0},
         {"vbleave", 1},

@@ -1,0 +1,34 @@
+yes Long 6
+red Long 255
+srccopy Long 13369376
+center Long 2
+const Long 13369376
+face Long -2147483633
+cancel Long 2
+drag cancel Long 0
+msg cancel Long 2
+enddrag Long 2
+cross String mine
+hot Long 77
+lib hot Long 1
+server String function
+patcopy String module
+cold String local
+product Long 40000
+product2 Long 40000
+checked Long 1
+ole Long 2
+stdole Long 2
+vbrun Long 3
+vbrun2 Long 3
+vba Long 7
+color Long 4
+own Long 0
+divide Double 2.66666666666667
+not Long -4
+keya Long 65
+cr Long -2147221504
+e Long 1
+a Long 2
+b Long 8
+case

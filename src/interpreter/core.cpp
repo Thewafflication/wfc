@@ -3,6 +3,7 @@
 // of src/evaluator.cpp; see src/interpreter/README.md.
 
 #include "interpreter.hpp"
+#include "library_constants.hpp"
 #include "pds_screen.hpp"
 
 namespace wfc::detail {
@@ -528,7 +529,7 @@ bool Interpreter::consume(const char character) noexcept {
 
 bool Interpreter::consume_keyword(const std::string_view keyword) {
     // Fast reject: most calls are made where some other token starts.
-    if (keyword.front() != 'l' || enum_names_.empty()) {
+    if (keyword != "long") {
         if (offset_ >= source_.size() ||
             ascii_lower(source_[offset_]) != keyword.front()) {
             return false;
@@ -539,7 +540,7 @@ bool Interpreter::consume_keyword(const std::string_view keyword) {
 
 bool Interpreter::consume_keyword_slow(const std::string_view keyword) {
     const auto start = offset_;
-    if (!enum_names_.empty() && keyword == "long") {
+    if (keyword == "long") {
         // REQ-0237: an Enum's name is a Long-typed type name, optionally
         // qualified by the module or class that declares it (`Cfg.Mode`).
         std::size_t qualifier_end = offset_;
@@ -555,7 +556,8 @@ bool Interpreter::consume_keyword_slow(const std::string_view keyword) {
                 qualifier.push_back(ascii_lower(source_[k]));
             }
             if (module_names_.contains(qualifier) ||
-                class_definitions_.contains(qualifier)) {
+                class_definitions_.contains(qualifier) ||
+                is_constants_library(qualifier)) {
                 offset_ = qualifier_end + 1U;
             }
         }
@@ -571,6 +573,19 @@ bool Interpreter::consume_keyword_slow(const std::string_view keyword) {
                 offset_ += i;
                 return true;
             }
+        }
+        // So is an enumeration of the libraries (`As AlignmentConstants`),
+        // unless the program has a class of that name.
+        std::string name;
+        std::size_t end = offset_;
+        while (end < source_.size() && is_identifier_part(source_[end])) {
+            name.push_back(ascii_lower(source_[end++]));
+        }
+        if (is_library_enumeration(name) &&
+            !class_definitions_.contains(name) &&
+            (end == source_.size() || source_[end] != '.')) {
+            offset_ = end;
+            return true;
         }
         offset_ = start;
     }
@@ -667,6 +682,21 @@ std::optional<std::string> Interpreter::parse_identifier(
             } while (!at_end() && is_identifier_part(current()));
         } else {
             break;
+        }
+    }
+    // `VBRUN.vbCenter`, `MSComctlLib.TabStyleConstants.tabTabs`: so is the
+    // library of a constant or of an enumeration.
+    if (!at_end() && current() == '.' && is_constants_library(identifier) &&
+        find_variable(identifier).value == nullptr) {
+        std::size_t end = offset_ + 1U;
+        std::string next;
+        while (end < source_.size() && is_identifier_part(source_[end])) {
+            next.push_back(ascii_lower(source_[end++]));
+        }
+        if (is_library_enumeration(next) ||
+            library_constant(next).has_value()) {
+            identifier = std::move(next);
+            offset_ = end;
         }
     }
     // REQ-0258: `Module1.Name` -- drop the module qualifier (standard

@@ -707,7 +707,7 @@ CompileResult compile_project(const std::string_view raw_source,
         extended += '\n';
         for (const auto& [name, value] : info.library_constants) {
             if (declared.find("const " + name) == std::string::npos) {
-                extended += "Const " + name + " = " + value + '\n';
+                extended += "Const " + name + " As Long = " + value + '\n';
             }
         }
     }

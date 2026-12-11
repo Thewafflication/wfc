@@ -492,6 +492,221 @@ Value make_picture_value(std::string bytes, const PictureInfo& info) {
     return Value{ObjectInstance{std::move(data)}};
 }
 
+namespace {
+
+void append_number(std::string& bytes, const std::size_t size,
+                   const std::uint32_t value) {
+    for (std::size_t i = 0; i < size; ++i) {
+        bytes.push_back(static_cast<char>((value >> (8U * i)) & 0xFFU));
+    }
+}
+
+// The header of a bitmap with 32 bits for each pixel.
+void append_bitmap_header(std::string& bytes, const long width,
+                          const long height, const std::uint32_t size) {
+    append_number(bytes, 4, 40);
+    append_number(bytes, 4, static_cast<std::uint32_t>(width));
+    append_number(bytes, 4, static_cast<std::uint32_t>(height));
+    append_number(bytes, 2, 1);
+    append_number(bytes, 2, 32);
+    append_number(bytes, 4, 0);
+    append_number(bytes, 4, size);
+    for (int i = 0; i < 4; ++i) {
+        append_number(bytes, 4, 0);
+    }
+}
+
+[[nodiscard]] Value picture_of_file(std::string bytes) {
+    PictureInfo info;
+    return read_picture_header(bytes, info)
+               ? make_picture_value(std::move(bytes), info)
+               : make_empty_picture_value();
+}
+
+// A color as a pixel of a bitmap file (blue first), and back.
+[[nodiscard]] constexpr std::uint32_t swap_red_blue(const std::uint32_t color) {
+    return ((color & 0xFFU) << 16U) | (color & 0xFF00U) |
+           ((color >> 16U) & 0xFFU);
+}
+
+}  // namespace
+
+bool picture_pixels(PictureObject& picture, const long width, const long height,
+                    std::vector<std::uint32_t>& color,
+                    std::vector<bool>& opaque) {
+#ifdef _WIN32
+    IPicture* const source = ole_picture(picture);
+    if (source == nullptr || width <= 0 || height <= 0 || width > 4096 ||
+        height > 4096) {
+        return false;
+    }
+    OLE_XSIZE_HIMETRIC wide = 0;
+    OLE_YSIZE_HIMETRIC high = 0;
+    BITMAPINFO header{};
+    header.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    header.bmiHeader.biWidth = width;
+    header.bmiHeader.biHeight = -height;
+    header.bmiHeader.biPlanes = 1;
+    header.bmiHeader.biBitCount = 32;
+    void* bits = nullptr;
+    const HDC dc = CreateCompatibleDC(nullptr);
+    const HBITMAP bitmap =
+        CreateDIBSection(dc, &header, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bitmap == nullptr || FAILED(source->get_Width(&wide)) ||
+        FAILED(source->get_Height(&high))) {
+        if (bitmap != nullptr) {
+            DeleteObject(bitmap);
+        }
+        DeleteDC(dc);
+        return false;
+    }
+    const auto old = SelectObject(dc, bitmap);
+    const auto count = static_cast<std::size_t>(width * height);
+    // A pixel that shows what is behind it is not part of the picture.
+    const auto on = [&](const int background) {
+        const RECT all{0, 0, width, height};
+        FillRect(dc, &all, static_cast<HBRUSH>(GetStockObject(background)));
+        static_cast<void>(source->Render(dc, 0, 0, width, height, 0, high, wide,
+                                         -high, nullptr));
+        GdiFlush();
+        const auto* pixels = static_cast<const std::uint32_t*>(bits);
+        std::vector<std::uint32_t> result(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            result[i] = swap_red_blue(pixels[i]);
+        }
+        return result;
+    };
+    color = on(BLACK_BRUSH);
+    const auto white = on(WHITE_BRUSH);
+    opaque.assign(count, true);
+    for (std::size_t i = 0; i < count; ++i) {
+        opaque[i] = color[i] == white[i];
+    }
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    return true;
+#else
+    static_cast<void>(picture);
+    static_cast<void>(width);
+    static_cast<void>(height);
+    static_cast<void>(color);
+    static_cast<void>(opaque);
+    return false;
+#endif
+}
+
+Value picture_from_pixels(const long width, const long height,
+                          const std::vector<std::uint32_t>& color) {
+    const auto size = static_cast<std::uint32_t>(color.size() * 4U);
+    std::string bytes = "BM";
+    append_number(bytes, 4, 54U + size);
+    append_number(bytes, 4, 0);
+    append_number(bytes, 4, 54);
+    append_bitmap_header(bytes, width, height, size);
+    for (long y = height; y-- > 0;) {
+        for (long x = 0; x < width; ++x) {
+            append_number(
+                bytes, 4,
+                swap_red_blue(color[static_cast<std::size_t>(y * width + x)]));
+        }
+    }
+    return picture_of_file(std::move(bytes));
+}
+
+Value icon_from_pixels(const long width, const long height,
+                       const std::vector<std::uint32_t>& color,
+                       const std::vector<bool>& opaque) {
+    // The colors and then the mask, whose rows are whole 32-bit words.
+    const auto row = static_cast<std::uint32_t>((width + 31) / 32 * 4);
+    const auto size = static_cast<std::uint32_t>(color.size() * 4U) +
+                      row * static_cast<std::uint32_t>(height);
+    std::string bytes;
+    append_number(bytes, 2, 0);
+    append_number(bytes, 2, 1);
+    append_number(bytes, 2, 1);
+    append_number(bytes, 1,
+                  width < 256 ? static_cast<std::uint32_t>(width) : 0);
+    append_number(bytes, 1,
+                  height < 256 ? static_cast<std::uint32_t>(height) : 0);
+    append_number(bytes, 2, 0);
+    append_number(bytes, 2, 1);
+    append_number(bytes, 2, 32);
+    append_number(bytes, 4, 40U + size);
+    append_number(bytes, 4, 22);
+    append_bitmap_header(bytes, width, height * 2, size);
+    for (long y = height; y-- > 0;) {
+        for (long x = 0; x < width; ++x) {
+            const auto i = static_cast<std::size_t>(y * width + x);
+            append_number(
+                bytes, 4,
+                opaque[i] ? swap_red_blue(color[i]) | 0xFF000000U : 0U);
+        }
+    }
+    for (long y = height; y-- > 0;) {
+        std::string bits(row, '\0');
+        for (long x = 0; x < width; ++x) {
+            if (!opaque[static_cast<std::size_t>(y * width + x)]) {
+                auto& byte = bits[static_cast<std::size_t>(x / 8)];
+                byte = static_cast<char>(static_cast<unsigned char>(byte) |
+                                         (0x80U >> (x % 8)));
+            }
+        }
+        bytes += bits;
+    }
+    return picture_of_file(std::move(bytes));
+}
+
+void draw_pixels(const long dc, const long x, const long y, const long width,
+                 const long height, const std::vector<std::uint32_t>& color,
+                 const std::vector<bool>& opaque) {
+#ifdef _WIN32
+    const HDC target = reinterpret_cast<HDC>(static_cast<std::intptr_t>(dc));
+    BITMAPINFO header{};
+    header.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    header.bmiHeader.biHeight = -1;
+    header.bmiHeader.biPlanes = 1;
+    header.bmiHeader.biBitCount = 32;
+    std::vector<std::uint32_t> run;
+    for (long line = 0; line < height; ++line) {
+        for (long column = 0; column < width;) {
+            run.clear();
+            while (column < width &&
+                   opaque[static_cast<std::size_t>(line * width + column)]) {
+                run.push_back(swap_red_blue(
+                    color[static_cast<std::size_t>(line * width + column)]));
+                ++column;
+            }
+            if (run.empty()) {
+                ++column;
+                continue;
+            }
+            const auto length = static_cast<long>(run.size());
+            header.bmiHeader.biWidth = length;
+            SetDIBitsToDevice(target, x + column - length, y + line,
+                              static_cast<DWORD>(length), 1, 0, 0, 0, 1,
+                              run.data(), &header, DIB_RGB_COLORS);
+        }
+    }
+#else
+    static_cast<void>(dc);
+    static_cast<void>(x);
+    static_cast<void>(y);
+    static_cast<void>(width);
+    static_cast<void>(height);
+    static_cast<void>(color);
+    static_cast<void>(opaque);
+#endif
+}
+
+std::uint32_t system_highlight_color() {
+#ifdef _WIN32
+    return GetSysColor(COLOR_HIGHLIGHT);
+#else
+    return 0xD77800U;
+#endif
+}
+
 Value make_empty_picture_value() {
     auto data = std::make_shared<InstanceData>();
     data->class_name = "wfcnative";

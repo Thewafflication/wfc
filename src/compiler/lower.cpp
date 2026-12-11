@@ -1,5 +1,6 @@
 #include "lower.hpp"
 
+#include "../interpreter/library_constants.hpp"
 #include "../interpreter/vb_text.hpp"
 
 #include "library.hpp"
@@ -4065,8 +4066,10 @@ private:
         }
     }
 
+    // The constants of the other libraries (vbSrcCopy, tabTabs) are left out
+    // when `name` stands after the name of a class.
     [[nodiscard]] std::optional<Value> find_constant(
-        const std::string& name) const {
+        const std::string& name, const bool libraries = true) const {
         if (const auto found = local_constants_.find(name);
             found != local_constants_.end()) {
             return found->second;
@@ -4075,11 +4078,10 @@ private:
             found != constants_.end()) {
             return found->second;
         }
-        // The constants of the language: vbCrLf, vbYesNo, vbRed, ...
+        // The constants of the language: vbCrLf, vbYesNo, vbRed, ... The
+        // numbers are members of enumerations, which are Long.
         if (const auto number = wfc::detail::vba_constant_value(name)) {
-            const bool is_long = *number > 32767 || *number < -32768;
-            return Value{ir::immediate(*number),
-                         is_long ? VbType::long_integer : VbType::integer};
+            return Value{ir::immediate(*number), VbType::long_integer};
         }
         if (const auto text = wfc::detail::vba_string_constant(name)) {
             auto* self = const_cast<Lowerer*>(this);
@@ -4087,6 +4089,11 @@ private:
             return Value{ir::literal(static_cast<std::int64_t>(
                              program_.strings.size() - 1)),
                          VbType::string};
+        }
+        if (libraries) {
+            if (const auto number = wfc::detail::library_constant(name)) {
+                return Value{ir::immediate(*number), VbType::long_integer};
+            }
         }
         return std::nullopt;
     }
@@ -7651,7 +7658,8 @@ private:
                         cls != class_index_.end()) {
                         // `Cfg.ModeA`, `Rect.Tag`: a constant or enum member
                         // of the class.
-                        if (const auto found = find_constant(expression.text)) {
+                        if (const auto found =
+                                find_constant(expression.text, false)) {
                             return *found;
                         }
                         if (const auto found =

@@ -117,6 +117,8 @@ target_sources(
     src/interpreter/native_engine.hpp
     src/interpreter/select_case.cpp
     src/interpreter/arithmetic.cpp
+    src/interpreter/library_constants.cpp
+    src/interpreter/library_constants.hpp
     src/interpreter/library_rules.cpp
     src/interpreter/statements.cpp
     src/interpreter/builtin_class_sources.hpp
@@ -532,6 +534,9 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       275-combo-text
       276-let-set
       277-comctl-saved
+      278-imagelist-draw
+      279-library-constants
+      280-controls-add-common
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

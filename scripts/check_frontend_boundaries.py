@@ -19,8 +19,12 @@ CORE = {
 }
 SHARED = {
     f"src/interpreter/{name}.hpp" for name in (
-        "vb_case_table", "vb_date", "vb_numeric", "vb_text", "vb_value",
+        "library_constants", "vb_case_table", "vb_date", "vb_numeric",
+        "vb_text", "vb_value",
     )
+} | {
+    # The table behind library_constants.hpp: data of the type libraries.
+    "src/interpreter/library_constants.cpp",
 }
 # These are the standard headers used directly by the semantic core. Adding
 # a new direct dependency requires reviewing whether it belongs in the core.

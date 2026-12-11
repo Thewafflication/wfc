@@ -3,55 +3,31 @@
 #include <cstdlib>
 #include <utility>
 
+#include "../interpreter/library_constants.hpp"
 #include "lexer.hpp"
 
 namespace wfc::compiler {
 
 namespace {
 
-// The enumerations of the language (VbMsgBoxResult, ColorConstants, ...): they
-// are Long as types, and `Enumeration.member` names one of their constants.
+// The enumerations of the language and its libraries (VbMsgBoxResult,
+// ColorConstants, ...) are Long as types, and `Enumeration.member` names one
+// of their constants. The modules of VBA qualify its functions.
 [[nodiscard]] bool is_library_enumeration(const std::string& name) {
-    static const std::set<std::string> names = {"vba",
-                                                "strings",
-                                                "math",
-                                                "conversion",
-                                                "information",
-                                                "interaction",
-                                                "datetime",
-                                                "filesystem",
-                                                "constants",
-                                                "financial",
-                                                "colorconstants",
-                                                "vbmsgboxresult",
-                                                "vbmsgboxstyle",
-                                                "systemcolorconstants",
-                                                "vbcomparemethod",
-                                                "vbtristate",
-                                                "vbvartype",
-                                                "vbdayofweek",
-                                                "vbfirstweekofyear",
-                                                "vbdateformat",
-                                                "vbcalendar",
-                                                "vbstrconv",
-                                                "vbappwinstyle",
-                                                "vbfileattribute",
-                                                "vbqueryclose",
-                                                "keycodeconstants",
-                                                "shiftconstants",
-                                                "mousebuttonconstants",
-                                                "drawstyleconstants",
-                                                "fillstyleconstants",
-                                                "scalemodeconstants",
-                                                "alignmentconstants",
-                                                "borderstyleconstants",
-                                                "mousepointerconstants",
-                                                "windowstateconstants",
-                                                "formshowconstants",
-                                                "stdole",
-                                                "ole_tristate",
-                                                "loadpictureconstants"};
-    return names.contains(name);
+    static const std::set<std::string> others = {
+        "vba",           "strings",      "math",       "conversion",
+        "information",   "interaction",  "datetime",   "filesystem",
+        "constants",     "financial",    "vbtristate", "vbdateformat",
+        "vbappwinstyle", "vbqueryclose", "stdole"};
+    return others.contains(name) || wfc::detail::is_library_enumeration(name);
+}
+
+// Whether `library`.`name` is a constant or an enumeration of a library.
+[[nodiscard]] bool is_library_qualifier(const std::string& library,
+                                        const std::string& name) {
+    return wfc::detail::is_constants_library(library) &&
+           (wfc::detail::is_library_enumeration(name) ||
+            wfc::detail::library_constant(name).has_value());
 }
 
 // A syntax error or an unsupported construct unwinds to `parse_module`.
@@ -2785,9 +2761,10 @@ ParseResult parse_module(const std::string_view source,
             const Token& token = lexed.tokens[i];
             const bool qualifier =
                 token.kind == TokenKind::identifier &&
-                (options.module_names.contains(token.text) ||
-                 is_library_enumeration(token.text)) &&
                 i + 2 < lexed.tokens.size() &&
+                (options.module_names.contains(token.text) ||
+                 is_library_enumeration(token.text) ||
+                 is_library_qualifier(token.text, lexed.tokens[i + 2].text)) &&
                 lexed.tokens[i + 1].kind == TokenKind::symbol &&
                 lexed.tokens[i + 1].text == "." &&
                 lexed.tokens[i + 2].kind == TokenKind::identifier &&
@@ -2795,6 +2772,18 @@ ParseResult parse_module(const std::string_view source,
                   kept.back().text == ".");
             if (qualifier) {
                 ++i;  // the module name and its dot
+                // `DragConstants.vbCancel` is not the vbCancel of MsgBox nor
+                // a constant of the program.
+                Token& member = lexed.tokens[i + 1];
+                const auto value = options.enum_names.contains(token.text)
+                                       ? std::nullopt
+                                       : wfc::detail::enumeration_constant(
+                                             token.text, member.text);
+                if (value.has_value()) {
+                    member.kind = TokenKind::integer;
+                    member.number = *value;
+                    member.long_literal = true;
+                }
                 continue;
             }
             kept.push_back(token);

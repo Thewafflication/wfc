@@ -43,6 +43,23 @@ redeclare it (`WFC0017`):
   `vbBack`, `vbFormFeed`, `vbTab`, and `vbVerticalTab`, each resolving to its
   exact stored bytes.
 
+The constants of every other enumeration of the type libraries of VBA, VBRUN,
+`stdole`, `MSComctlLib`, `MSComCtl2`, `MSComDlg` and `MSWinsockLib`
+(`vbSrcCopy`, `vbCenter`, `tvwChild`, `cc2FixedSingle`, `cdlPDCollate`, ...)
+shall resolve as well, after every name of the program: they are not reserved,
+so a program may declare a name equal to one of them.
+
+- Every constant of an enumeration is a `Long` (`vbYesNo * 10000` is 40000).
+- A constant may be named through its enumeration, its library or both
+  (`AlignmentConstants.vbCenter`, `VBRUN.vbCenter`,
+  `VBRUN.AlignmentConstants.vbCenter`). Through its enumeration it has the value
+  it has there: `DragConstants.vbCancel` is 0, `vbCancel` is 2.
+- The name of an enumeration, with or without its library, is a type name: a
+  `Long`.
+
+WFC knows the constants of the control libraries without a reference to them in
+the project; VB6 needs the reference.
+
 ## Scope
 
 These members are exposed for source compatibility so VB and VBA code that
@@ -55,6 +72,7 @@ value types and host services the evaluator does not yet model.
 
 Unit tests print representative members of each enumeration and confirm the
 reserved-name diagnostic for a redeclaration attempt.
+Corpus 279 holds the output of VB6 for constants of each kind.
 `TC-MP0002-vba-constants-cli` covers a cross-enumeration sample through
 `wfc --eval`.
 

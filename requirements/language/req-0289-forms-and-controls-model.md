@@ -254,8 +254,12 @@ scaled displays. Per-monitor DPI changes while a program runs are not tracked.
 A `ListBox` or `ComboBox` `List` property stored in the `.frx` file (a 16-bit
 count, then each item as a 16-bit length and its text) fills the items when the
 form loads. `Controls.Add(ProgID, Name[, Container])` creates an invisible
-intrinsic control (`VB.` prefix optional; Form, Menu and non-intrinsic classes
-raise 711, a duplicate name 727) and `Controls.Remove(Name)` removes a control
+intrinsic control (`VB.` prefix optional; Form, Menu and unknown classes
+raise 711, a duplicate name 727). The ProgIDs of the original common controls
+(`MSComctlLib.TreeCtrl.2`, `MSComCtl2.DTPicker.2`, `MSComDlg.CommonDialog.1`,
+`MSWinsock.Winsock.1`, with or without the version) create the controls of WFC
+in the sizes VB6 gives them (corpus 280); `.Object` of such a control is the
+control itself. and `Controls.Remove(Name)` removes a control
 added that way (361 otherwise). A control assigned to a `WithEvents` variable
 raises its events to `variable_Event` handlers, in addition to any
 `ControlName_Event` handler.
