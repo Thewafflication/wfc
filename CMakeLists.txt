@@ -513,6 +513,24 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
     TC-MP0010-addressof-native
     PROPERTIES LABELS "integration;mp-0010;declare" TIMEOUT 60
   )
+  # Corpus projects whose output VB6 gave, as compiled programs as well.
+  foreach(
+    wfc_case
+    IN
+    ITEMS 266-usercontrol-lifecycle 267-err-clear 268-usercontrol-events
+  )
+    add_test(
+      NAME TC-MP0010-corpus-${wfc_case}-native
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DPROGRAM=${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/${wfc_case}.vbp" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/native/run_native_compare.cmake"
+    )
+    set_tests_properties(
+      TC-MP0010-corpus-${wfc_case}-native
+      PROPERTIES LABELS "integration;mp-0010;native" TIMEOUT 60
+    )
+  endforeach()
   # A program that runs in a real window and closes itself from a timer.
   add_test(
     NAME TC-MP0004-gui-form-timer

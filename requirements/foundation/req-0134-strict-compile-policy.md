@@ -44,6 +44,7 @@ The target-scoped policy is active and current MP-0001 targets compile cleanly.
 `TC-MP0010-strict-warning-policy` configures a clean control and a
 deprecated-call fixture with the same production warning helper. It requires
 the first to build and the second to fail on the intended diagnostic.
-The portable fixture passed with GCC; the Windows CTest gate is still pending.
+The fixture passed with GCC, and with MSVC in the Windows jobs of GitHub Actions
+[run 48698475577](https://github.com/Thewafflication/wfc/actions/runs/48698475577).
 Winelib currently emits the warning set without promoting it to errors, so
 this fixture does not certify the Winelib policy.

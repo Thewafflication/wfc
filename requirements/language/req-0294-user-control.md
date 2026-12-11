@@ -16,28 +16,52 @@
   control's own public properties, methods and fields by name; `.Object` is the
   control. `TypeName` is the control's class name.
 - **Events.** A `Public Event` of the control is raised with `RaiseEvent` and
-  reaches `Control1_Event` handlers of the form.
-- **Lifecycle.** `UserControl_Initialize` (when the instance is created), then
+  reaches `Control1_Event` handlers of the form, with the `Index` of a control
+  array element first, and then the handlers of `WithEvents` variables. Events
+  raised while the control is created or the form unloads reach nobody;
+  `EventsFrozen` is True then, and until the form is displayed (corpus 268).
+- **Lifecycle** (measured from VB6, corpus 266). Before `Form_Load`, for each
+  control in form-file order: `Initialize`,
   `ReadProperties(PropBag As PropertyBag)` with a bag holding the form-file
-  properties the container does not own, then `Resize` and `Show`;
-  `Resize` follows every `Width` or `Height` change of the extender;
-  `Terminate` runs when the host form unloads. Inside the control
-  `Extender` returns the host's extender, `Width`/`Height` are its size, and the
-  constituent controls behave as on a form.
-- **`Ambient` and `PropertyChanged`.** `Ambient` returns the container's ambient
-  properties (system colors, `MS Sans Serif` 8.25, `UserMode` True, locale 1033,
-  `ScaleUnits` "Twip"); `PropertyChanged` is accepted and does nothing.
+  properties the container does not own, then `Resize`. `Controls.Add("Project.Control", name)`
+  gives `Initialize`, `InitProperties`, `Resize`, and a hidden control of the
+  size it was designed with. `Load Arr(n)` raises `WriteProperties` on the first
+  element and gives the new one `Initialize`, `ReadProperties` with that bag,
+  and `Resize`.
+- **Size and visibility.** `Resize` follows a real change of size, once for a
+  `Move`. `Show` comes after `Form_Resize` and before `Form_Activate` at the
+  first display of the form; later, when the program returns to the event loop.
+  `Hide` runs at once, and only after a `Show`. Hiding the container raises
+  neither.
+- **End.** `Unload Arr(n)`, `Controls.Remove` and the unload of the form raise
+  `Hide` (when shown) and `Terminate` for each control in creation order.
+- **Inside the control** `Extender` returns the host's extender,
+  `Width`/`Height` are its size, and the constituent controls behave as on a
+  form. In `Initialize` and `Terminate`, `Extender` and `Ambient` raise
+  error 398.
+- **`Ambient`.** One `AmbientProperties` object that is always up to date:
+  `BackColor`, `ForeColor` and `Font` of the form, `ScaleUnits` of the direct
+  container, `DisplayName` (`Name` or `Name(index)`), `UserMode` True and
+  locale 1033. `AmbientChanged(PropertyName)` reaches every UserControl of the
+  form, in creation order, when the form's `BackColor`, `ForeColor`, `Font` or
+  scale changes.
+- **`PropertyChanged`** is accepted and does nothing.
 - **Form and MDI form `Initialize`.** `Form_Initialize` and `MDIForm_Initialize`
   run when the form instance is created (before `Load`).
 
 ## Known limits
 
-`InitProperties`, `WriteProperties`, `Paint`,
-`AccessKeys`, windowless and `Public` constituent controls, design-time property
+`Paint`, `EnterFocus`, `ExitFocus`, `AccessKeys`, `AsyncRead`,
+`PropertyBag.WriteProperty` with a control as the value, windowless and `Public` constituent controls, design-time property
 pages and exposure of a UserControl as an ActiveX control to other containers
 are not implemented. Custom property values come from plain lines in the form
-file, not from an `.frx` blob.
+file, not from an `.frx` blob. VB6 raises `Resize` before `ReadProperties` when
+`Initialize` touched `Ambient` or `Extender` and the form file has `_ExtentX`,
+reports a size of 0 in `ReadProperties`, and sometimes raises a last `Resize`
+with a size of 0 while a control is destroyed; WFC does none of these.
 
 ## Verification
 
-`TC-MP0002-corpus-180-form-usercontrol` and `TC-MP0005-gui-usercontrol`.
+`TC-MP0002-corpus-180-form-usercontrol`, `TC-MP0005-gui-usercontrol`, and
+corpus 266 and 268 (the traces VB6 gives for the same projects), interpreted
+and compiled.

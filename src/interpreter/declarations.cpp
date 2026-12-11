@@ -1616,13 +1616,16 @@ void Interpreter::scan_builtin_classes() {
         class_sources_.push_back({"WfcLicenses", kLicensesSource});
     }
     if (any_source_mentions("ambient", true)) {
-        class_sources_.push_back({"WfcAmbient", kAmbientSource});
+        // Under its own name unless a class of the project has it.
+        class_sources_.push_back({user_defines("ambientproperties")
+                                      ? "WfcAmbient"
+                                      : "AmbientProperties",
+                                  kAmbientSource});
     }
     if (any_source_mentions("propertybag", true)) {
-        class_sources_.push_back({"WfcPropertyBag", kPropertyBagSource});
-        if (!user_defines("propertybag")) {
-            class_sources_.push_back({"PropertyBag", kPropertyBagSource});
-        }
+        class_sources_.push_back(
+            {user_defines("propertybag") ? "WfcPropertyBag" : "PropertyBag",
+             kPropertyBagSource});
     }
     if (needs_object("screen")) {
         class_sources_.push_back({"WfcScreen", kScreenSource});

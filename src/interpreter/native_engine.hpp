@@ -141,6 +141,12 @@ public:
     using EventHandler = std::function<void(const std::string& name,
                                             std::vector<Value>& arguments)>;
     void attach_events(const Value& source, EventHandler handler);
+    // `RaiseEvent` in the compiled code of a UserControl: the event reaches
+    // the form that holds it.
+    [[nodiscard]] bool raise_user_control_event(InstanceData& uc,
+                                                const std::string& name,
+                                                std::vector<Value>& arguments,
+                                                NativeError& error);
     // Whether `Option Compare Text` is on.
     [[nodiscard]] bool text_compare() const;
     void set_text_compare(bool on);

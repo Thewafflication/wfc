@@ -496,6 +496,9 @@ public:
     std::string type_label;  // TypeName of a hosted control (its own class)
     Value extender{Nothing{}};
     Value inner{Nothing{}};
+    Value ambient{Nothing{}};   // a UserControl's Ambient object, once used
+    bool control_shown{false};  // a host: its UserControl has had Show
+    bool events_live{false};    // ... and its events reach the form
     ui::WindowId embedded{ui::kNoWindow};  // the window of an OLE object
     // A Printer object (REQ-0321): the device it prints on, and whether
     // drawing on it failed since the document started.
@@ -950,13 +953,123 @@ struct FormSupport {
         return false;
     }
 
+    // The UserControl a host holds; null for any other control.
+    [[nodiscard]] static std::shared_ptr<InstanceData> hosted_instance(
+        const ControlObject& host) {
+        if (!host.is_user_control_host()) {
+            return nullptr;
+        }
+        const auto* held = std::get_if<ObjectInstance>(&host.inner);
+        return held != nullptr ? held->data : nullptr;
+    }
+
+    // A built-in class goes by `name` unless the project has a class of that
+    // name: then by `reserved`.
+    [[nodiscard]] static std::string built_in_class(const Interpreter& in,
+                                                    const char* reserved,
+                                                    const char* name) {
+        return in.class_definitions_.contains(reserved) ? reserved : name;
+    }
+
+    // The hosts of UserControls on a form, in creation order.
+    [[nodiscard]] static std::vector<std::shared_ptr<InstanceData>>
+    user_control_hosts(InstanceData& form) {
+        std::vector<ControlObject*> found;
+        for_each_control(form, [&](ControlObject& item) {
+            if (hosted_instance(item) != nullptr) {
+                found.push_back(&item);
+            }
+        });
+        std::sort(found.begin(), found.end(),
+                  [](const ControlObject* a, const ControlObject* b) {
+                      return a->order != b->order ? a->order < b->order
+                                                  : a->index < b->index;
+                  });
+        std::vector<std::shared_ptr<InstanceData>> hosts;
+        for (const ControlObject* item : found) {
+            if (auto self = item->self.lock()) {
+                hosts.push_back(std::move(self));
+            }
+        }
+        return hosts;
+    }
+
+    // Raises an event of the UserControl a host holds.
+    [[nodiscard]] static bool raise_hosted(Interpreter& in,
+                                           const ControlObject& host,
+                                           const std::string& event) {
+        const auto uc = hosted_instance(host);
+        std::vector<Value> none;
+        return uc == nullptr || raise(in, *uc, "", -1, event, none, in.offset_);
+    }
+
+    // Fills the Ambient object of a UserControl from its container.
+    static void fill_ambient(const ControlObject& control);
+
+    // A container value changed: AmbientChanged of every hosted UserControl
+    // (measured from VB6: corpus 266).
+    [[nodiscard]] static bool notify_ambient(Interpreter& in,
+                                             InstanceData& form,
+                                             const std::string& property) {
+        for (const auto& entry : user_control_hosts(form)) {
+            const ControlObject* host = control_of(*entry);
+            const auto uc = host != nullptr ? hosted_instance(*host) : nullptr;
+            if (uc == nullptr) {
+                continue;  // an earlier handler removed it
+            }
+            fill_ambient(*control_of(*uc));
+            std::vector<Value> arguments{Value{property}};
+            if (!raise(in, *uc, "", -1, "ambientchanged", arguments,
+                       in.offset_)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The same for a container value of `surface`, when that is a displayed
+    // form or UserControl.
+    [[nodiscard]] static bool notify_ambient_of(Interpreter& in,
+                                                const ControlObject& surface,
+                                                const std::string& property) {
+        const auto form = surface.is_form ? surface.form.lock() : nullptr;
+        return form == nullptr || surface.window == ui::kNoWindow ||
+               notify_ambient(in, *form, property);
+    }
+
+    // Why a UserControl comes to be: from the form file (ReadProperties), by
+    // Controls.Add (InitProperties), or as a new element of a control array
+    // (ReadProperties of what the first element's WriteProperties kept).
+    enum class UserControlOrigin { kFormFile, kAdded, kElement };
+
     // Creates the UserControl a form hosts: its own constituent controls in a
-    // child window, the Initialize / ReadProperties / Resize events, and the
-    // event link to the form.
-    [[nodiscard]] static bool attach_user_control(Interpreter& in,
-                                                  InstanceData& form,
-                                                  ControlObject& form_object,
-                                                  ControlObject& host) {
+    // child window, the events of its creation in VB6's order, and the event
+    // link to the form.
+    [[nodiscard]] static bool attach_user_control(
+        Interpreter& in, InstanceData& form, ControlObject& form_object,
+        ControlObject& host,
+        const UserControlOrigin origin = UserControlOrigin::kFormFile,
+        const ControlObject* first = nullptr) {
+        Value bag{Nothing{}};
+        const std::string bag_class =
+            built_in_class(in, "wfcpropertybag", "propertybag");
+        if (in.class_definitions_.contains(bag_class)) {
+            auto made = in.instantiate_class(bag_class, in.offset_);
+            if (!made.has_value()) {
+                return false;
+            }
+            bag = std::move(*made);
+        }
+        const bool has_bag = std::holds_alternative<ObjectInstance>(bag);
+        if (has_bag && first != nullptr) {
+            const auto source = hosted_instance(*first);
+            std::vector<Value> arguments{bag};
+            if (source != nullptr &&
+                !raise(in, *source, "", -1, "writeproperties", arguments,
+                       in.offset_)) {
+                return false;
+            }
+        }
         auto made = in.instantiate_class(host.usercontrol_class, in.offset_);
         if (!made.has_value()) {
             return false;
@@ -979,6 +1092,9 @@ struct FormSupport {
             const auto found = host.values.find(key);
             if (found != host.values.end()) {
                 control->values[key] = found->second;
+            } else if (control->values.contains(key)) {
+                // Added without a size: the one it was designed with.
+                host.values[key] = control->values[key];
             }
         }
         if (!create_windows(in, *uc, *control,
@@ -987,19 +1103,20 @@ struct FormSupport {
         }
         host.window = control->window;
         mirror_all(in, host);
-        uc->event_sinks.emplace_back(form.weak_from_this(), host.name);
-        // ReadProperties: the properties the form file holds for the control.
-        if (in.class_definitions_.contains("wfcpropertybag")) {
-            auto bag = in.instantiate_class("wfcpropertybag", in.offset_);
-            if (!bag.has_value()) {
-                return false;
-            }
+        if (origin == UserControlOrigin::kAdded) {
+            const bool ready = raise_hosted(in, host, "initproperties") &&
+                               raise_hosted(in, host, "resize");
+            host.events_live = true;
+            return ready;
+        }
+        if (has_bag && origin == UserControlOrigin::kFormFile) {
+            // The properties the form file holds for the control.
             for (const auto& [key, value] : host.design) {
                 if (key.empty() || key.front() == '_' ||
                     !activex_forwards(host, key)) {
                     continue;
                 }
-                std::vector<Value> call{*bag,
+                std::vector<Value> call{bag,
                                         Value{std::string{"WriteProperty"}},
                                         Value{Integer{1}}, Value{key}, value};
                 if (!in.evaluate_misc_function("callbyname", call, in.offset_)
@@ -1007,40 +1124,153 @@ struct FormSupport {
                     return false;
                 }
             }
-            std::vector<Value> arguments{*bag};
-            if (!raise(in, *uc, "", -1, "readproperties", arguments,
-                       in.offset_)) {
+        }
+        std::vector<Value> arguments{bag};
+        const bool ready = (!has_bag || raise(in, *uc, "", -1, "readproperties",
+                                              arguments, in.offset_)) &&
+                           raise_hosted(in, host, "resize");
+        host.events_live = true;
+        return ready;
+    }
+
+    // `RaiseEvent` in a UserControl: the handler of the form that holds it.
+    // VB6 drops what a control raises while it is loaded or unloaded.
+    [[nodiscard]] static bool raise_from_user_control(
+        Interpreter& in, InstanceData& uc, const std::string& event,
+        const std::vector<CallArgument>& arguments, const std::size_t offset) {
+        const ControlObject* control = control_of(uc);
+        const ControlObject* host =
+            control != nullptr && control->class_key == "usercontrol"
+                ? control_of(control->extender)
+                : nullptr;
+        const auto form = host != nullptr ? host->form.lock() : nullptr;
+        if (form == nullptr || !host->events_live) {
+            return true;
+        }
+        std::vector<Value> values;
+        for (const auto& argument : arguments) {
+            values.push_back(argument.value);
+        }
+        if (!raise(in, *form, host->name, host->index, event, values, offset)) {
+            return false;
+        }
+        for (std::size_t i = 0; i < arguments.size(); ++i) {
+            if (arguments[i].byref_target != nullptr) {
+                *arguments[i].byref_target = values[i];
+            }
+        }
+        return true;
+    }
+
+    // Creates the UserControl of a control added to a loaded form, with its
+    // window; false (with an error raised) when its code failed.
+    [[nodiscard]] static bool add_user_control(Interpreter& in,
+                                               InstanceData& form,
+                                               ControlObject& host,
+                                               const UserControlOrigin origin,
+                                               const ControlObject* first) {
+        ControlObject* form_object = control_of(form);
+        return form_object == nullptr ||
+               attach_user_control(in, form, *form_object, host, origin, first);
+    }
+
+    // Show of a visible UserControl that has not had it yet.
+    [[nodiscard]] static bool show_user_control(Interpreter& in,
+                                                ControlObject& host) {
+        if (host.control_shown || host.window == ui::kNoWindow ||
+            !flag_of(host, "visible")) {
+            return true;
+        }
+        host.control_shown = true;
+        return raise_hosted(in, host, "show");
+    }
+
+    // The first display of a form shows its UserControls, after Resize.
+    [[nodiscard]] static bool show_user_controls(Interpreter& in,
+                                                 InstanceData& form) {
+        for (const auto& entry : user_control_hosts(form)) {
+            ControlObject* host = control_of(*entry);
+            if (host != nullptr && !show_user_control(in, *host)) {
                 return false;
             }
         }
-        std::vector<Value> none;
-        return raise(in, *uc, "", -1, "resize", none, in.offset_) &&
-               raise(in, *uc, "", -1, "show", none, in.offset_);
+        return true;
     }
 
-    // Unloads the UserControls a form hosts (Terminate, bindings).
-    static void terminate_user_controls(Interpreter& in, InstanceData& form) {
-        auto& state = runtime(in);
-        std::vector<std::shared_ptr<InstanceData>> hosted;
-        for_each_control(form, [&](ControlObject& item) {
-            if (item.is_user_control_host()) {
-                if (const auto* held =
-                        std::get_if<ObjectInstance>(&item.inner)) {
-                    hosted.push_back(held->data);
-                }
-                item.inner = Value{Nothing{}};
+    // Visible changed on a form that is displayed: Hide at once, Show when
+    // the program returns to the event loop.
+    [[nodiscard]] static bool user_control_visible(Interpreter& in,
+                                                   ControlObject& host) {
+        if (!flag_of(host, "visible")) {
+            if (!host.control_shown) {
+                return true;
             }
+            host.control_shown = false;
+            return raise_hosted(in, host, "hide");
+        }
+        const auto form = host.form.lock();
+        const ControlObject* owner =
+            form != nullptr ? control_of(*form) : nullptr;
+        if (!host.control_shown && owner != nullptr && owner->activated) {
+            runtime(in).pending_shows.push_back(host.self);
+        }
+        return true;
+    }
+
+    // Raises the Shows user_control_visible queued.
+    [[nodiscard]] static bool flush_shows(Interpreter& in) {
+        auto& pending = runtime(in).pending_shows;
+        while (!pending.empty()) {
+            const auto entry = pending.front().lock();
+            pending.erase(pending.begin());
+            ControlObject* host =
+                entry != nullptr ? control_of(*entry) : nullptr;
+            if (host != nullptr && !show_user_control(in, *host)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // A hosted UserControl goes away: Hide when it was shown, Terminate
+    // (without its site), and the windows and bindings of its own controls.
+    static void release_user_control(Interpreter& in, ControlObject& host) {
+        const auto uc = hosted_instance(host);
+        if (uc == nullptr) {
+            return;
+        }
+        if (host.control_shown) {
+            host.control_shown = false;
+            static_cast<void>(raise_hosted(in, host, "hide"));
+        }
+        host.inner = Value{Nothing{}};
+        for (const auto& entry : user_control_hosts(*uc)) {
+            if (ControlObject* nested = control_of(*entry)) {
+                release_user_control(in, *nested);
+            }
+        }
+        ControlObject* control = control_of(*uc);
+        if (control != nullptr) {
+            control->extender = Value{Nothing{}};
+        }
+        std::vector<Value> none;
+        static_cast<void>(
+            raise(in, *uc, "", -1, "terminate", none, in.offset_));
+        std::erase_if(runtime(in).bindings, [&](const auto& entry) {
+            return entry.second.form.lock() == uc;
         });
-        for (const auto& uc : hosted) {
-            std::vector<Value> none;
-            static_cast<void>(
-                raise(in, *uc, "", -1, "terminate", none, in.offset_));
-            std::erase_if(state.bindings, [&](const auto& entry) {
-                return entry.second.form.lock() == uc;
-            });
-            if (ControlObject* control = control_of(*uc)) {
-                control->loaded = false;
-                control->window = ui::kNoWindow;
+        if (control != nullptr) {
+            control->loaded = false;
+            control->window = ui::kNoWindow;
+        }
+    }
+
+    // Unloads the UserControls a form hosts.
+    static void terminate_user_controls(Interpreter& in, InstanceData& form) {
+        for (const auto& entry : user_control_hosts(form)) {
+            if (ControlObject* host = control_of(*entry)) {
+                host->events_live = false;
+                release_user_control(in, *host);
             }
         }
     }
@@ -1048,21 +1278,21 @@ struct FormSupport {
     // A hosting extender changed size: the UserControl follows.
     [[nodiscard]] static bool resize_user_control(Interpreter& in,
                                                   ControlObject& host) {
-        const auto* held = std::get_if<ObjectInstance>(&host.inner);
-        ControlObject* control = held != nullptr && held->data != nullptr
-                                     ? control_of(*held->data)
-                                     : nullptr;
+        const auto uc = hosted_instance(host);
+        ControlObject* control = uc != nullptr ? control_of(*uc) : nullptr;
         if (control == nullptr) {
             return true;
         }
+        bool changed = false;
         for (const char* key : {"width", "height"}) {
             const auto found = host.values.find(key);
-            if (found != host.values.end()) {
+            if (found != host.values.end() &&
+                !(control->values[key] == found->second)) {
                 control->values[key] = found->second;
+                changed = true;
             }
         }
-        std::vector<Value> none;
-        return raise(in, *held->data, "", -1, "resize", none, in.offset_);
+        return !changed || raise_hosted(in, host, "resize");
     }
 
     // Creates the control a site hosts and wires its events and design-time
@@ -3360,7 +3590,8 @@ struct FormSupport {
             }
             ControlObject* source = control_named(form, control, index);
             const auto self = source != nullptr ? source->self.lock() : nullptr;
-            if (self == nullptr || self->event_sinks.empty()) {
+            if (self == nullptr ||
+                (self->event_sinks.empty() && !self->external_sink)) {
                 return true;
             }
             std::vector<CallArgument> sink_call;
@@ -4113,7 +4344,8 @@ struct FormSupport {
             if (!ocx_poll_sockets(in)) {
                 return false;
             }
-            if (!raise(in, form, "", -1, "resize", none, offset)) {
+            if (!raise(in, form, "", -1, "resize", none, offset) ||
+                !show_user_controls(in, form)) {
                 return false;
             }
         }
@@ -4192,7 +4424,9 @@ struct FormSupport {
         });
         state.activations.push_back(self);
         std::vector<Value> none;
-        if (first_display && !raise(in, form, "", -1, "resize", none, offset)) {
+        if (first_display &&
+            (!raise(in, form, "", -1, "resize", none, offset) ||
+             !show_user_controls(in, form))) {
             return false;
         }
         if (previous != nullptr && !deactivate(in, *previous, offset)) {
@@ -4378,6 +4612,8 @@ struct FormSupport {
         const auto reset = [](ControlObject& item) {
             item.values = item.design;
             item.window = ui::kNoWindow;
+            item.control_shown = false;
+            item.events_live = false;
         };
         reset(object);
         for (auto& [name, value] : form.fields.variables) {
@@ -4451,6 +4687,10 @@ struct FormSupport {
                 }
             }
             moving_control() = false;
+            if (self.is_user_control_host() && !resize_user_control(in, self)) {
+                failure = reported();
+                return true;
+            }
             if (!self.is_form &&
                 (number_of(self, "width") != width_before ||
                  number_of(self, "height") != height_before) &&
@@ -4939,6 +5179,19 @@ struct FormSupport {
         if (self.comctl != nullptr) {
             comctl_push(in, self);
         }
+        if (self.is_form && live && !(now == old_value)) {
+            const std::string ambient = member == "backcolor"   ? "BackColor"
+                                        : member == "forecolor" ? "ForeColor"
+                                        : member.rfind("font", 0) == 0
+                                            ? "Font"
+                                            : std::string{};
+            const auto form = self.form.lock();
+            if (!ambient.empty() && form != nullptr &&
+                !notify_ambient(in, *form, ambient)) {
+                failure = reported();
+                return true;
+            }
+        }
         if (live && self.class_key == "label" &&
             (member == "backcolor" || member == "backstyle" ||
              member == "visible" || member == "caption" ||
@@ -5136,6 +5389,9 @@ struct FormSupport {
         }
         if (member == "visible" && live) {
             host.set_visible(self.window, std::get<bool>(now));
+            if (self.is_user_control_host()) {
+                return report(user_control_visible(in, self));
+            }
             return true;
         }
         if ((member == "left" || member == "top" || member == "width" ||
@@ -5144,7 +5400,8 @@ struct FormSupport {
             mirror_all(in, self);
             if (self.is_user_control_host() &&
                 (member == "width" || member == "height")) {
-                return report(resize_user_control(in, self));
+                return moving_control() ||
+                       report(resize_user_control(in, self));
             }
             if ((member == "width" || member == "height") && !self.is_form &&
                 !now.valueless_by_exception() && !(now == old_value) &&
@@ -6114,6 +6371,8 @@ struct FormSupport {
             } else {
                 ok = dispatch(in, *event);
             }
+        } else if (!state.pending_shows.empty()) {
+            ok = flush_shows(in);
         } else if (deliver_pending_key(in)) {
             ok = true;
         } else if (state.script_next < state.script.size()) {
@@ -6540,6 +6799,66 @@ Value make_standalone_font() {
     return Value{ObjectInstance{std::move(data)}};
 }
 
+void unwrap_user_control(Value& value, const std::string& class_name) {
+    const ControlObject* host =
+        class_name.empty() ? nullptr : control_of(value);
+    if (host == nullptr || host->usercontrol_class != class_name) {
+        return;
+    }
+    if (const auto uc = FormSupport::hosted_instance(*host)) {
+        value = Value{ObjectInstance{uc}};
+    }
+}
+
+bool raise_user_control_event(Interpreter& in, InstanceData& uc,
+                              const std::string& event,
+                              const std::vector<CallArgument>& arguments,
+                              const std::size_t offset) {
+    return FormSupport::raise_from_user_control(in, uc, event, arguments,
+                                                offset);
+}
+
+void FormSupport::fill_ambient(const ControlObject& control) {
+    const auto* held = std::get_if<ObjectInstance>(&control.ambient);
+    const ControlObject* host = control_of(control.extender);
+    const auto form = host != nullptr ? host->form.lock() : nullptr;
+    const ControlObject* owner = form != nullptr ? control_of(*form) : nullptr;
+    if (held == nullptr || held->data == nullptr || owner == nullptr) {
+        return;
+    }
+    auto& fields = held->data->fields.variables;
+    const auto color = [&](const char* key, const Integer fallback) {
+        const auto found = owner->values.find(key);
+        return found != owner->values.end() && is_number(found->second)
+                   ? Value{static_cast<Integer>(as_double(found->second))}
+                   : Value{fallback};
+    };
+    fields["mbackcolor"] = color("backcolor", -2147483633);
+    fields["mforecolor"] = color("forecolor", -2147483630);
+    fields["mdisplayname"] =
+        Value{host->index < 0 ? host->display_name
+                              : host->display_name + "(" +
+                                    std::to_string(host->index) + ")"};
+    const FontObject view(form);
+    fields["mfont"] = view.clone();
+    // The units of the direct container; a Frame has none of its own.
+    const ControlObject* holder =
+        host->container.empty() ? owner
+                                : control_named(*form, host->container, -1);
+    static const std::array<const char*, 8> units = {
+        "User",      "Twip", "Point",      "Pixel",
+        "Character", "Inch", "Millimeter", "Centimeter"};
+    std::size_t mode = 1U;
+    if (holder != nullptr) {
+        const auto found = holder->values.find("scalemode");
+        if (found != holder->values.end()) {
+            mode = static_cast<std::size_t>(as_double(found->second));
+        }
+    }
+    fields["mscaleunits"] =
+        Value{std::string{units[std::min(mode, units.size() - 1U)]}};
+}
+
 bool ControlObject::get(Interpreter& in, const std::string& member,
                         std::vector<CallArgument>& arguments, Value& result,
                         NativeFailure& failure) {
@@ -6564,6 +6883,13 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
         // DDE is deferred beyond 1.0 (legacy-feature-dispositions.md).
         failure = NativeFailure{
             282, "No foreign application responded to a DDE initiate"};
+        return true;
+    }
+    if (class_key == "usercontrol" &&
+        (member == "extender" || member == "ambient") &&
+        std::holds_alternative<Nothing>(extender)) {
+        // Before the control is on its container (Initialize) and after.
+        failure = NativeFailure{398, "Client Site not available"};
         return true;
     }
     if (is_activex() && FormSupport::activex_forwards(*this, member)) {
@@ -6967,7 +7293,16 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
             const auto found = from->values.find(key);
             if (found != from->values.end()) {
                 values[key] = found->second;
+            } else {
+                values.erase(key);  // the default of a font
             }
+        }
+        if (window != ui::kNoWindow && FormSupport::takes_host_font(*this)) {
+            FormSupport::runtime(in).host->set_font(
+                window, FormSupport::font_of(*this));
+        }
+        if (!FormSupport::notify_ambient_of(in, *this, "Font")) {
+            failure = FormSupport::reported();
         }
         return true;
     }
@@ -6980,9 +7315,20 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
         // An empty pattern lists every file (control-probe-5).
         return put(in, member, arguments, Value{std::string{"*.*"}}, failure);
     }
-    if (FormSupport::is_surface(*this) &&
-        FormSupport::surface_put(*this, wanted, value, failure)) {
-        return true;
+    if (FormSupport::is_surface(*this)) {
+        const double mode_before =
+            values.contains("scalemode")
+                ? FormSupport::number_of(*this, "scalemode")
+                : 1.0;  // twips
+        if (FormSupport::surface_put(*this, wanted, value, failure)) {
+            if (failure.number == 0 &&
+                (wanted != "scalemode" ||
+                 FormSupport::number_of(*this, "scalemode") != mode_before) &&
+                !FormSupport::notify_ambient_of(in, *this, "ScaleUnits")) {
+                failure = FormSupport::reported();
+            }
+            return true;
+        }
     }
     if (is_list() &&
         FormSupport::list_put(in, *this, wanted, arguments, value, failure)) {
@@ -7916,11 +8262,13 @@ bool FormSupport::array_element(Interpreter& in, ControlArray& array,
             return fail(361, "Can't load or unload this object");
         }
         auto& state = runtime(in);
+        const auto keep = object->self.lock();
+        release_user_control(in, *object);
         if (object->window != ui::kNoWindow) {
             state.bindings.erase(object->window);
             state.host->destroy_window(object->window);
         }
-        array.elements.erase(existing);
+        array.elements.erase(index);
         return true;
     }
     if (existing != array.elements.end()) {
@@ -7936,6 +8284,8 @@ bool FormSupport::array_element(Interpreter& in, ControlArray& array,
     object->design["visible"] = Value{false};
     object->order = first->order;
     object->activex_clsid = first->activex_clsid;
+    object->usercontrol_class = first->usercontrol_class;
+    object->type_label = first->type_label;
     object->dynamic = true;
     auto data = std::make_shared<InstanceData>();
     data->class_name = "wfcnative";
@@ -7943,6 +8293,11 @@ bool FormSupport::array_element(Interpreter& in, ControlArray& array,
     object->self = data;
     array.elements[index] = Value{ObjectInstance{std::move(data)}};
     const ControlObject* owner_object = control_of(*owner);
+    if (owner_object != nullptr && owner_object->loaded &&
+        object->is_user_control_host()) {
+        return add_user_control(in, *owner, *object,
+                                UserControlOrigin::kElement, first);
+    }
     if (owner_object != nullptr && owner_object->loaded) {
         object->window = runtime(in).host->create_window(
             object->is_activex() ? "ActiveX:" + object->activex_clsid
@@ -7988,11 +8343,13 @@ bool FormSupport::controls_edit(Interpreter& in,
             failure = NativeFailure{361, "Can't load or unload this object"};
             return true;
         }
+        const auto keep = object->self.lock();
+        release_user_control(in, *object);
         if (object->window != ui::kNoWindow) {
             runtime_state.bindings.erase(object->window);
             runtime_state.host->destroy_window(object->window);
         }
-        form->fields.variables.erase(held);
+        form->fields.variables.erase(name);
         form->fields.object_variables.erase(name);
         return true;
     }
@@ -8013,6 +8370,21 @@ bool FormSupport::controls_edit(Interpreter& in,
     const ui::ControlClass* control_class =
         addable.contains(progid) ? ui::find_control_class(progid) : nullptr;
     std::string clsid;
+    // A UserControl of the project: `Project.Class`.
+    std::string user_control;
+    if (control_class == nullptr) {
+        const auto dot = progid.rfind('.');
+        const auto local =
+            dot == std::string::npos
+                ? in.class_definitions_.end()
+                : in.class_definitions_.find(progid.substr(dot + 1U));
+        if (local != in.class_definitions_.end() &&
+            local->second.form != nullptr &&
+            local->second.form->root.type == "VB.UserControl") {
+            user_control = local->first;
+            control_class = &kExtenderClass;
+        }
+    }
     if (control_class == nullptr) {
         // An ActiveX control by ProgID or CLSID.
         clsid = in.com_progid_to_clsid(text_of(0));
@@ -8037,6 +8409,11 @@ bool FormSupport::controls_edit(Interpreter& in,
         std::make_shared<ControlObject>(control_class, text_of(1), -1L, false);
     object->form = form;
     object->activex_clsid = clsid;
+    if (!user_control.empty()) {
+        object->usercontrol_class = user_control;
+        object->type_label =
+            in.class_definitions_.at(user_control).display_name;
+    }
     long order = 0;
     for_each_control(*form, [&](ControlObject& other) {
         order = std::max(order, other.order + 1);
@@ -8057,6 +8434,15 @@ bool FormSupport::controls_edit(Interpreter& in,
     result = Value{ObjectInstance{data}};
     form->fields.variables[name] = result;
     form->fields.object_variables.insert(name);
+    if (owner != nullptr && owner->loaded && object->is_user_control_host()) {
+        if (!add_user_control(in, *form, *object, UserControlOrigin::kAdded,
+                              nullptr)) {
+            failure = reported();
+            form->fields.variables.erase(name);
+            form->fields.object_variables.erase(name);
+        }
+        return true;
+    }
     if (owner != nullptr && owner->loaded) {
         object->window = runtime_state.host->create_window(
             object->is_activex() ? "ActiveX:" + object->activex_clsid
@@ -8087,11 +8473,26 @@ bool FormSupport::form_member(Interpreter& in, ControlObject& self,
         return true;
     }
     if (self.class_key == "usercontrol" && member == "ambient") {
-        if (auto made = in.instantiate_class("wfcambient", in.offset_)) {
-            result = std::move(*made);
-        } else {
-            result = Value{Nothing{}};
+        // One object for the life of the control, always up to date.
+        if (!std::holds_alternative<ObjectInstance>(self.ambient)) {
+            if (auto made = in.instantiate_class(
+                    built_in_class(in, "wfcambient", "ambientproperties"),
+                    in.offset_)) {
+                self.ambient = std::move(*made);
+            }
         }
+        fill_ambient(self);
+        result = self.ambient;
+        return true;
+    }
+    if (self.class_key == "usercontrol" && member == "eventsfrozen") {
+        // Until the form has been displayed, and while it unloads.
+        const ControlObject* host = control_of(self.extender);
+        const auto holder = host != nullptr ? host->form.lock() : nullptr;
+        const ControlObject* owner =
+            holder != nullptr ? control_of(*holder) : nullptr;
+        result =
+            Value{owner == nullptr || !owner->activated || !host->events_live};
         return true;
     }
     if (self.class_key == "usercontrol" && member == "propertychanged") {
@@ -8643,6 +9044,8 @@ bool Interpreter::parse_surface_statement(InstanceData& surface_instance,
                 surface->values["scalemode"] = Value{Int16{1}};
                 surface->values["scaleleft"] = Value{0.0F};
                 surface->values["scaletop"] = Value{0.0F};
+                return FormSupport::notify_ambient_of(*this, *surface,
+                                                      "ScaleUnits");
             }
             return true;
         }
@@ -8672,6 +9075,8 @@ bool Interpreter::parse_surface_statement(InstanceData& surface_instance,
             surface->values["scaletop"] = Value{static_cast<float>(y1)};
             surface->values["scalewidth"] = Value{static_cast<float>(x2 - x1)};
             surface->values["scaleheight"] = Value{static_cast<float>(y2 - y1)};
+            return FormSupport::notify_ambient_of(*this, *surface,
+                                                  "ScaleUnits");
         }
         return true;
     }
@@ -8859,6 +9264,9 @@ bool Interpreter::pump_forms() {
     }
     for (;;) {
         FormSupport::flush_repaints(*this);
+        if (!FormSupport::flush_shows(*this)) {
+            return false;
+        }
         if (const auto event = forms_->host->next_event(false)) {
             if (!FormSupport::dispatch(*this, *event)) {
                 return false;

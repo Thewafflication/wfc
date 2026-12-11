@@ -2,6 +2,7 @@
 // Internal to the WFC evaluator; not part of the public API.
 // Split out of src/evaluator.cpp; see src/interpreter/README.md.
 
+#include "forms.hpp"
 #include "interpreter.hpp"
 
 namespace wfc::detail {
@@ -793,6 +794,7 @@ bool Interpreter::class_satisfies(
 bool Interpreter::assign_object_reference(
     Value& target, const std::string& declared_class_name, Value source,
     const std::size_t offset) {
+    unwrap_user_control(source, declared_class_name);
     if (execute_ && !std::holds_alternative<Nothing>(source) &&
         !std::holds_alternative<ObjectInstance>(source)) {
         set_error("WFC0106", "Set requires an object reference", offset);
@@ -1215,6 +1217,7 @@ bool Interpreter::assign_field_reference(InstanceData& owner,
         }
     };
     unsubscribe();
+    unwrap_user_control(source, declared_class_name);
     const std::shared_ptr<InstanceData> new_data =
         std::holds_alternative<ObjectInstance>(source)
             ? std::get<ObjectInstance>(source).data

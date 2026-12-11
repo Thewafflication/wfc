@@ -372,6 +372,8 @@ int prepare_native(const int argument_count, const char* const arguments[],
                 std::string name;
                 words >> keyword >> kind >> name;
                 if (lower(keyword) == "begin" && !name.empty()) {
+                    form.is_user_control =
+                        form.is_user_control || lower(kind) == "vb.usercontrol";
                     form.controls.push_back(lower(name));
                 }
                 at = end + 1U;

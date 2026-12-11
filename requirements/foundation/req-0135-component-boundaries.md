@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** MP-0001 architecture objective
 
@@ -48,5 +48,6 @@ and tracing flag through its callers. Lint runs
 `scripts/check_frontend_boundaries.py` against the lexer, parser, lowerer,
 IR, and shared semantic headers. It checks known source dependencies and
 direct platform-use patterns, not arbitrary effects in compiled objects.
-`TC-MP0010-frontend-boundary` exercises the injected inputs. The portable
-checks passed; verification in the Windows CTest gate is pending.
+`TC-MP0010-frontend-boundary` exercises the injected inputs. It passed in the
+Windows jobs of GitHub Actions
+[run 48698475577](https://github.com/Thewafflication/wfc/actions/runs/48698475577).

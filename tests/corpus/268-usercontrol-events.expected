@@ -1,0 +1,42 @@
+initialize
+read True
+resize True
+initialize
+read True
+resize True
+Form_Load
+go True
+  One_Changed go
+  One_Ask text False 5
+asked True 6
+show False
+  One_Changed show
+show False
+  Arr_Changed 0 show
+# load 1
+initialize
+read True
+resize True
+show False
+  Arr_Changed 1 show
+go False
+  Arr_Changed 1 go
+  Arr_Ask 1 text False 5
+asked False 1
+# unload 1
+hide False
+  Arr_Changed 1 hide
+terminate
+# withevents
+go False
+  One_Changed go
+  Mine_Changed go
+  One_Ask text False 5
+asked True 6
+resize False
+  One_Changed resize
+# unload
+hide True
+terminate
+hide True
+terminate

@@ -428,21 +428,24 @@ Next i
 End Property
 )VB";
 
+// The container values (`m...`) are filled by FormSupport::fill_ambient.
 inline constexpr std::string_view kAmbientSource =
-    R"VB(Public Property Get BackColor() As Long
-BackColor = -2147483633
+    R"VB(Private mBackColor As Long
+Private mForeColor As Long
+Private mDisplayName As String
+Private mScaleUnits As String
+Private mFont As Object
+Public Property Get BackColor() As Long
+BackColor = mBackColor
 End Property
 Public Property Get ForeColor() As Long
-ForeColor = -2147483630
+ForeColor = mForeColor
 End Property
 Public Property Get DisplayName() As String
-DisplayName = ""
+DisplayName = mDisplayName
 End Property
 Public Property Get Font() As Object
-Dim f As New StdFont
-f.Name = "MS Sans Serif"
-f.Size = 8.25
-Set Font = f
+Set Font = mFont
 End Property
 Public Property Get LocaleID() As Long
 LocaleID = 1033
@@ -469,7 +472,7 @@ Public Property Get TextAlign() As Integer
 TextAlign = 0
 End Property
 Public Property Get ScaleUnits() As String
-ScaleUnits = "Twip"
+ScaleUnits = mScaleUnits
 End Property
 Public Property Get DisplayAsDefault() As Boolean
 DisplayAsDefault = False

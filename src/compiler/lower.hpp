@@ -26,6 +26,9 @@ struct LowerOptions final {
     std::map<std::string, std::set<std::string>> form_controls;
     // Lookup for built-in form member names, supplied by the host.
     bool (*has_form_member)(std::string_view){};
+    // The same for UserControl modules, and their names in lower case.
+    bool (*has_user_control_member)(std::string_view){};
+    std::set<std::string> user_controls;
     bool trace_calls{};  // emit runtime trace instructions
     bool has_forms{};    // the program ends by running the forms
     // Lines (1-based, inclusive) of the modules with `Option Compare Text`.

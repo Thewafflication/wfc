@@ -744,6 +744,11 @@ CompileResult compile_project(const std::string_view raw_source,
         static const ui::ControlClass* form = ui::find_control_class("Form");
         return form && ui::find_member(*form, name, '*');
     };
+    lower_options.has_user_control_member = [](const std::string_view name) {
+        static const ui::ControlClass* control =
+            ui::find_control_class("UserControl");
+        return control && ui::find_member(*control, name, '*');
+    };
     {
         char* trace = nullptr;
         std::size_t size = 0;
@@ -765,6 +770,9 @@ CompileResult compile_project(const std::string_view raw_source,
     lower_options.explicit_lines = info.explicit_lines;
     for (const auto& item : all) {
         if (item.is_form) {
+            if (item.is_user_control) {
+                lower_options.user_controls.insert(lower_case(item.name));
+            }
             lower_options.form_controls[lower_case(item.name)] =
                 std::set<std::string>(item.controls.begin(),
                                       item.controls.end());

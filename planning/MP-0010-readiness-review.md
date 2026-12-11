@@ -37,17 +37,23 @@ existing fix branch and exercises both rejected bounds without a spurious
 `Change` event. The standalone Windows x64 gate passed. The Release ARM64
 test must pass against the updated WFC gitlink before closing this blocker.
 
+**Closed 2026-12-10.** The Release ARM64 job of
+[run 48698475577](https://github.com/Thewafflication/wfc/actions/runs/48698475577)
+(WFC `855c58a`) passed 793 of 793 tests, the Gauge32 test among them. The
+strict-warning fixture, the compiler boundary test and the evidence checker
+passed in the Windows jobs of the same run.
+
 ## Work packages still open
 
 | Package | What remains |
 | --- | --- |
 | WP-6 | Close OLE drag and drop, control persistence, UserControl and extender events, and the listed Common Controls regressions with Windows/reference tests. |
 | WP-7 | Implement and verify the windowless accessibility properties, then retain the manual screen-reader result. |
-| WP-8 | Land the dependency-pin check and validate the strict-warning fixture, evidence checker and compiler boundary test on Windows. Run the new VB6 IDE provenance capture on Windows and compare a fresh result; close historical and compiled-probe provenance gaps and add ADODB requirements. Decide the Winelib warning-policy variance or bring it into policy. |
+| WP-8 | Run the new VB6 IDE provenance capture on Windows and compare a fresh result; close historical and compiled-probe provenance gaps and add ADODB requirements. Decide the Winelib warning-policy variance or bring it into policy. |
 | WP-9 | Verify COM client input, library edge cases, and a clean Windows install and uninstall. |
 | WP-10 | Fix or explicitly disposition the probe differences. WP-3 probe notes are evidence, not a blanket approval for the remaining differences. |
 | WP-11 | Complete the compatibility, deployment, and migration documentation; record maintainer approval of the 1.0 profile and variances. |
-| WP-12 | Resolve the ARM64 failure, run the full matrix and required local suites, retain releasable evidence, reproduce the candidate twice with equal hashes, then nominate the exact commit. |
+| WP-12 | Run the full matrix and required local suites, retain releasable evidence, reproduce the candidate twice with equal hashes, then nominate the exact commit. |
 
 ## Verification of the unlanded WFC patch
 

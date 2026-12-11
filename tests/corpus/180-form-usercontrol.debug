@@ -1,6 +1,5 @@
 form initialize
 uc initialize
-changed hello
 uc read helloTrue 1033 MS Sans Serif
 uc resize 3000  900 
 hello 120  3000  42 

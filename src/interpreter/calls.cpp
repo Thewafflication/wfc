@@ -48,6 +48,10 @@ bool Interpreter::dispatch_event_to_sinks(
     if (source.external_sink) {
         source.external_sink(event_name, arguments);
     }
+    if (!raise_user_control_event(*this, source, event_name, arguments,
+                                  offset)) {
+        return false;
+    }
     const auto sinks = source.event_sinks;  // handlers may resubscribe
     for (const auto& [weak_sink, field_name] : sinks) {
         const auto sink = weak_sink.lock();

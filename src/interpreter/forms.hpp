@@ -71,7 +71,20 @@ struct FormRuntime {
     // The active child of the MDI form: the MDI form stays active while its
     // children activate among themselves (REQ-0110).
     std::weak_ptr<InstanceData> active_child;
+    // Hosts of UserControls that became visible: Show is raised when the
+    // program next returns to the event loop (REQ-0294).
+    std::vector<std::weak_ptr<InstanceData>> pending_shows;
 };
+
+// A hosted UserControl given to a variable of its own class is the control
+// itself, not the extender that holds it.
+void unwrap_user_control(Value& value, const std::string& class_name);
+
+// An event a UserControl raises goes to the form that holds it (forms.cpp);
+// any other object is left alone. False: a handler failed.
+[[nodiscard]] bool raise_user_control_event(
+    Interpreter& in, InstanceData& uc, const std::string& event,
+    const std::vector<CallArgument>& arguments, std::size_t offset);
 
 }  // namespace wfc::detail
 

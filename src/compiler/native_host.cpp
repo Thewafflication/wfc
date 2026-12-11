@@ -2748,10 +2748,14 @@ void udt_from_engine(const RtString* descriptor, char* record,
 void raise_event(RtObject* source, const RtString* name,
                  const std::int32_t count, const char* block) {
     const auto found = g_event_sinks.find(source);
-    if (found == g_event_sinks.end()) {
+    const auto link = g_form_of.find(source);
+    const auto form = link != g_form_of.end() ? link->second.lock() : nullptr;
+    if (found == g_event_sinks.end() && form == nullptr) {
         return;
     }
-    const auto sinks = found->second;  // handlers may change the list
+    const auto sinks = found != g_event_sinks.end()
+                           ? found->second  // handlers may change the list
+                           : std::vector<EventSink>{};
     auto arguments = block_values(count, block);
     // By-reference arguments (Cancel) are handed back through the block.
     const auto hand_back = [&]() {
@@ -2764,6 +2768,16 @@ void raise_event(RtObject* source, const RtString* name,
             std::memcpy(slots + 8 * i, &now, sizeof(now));
         }
     };
+    if (form != nullptr) {
+        wfc::detail::NativeError problem;
+        if (!engine().raise_user_control_event(
+                *form, lower_text(std::string(view_of(name))), arguments,
+                problem)) {
+            raise_error(static_cast<std::int32_t>(problem.number));
+            g_error.description = problem.description;
+            return;
+        }
+    }
     for (const auto& item : sinks) {
         std::vector<wfc::detail::CallArgument> call;
         for (auto& argument : arguments) {

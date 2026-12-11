@@ -78,7 +78,7 @@ WERM port, and have no `Proposed` requirement of their own.
 | Floating-point `Declare` arguments on x64/ARM64 | `REQ-0307` known limits; carry-over | done in WP-5 (`TC-MP0010-declare-floats`) | - | - |
 | Accessibility (names and roles for screen readers) | profile "forms and controls"; roadmap suites | windowed controls inherit Win32 MSAA; windowless controls (Label, Image, Shape, Line) have none; no test | B (audit and windowless names) or variance | M |
 | Per-monitor DPI | MP-0004 deferral | system DPI only | C (variance: system DPI) or B | M |
-| `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Accepted), `REQ-0064` | not raised | B | S |
+| `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Accepted), `REQ-0064` | `InitProperties`, `WriteProperties` and `AmbientChanged` done in WP-6 (corpus 266); the focus, access key and `AsyncRead` events are open | B | S |
 | A WFC `UserControl` or OCX library control in a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294`, `COMPATIBILITY.md` of `wfc-mscomctl` | in-project only; `DllGetClassObject` refuses MSComctl controls | C | L |
 | `ObjectEvent` of `VBControlExtender` | `REQ-0068`, `REQ-0293` | absent | B | XS |
 | `GetObject` with a moniker (`"winmgmts:"`) | WERM port #10 | done in WP-5: monikers bound already; the errors now match VB6 (`TC-MP0002-corpus-265-getobject-moniker`) | - | - |
@@ -296,10 +296,10 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `REQ-0131` | Common intrinsic-control data binding | A* | generic binding for class sources (corpus 171); DAO/Jet excluded; `control-probe-5` | listed in `control-probe-5` | - |
 | `REQ-0132` | Controlled WSP and WCRT dependencies | B | `check_dependency_pins.py` compares the approved WSP and WCRT commits with the staged root gitlinks in lint | Implemented (WP-8); positive and negative Git index tests | - |
 | `REQ-0133` | Reproducible native build matrix | A | `CMakePresets.json` x86/x64/ARM64; GitHub Actions builds every preset from a clean checkout | - | - |
-| `REQ-0134` | Strict compile policy | B | Negative fixture registered in Windows CTest; portable GCC check passed | Windows CTest verification; Winelib warning-policy disposition | XS |
-| `REQ-0135` | Component and dependency boundaries | B | Semantic boundary guard and injected year, form lookup, and trace flag | Verify the integration in Windows CTest | S |
+| `REQ-0134` | Strict compile policy | B | Negative fixture registered in Windows CTest; GCC and Windows CI checks passed | Winelib warning-policy disposition | XS |
+| `REQ-0135` | Component and dependency boundaries | B | Semantic boundary guard and injected year, form lookup, and trace flag | Implemented (WP-8); verified in Windows CTest | - |
 | `REQ-0136` | Minimal source-to-result vertical slice | A | `wfc --eval`; the two named CTest tests | - | - |
-| `REQ-0137` | Repeatable test and evidence dispatch | B | Debug evidence validator and portable fixture tests added | Observe validator on Windows CI and retain release-candidate evidence | S |
+| `REQ-0137` | Repeatable test and evidence dispatch | B | Debug evidence validator, its fixture tests, and its first Windows CI runs | Retain release-candidate evidence | S |
 | `REQ-0138` | WCRT-linked target proof | C | WCRT is linked only by the opt-in Windows 2000 runtime (`wfcw2k.exe`) | no WCRT consumer for x64/ARM64; goes with the Windows 2000 deferment | S |
 | `REQ-0139` | VB6 reference-probe harness | B | probe generators `scripts/New-*Probe.ps1`; 13 reference sets in `evidence/reference/`; `TC-MP0002-*-probe-*` compare WFC with them | IDE capture and validation available locally; real Windows comparison, prior-set provenance and compiled-probe capture pending | XS |
 | `REQ-0140` | Core expression execution subset | A | precedence parser and typed evaluator; unit and CLI tests | - | - |

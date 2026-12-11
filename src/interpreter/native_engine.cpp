@@ -10,6 +10,7 @@
 #include <set>
 #include <unordered_set>
 
+#include "forms.hpp"
 #include "interpreter.hpp"
 
 namespace wfc::detail {
@@ -1131,6 +1132,21 @@ std::optional<Value> NativeEngine::default_value(const Value& value,
         return std::nullopt;
     }
     return resolved;
+}
+
+bool NativeEngine::raise_user_control_event(InstanceData& uc,
+                                            const std::string& name,
+                                            std::vector<Value>& arguments,
+                                            NativeError& error) {
+    std::vector<CallArgument> list;
+    for (auto& argument : arguments) {
+        list.push_back(CallArgument{argument, &argument, false, {}});
+    }
+    if (detail::raise_user_control_event(*interpreter_, uc, name, list, 0U)) {
+        return true;
+    }
+    NativeSupport::fetch_error(*interpreter_, error);
+    return false;
 }
 
 void NativeEngine::attach_events(const Value& source, EventHandler handler) {

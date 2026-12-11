@@ -1,0 +1,173 @@
+Initialize
+Inner ReadProperties 11 True
+Inner Resize
+Initialize
+One ReadProperties 42 True
+One Resize
+Initialize
+Hid ReadProperties 3 True
+Hid Resize
+Initialize
+Arr(0) ReadProperties 5 True
+Arr(0) Resize
+Form_Load 42 3 5
+Form_Resize
+Inner Show
+One Show
+Arr(0) Show
+Form_Activate
+# width
+One Resize
+# same width
+# move
+One Resize
+# left
+# load element
+Arr(0) WriteProperties
+Initialize
+Arr(1) ReadProperties 6 True
+Arr(1) Resize
+6 [] False
+# show element
+Arr(1) Show
+# unload element
+Arr(1) Hide
+err398 Terminate
+# add
+Initialize
+Dyn InitProperties True Dyn
+Dyn Resize
+7 False 2400 1200
+# show added
+Dyn Show
+# remove
+Dyn Hide
+err398 Terminate
+# add in box
+Initialize
+Deep InitProperties True Deep
+Deep Resize
+Box
+# remove
+err398 Terminate
+# BackColor
+Inner AmbientChanged BackColor FF
+One AmbientChanged BackColor FF
+Hid AmbientChanged BackColor FF
+Arr(0) AmbientChanged BackColor FF
+# BackColor same
+FF 8.25
+# ForeColor
+Inner AmbientChanged ForeColor FF0000
+One AmbientChanged ForeColor FF0000
+Hid AmbientChanged ForeColor FF0000
+Arr(0) AmbientChanged ForeColor FF0000
+# Font.Size
+Inner AmbientChanged Font MS Sans Serif 12 False
+One AmbientChanged Font MS Sans Serif 12 False
+Hid AmbientChanged Font MS Sans Serif 12 False
+Arr(0) AmbientChanged Font MS Sans Serif 12 False
+# FontBold
+Inner AmbientChanged Font MS Sans Serif 12 True
+One AmbientChanged Font MS Sans Serif 12 True
+Hid AmbientChanged Font MS Sans Serif 12 True
+Arr(0) AmbientChanged Font MS Sans Serif 12 True
+FF 12
+# Set Font
+Inner AmbientChanged Font Arial 12 False
+One AmbientChanged Font Arial 12 False
+Hid AmbientChanged Font Arial 12 False
+Arr(0) AmbientChanged Font Arial 12 False
+# ScaleMode
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits Pixel
+Hid AmbientChanged ScaleUnits Pixel
+Arr(0) AmbientChanged ScaleUnits Pixel
+# ScaleMode
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits Inch
+Hid AmbientChanged ScaleUnits Inch
+Arr(0) AmbientChanged ScaleUnits Inch
+# ScaleMode
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits Point
+Hid AmbientChanged ScaleUnits Point
+Arr(0) AmbientChanged ScaleUnits Point
+# ScaleMode
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits Character
+Hid AmbientChanged ScaleUnits Character
+Arr(0) AmbientChanged ScaleUnits Character
+# ScaleMode
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits Millimeter
+Hid AmbientChanged ScaleUnits Millimeter
+Arr(0) AmbientChanged ScaleUnits Millimeter
+# ScaleMode
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits Centimeter
+Hid AmbientChanged ScaleUnits Centimeter
+Arr(0) AmbientChanged ScaleUnits Centimeter
+# Scale
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits User
+Hid AmbientChanged ScaleUnits User
+Arr(0) AmbientChanged ScaleUnits User
+# ScaleMode
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits Twip
+Hid AmbientChanged ScaleUnits Twip
+Arr(0) AmbientChanged ScaleUnits Twip
+# ScaleMode same
+# ScaleWidth
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits User
+Hid AmbientChanged ScaleUnits User
+Arr(0) AmbientChanged ScaleUnits User
+# ScaleWidth again
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits User
+Hid AmbientChanged ScaleUnits User
+Arr(0) AmbientChanged ScaleUnits User
+# ScaleLeft
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits User
+Hid AmbientChanged ScaleUnits User
+Arr(0) AmbientChanged ScaleUnits User
+# ScaleMode
+Inner AmbientChanged ScaleUnits Twip
+One AmbientChanged ScaleUnits Twip
+Hid AmbientChanged ScaleUnits Twip
+Arr(0) AmbientChanged ScaleUnits Twip
+# Box scale
+# Set Font same
+Inner AmbientChanged Font Arial 12 False
+One AmbientChanged Font Arial 12 False
+Hid AmbientChanged Font Arial 12 False
+Arr(0) AmbientChanged Font Arial 12 False
+# Font.Size same
+# RightToLeft
+# Box colour
+# invisible
+One Hide
+# invisible again
+# visible
+events
+One Show
+# box invisible
+# box visible
+# form hide
+# form show
+# hide and show
+One Hide
+One Show
+# show, then hide
+# unload
+Form_Unload
+Inner Hide
+err398 Terminate
+One Hide
+err398 Terminate
+err398 Terminate
+Arr(0) Hide
+err398 Terminate

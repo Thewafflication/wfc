@@ -1,0 +1,7 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+UserControl=268-usercontrol-events.ctl
+Form=268-usercontrol-events.frm
+Module=LogMod; 268-usercontrol-events.bas
+Startup="Form1"
+Name="Project1"

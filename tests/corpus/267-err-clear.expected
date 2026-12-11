@@ -1,0 +1,20 @@
+in 91
+after On Error Resume Next 0
+back 0
+after On Error GoTo label 0
+back 0
+after On Error GoTo 0 0
+back 0
+plain 91
+back 91
+back 91
+function 91
+back 91
+inner 91
+back 91
+handler 91
+back 0
+resumed 0
+back 0
+here 0
+zero 0

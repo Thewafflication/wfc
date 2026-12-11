@@ -1473,6 +1473,7 @@ private:
         end_label_ = builder.new_label();
         builder.set_error_label(end_label_);
         error_label_ = end_label_;
+        leave_label_ = end_label_;
         entry_index_ = builder.position();
         if (options_.trace_calls) {
             program_.strings.push_back(
@@ -1499,7 +1500,7 @@ private:
         declare_locals_of(procedure.body);
         lower_block(procedure.body);
         if (uses_errors_) {
-            builder.jump(end_label_);
+            emit_leave_handler();
             emit_error_dispatch();
         }
         for (const auto& [name, id] : labels_) {
@@ -1750,10 +1751,13 @@ private:
         saved_handler_slot_ = builder.new_temp();
         stmt_id_slot_ = builder.new_temp();
         error_stmt_slot_ = builder.new_temp();
-        for (const auto& slot : {handler_slot_, saved_handler_slot_,
-                                 stmt_id_slot_, error_stmt_slot_}) {
+        in_handler_slot_ = builder.new_temp();
+        for (const auto& slot :
+             {handler_slot_, saved_handler_slot_, stmt_id_slot_,
+              error_stmt_slot_, in_handler_slot_}) {
             builder.emit(Opcode::move, slot, ir::immediate(0));
         }
+        leave_label_ = builder.new_label();
         dispatch_label_ = builder.new_label();
         resume_next_label_ = builder.new_label();
         resume_retry_label_ = builder.new_label();
@@ -1777,6 +1781,24 @@ private:
                               Condition::equal);
             builder_->branch(Opcode::branch_nonzero, same, labels[k]);
         }
+        builder_->jump(end_label_);
+    }
+
+    // `On Error` and `Resume` clear Err, as leaving a procedure from its
+    // handler does (measured from VB6: corpus 267).
+    void clear_err() {
+        builder_->runtime(Service::error_clear, {});
+        builder_->emit(Opcode::move, in_handler_slot_, ir::immediate(0));
+    }
+
+    // The way out of the procedure with no error pending.
+    void emit_leave_handler() {
+        builder_->place(leave_label_);
+        const auto outside = builder_->new_temp();
+        builder_->compare(outside, in_handler_slot_, ir::immediate(0),
+                          Condition::equal);
+        builder_->branch(Opcode::branch_nonzero, outside, end_label_);
+        builder_->runtime(Service::error_clear, {});
         builder_->jump(end_label_);
     }
 
@@ -1805,6 +1827,7 @@ private:
         const auto which = builder_->new_temp();
         builder_->emit(Opcode::move, which, handler_slot_);
         builder_->emit(Opcode::move, handler_slot_, ir::immediate(0));
+        builder_->emit(Opcode::move, in_handler_slot_, ir::immediate(1));
         for (std::size_t i = 0; i < handler_labels_.size(); ++i) {
             const auto matches = builder_->new_temp();
             builder_->compare(matches, which,
@@ -1821,6 +1844,7 @@ private:
     }
 
     void lower_on_error(const Stmt& statement) {
+        clear_err();
         std::int64_t handler = 0;
         if (statement.text == "resume next") {
             handler = 1;
@@ -1845,6 +1869,7 @@ private:
 
     void lower_resume(const Stmt& statement) {
         // Resume switches the handler on again.
+        clear_err();
         builder_->emit(Opcode::move, handler_slot_, saved_handler_slot_);
         if (statement.text.empty()) {
             builder_->jump(resume_retry_label_);
@@ -4283,7 +4308,7 @@ private:
 
     void lower_exit(const Stmt& statement) {
         if (statement.text == "property") {
-            builder_->jump(end_label_);
+            builder_->jump(leave_label_);
             return;
         }
         if (statement.text == "sub" || statement.text == "function") {
@@ -4292,7 +4317,7 @@ private:
                          statement.text,
                      statement.at);
             }
-            builder_->jump(end_label_);
+            builder_->jump(leave_label_);
             return;
         }
         if (statement.text == "end") {
@@ -5718,8 +5743,9 @@ private:
             found->second.contains(name)) {
             return true;
         }
-        if (name == "ambient") {
-            return true;  // a UserControl's environment
+        if (options_.user_controls.contains(info.name)) {
+            return options_.has_user_control_member &&
+                   options_.has_user_control_member(name);
         }
         return options_.has_form_member && options_.has_form_member(name);
     }
@@ -8120,6 +8146,7 @@ private:
     Operand saved_handler_slot_;
     Operand stmt_id_slot_;
     Operand error_stmt_slot_;
+    Operand in_handler_slot_{};  // 1 while a GoTo handler runs
     int dispatch_label_{};
     int resume_next_label_{};
     int resume_retry_label_{};
@@ -8129,6 +8156,7 @@ private:
     std::vector<int> handler_labels_;
     FunctionBuilder* builder_{};
     int end_label_{};
+    int leave_label_{};  // end_label_, or the way there out of a handler
 };
 
 }  // namespace

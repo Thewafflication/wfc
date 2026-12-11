@@ -1,0 +1,5 @@
+Type=Exe
+Module=LogMod; 267-err-clear.bas
+Module=MainMod; 267-err-clear-main.bas
+Startup="Sub Main"
+Name="Project1"

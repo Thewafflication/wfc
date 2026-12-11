@@ -25,6 +25,7 @@ struct ClassSource final {
     std::string source;
     bool is_form{};  // the code of a form (its design lives in the engine)
     std::vector<std::string> controls;  // lower-case names of its controls
+    bool is_user_control{};             // a form that is a UserControl
 };
 
 // What a project says about itself that the built-in classes use.
