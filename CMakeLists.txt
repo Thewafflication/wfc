@@ -518,7 +518,11 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   foreach(
     wfc_case
     IN
-    ITEMS 266-usercontrol-lifecycle 267-err-clear 268-usercontrol-events
+    ITEMS
+      266-usercontrol-lifecycle
+      267-err-clear
+      268-usercontrol-events
+      269-usercontrol-focus
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

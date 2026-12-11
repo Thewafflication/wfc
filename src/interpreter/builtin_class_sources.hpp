@@ -433,6 +433,7 @@ inline constexpr std::string_view kAmbientSource =
     R"VB(Private mBackColor As Long
 Private mForeColor As Long
 Private mDisplayName As String
+Private mDisplayAsDefault As Boolean
 Private mScaleUnits As String
 Private mFont As Object
 Public Property Get BackColor() As Long
@@ -475,7 +476,7 @@ Public Property Get ScaleUnits() As String
 ScaleUnits = mScaleUnits
 End Property
 Public Property Get DisplayAsDefault() As Boolean
-DisplayAsDefault = False
+DisplayAsDefault = mDisplayAsDefault
 End Property
 Public Property Get RightToLeft() As Boolean
 RightToLeft = False

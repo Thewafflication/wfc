@@ -78,7 +78,7 @@ WERM port, and have no `Proposed` requirement of their own.
 | Floating-point `Declare` arguments on x64/ARM64 | `REQ-0307` known limits; carry-over | done in WP-5 (`TC-MP0010-declare-floats`) | - | - |
 | Accessibility (names and roles for screen readers) | profile "forms and controls"; roadmap suites | windowed controls inherit Win32 MSAA; windowless controls (Label, Image, Shape, Line) have none; no test | B (audit and windowless names) or variance | M |
 | Per-monitor DPI | MP-0004 deferral | system DPI only | C (variance: system DPI) or B | M |
-| `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Accepted), `REQ-0064` | `InitProperties`, `WriteProperties` and `AmbientChanged` done in WP-6 (corpus 266); the focus, access key and `AsyncRead` events are open | B | S |
+| `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Accepted), `REQ-0064` | `InitProperties`, `WriteProperties` and `AmbientChanged` done in WP-6 (corpus 266), the focus and access key events too (corpus 269); `AsyncRead` is open | B | S |
 | A WFC `UserControl` or OCX library control in a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294`, `COMPATIBILITY.md` of `wfc-mscomctl` | in-project only; `DllGetClassObject` refuses MSComctl controls | C | L |
 | `ObjectEvent` of `VBControlExtender` | `REQ-0068`, `REQ-0293` | absent | B | XS |
 | `GetObject` with a moniker (`"winmgmts:"`) | WERM port #10 | done in WP-5: monikers bound already; the errors now match VB6 (`TC-MP0002-corpus-265-getobject-moniker`) | - | - |

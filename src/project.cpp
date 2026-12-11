@@ -158,6 +158,60 @@ namespace {
 }
 
 // Blanks VERSION / BEGIN..END / Attribute lines; returns the VB_Name if any.
+// In the code of a UserControl, `UserControl` is the control itself:
+// `UserControl.Width` becomes `Me.Width`, padded so that columns stay. Text,
+// comments, types (`As UserControl`) and members are left alone.
+void name_user_control_me(std::string& code) {
+    constexpr std::string_view kWord = "usercontrol";
+    const auto lower = [&](const std::size_t at) {
+        return static_cast<char>(
+            std::tolower(static_cast<unsigned char>(code[at])));
+    };
+    const auto part_of_name = [&](const std::size_t at) {
+        return at < code.size() &&
+               (std::isalnum(static_cast<unsigned char>(code[at])) != 0 ||
+                code[at] == '_');
+    };
+    const auto word_at = [&](const std::size_t at,
+                             const std::string_view word) {
+        if (at + word.size() > code.size() || part_of_name(at + word.size()) ||
+            (at > 0U && part_of_name(at - 1U))) {
+            return false;
+        }
+        for (std::size_t i = 0; i < word.size(); ++i) {
+            if (lower(at + i) != word[i]) {
+                return false;
+            }
+        }
+        return true;
+    };
+    bool quoted = false;
+    bool comment = false;
+    bool after_as = false;  // the next word is a type
+    for (std::size_t i = 0; i < code.size(); ++i) {
+        const char c = code[i];
+        if (c == '\n') {
+            quoted = false;
+            comment = false;
+        } else if (comment) {
+            continue;
+        } else if (c == '"') {
+            quoted = !quoted;
+        } else if (!quoted && (c == '\'' || word_at(i, "rem"))) {
+            comment = true;
+        } else if (!quoted && part_of_name(i) &&
+                   (i == 0U || !part_of_name(i - 1U))) {
+            if (word_at(i, kWord) && !after_as &&
+                (i == 0U || (code[i - 1U] != '.' && code[i - 1U] != '!'))) {
+                code.replace(i, kWord.size(), "         Me");
+                i += kWord.size() - 1U;
+            }
+            after_as =
+                word_at(i, "as") || word_at(i, "new") || word_at(i, "is");
+        }
+    }
+}
+
 [[nodiscard]] std::string strip_file_header(std::string& text,
                                             const bool keep_vb_name = false) {
     std::string name;
@@ -550,6 +604,9 @@ LoadedProject load_project(const std::vector<std::filesystem::path>& paths) {
             project.largest_form_height, size_of("ClientHeight", "Height"));
         std::string code = parsed.code;
         static_cast<void>(strip_file_header(code));
+        if (parsed.root.type == "VB.UserControl") {
+            name_user_control_me(code);
+        }
         project.class_names.push_back(parsed.name);
         project.class_sources.push_back(std::move(code));
         for (const auto& library : parsed.objects) {

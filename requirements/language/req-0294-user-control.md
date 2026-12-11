@@ -45,23 +45,43 @@
   locale 1033. `AmbientChanged(PropertyName)` reaches every UserControl of the
   form, in creation order, when the form's `BackColor`, `ForeColor`, `Font` or
   scale changes.
+- **Focus** (corpus 269). A UserControl gives the focus to the first of its own
+  controls, or takes it itself (`UserControl_GotFocus`) when it has none. The
+  order is `Validate` of the control and then of the UserControl that is left
+  (only when the user moves the focus), `EnterFocus` of the new UserControl,
+  `LostFocus` of the old control, `ExitFocus` of the old UserControl and
+  `LostFocus` of its extender, `GotFocus` of the new extender, then `GotFocus`
+  inside. Tab goes through the controls of a UserControl and on to the next
+  control of the form. `CanGetFocus` False takes a control out of the tab
+  order. `ActiveControl` of a form is the extender; of a UserControl, the
+  control inside.
+- **Access keys.** Alt and a letter of `AccessKeys` moves the focus to the
+  control after `AccessKeyPress`; a control that takes no focus gives it to the
+  next one. With `DefaultCancel`, `Default` and `Cancel` of the extender make
+  Enter and Esc raise `AccessKeyPress` 13 and 27, and
+  `Ambient.DisplayAsDefault` says whether the control is the default button
+  now, with `AmbientChanged`.
+- **`UserControl`** in the code of a control names the control itself
+  (`UserControl.Width`).
 - **`PropertyChanged`** is accepted and does nothing.
 - **Form and MDI form `Initialize`.** `Form_Initialize` and `MDIForm_Initialize`
   run when the form instance is created (before `Load`).
 
 ## Known limits
 
-`Paint`, `EnterFocus`, `ExitFocus`, `AccessKeys`, `AsyncRead`,
+`Paint`, `AsyncRead`,
 `PropertyBag.WriteProperty` with a control as the value, windowless and `Public` constituent controls, design-time property
 pages and exposure of a UserControl as an ActiveX control to other containers
 are not implemented. Custom property values come from plain lines in the form
 file, not from an `.frx` blob. VB6 raises `Resize` before `ReadProperties` when
 `Initialize` touched `Ambient` or `Extender` and the form file has `_ExtentX`,
 reports a size of 0 in `ReadProperties`, and sometimes raises a last `Resize`
-with a size of 0 while a control is destroyed; WFC does none of these.
+with a size of 0, or a `LostFocus`, while a control is destroyed; WFC does none
+of these. VB6 delivers the events of `SetFocus` after the procedure that called
+it; WFC raises them at once, for every control.
 
 ## Verification
 
 `TC-MP0002-corpus-180-form-usercontrol`, `TC-MP0005-gui-usercontrol`, and
-corpus 266 and 268 (the traces VB6 gives for the same projects), interpreted
+corpus 266, 268 and 269 (the traces VB6 gives for the same projects), interpreted
 and compiled.

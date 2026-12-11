@@ -1,0 +1,277 @@
+Form1 Activate
+Text1 got
+# Pl.SetFocus
+  Pl EnterFocus
+Text1 lost
+Pl host got
+  Pl GotFocus
+# Ev
+active Pl
+# Tw.SetFocus
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+  Pl LostFocus
+  Pl ExitFocus
+Pl host lost
+Tw host got
+  Tw A got
+# Ev
+active Tw TextA
+# Tw.GoB
+  Tw A lost
+  Tw B got
+# Text1.SetFocus
+  Tw AmbientChanged DisplayAsDefault False
+  Tw B lost
+  Tw ExitFocus
+Tw host lost
+Text1 got
+# Ev
+act none
+# Tw.SetFocus
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+Text1 lost
+Tw host got
+  Tw A got
+# Text1.SetFocus
+  Tw AmbientChanged DisplayAsDefault False
+  Tw A lost
+  Tw ExitFocus
+Tw host lost
+Text1 got
+# Tw.GoB
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+Text1 lost
+Tw host got
+  Tw B got
+# Pl.SetFocus
+  Tw AmbientChanged DisplayAsDefault False
+  Pl EnterFocus
+  Tw B lost
+  Tw ExitFocus
+Tw host lost
+Pl host got
+  Pl GotFocus
+# Text1.SetFocus
+  Pl LostFocus
+  Pl ExitFocus
+Pl host lost
+Text1 got
+# Form2.Show
+Text1 lost
+Form1 Deactivate
+Form2 Activate
+Text2 got
+# Unload Form2
+Form1 Activate
+Text1 got
+# Tw.SetFocus
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+Text1 lost
+Tw host got
+  Tw A got
+# Form2.Show
+  Tw A lost
+  Tw ExitFocus
+Tw host lost
+Form1 Deactivate
+Form2 Activate
+Text2 got
+# Unload Form2
+  Tw EnterFocus
+Form1 Activate
+Tw host got
+  Tw A got
+# Text1.SetFocus
+  Tw AmbientChanged DisplayAsDefault False
+  Tw A lost
+  Tw ExitFocus
+Tw host lost
+Text1 got
+# key {TAB}
+Text1 validate
+  Pl EnterFocus
+Text1 lost
+Pl host got
+  Pl GotFocus
+# key {TAB}
+Pl host validate
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+  Pl LostFocus
+  Pl ExitFocus
+Pl host lost
+Tw host got
+  Tw A got
+# key {TAB}
+  Tw A validate
+  Tw A lost
+  Tw B got
+# key {TAB}
+Tw host validate
+  Tw AmbientChanged DisplayAsDefault False
+  Tw B lost
+  Tw ExitFocus
+Tw host lost
+Command1 got
+# key +{TAB}
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+Command1 lost
+Tw host got
+  Tw A got
+# key +{TAB}
+  Tw A validate
+Tw host validate
+  Tw AmbientChanged DisplayAsDefault False
+  Pl EnterFocus
+  Tw A lost
+  Tw ExitFocus
+Tw host lost
+Pl host got
+  Pl GotFocus
+# key +{TAB}
+Pl host validate
+  Pl LostFocus
+  Pl ExitFocus
+Pl host lost
+Text1 got
+# key +{TAB}
+Text1 validate
+Text1 lost
+Command1 got
+# key %k
+  Pl AccessKeyPress 107
+  Pl EnterFocus
+Command1 lost
+Pl host got
+  Pl GotFocus
+# key %t
+Pl host validate
+  Tw AmbientChanged DisplayAsDefault True
+  Tw AccessKeyPress 116
+  Tw EnterFocus
+  Pl LostFocus
+  Pl ExitFocus
+Pl host lost
+Tw host got
+  Tw A got
+# key %t
+  Tw A validate
+  Tw AccessKeyPress 116
+# key %l
+  Tw A validate
+Tw host validate
+  Tw AmbientChanged DisplayAsDefault False
+  Tw A lost
+  Tw ExitFocus
+Tw host lost
+Text1 got
+# key %k
+Text1 validate
+  Pl AccessKeyPress 107
+  Pl EnterFocus
+Text1 lost
+Pl host got
+  Pl GotFocus
+# key %l
+Pl host validate
+  Pl LostFocus
+  Pl ExitFocus
+Pl host lost
+Text1 got
+# Text1.SetFocus
+  Tw AmbientChanged DisplayAsDefault True
+# key {ENTER}
+  Tw AccessKeyPress 13
+# Pl.SetFocus
+  Pl EnterFocus
+Text1 lost
+Pl host got
+  Pl GotFocus
+# key {ENTER}
+  Tw AccessKeyPress 13
+# Tw.Cancel = True
+# key {ESC}
+  Tw AccessKeyPress 27
+# Tw.SetFocus
+  Tw EnterFocus
+  Pl LostFocus
+  Pl ExitFocus
+Pl host lost
+Tw host got
+  Tw A got
+# key {ENTER}
+  Tw AccessKeyPress 13
+# key {ESC}
+  Tw AccessKeyPress 27
+# Command1.SetFocus
+  Tw AmbientChanged DisplayAsDefault False
+  Tw A lost
+  Tw ExitFocus
+Tw host lost
+Command1 got
+# key {ENTER}
+Command1 click
+# Tw.Default = False
+# Tw.SetFocus
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+Command1 lost
+Tw host got
+  Tw A got
+# key {ENTER}
+  Tw AccessKeyPress 13
+# Text1.SetFocus
+  Tw AmbientChanged DisplayAsDefault False
+  Tw A lost
+  Tw ExitFocus
+Tw host lost
+Text1 got
+# key +{TAB}
+Text1 validate
+Text1 lost
+Command1 got
+# key +{TAB}
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+Command1 lost
+Tw host got
+  Tw A got
+# key +{TAB}
+  Tw A validate
+Tw host validate
+  Tw AmbientChanged DisplayAsDefault False
+  Pl EnterFocus
+  Tw A lost
+  Tw ExitFocus
+Tw host lost
+Pl host got
+  Pl GotFocus
+# Text1.SetFocus
+  Pl LostFocus
+  Pl ExitFocus
+Pl host lost
+Text1 got
+# Pl.TabStop = False
+# key {TAB}
+Text1 validate
+  Tw AmbientChanged DisplayAsDefault True
+  Tw EnterFocus
+Text1 lost
+Tw host got
+  Tw A got
+# key {TAB}
+  Tw A validate
+  Tw A lost
+  Tw B got
+# Text1.SetFocus
+  Tw AmbientChanged DisplayAsDefault False
+  Tw B lost
+  Tw ExitFocus
+Tw host lost
+Text1 got
+# end

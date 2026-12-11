@@ -382,6 +382,10 @@ const ui::MemberRow kExtenderMembers[] = {
     {"Name", 'g', "String", 13, ""},
     {"Parent", 'g', "Object", 14, ""},
     {"Container", 'g', "Object", 15, ""},
+    {"Default", 'g', "Boolean", 21, ""},
+    {"Default", 'l', "Boolean", 21, ""},
+    {"Cancel", 'g', "Boolean", 22, ""},
+    {"Cancel", 'l', "Boolean", 22, ""},
     {"Object", 'g', "Object", 16, ""},
     {"SetFocus", 'm', "Void", 17, ""},
     {"ZOrder", 'm', "Void", 18, "Position:Variant:o"},
@@ -499,6 +503,7 @@ public:
     Value ambient{Nothing{}};   // a UserControl's Ambient object, once used
     bool control_shown{false};  // a host: its UserControl has had Show
     bool events_live{false};    // ... and its events reach the form
+    bool default_shown{false};  // ... and its Ambient.DisplayAsDefault
     ui::WindowId embedded{ui::kNoWindow};  // the window of an OLE object
     // A Printer object (REQ-0321): the device it prints on, and whether
     // drawing on it failed since the document started.
@@ -785,6 +790,9 @@ struct FormSupport {
         if (member == "_default") {
             return true;
         }
+        if (member == "default" || member == "cancel") {
+            return !acts_as_button(self);  // else the container's
+        }
         return ui::find_member(*self.cls, member, 'g') == nullptr &&
                ui::find_member(*self.cls, member, 'l') == nullptr &&
                ui::find_member(*self.cls, member, 's') == nullptr &&
@@ -1013,18 +1021,24 @@ struct FormSupport {
                                              const std::string& property) {
         for (const auto& entry : user_control_hosts(form)) {
             const ControlObject* host = control_of(*entry);
-            const auto uc = host != nullptr ? hosted_instance(*host) : nullptr;
-            if (uc == nullptr) {
-                continue;  // an earlier handler removed it
-            }
-            fill_ambient(*control_of(*uc));
-            std::vector<Value> arguments{Value{property}};
-            if (!raise(in, *uc, "", -1, "ambientchanged", arguments,
-                       in.offset_)) {
+            if (host != nullptr && !notify_host(in, *host, property)) {
                 return false;
             }
         }
         return true;
+    }
+
+    // The same for one UserControl.
+    [[nodiscard]] static bool notify_host(Interpreter& in,
+                                          const ControlObject& host,
+                                          const std::string& property) {
+        const auto uc = hosted_instance(host);
+        if (uc == nullptr) {
+            return true;  // an earlier handler removed it
+        }
+        fill_ambient(*control_of(*uc));
+        std::vector<Value> arguments{Value{property}};
+        return raise(in, *uc, "", -1, "ambientchanged", arguments, in.offset_);
     }
 
     // The same for a container value of `surface`, when that is a displayed
@@ -1988,7 +2002,7 @@ struct FormSupport {
         InstanceData& form) {
         std::vector<ControlObject*> sequence;
         for_each_control(form, [&](ControlObject& object) {
-            if (object.focusable() && flag_of(object, "tabstop") &&
+            if (can_focus(object) && flag_of(object, "tabstop") &&
                 flag_of(object, "enabled") && flag_of(object, "visible")) {
                 sequence.push_back(&object);
             }
@@ -2007,11 +2021,114 @@ struct FormSupport {
         return sequence;
     }
 
-    // Moves focus to the next (or previous) tab stop after `from`.
+    // Whether a control takes the focus: not a UserControl with CanGetFocus
+    // False.
+    [[nodiscard]] static bool can_focus(const ControlObject& object) {
+        const auto uc = hosted_instance(object);
+        const ControlObject* control =
+            uc != nullptr ? control_of(*uc) : nullptr;
+        return object.focusable() &&
+               (control == nullptr || flag_or(*control, "cangetfocus", true));
+    }
+
+    [[nodiscard]] static bool flag_or(const ControlObject& object,
+                                      const std::string& key,
+                                      const bool missing) {
+        const auto found = object.values.find(key);
+        if (found == object.values.end()) {
+            return missing;
+        }
+        // The form file writes True as -1.
+        return is_number(found->second) ? as_double(found->second) != 0.0
+                                        : flag_of(object, key);
+    }
+
+    // The extender that holds a UserControl; null for a form.
+    [[nodiscard]] static ControlObject* host_of(const ControlObject& owner) {
+        return owner.class_key == "usercontrol" ? control_of(owner.extender)
+                                                : nullptr;
+    }
+
+    // Where the focus is: the extenders of the UserControls around the
+    // control, the outermost first, and the control itself (a UserControl
+    // without a focusable control of its own has the focus itself).
+    struct FocusPath {
+        std::vector<ControlObject*> hosts;
+        ControlObject* leaf{};
+
+        [[nodiscard]] ControlObject* at(const std::size_t level) const {
+            return level < hosts.size() ? hosts[level] : leaf;
+        }
+        // The outermost form.
+        [[nodiscard]] std::shared_ptr<InstanceData> root() const {
+            return at(0) != nullptr ? at(0)->form.lock() : nullptr;
+        }
+        // The control of `form` that has the focus, if any.
+        [[nodiscard]] ControlObject* on(const InstanceData& form) const {
+            for (std::size_t i = 0; i <= hosts.size(); ++i) {
+                if (at(i) != nullptr && !at(i)->is_form &&
+                    at(i)->form.lock().get() == &form) {
+                    return at(i);
+                }
+            }
+            return nullptr;
+        }
+    };
+
+    [[nodiscard]] static FocusPath path_to(ControlObject* leaf) {
+        FocusPath path;
+        path.leaf = leaf;
+        for (const ControlObject* item = leaf; item != nullptr;) {
+            const auto form = item->form.lock();
+            const ControlObject* owner =
+                form != nullptr ? control_of(*form) : nullptr;
+            ControlObject* host = owner != nullptr ? host_of(*owner) : nullptr;
+            if (host != nullptr) {
+                path.hosts.insert(path.hosts.begin(), host);
+            }
+            item = host;
+        }
+        return path;
+    }
+
+    // The path of the window that has the focus; no leaf: none of ours.
+    [[nodiscard]] static FocusPath focus_path(const FormRuntime& state) {
+        const auto found = state.bindings.find(state.host->focus());
+        const auto form =
+            found != state.bindings.end() ? found->second.form.lock() : nullptr;
+        return form == nullptr
+                   ? FocusPath{}
+                   : path_to(control_named(*form, found->second.control,
+                                           found->second.index));
+    }
+
+    // What gets the focus when a control does: a UserControl gives it to the
+    // first of its own controls.
+    [[nodiscard]] static ControlObject* focus_leaf(ControlObject* target) {
+        while (const auto uc = hosted_instance(*target)) {
+            const auto stops = tab_sequence(*uc);
+            if (stops.empty()) {
+                return control_of(*uc);
+            }
+            target = stops.front();
+        }
+        return target;
+    }
+
+    // Moves focus to the next (or previous) tab stop after `from`, out of a
+    // UserControl past its last (first) one.
     [[nodiscard]] static bool move_focus(Interpreter& in, InstanceData& form,
                                          const ControlObject* from,
                                          const bool forward) {
         auto sequence = tab_sequence(form);
+        const ControlObject* owner = control_of(form);
+        ControlObject* host = owner != nullptr ? host_of(*owner) : nullptr;
+        const auto outside = host != nullptr ? host->form.lock() : nullptr;
+        if (outside != nullptr &&
+            (sequence.empty() || from == nullptr ||
+             from == (forward ? sequence.back() : sequence.front()))) {
+            return move_focus(in, *outside, host, forward);
+        }
         if (sequence.empty()) {
             return true;
         }
@@ -2024,6 +2141,18 @@ struct FormSupport {
         std::size_t next = 0;
         if (at == sequence.size()) {
             next = forward ? 0 : sequence.size() - 1U;
+            if (forward && from != nullptr &&
+                from->values.contains("tabindex")) {
+                // A label, or a control that takes no focus: what follows it.
+                const double place = as_double(from->values.at("tabindex"));
+                for (std::size_t i = sequence.size(); i-- > 0U;) {
+                    const auto found = sequence[i]->values.find("tabindex");
+                    if (found != sequence[i]->values.end() &&
+                        as_double(found->second) > place) {
+                        next = i;
+                    }
+                }
+            }
         } else if (forward) {
             next = (at + 1U) % sequence.size();
         } else {
@@ -2033,18 +2162,50 @@ struct FormSupport {
                              sequence[next]->index, in.offset_);
     }
 
-    // The command button with the given flag (`default` or `cancel`).
+    // Whether a control is a UserControl with DefaultCancel: it acts as a
+    // command button for Enter and Esc.
+    [[nodiscard]] static bool acts_as_button(const ControlObject& object) {
+        const auto uc = hosted_instance(object);
+        const ControlObject* control =
+            uc != nullptr ? control_of(*uc) : nullptr;
+        return control != nullptr && flag_or(*control, "defaultcancel", false);
+    }
+
+    // The button with the given flag (`default` or `cancel`).
     [[nodiscard]] static ControlObject* special_button(InstanceData& form,
                                                        const char* flag) {
         ControlObject* found = nullptr;
         for_each_control(form, [&](ControlObject& object) {
-            if (object.class_key == "commandbutton" && flag_of(object, flag) &&
-                flag_of(object, "enabled") && flag_of(object, "visible") &&
-                found == nullptr) {
+            if ((object.class_key == "commandbutton" ||
+                 acts_as_button(object)) &&
+                flag_or(object, flag, false) &&
+                flag_or(object, "enabled", true) &&
+                flag_of(object, "visible") && found == nullptr) {
                 found = &object;
             }
         });
         return found;
+    }
+
+    // Enter or Esc for the button special_button found.
+    [[nodiscard]] static bool press_button(Interpreter& in,
+                                           ControlObject& button,
+                                           const long code) {
+        if (hosted_instance(button) != nullptr) {
+            return access_key(in, button, code);
+        }
+        click_later(in, button);
+        return true;
+    }
+
+    // AccessKeyPress of the UserControl a host holds.
+    [[nodiscard]] static bool access_key(Interpreter& in,
+                                         const ControlObject& host,
+                                         const long code) {
+        const auto uc = hosted_instance(host);
+        std::vector<Value> arguments{Value{static_cast<Int16>(code)}};
+        return uc == nullptr ||
+               raise(in, *uc, "", -1, "accesskeypress", arguments, in.offset_);
     }
 
     static void click_later(Interpreter& in, const ControlObject& object) {
@@ -2078,23 +2239,56 @@ struct FormSupport {
         return 0;
     }
 
-    // Alt+letter: activates the control whose caption has that accelerator.
-    [[nodiscard]] static bool accelerator(Interpreter& in, InstanceData& form,
-                                          const char letter) {
-        ControlObject* match = nullptr;
+    // The controls an accelerator letter stands for: by their captions, or by
+    // the AccessKeys of a UserControl; those inside UserControls as well.
+    static void accelerated(InstanceData& form, const char letter,
+                            std::vector<ControlObject*>& found) {
         for_each_control(form, [&](ControlObject& object) {
-            if (match == nullptr && accelerator_of(object) == letter &&
-                flag_of(object, "enabled") && flag_of(object, "visible")) {
-                match = &object;
+            if (!flag_or(object, "enabled", true) ||
+                !flag_of(object, "visible")) {
+                return;
+            }
+            const auto uc = hosted_instance(object);
+            if (accelerator_of(object) == letter ||
+                (uc != nullptr &&
+                 lower_text(text_value(*control_of(*uc), "accesskeys"))
+                         .find(letter) != std::string::npos)) {
+                found.push_back(&object);
+            } else if (uc != nullptr) {
+                accelerated(*uc, letter, found);
             }
         });
-        if (match == nullptr) {
+    }
+
+    // Alt+letter: activates the control with that accelerator, the next one
+    // when the focus is on one of them.
+    [[nodiscard]] static bool accelerator(Interpreter& in, InstanceData& form,
+                                          const char letter) {
+        const FocusPath now = focus_path(runtime(in));
+        const auto root = now.root();
+        std::vector<ControlObject*> found;
+        accelerated(root != nullptr ? *root : form, letter, found);
+        if (found.empty()) {
             return true;
         }
-        if (match->class_key == "label" || match->class_key == "frame") {
-            return move_focus(in, form, match, true);
+        ControlObject* match = found.front();
+        for (std::size_t i = 0; i + 1U < found.size(); ++i) {
+            if (found[i] == now.leaf ||
+                std::find(now.hosts.begin(), now.hosts.end(), found[i]) !=
+                    now.hosts.end()) {
+                match = found[i + 1U];
+            }
         }
-        if (!focus_control(in, form, match->name, match->index, in.offset_)) {
+        const auto holder = match->form.lock();
+        if (holder == nullptr) {
+            return true;
+        }
+        if (match->class_key == "label" || match->class_key == "frame" ||
+            !(can_focus(*match) || match->class_key == "menu")) {
+            return move_focus(in, *holder, match, true);
+        }
+        if (!focus_control(in, *holder, match->name, match->index, in.offset_,
+                           true, letter)) {
             return false;
         }
         if (match->class_key == "commandbutton" ||
@@ -2154,14 +2348,18 @@ struct FormSupport {
                                           ControlObject& source,
                                           const long code, const long shift) {
         // A menu item's shortcut chooses it.
+        const FocusPath path =
+            path_to(source.is_form ? control_of(form) : &source);
+        const auto root = path.root();
         ControlObject* shortcut = nullptr;
-        for_each_control(form, [&](ControlObject& object) {
-            if (shortcut == nullptr && object.class_key == "menu" &&
-                flag_of(object, "enabled") && flag_of(object, "visible") &&
-                is_shortcut(object, code, shift)) {
-                shortcut = &object;
-            }
-        });
+        for_each_control(
+            root != nullptr ? *root : form, [&](ControlObject& object) {
+                if (shortcut == nullptr && object.class_key == "menu" &&
+                    flag_of(object, "enabled") && flag_of(object, "visible") &&
+                    is_shortcut(object, code, shift)) {
+                    shortcut = &object;
+                }
+            });
         if (shortcut != nullptr) {
             click_later(in, *shortcut);
             return true;
@@ -2178,14 +2376,25 @@ struct FormSupport {
         if (code == 13) {
             if (source.class_key == "commandbutton") {
                 click_later(in, source);
-            } else if (const auto* fallback = special_button(form, "default")) {
-                click_later(in, *fallback);
+                return true;
             }
-            return true;
+            for (std::size_t i = path.hosts.size(); i-- > 0U;) {
+                if (acts_as_button(*path.hosts[i])) {
+                    return access_key(in, *path.hosts[i], code);
+                }
+            }
         }
-        if (code == 27) {
-            if (const auto* cancel = special_button(form, "cancel")) {
-                click_later(in, *cancel);
+        if (code == 13 || code == 27) {
+            // The button of the innermost form or UserControl that has one.
+            const char* flag = code == 13 ? "default" : "cancel";
+            for (std::size_t i = path.hosts.size() + 1U; i-- > 0U;) {
+                const auto holder =
+                    path.at(i) != nullptr ? path.at(i)->form.lock() : nullptr;
+                ControlObject* button =
+                    holder != nullptr ? special_button(*holder, flag) : nullptr;
+                if (button != nullptr) {
+                    return press_button(in, *button, code);
+                }
             }
             return true;
         }
@@ -4174,62 +4383,179 @@ struct FormSupport {
             runtime(in).host->capture(form.window, path.string()));
     }
 
-    // Sets keyboard focus, raising LostFocus and GotFocus.
-    // `validate`: the user moves the focus; SetFocus in code raises no
-    // Validate (evidence/reference/control-probe-5/events).
-    [[nodiscard]] static bool focus_control(Interpreter& in, InstanceData& form,
-                                            const std::string& control,
-                                            const long index,
-                                            const std::size_t offset,
-                                            const bool validate = true) {
-        auto& host = *runtime(in).host;
-        ControlObject* target = control_named(form, control, index);
-        if (target == nullptr || target->window == ui::kNoWindow ||
-            host.focus() == target->window ||
-            (!target->is_form && !target->focusable())) {
+    // Validate of one control; `cancelled`: it keeps the focus.
+    [[nodiscard]] static bool validate_control(Interpreter& in,
+                                               const ControlObject& object,
+                                               bool& cancelled,
+                                               const std::size_t offset) {
+        const auto form = object.form.lock();
+        if (form == nullptr || object.is_form ||
+            ui::find_event(*object.cls, "Validate") == nullptr) {
             return true;
         }
-        const auto previous = runtime(in).bindings.find(host.focus());
-        // Leaving a control validates it when the new control asks for it.
-        if (validate && previous != runtime(in).bindings.end() &&
-            flag_of(*target, "causesvalidation")) {
-            if (const auto old_form = previous->second.form.lock()) {
-                ControlObject* old =
-                    control_named(*old_form, previous->second.control,
-                                  previous->second.index);
-                if (old != nullptr && !old->is_form &&
-                    ui::find_event(*old->cls, "Validate") != nullptr) {
-                    std::vector<Value> cancel{Value{false}};
-                    if (!raise(in, *old_form, old->name, old->index, "validate",
-                               cancel, offset)) {
-                        return false;
-                    }
-                    const auto* flag = std::get_if<bool>(&cancel[0]);
-                    if ((flag != nullptr && *flag) ||
-                        (flag == nullptr &&
-                         whole_value(cancel[0]).value_or(0) != 0)) {
-                        return true;  // the control keeps the focus
-                    }
-                }
+        std::vector<Value> cancel{Value{false}};
+        if (!raise(in, *form, object.name, object.index, "validate", cancel,
+                   offset)) {
+            return false;
+        }
+        const auto* flag = std::get_if<bool>(&cancel[0]);
+        cancelled =
+            (flag != nullptr && *flag) ||
+            (flag == nullptr && whole_value(cancel[0]).value_or(0) != 0);
+        return true;
+    }
+
+    // GotFocus or LostFocus of the control that has the focus itself.
+    [[nodiscard]] static bool leaf_focus(Interpreter& in, ControlObject& leaf,
+                                         const char* event,
+                                         const std::size_t offset) {
+        if (!leaf.is_form) {
+            return raise_table_event(in, leaf, event, {}, offset);
+        }
+        const auto uc = leaf.form.lock();
+        std::vector<Value> none;
+        return leaf.class_key != "usercontrol" || uc == nullptr ||
+               raise(in, *uc, "", -1, lower_text(event), none, offset);
+    }
+
+    // The focus leaves the controls of a path from its `level` inwards: the
+    // control itself, then ExitFocus and LostFocus of each UserControl.
+    [[nodiscard]] static bool leave_focus(Interpreter& in,
+                                          const FocusPath& path,
+                                          const std::size_t level,
+                                          const std::size_t offset) {
+        if (path.leaf == nullptr) {
+            return true;
+        }
+        if (!leaf_focus(in, *path.leaf, "LostFocus", offset) ||
+            (!path.leaf->is_form && !bind_update(in, *path.leaf))) {
+            return false;
+        }
+        for (std::size_t i = path.hosts.size(); i-- > level;) {
+            if (!raise_hosted(in, *path.hosts[i], "exitfocus") ||
+                !raise_table_event(in, *path.hosts[i], "LostFocus", {},
+                                   offset)) {
+                return false;
             }
         }
-        host.set_focus(target->window);
-        if (previous != runtime(in).bindings.end()) {
-            if (const auto old_form = previous->second.form.lock()) {
-                ControlObject* old =
-                    control_named(*old_form, previous->second.control,
-                                  previous->second.index);
-                if (old != nullptr && !old->is_form &&
-                    (!raise_table_event(in, *old, "LostFocus", {}, offset) ||
-                     !bind_update(in, *old))) {
+        return true;
+    }
+
+    [[nodiscard]] static bool enter_focus(Interpreter& in,
+                                          const FocusPath& path,
+                                          const std::size_t level) {
+        for (std::size_t i = level; i < path.hosts.size(); ++i) {
+            if (!raise_hosted(in, *path.hosts[i], "enterfocus")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    [[nodiscard]] static bool got_focus(Interpreter& in, const FocusPath& path,
+                                        const std::size_t level,
+                                        const std::size_t offset) {
+        for (std::size_t i = level; i < path.hosts.size(); ++i) {
+            if (!raise_table_event(in, *path.hosts[i], "GotFocus", {},
+                                   offset)) {
+                return false;
+            }
+        }
+        return leaf_focus(in, *path.leaf, "GotFocus", offset);
+    }
+
+    // Ambient.DisplayAsDefault of the UserControls of a form that act as a
+    // button: True for the one with the focus, else for the Default one
+    // while no other button has the focus.
+    [[nodiscard]] static bool update_default(Interpreter& in,
+                                             InstanceData& form,
+                                             const FocusPath& path) {
+        const bool elsewhere =
+            path.leaf != nullptr && path.leaf->class_key == "commandbutton";
+        for (const auto& entry : user_control_hosts(form)) {
+            ControlObject* host = control_of(*entry);
+            if (host == nullptr || !acts_as_button(*host)) {
+                continue;
+            }
+            const bool inside = std::find(path.hosts.begin(), path.hosts.end(),
+                                          host) != path.hosts.end();
+            const bool other = std::any_of(path.hosts.begin(), path.hosts.end(),
+                                           [](const ControlObject* item) {
+                                               return acts_as_button(*item);
+                                           });
+            const bool shown = inside || (flag_or(*host, "default", false) &&
+                                          !elsewhere && !other);
+            if (shown != host->default_shown) {
+                host->default_shown = shown;
+                if (!notify_host(in, *host, "DisplayAsDefault")) {
                     return false;
                 }
             }
         }
-        if (!target->is_form) {
-            return raise_table_event(in, *target, "GotFocus", {}, offset);
-        }
         return true;
+    }
+
+    // Sets keyboard focus, raising LostFocus and GotFocus, for controls in
+    // UserControls with the events of those (measured from VB6: corpus 269).
+    // `validate`: the user moves the focus; SetFocus in code raises no
+    // Validate (evidence/reference/control-probe-5/events). `letter`: the
+    // access key that did it.
+    [[nodiscard]] static bool focus_control(Interpreter& in, InstanceData& form,
+                                            const std::string& control,
+                                            const long index,
+                                            const std::size_t offset,
+                                            const bool validate = true,
+                                            const char letter = 0) {
+        auto& host = *runtime(in).host;
+        ControlObject* target = control_named(form, control, index);
+        if (target == nullptr || target->window == ui::kNoWindow ||
+            (!target->is_form && !can_focus(*target))) {
+            return true;
+        }
+        const FocusPath was = focus_path(runtime(in));
+        // A UserControl that holds the focus keeps it where it is.
+        const bool stays = host.focus() == target->window ||
+                           std::find(was.hosts.begin(), was.hosts.end(),
+                                     target) != was.hosts.end();
+        if (stays && letter == 0) {
+            return true;
+        }
+        const FocusPath now = stays ? was : path_to(focus_leaf(target));
+        if (now.leaf == nullptr || now.leaf->window == ui::kNoWindow) {
+            return true;
+        }
+        std::size_t level = 0;
+        while (level < was.hosts.size() && level < now.hosts.size() &&
+               was.hosts[level] == now.hosts[level]) {
+            ++level;
+        }
+        const auto root = now.root();
+        // Leaving a control validates it when the new control asks for it.
+        if (validate && was.leaf != nullptr &&
+            flag_or(*now.at(level), "causesvalidation", true)) {
+            for (std::size_t i = was.hosts.size() + 1U; i-- > level;) {
+                bool cancelled = false;
+                if (!validate_control(in, *was.at(i), cancelled, offset)) {
+                    return false;
+                }
+                if (cancelled) {
+                    return true;  // the control keeps the focus
+                }
+            }
+        }
+        if (!stays && root != nullptr && !update_default(in, *root, now)) {
+            return false;
+        }
+        if (letter != 0 && !access_key(in, *target, letter)) {
+            return false;
+        }
+        if (stays) {
+            return true;
+        }
+        host.set_focus(now.leaf->window);
+        return enter_focus(in, now, level) &&
+               leave_focus(in, was, level, offset) &&
+               got_focus(in, now, level, offset);
     }
 
     [[nodiscard]] static bool show(Interpreter& in, InstanceData& form,
@@ -4278,16 +4604,8 @@ struct FormSupport {
 
     // The control of `form` that has the focus, if any.
     [[nodiscard]] static ControlObject* focused_on(Interpreter& in,
-                                                   InstanceData& form) {
-        auto& state = runtime(in);
-        const auto found = state.bindings.find(state.host->focus());
-        if (found == state.bindings.end() ||
-            found->second.form.lock().get() != &form) {
-            return nullptr;
-        }
-        ControlObject* control =
-            control_named(form, found->second.control, found->second.index);
-        return control != nullptr && !control->is_form ? control : nullptr;
+                                                   const InstanceData& form) {
+        return focus_path(runtime(in)).on(form);
     }
 
     // The active form loses the activation: LostFocus of the control that
@@ -4303,8 +4621,7 @@ struct FormSupport {
         if (ControlObject* had = focused_on(in, form)) {
             object->focus_name = had->name;
             object->focus_index = had->index;
-            if (!raise_table_event(in, *had, "LostFocus", {}, offset) ||
-                !bind_update(in, *had)) {
+            if (!leave_focus(in, focus_path(runtime(in)), 0, offset)) {
                 return false;
             }
         } else if (tab_sequence(form).empty() &&
@@ -4380,8 +4697,16 @@ struct FormSupport {
             target = stops.empty() ? nullptr : stops.front();
         }
         auto& host = *runtime(in).host;
+        FocusPath path;
         if (target != nullptr && target->window != ui::kNoWindow) {
-            host.set_focus(target->window);
+            path = path_to(focus_leaf(target));
+            if (!update_default(in, form, path)) {
+                return false;
+            }
+            host.set_focus(path.leaf->window);
+            if (!enter_focus(in, path, 0)) {
+                return false;
+            }
         } else {
             target = nullptr;
         }
@@ -4389,8 +4714,8 @@ struct FormSupport {
             return false;
         }
         if (target != nullptr) {
-            return host.focus() != target->window ||
-                   raise_table_event(in, *target, "GotFocus", {}, offset);
+            return host.focus() != path.leaf->window ||
+                   got_focus(in, path, 0, offset);
         }
         return !stops.empty() ||
                raise(in, form, "", -1, "gotfocus", none, offset);
@@ -4718,24 +5043,13 @@ struct FormSupport {
         if (member == "validatecontrols" && form != nullptr) {
             // Validates the control that has the focus; a cancelled
             // validation raises 380.
-            auto& state = runtime(in);
-            const auto binding = state.bindings.find(state.host->focus());
-            if (binding != state.bindings.end() &&
-                binding->second.form.lock() == form) {
-                ControlObject* focused = control_named(
-                    *form, binding->second.control, binding->second.index);
-                if (focused != nullptr && !focused->is_form &&
-                    ui::find_event(*focused->cls, "Validate") != nullptr) {
-                    std::vector<Value> cancel{Value{false}};
-                    if (!raise(in, *form, focused->name, focused->index,
-                               "validate", cancel, in.offset_)) {
-                        failure = reported();
-                    } else if ((std::get_if<bool>(&cancel[0]) != nullptr &&
-                                std::get<bool>(cancel[0])) ||
-                               whole_value(cancel[0]).value_or(0) != 0) {
-                        failure = NativeFailure{380, "Invalid property value"};
-                    }
-                }
+            ControlObject* focused = focused_on(in, *form);
+            bool cancelled = false;
+            if (focused != nullptr &&
+                !validate_control(in, *focused, cancelled, in.offset_)) {
+                failure = reported();
+            } else if (cancelled) {
+                failure = NativeFailure{380, "Invalid property value"};
             }
             return true;
         }
@@ -5178,6 +5492,15 @@ struct FormSupport {
         const bool live = self.window != ui::kNoWindow;
         if (self.comctl != nullptr) {
             comctl_push(in, self);
+        }
+        if (member == "default" && live && self.is_user_control_host()) {
+            const FocusPath path = focus_path(runtime(in));
+            const auto form = self.form.lock();
+            if (form != nullptr && path.root() == form &&
+                !update_default(in, *form, path)) {
+                failure = reported();
+                return true;
+            }
         }
         if (self.is_form && live && !(now == old_value)) {
             const std::string ambient = member == "backcolor"   ? "BackColor"
@@ -6835,6 +7158,7 @@ void FormSupport::fill_ambient(const ControlObject& control) {
     };
     fields["mbackcolor"] = color("backcolor", -2147483633);
     fields["mforecolor"] = color("forecolor", -2147483630);
+    fields["mdisplayasdefault"] = Value{host->default_shown};
     fields["mdisplayname"] =
         Value{host->index < 0 ? host->display_name
                               : host->display_name + "(" +
@@ -8536,15 +8860,8 @@ bool FormSupport::form_member(Interpreter& in, ControlObject& self,
     }
     if (self.is_form && member == "activecontrol") {
         result = Value{Nothing{}};
-        const auto& state = runtime(in);
-        const auto binding = state.bindings.find(state.host->focus());
-        if (binding != state.bindings.end() &&
-            binding->second.form.lock() == form &&
-            !binding->second.control.empty()) {
-            if (const ControlObject* focused = control_named(
-                    *form, binding->second.control, binding->second.index)) {
-                result = control_value(*form, *focused);
-            }
+        if (const ControlObject* focused = focused_on(in, *form)) {
+            result = control_value(*form, *focused);
         }
         return true;
     }
@@ -8655,13 +8972,10 @@ Value Interpreter::form_active(const int what) {
     const auto& state = *forms_;
     std::shared_ptr<InstanceData> form;
     const ControlObject* control = nullptr;
-    const auto binding = state.bindings.find(state.host->focus());
-    if (binding != state.bindings.end()) {
-        form = binding->second.form.lock();
-        if (form != nullptr && !binding->second.control.empty()) {
-            control = FormSupport::control_named(*form, binding->second.control,
-                                                 binding->second.index);
-        }
+    const auto path = FormSupport::focus_path(state);
+    if (path.leaf != nullptr) {
+        form = path.root();
+        control = path.at(0)->is_form ? nullptr : path.at(0);
     }
     if (form == nullptr) {
         for (auto it = state.loaded.rbegin(); it != state.loaded.rend(); ++it) {
@@ -8812,12 +9126,9 @@ namespace {
 // The host window a dialog belongs to: the focused form, else the first.
 ui::WindowId dialog_owner(Interpreter& in, FormRuntime& state) {
     static_cast<void>(in);
-    const auto binding = state.bindings.find(state.host->focus());
-    if (binding != state.bindings.end()) {
-        if (const auto form = binding->second.form.lock()) {
-            if (const ControlObject* object = control_of(*form)) {
-                return object->window;
-            }
+    if (const auto form = FormSupport::focus_path(state).root()) {
+        if (const ControlObject* object = control_of(*form)) {
+            return object->window;
         }
     }
     for (const auto& weak : state.loaded) {

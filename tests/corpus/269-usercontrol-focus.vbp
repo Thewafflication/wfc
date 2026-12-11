@@ -1,0 +1,11 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+UserControl=269-usercontrol-focus-plain.ctl
+UserControl=269-usercontrol-focus-lab.ctl
+UserControl=269-usercontrol-focus-two.ctl
+Form=269-usercontrol-focus.frm
+Form=269-usercontrol-focus-2.frm
+Module=LogMod; 269-usercontrol-focus.bas
+WfcUiScript=269-usercontrol-focus.ui
+Startup="Form1"
+Name="Project1"
