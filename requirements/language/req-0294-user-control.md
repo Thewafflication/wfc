@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Accepted (first increment; ActiveX exposure of a UserControl is a later MP-0005 increment)
+**Status:** Implemented
 
 ## Statement
 

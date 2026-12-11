@@ -1,0 +1,21 @@
+new: 2700 2370 r1 c1 0
+2 columns: 5430 2370 r1 c2 0
+2 rows: 5430 4515 r2 c2 0
+3 columns: 8160 4515 r2 c3 0
+width: 2000 4515 r2 c3 0
+7 columns: 2000 4515 r2 c3 35777
+0 rows: 2000 4515 r2 c3 35776
+13 rows: 2000 4515 r2 c3 35776
+12 rows: 2700 25965 r12 c1 0
+no today: 5430 2370 r1 c2 0
+weeks: 6180 2370 r1 c2 0
+border: 6240 2370 r1 c2 0
+76 37022
+error False
+77 37023
+error False
+error True
+1500 750 1 0 1 0 32767 1 1 0
+arrows 1 0
+arrows 1 380
+appearance 2 0

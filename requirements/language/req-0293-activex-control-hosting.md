@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Accepted (first increment of MP-0005 control hosting)
+**Status:** Implemented
 
 ## Statement
 

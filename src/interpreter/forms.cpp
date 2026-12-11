@@ -278,10 +278,10 @@ namespace {
     }
     if (class_name == "form" || class_name == "mdiform") {
         if (property == "width") {
-            return Value{4800.0F};
+            return Value{4920.0F};
         }
         if (property == "height") {
-            return Value{3600.0F};
+            return Value{3780.0F};
         }
         if (property == "clientwidth") {
             return Value{4680.0F};
@@ -514,6 +514,14 @@ public:
     bool loaded{false};
     bool shown{false};
     bool unloading{false};
+    // A form: the size to go back to from a maximized or minimized state
+    // (a host without windows), whether its aligned controls are being laid
+    // out, and the client area its MDI children have (twips).
+    std::optional<std::pair<double, double>> normal_size;
+    bool aligning{false};
+    bool shown_minimized{false};  // its first Show did not activate it
+    double mdi_width{0.0};
+    double mdi_height{0.0};
     bool activated{false};
     // Control arrays: the element objects by index.
     std::map<long, Value> elements;
@@ -3307,6 +3315,19 @@ struct FormSupport {
                    ? 30.0
                    : 60.0;
     }
+    // Forms and MDI forms have a frame around their client area; a user
+    // control, property page or document has none.
+    [[nodiscard]] static bool has_frame(const ControlObject& object) {
+        return object.is_form &&
+               (object.class_key == "form" || object.class_key == "mdiform");
+    }
+    [[nodiscard]] static double form_client(const ControlObject& object,
+                                            const std::string& client,
+                                            const std::string& whole) {
+        return has_frame(object) || !object.values.contains(whole)
+                   ? number_of(object, client)
+                   : number_of(object, whole);
+    }
     [[nodiscard]] static double client_width(const ControlObject& object) {
         if (object.printer != nullptr) {
             return std::max(object.printer->page_width(), 1.0);
@@ -3315,8 +3336,7 @@ struct FormSupport {
             return std::max(number_of(object, "width") - border_inset(object),
                             1.0);
         }
-        return std::max(number_of(object, "clientwidth"),
-                        number_of(object, "width"));
+        return std::max(form_client(object, "clientwidth", "width"), 1.0);
     }
     [[nodiscard]] static double client_height(const ControlObject& object) {
         if (object.printer != nullptr) {
@@ -3326,8 +3346,7 @@ struct FormSupport {
             return std::max(number_of(object, "height") - border_inset(object),
                             1.0);
         }
-        return std::max(number_of(object, "clientheight"),
-                        number_of(object, "height"));
+        return std::max(form_client(object, "clientheight", "height"), 1.0);
     }
 
     // Twips in one unit of a ScaleMode (x and y differ for characters).
@@ -3572,6 +3591,12 @@ struct FormSupport {
         return touch(in, surface, failure);
     }
 
+    // Whether a form has no client area left (it is minimized).
+    [[nodiscard]] static bool is_flat(const ControlObject& form,
+                                      const std::string& side) {
+        return has_frame(form) && number_of(form, side) <= 0.0;
+    }
+
     // Computed surface properties (ScaleLeft, ...); false for other members.
     [[nodiscard]] static bool surface_get(const ControlObject& self,
                                           const std::string& member,
@@ -3582,9 +3607,15 @@ struct FormSupport {
         } else if (member == "scaletop") {
             result = Value{static_cast<float>(scale.top)};
         } else if (member == "scalewidth") {
-            result = Value{static_cast<float>(scale.width)};
+            result = Value{static_cast<float>(
+                self.class_key == "mdiform"    ? self.mdi_width
+                : is_flat(self, "clientwidth") ? 0.0
+                                               : scale.width)};
         } else if (member == "scaleheight") {
-            result = Value{static_cast<float>(scale.height)};
+            result = Value{static_cast<float>(
+                self.class_key == "mdiform"     ? self.mdi_height
+                : is_flat(self, "clientheight") ? 0.0
+                                                : scale.height)};
         } else {
             return false;
         }
@@ -4247,10 +4278,10 @@ struct FormSupport {
                    (flag_of(object, "updown") ? "1" : "0");
         }
         if (object.class_key == "flatscrollbar") {
-            // One class for both directions: the window is the scroll bar of
-            // the Orientation at creation (cc2OrientationVertical is 0).
-            return number_of(object, "orientation") == 1.0 ? "HScrollBar"
-                                                           : "VScrollBar";
+            // One class for both directions (cc2OrientationVertical is 0); the
+            // text host keeps the direction of the creation.
+            return number_of(object, "orientation") == 1.0 ? "FlatHScrollBar"
+                                                           : "FlatVScrollBar";
         }
         return object.cls->name;
     }
@@ -4303,7 +4334,14 @@ struct FormSupport {
                 created = attach_activex(in, *object) && created;
             }
         }
+        if (has_frame(form_object)) {
+            init_form_size(in, form_object);
+        }
         mirror_all(in, form_object);
+        if (has_frame(form_object)) {
+            adopt_place(in, form_object);
+            created = align_controls(in, form, nullptr, 0, true) && created;
+        }
         return created;
     }
 
@@ -4349,6 +4387,12 @@ struct FormSupport {
                 static_cast<long>(number_of(object, "value")),
                 static_cast<long>(number_of(object, "smallchange")),
                 static_cast<long>(number_of(object, "largechange")));
+            if (object.class_key == "flatscrollbar") {
+                host.set_flat_bar(
+                    object.window, number_of(object, "orientation") == 1.0,
+                    static_cast<long>(number_of(object, "appearance")),
+                    static_cast<long>(number_of(object, "arrows")));
+            }
         }
     }
 
@@ -4445,7 +4489,395 @@ struct FormSupport {
         frame.max_button = flag("maxbutton");
         frame.moveable = flag("moveable");
         frame.show_in_taskbar = flag("showintaskbar");
+        const auto owner = form.form.lock();
+        if (owner != nullptr && !is_mdi_child(form)) {
+            for_each_control(*owner, [&](const ControlObject& control) {
+                frame.menu =
+                    frame.menu ||
+                    (control.class_key == "menu" && control.container.empty() &&
+                     (!control.values.contains("visible") ||
+                      flag_of(control, "visible")));
+            });
+        }
+        const bool caption =
+            frame.control_box || !text_value(form, "caption").empty();
+        if (frame.menu && frame.border_style == 0) {
+            frame.border_style = 1;  // a menu bar needs a title bar
+        }
+        frame.caption = frame.border_style != 0 && caption;
         return frame;
+    }
+
+    // ----- The size of a form and its aligned controls (REQ-0110) ---------
+
+    // The twips a form's frame (with its caption and menu bar) adds to its
+    // client area, and the least size Windows lets it have, at 96 dots per
+    // inch as a VB6-compiled probe measured them; a host with windows
+    // reports its own.
+    struct FrameSize {
+        double width{0.0};
+        double height{0.0};
+        double least_width{0.0};
+        double least_height{0.0};
+    };
+    [[nodiscard]] static FrameSize frame_size(Interpreter& in,
+                                              const ControlObject& object) {
+        if (const auto place = runtime(in).host->form_place(object.window)) {
+            return {place->frame_width, place->frame_height, 0.0, 0.0};
+        }
+        const ui::FormFrame frame = form_frame(object);
+        if (frame.border_style == 0) {
+            return {};
+        }
+        const bool sizable = frame.border_style == 2 || frame.border_style == 5;
+        const double edge = sizable                                    ? 240.0
+                            : frame.caption || frame.border_style == 3 ? 90.0
+                                                                       : 30.0;
+        FrameSize size;
+        size.width = edge;
+        size.height =
+            edge + (frame.caption ? 345.0 : 0.0) + (frame.menu ? 300.0 : 0.0);
+        if (frame.caption) {
+            size.least_width = edge + (frame.border_style == 3   ? 810.0
+                                       : frame.border_style >= 4 ? 390.0
+                                                                 : 1800.0);
+            size.least_height = 585.0;
+        } else if (sizable) {
+            size.least_width = edge;
+            size.least_height = edge;
+        }
+        return size;
+    }
+
+    // A new client size; a user-defined scale keeps its units, so it spans
+    // more or fewer of them.
+    static void set_client(ControlObject& form, const double width,
+                           const double height) {
+        const auto put = [&form](const char* client, const char* scale,
+                                 const double now) {
+            const double before = number_of(form, client);
+            if (form.values.contains(client) && before == now) {
+                return;
+            }
+            if (form.values.contains(scale) &&
+                form.values.contains("scalemode") &&
+                number_of(form, "scalemode") == 0.0 && before > 0.0 &&
+                now > 0.0) {
+                form.values[scale] = Value{
+                    static_cast<float>(number_of(form, scale) * now / before)};
+            }
+            form.values[client] = Value{static_cast<float>(now)};
+        };
+        put("clientwidth", "scalewidth", width);
+        put("clientheight", "scaleheight", height);
+    }
+
+    // The client size inside the form's Width and Height (whole pixels).
+    static void fit_client(Interpreter& in, ControlObject& object) {
+        const FrameSize frame = frame_size(in, object);
+        const auto inside = [&object](const char* key, const double edge,
+                                      const double least) {
+            if (number_of(object, key) < least) {
+                object.values[key] = Value{static_cast<float>(least)};
+            }
+            return std::max(
+                std::floor(number_of(object, key) / 15.0 + 0.5) * 15.0 - edge,
+                0.0);
+        };
+        const double width = inside("width", frame.width, frame.least_width);
+        const double height =
+            inside("height", frame.height, frame.least_height);
+        set_client(object, width, height);
+    }
+
+    // The size of a form whose windows are made: the form file gives the
+    // client area.
+    static void init_form_size(Interpreter& in, ControlObject& object) {
+        const FrameSize frame = frame_size(in, object);
+        const auto fill = [&object](const char* whole, const char* client,
+                                    const double edge) {
+            if (object.values.contains(client) ||
+                !object.values.contains(whole)) {
+                const double inside = number_of(object, client);
+                object.values[client] = Value{static_cast<float>(inside)};
+                object.values[whole] = Value{static_cast<float>(inside + edge)};
+            } else {
+                object.values[client] = Value{static_cast<float>(
+                    std::max(number_of(object, whole) - edge, 0.0))};
+            }
+        };
+        fill("width", "clientwidth", frame.width);
+        fill("height", "clientheight", frame.height);
+        object.normal_size.reset();
+    }
+
+    // Takes over where the host has the form's window, as far as that
+    // differs by a pixel or more from what the program set.
+    static void adopt_position(Interpreter& in, ControlObject& form) {
+        const auto place = runtime(in).host->form_place(form.window);
+        if (!place.has_value()) {
+            return;
+        }
+        const auto take = [&form](const char* key, const double now) {
+            if (std::fabs(number_of(form, key) - now) >= 15.0) {
+                form.values[key] = Value{static_cast<float>(now)};
+            }
+        };
+        take("left", place->window.left);
+        take("top", place->window.top);
+    }
+    static void adopt_place(Interpreter& in, ControlObject& form) {
+        const auto place = runtime(in).host->form_place(form.window);
+        if (!place.has_value()) {
+            return;
+        }
+        const auto take = [&form](const char* key, const double now) {
+            if (std::fabs(number_of(form, key) - now) >= 8.0) {
+                form.values[key] = Value{static_cast<float>(now)};
+            }
+        };
+        take("width", place->window.width);
+        take("height", place->window.height);
+        set_client(form, place->client_width, place->client_height);
+        if (form.shown) {
+            adopt_position(in, form);
+            form.values["windowstate"] =
+                Value{static_cast<Int16>(place->state)};
+        }
+    }
+
+    // The size a shown form has in its WindowState.
+    static void apply_window_state(Interpreter& in, ControlObject& form) {
+        if (runtime(in).headless == nullptr) {
+            adopt_place(in, form);
+            return;
+        }
+        // No windows: the sizes of a 1920 by 1080 screen.
+        const long state = static_cast<long>(number_of(form, "windowstate"));
+        if (state == 0 && !form.normal_size.has_value()) {
+            return;
+        }
+        if (!form.normal_size.has_value()) {
+            form.normal_size = {number_of(form, "width"),
+                                number_of(form, "height")};
+        }
+        const auto pixels = [](const double twips) {
+            return static_cast<float>(std::floor(twips / 15.0 + 0.5) * 15.0);
+        };
+        if (state == 0) {
+            form.values["width"] = Value{pixels(form.normal_size->first)};
+            form.values["height"] = Value{pixels(form.normal_size->second)};
+            form.normal_size.reset();
+        } else {
+            form.values["width"] = Value{state == 2 ? 29040.0F : 2400.0F};
+            form.values["height"] = Value{state == 2 ? 16440.0F : 420.0F};
+        }
+        if (state == 1) {
+            set_client(form, 0.0, 0.0);
+        } else {
+            fit_client(in, form);
+        }
+    }
+
+    // The program set the form's position or size: the window follows, and
+    // a new client size raises Resize.
+    [[nodiscard]] static bool size_form(Interpreter& in, ControlObject& form,
+                                        const std::size_t offset) {
+        const auto owner = form.form.lock();
+        if (owner == nullptr) {
+            return true;
+        }
+        const double width = number_of(form, "clientwidth");
+        const double height = number_of(form, "clientheight");
+        fit_client(in, form);
+        // (Less than the frame is for the host to widen: the least size.)
+        const FrameSize frame = frame_size(in, form);
+        runtime(in).host->set_bounds(
+            form.window,
+            ui::Rect{number_of(form, "left"), number_of(form, "top"),
+                     number_of(form, "width") - frame.width,
+                     number_of(form, "height") - frame.height});
+        adopt_place(in, form);
+        return (number_of(form, "clientwidth") == width &&
+                number_of(form, "clientheight") == height) ||
+               form_resized(in, *owner, offset);
+    }
+
+    // The form has a new size: its Resize, then the layout of its aligned
+    // controls (an MDI form's client window has its new place before).
+    [[nodiscard]] static bool form_resized(Interpreter& in, InstanceData& form,
+                                           const std::size_t offset) {
+        std::vector<Value> none;
+        place_mdi_client(in, form);
+        return raise(in, form, "", -1, "resize", none, offset) &&
+               align_controls(in, form, nullptr, offset);
+    }
+
+    [[nodiscard]] static bool is_aligned(const ControlObject& control) {
+        return !control.is_form && number_of(control, "align") != 0.0;
+    }
+    // Whether the Align of a control sets that dimension of it.
+    [[nodiscard]] static bool alignment_rules(const ControlObject& control,
+                                              const std::string& member) {
+        return (member == "width" || member == "height") &&
+               is_aligned(control) &&
+               (number_of(control, "align") <= 2.0) == (member == "width");
+    }
+
+    // The visible aligned controls in layout order, as a VB6-compiled probe
+    // showed: those at the top by Top, at the bottom by Top from the lowest
+    // up, at the left by Left, at the right by Left from the right; on a tie
+    // the control made later goes first.
+    [[nodiscard]] static std::vector<ControlObject*> aligned_controls(
+        InstanceData& form) {
+        std::vector<ControlObject*> found;
+        for_each_control(form, [&](ControlObject& control) {
+            if (is_aligned(control) && control.container.empty() &&
+                (!control.values.contains("visible") ||
+                 flag_of(control, "visible"))) {
+                found.push_back(&control);
+            }
+        });
+        std::sort(found.begin(), found.end(),
+                  [](const ControlObject* a, const ControlObject* b) {
+                      const double side = number_of(*a, "align");
+                      if (side != number_of(*b, "align")) {
+                          return side < number_of(*b, "align");
+                      }
+                      const char* key = side <= 2.0 ? "top" : "left";
+                      const double first = number_of(*a, key);
+                      const double second = number_of(*b, key);
+                      if (first != second) {
+                          return side == 1.0 || side == 3.0 ? first < second
+                                                            : first > second;
+                      }
+                      return a->order != b->order ? a->order > b->order
+                                                  : a->index > b->index;
+                  });
+        return found;
+    }
+
+    // Gives the MDI client window what the aligned controls leave.
+    static void place_mdi_client(Interpreter& in, InstanceData& form) {
+        ControlObject* object = control_of(form);
+        if (object == nullptr || object->class_key != "mdiform") {
+            return;
+        }
+        double edges[5] = {};
+        for (const ControlObject* control : aligned_controls(form)) {
+            const auto side = static_cast<std::size_t>(
+                std::clamp(number_of(*control, "align"), 0.0, 4.0));
+            edges[side] += number_of(*control, side <= 2U ? "height" : "width");
+        }
+        const double width = std::max(
+            number_of(*object, "clientwidth") - edges[3] - edges[4], 0.0);
+        const double height = std::max(
+            number_of(*object, "clientheight") - edges[1] - edges[2], 0.0);
+        object->mdi_width = std::max(width - 60.0, 0.0);
+        object->mdi_height = std::max(height - 60.0, 0.0);
+        runtime(in).host->set_mdi_client(
+            object->window, ui::Rect{edges[3], edges[1], width, height});
+    }
+
+    // Lays out the aligned controls; each whose size changed gets its
+    // Resize, in layout order (`own` raises its own afterwards). `design`:
+    // the layout when the form is made raises nothing, and VB6 makes the
+    // controls one pixel longer then, so the first display sizes them again.
+    [[nodiscard]] static bool align_controls(Interpreter& in,
+                                             InstanceData& form,
+                                             const ControlObject* own,
+                                             const std::size_t offset,
+                                             const bool design = false) {
+        ControlObject* object = control_of(form);
+        if (object == nullptr || !has_frame(*object) || object->aligning ||
+            object->window == ui::kNoWindow) {
+            return true;
+        }
+        const auto controls = aligned_controls(form);
+        std::vector<ControlObject*> sized;
+        if (!controls.empty() && number_of(*object, "windowstate") != 1.0) {
+            object->aligning = true;
+            double left = 0.0;
+            double top = 0.0;
+            double right = number_of(*object, "clientwidth");
+            double bottom = number_of(*object, "clientheight");
+            const double more = design ? 15.0 : 0.0;
+            for (ControlObject* control : controls) {
+                const double side = number_of(*control, "align");
+                const double width = number_of(*control, "width");
+                const double height = number_of(*control, "height");
+                const auto set = [control](const char* key, const double now) {
+                    control->values[key] = Value{static_cast<float>(now)};
+                };
+                if (side <= 2.0) {
+                    set("left", left);
+                    set("width", std::max(right - left + more, 15.0));
+                    set("top", side == 1.0 ? top : bottom - height);
+                } else {
+                    set("top", top);
+                    set("height", std::max(bottom - top + more, 15.0));
+                    set("left", side == 3.0 ? left : right - width);
+                }
+                mirror_all(in, *control);
+                // (A Toolbar fits its height to its rows of buttons.)
+                const double thick =
+                    number_of(*control, side <= 2.0 ? "height" : "width");
+                if (side == 2.0 && thick != height) {
+                    set("top", bottom - thick);
+                    mirror_all(in, *control);
+                }
+                if (side == 1.0) {
+                    top += thick;
+                } else if (side == 2.0) {
+                    bottom -= thick;
+                } else if (side == 3.0) {
+                    left += thick;
+                } else {
+                    right -= thick;
+                }
+                if (control != own &&
+                    (number_of(*control, "width") != width ||
+                     number_of(*control, "height") != height)) {
+                    sized.push_back(control);
+                }
+            }
+            object->aligning = false;
+        }
+        place_mdi_client(in, form);
+        if (design) {
+            return true;
+        }
+        for (ControlObject* control : sized) {
+            if (ui::find_event(*control->cls, "Resize") != nullptr &&
+                !raise_table_event(in, *control, "Resize", {}, offset)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The program set the place or thickness of an aligned control: a new
+    // place only changes the order, and its own Resize (`sized`) comes last.
+    [[nodiscard]] static bool thickness_set(Interpreter& in,
+                                            ControlObject& control,
+                                            const std::size_t offset,
+                                            const bool sized) {
+        const auto owner = control.form.lock();
+        if (owner == nullptr) {
+            return true;
+        }
+        mirror_all(in, control);
+        return align_controls(in, *owner, &control, offset) &&
+               (!sized || ui::find_event(*control.cls, "Resize") == nullptr ||
+                raise_table_event(in, control, "Resize", {}, offset));
+    }
+
+    // A control fitted its own height (a Toolbar to its rows of buttons).
+    static void fitted_itself(Interpreter& in, ControlObject& control) {
+        const auto owner = control.form.lock();
+        if (owner != nullptr && is_aligned(control)) {
+            static_cast<void>(align_controls(in, *owner, &control, in.offset_));
+        }
     }
 
     // The options a TextBox's properties ask of its edit window (REQ-0118).
@@ -4921,6 +5353,25 @@ struct FormSupport {
         std::vector<Value> none;
         const bool first_display = !object->activated;
         object->activated = true;
+        if (has_frame(*object)) {
+            // A hidden form takes its WindowState when it is shown.
+            const double width = number_of(*object, "clientwidth");
+            const double height = number_of(*object, "clientheight");
+            apply_window_state(in, *object);
+            if (!first_display &&
+                (number_of(*object, "clientwidth") != width ||
+                 number_of(*object, "clientheight") != height) &&
+                !form_resized(in, form, offset)) {
+                return false;
+            }
+        }
+        object->shown_minimized = first_display && has_frame(*object) &&
+                                  !is_mdi_child(*object) &&
+                                  number_of(*object, "windowstate") == 1.0;
+        if (object->shown_minimized) {
+            return form_resized(in, form, offset) &&
+                   show_user_controls(in, form);
+        }
         if (!activate(in, form, first_display, offset)) {
             return false;
         }
@@ -4989,7 +5440,7 @@ struct FormSupport {
             if (!ocx_poll_sockets(in)) {
                 return false;
             }
-            if (!raise(in, form, "", -1, "resize", none, offset) ||
+            if (!form_resized(in, form, offset) ||
                 !show_user_controls(in, form)) {
                 return false;
             }
@@ -5077,9 +5528,8 @@ struct FormSupport {
         });
         state.activations.push_back(self);
         std::vector<Value> none;
-        if (first_display &&
-            (!raise(in, form, "", -1, "resize", none, offset) ||
-             !show_user_controls(in, form))) {
+        if (first_display && (!form_resized(in, form, offset) ||
+                              !show_user_controls(in, form))) {
             return false;
         }
         if (previous != nullptr && !deactivate(in, *previous, offset)) {
@@ -5325,7 +5775,7 @@ struct FormSupport {
             const double height_before = number_of(self, "height");
             moving_control() = true;
             for (std::size_t i = 0; i < arguments.size() && i < 4U; ++i) {
-                if (arguments[i].omitted) {
+                if (arguments[i].omitted || alignment_rules(self, keys[i])) {
                     continue;
                 }
                 std::vector<CallArgument> none;
@@ -5340,6 +5790,17 @@ struct FormSupport {
                 }
             }
             moving_control() = false;
+            if (self.window != ui::kNoWindow &&
+                (has_frame(self) || is_aligned(self))) {
+                const bool sized = number_of(self, "width") != width_before ||
+                                   number_of(self, "height") != height_before;
+                if (!(has_frame(self)
+                          ? size_form(in, self, in.offset_)
+                          : thickness_set(in, self, in.offset_, sized))) {
+                    failure = reported();
+                }
+                return true;
+            }
             if (self.is_user_control_host() && !resize_user_control(in, self)) {
                 failure = reported();
                 return true;
@@ -5963,7 +6424,9 @@ struct FormSupport {
         }
         if (member == "value" || member == "checked" || member == "min" ||
             member == "max" || member == "smallchange" ||
-            member == "largechange") {
+            member == "largechange" || member == "arrows" ||
+            (member == "orientation" && self.is_scroll()) ||
+            (member == "appearance" && self.is_scroll())) {
             push_state(in, self);
         }
         if (member == "value" && self.class_key == "optionbutton" &&
@@ -6058,6 +6521,18 @@ struct FormSupport {
         if (self.is_form && live && member == "windowstate") {
             host.set_window_state(self.window,
                                   static_cast<int>(number_of(self, member)));
+            const auto owner = self.form.lock();
+            if (has_frame(self) && self.shown && !(now == old_value) &&
+                owner != nullptr) {
+                apply_window_state(in, self);
+                if (!form_resized(in, *owner, offset)) {
+                    return report(false);
+                }
+                // A form shown minimized is activated when it is restored.
+                return number_of(self, "windowstate") == 1.0 ||
+                       !std::exchange(self.shown_minimized, false) ||
+                       report(activate(in, *owner, false, offset));
+            }
             return true;
         }
         if (member == "backcolor" && live &&
@@ -6136,6 +6611,11 @@ struct FormSupport {
         }
         if (member == "visible" && live) {
             host.set_visible(self.window, std::get<bool>(now));
+            if (is_aligned(self) && !(now == old_value)) {
+                const auto owner = self.form.lock();
+                return owner == nullptr ||
+                       report(align_controls(in, *owner, nullptr, offset));
+            }
             if (self.is_user_control_host()) {
                 return report(user_control_visible(in, self));
             }
@@ -6144,6 +6624,15 @@ struct FormSupport {
         if ((member == "left" || member == "top" || member == "width" ||
              member == "height") &&
             live) {
+            if (has_frame(self)) {
+                return moving_control() || report(size_form(in, self, offset));
+            }
+            if (is_aligned(self)) {
+                const bool size = member == "width" || member == "height";
+                return moving_control() ||
+                       report(thickness_set(in, self, offset,
+                                            size && !(now == old_value)));
+            }
             mirror_all(in, self);
             if (self.is_user_control_host() &&
                 (member == "width" || member == "height")) {
@@ -6158,6 +6647,11 @@ struct FormSupport {
                     raise_table_event(in, self, "Resize", {}, offset));
             }
             return true;
+        }
+        if (member == "align" && live && !self.is_form) {
+            const auto owner = self.form.lock();
+            return now == old_value || owner == nullptr ||
+                   report(align_controls(in, *owner, nullptr, offset));
         }
         if (member == "value" && self.is_scroll() && !(now == old_value)) {
             return report(raise_table_event(in, self, "Change", {}, offset));
@@ -6223,6 +6717,19 @@ struct FormSupport {
         }
         if (name == "close") {
             return !source->is_form || unload(in, *form, 0, in.offset_);
+        }
+        if (name == "resize" && has_frame(*source)) {
+            // The user or a system call sized the window; what the program
+            // did is known already.
+            if (!source->shown) {
+                return true;
+            }
+            const double width = number_of(*source, "clientwidth");
+            const double height = number_of(*source, "clientheight");
+            adopt_place(in, *source);
+            return (number_of(*source, "clientwidth") == width &&
+                    number_of(*source, "clientheight") == height) ||
+                   form_resized(in, *form, in.offset_);
         }
         if (name == "change" && state.headless == nullptr &&
             (source->class_key == "textbox" ||
@@ -8375,6 +8882,10 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
         }
         return true;
     }
+    if (shown && FormSupport::has_frame(*this) &&
+        (member == "left" || member == "top")) {
+        FormSupport::adopt_position(in, *this);  // the user may have moved it
+    }
     if (FormSupport::is_surface(*this) &&
         FormSupport::surface_get(*this, member, result)) {
         return true;
@@ -8624,6 +9135,34 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
         failure = NativeFailure{
             282, "No foreign application responded to a DDE initiate"};
         return true;
+    }
+    if (shown && FormSupport::has_frame(*this) &&
+        FormSupport::number_of(*this, "windowstate") != 0.0 &&
+        (member == "left" || member == "top" || member == "width" ||
+         member == "height")) {
+        failure = NativeFailure{
+            384, "A form can't be moved or sized while minimized or maximized"};
+        return true;
+    }
+    if (FormSupport::alignment_rules(*this, member)) {
+        failure = NativeFailure{
+            387, std::string{"'"} + (member == "width" ? "Width" : "Height") +
+                     "' property can't be set on this control"};
+        return true;
+    }
+    if (member == "align" && is_number(value) &&
+        (as_double(value) < 0.0 || as_double(value) > 4.0)) {
+        failure = NativeFailure{380, "Invalid property value"};
+        return true;
+    }
+    if (member == "align" && !is_form && as_double(value) == 0.0) {
+        // Everything on an MDI form is aligned: 0 changes nothing.
+        const auto owner = form.lock();
+        const ControlObject* holder =
+            owner != nullptr ? control_of(*owner) : nullptr;
+        if (holder != nullptr && holder->class_key == "mdiform") {
+            return true;
+        }
     }
     if (FormSupport::is_geometry_member(*this, member)) {
         // The program writes these in its container's scale; store twips.
@@ -9173,7 +9712,10 @@ bool Interpreter::create_form_instance(
             static const std::pair<const char*, const char*> sizes[] = {
                 {"clientwidth", "width"}, {"clientheight", "height"}};
             for (const auto& [from, to] : sizes) {
-                if (object.values.contains(from) &&
+                // (A form or MDI form gets its frame when its windows are
+                // made.)
+                if (!FormSupport::has_frame(object) &&
+                    object.values.contains(from) &&
                     !object.values.contains(to)) {
                     object.values[to] = object.values[from];
                 }
@@ -9811,11 +10353,21 @@ bool FormSupport::controls_edit(Interpreter& in,
         // wide as the form).
         const std::string& key = object->class_key;
         const bool bar = key == "toolbar" || key == "statusbar";
-        object->values["width"] = Value{static_cast<float>(
-            bar && owner != nullptr ? client_width(*owner) : 1500.0)};
+        object->values["width"] = Value{
+            static_cast<float>(bar && owner != nullptr ? client_width(*owner)
+                               : key == "monthview"    ? 2700.0
+                               : key == "updown"       ? 255.0
+                               : key == "animation"    ? 1140.0
+                                                       : 1500.0)};
+        if (bar) {
+            object->values["align"] =
+                Value{static_cast<Int16>(key == "toolbar" ? 1 : 2)};
+        }
         object->values["height"] = Value{key == "toolbar"      ? 660.0F
                                          : key == "statusbar"  ? 375.0F
                                          : key == "imagecombo" ? 330.0F
+                                         : key == "monthview"  ? 2370.0F
+                                         : key == "animation"  ? 570.0F
                                                                : 750.0F};
     }
     object->design = object->values;

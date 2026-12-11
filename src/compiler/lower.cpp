@@ -5791,6 +5791,17 @@ private:
         return options_.has_form_member && options_.has_form_member(name);
     }
 
+    // `Left` alone in a form is its property: the function of that name
+    // needs arguments.
+    [[nodiscard]] bool is_form_property_name(const Expr& expression) const {
+        const auto* builtin = find_builtin(expression.text);
+        return builtin != nullptr && builtin->min_arguments > 0 &&
+               expression.suffix == 0 && is_host_member(expression.text) &&
+               own_member(expression.text) == nullptr &&
+               !signatures_.contains(expression.text) &&
+               !externals_.contains(expression.text);
+    }
+
     // Whether the name is a control of the form: it hides a function of the
     // library of the same name (a Timer control called Timer).
     [[nodiscard]] bool is_control(const std::string& name) const {
@@ -7475,6 +7486,7 @@ private:
                     !(is_control(expression.text) &&
                       own_member(expression.text) == nullptr &&
                       !signatures_.contains(expression.text)) &&
+                    !is_form_property_name(expression) &&
                     (own_member(expression.text) != nullptr ||
                      signatures_.contains(expression.text) ||
                      externals_.contains(expression.text) ||

@@ -1,0 +1,5 @@
+Type=Exe
+Form=281-control-align.frm
+Module=LogMod; 281-control-align.bas
+Startup="Form1"
+Name="P281"

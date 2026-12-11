@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Accepted (first increment of MP-0005 persistence)
+**Status:** Implemented
 
 ## Statement
 

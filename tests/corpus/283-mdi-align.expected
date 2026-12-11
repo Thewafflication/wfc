@@ -1,0 +1,45 @@
+== load 5940 3690
+T1 0 0 6015 450 False
+B1 0 4200 6015 300 False
+== resize 5940 3690
+T1 0 0 6015 450 True
+B1 0 4200 6015 300 True
+T1_Resize 6000 450
+B1_Resize 6000 300
+== activate 5940 3690
+T1 0 0 6000 450 True
+B1 0 4200 6000 300 True
+-- width
+== resize 7695 3690
+T1 0 0 6000 450 True
+B1 0 4200 6000 300 True
+T1_Resize 7755 450
+B1_Resize 7755 300
+== w 7695 3690
+T1 0 0 7755 450 True
+B1 0 4200 7755 300 True
+-- height
+== resize 7695 2610
+T1 0 0 7755 450 True
+B1 0 4200 7755 300 True
+== h 7695 2610
+T1 0 0 7755 450 True
+B1 0 3120 7755 300 True
+-- T1.Height
+T1_Resize 7755 900
+== t1 7695 2160
+T1 0 0 7755 900 True
+B1 0 3120 7755 300 True
+-- hide
+== hide 7695 3060
+T1 0 0 7755 900 False
+B1 0 3120 7755 300 True
+-- show
+== show 7695 2160
+T1 0 0 7755 900 True
+B1 0 3120 7755 300 True
+-- align
+B1_Resize 7755 2520
+0 900 7755 2520
+-- align0
+0  3

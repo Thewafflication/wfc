@@ -69,6 +69,9 @@ public:
     void set_edit_selection(WindowId window, long start, long length) override;
     [[nodiscard]] std::optional<std::pair<long, long>> edit_selection(
         WindowId window) const override;
+    [[nodiscard]] std::optional<FormPlace> form_place(
+        WindowId window) const override;
+    void set_mdi_client(WindowId window, const Rect& area) override;
     [[nodiscard]] std::optional<std::pair<double, double>> center_form(
         WindowId window, int position) override;
     void set_font(WindowId window, const FontSpec& font) override;
@@ -89,6 +92,8 @@ public:
     void set_selection(WindowId window, long index) override;
     [[nodiscard]] long selection(WindowId window) const override;
     void set_value(WindowId window, long value) override;
+    void set_flat_bar(WindowId window, bool horizontal, long appearance,
+                      long arrows) override;
     void set_scroll(WindowId window, long minimum, long maximum, long value,
                     long small_change, long large_change) override;
     [[nodiscard]] std::optional<long> message_box(WindowId owner,

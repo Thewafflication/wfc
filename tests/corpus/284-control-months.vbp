@@ -1,0 +1,5 @@
+Type=Exe
+Form=284-control-months.frm
+Module=LogMod; 284-control-months.bas
+Startup="Form1"
+Name="P284"

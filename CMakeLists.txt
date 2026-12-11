@@ -537,6 +537,10 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       278-imagelist-draw
       279-library-constants
       280-controls-add-common
+      281-control-align
+      282-form-size
+      283-mdi-align
+      284-control-months
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

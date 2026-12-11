@@ -1,0 +1,5 @@
+Type=Exe
+Form=282-form-size.frm
+Module=LogMod; 282-form-size.bas
+Startup="Form1"
+Name="P282"

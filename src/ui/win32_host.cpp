@@ -85,6 +85,8 @@ constexpr wchar_t kCloseClass[] = L"WfcClose";
 
 }  // namespace
 
+#include "win32_flat_bar.inc"
+
 // Kinds that are LISTBOX windows (the others with items are COMBOBOXes).
 // A ListBox kind may carry flags fixed at creation: "ListBox:" then 'c'
 // (Style = 1, check boxes) and 'n' (IntegralHeight = False).
@@ -102,6 +104,8 @@ struct Win32Host::Entry {
     bool is_form{false};
     bool mdi_child{false};
     HWND client{nullptr};  // MDICLIENT of an MDI form
+    // What the form's aligned controls take from each side of it (pixels).
+    RECT client_edges{0, 0, 0, 0};
     bool is_menu{false};
     bool lightweight{false};
     Rect bounds;
@@ -743,7 +747,12 @@ struct Win32Support {
                     frame != nullptr && frame->client != nullptr) {
                     RECT area;
                     GetClientRect(hwnd, &area);
-                    MoveWindow(frame->client, 0, 0, area.right, area.bottom,
+                    const RECT& edges = frame->client_edges;
+                    MoveWindow(frame->client, edges.left, edges.top,
+                               std::max<LONG>(
+                                   area.right - edges.left - edges.right, 0L),
+                               std::max<LONG>(
+                                   area.bottom - edges.top - edges.bottom, 0L),
                                TRUE);
                 }
                 host->queue(UiEvent{form, "Resize", {}});
@@ -975,6 +984,11 @@ struct Win32Support {
             window_class.lpfnWndProc = picture_proc;
             window_class.lpszClassName = kPictureClass;
             window_class.hbrBackground = nullptr;
+            if (RegisterClassExW(&window_class) == 0) {
+                return false;
+            }
+            window_class.lpfnWndProc = FlatBar::proc;
+            window_class.lpszClassName = kFlatBarClass;
             return RegisterClassExW(&window_class) != 0;
         }();
         return registered;
@@ -1222,6 +1236,8 @@ WindowId Win32Host::create_window(const std::string& kind,
         make_child(L"SCROLLBAR", SBS_HORZ | WS_TABSTOP);
     } else if (kind == "VScrollBar") {
         make_child(L"SCROLLBAR", SBS_VERT | WS_TABSTOP);
+    } else if (kind == "FlatHScrollBar" || kind == "FlatVScrollBar") {
+        make_child(kFlatBarClass, WS_TABSTOP);
     } else if (kind == "PictureBox" || kind == "UserControl" || kind == "OLE") {
         entry->hwnd =
             CreateWindowExW(WS_EX_CLIENTEDGE, kPictureClass, L"",
@@ -1478,14 +1494,23 @@ void Win32Host::set_bounds(const WindowId window, const Rect& bounds) {
     }
     if (entry->is_form) {
         // A form's size is its client area; add the frame, title and menu.
+        // (The program may ask for less than the frame.)
+        const auto pixels = [](const double twips, const int dpi) {
+            return static_cast<int>(
+                std::lround(twips * static_cast<double>(dpi) / 1440.0));
+        };
+        left = pixels(bounds.left, dpi_x_);
+        top = pixels(bounds.top, dpi_y_);
+        width = pixels(bounds.width, dpi_x_);
+        height = pixels(bounds.height, dpi_y_);
         RECT frame{0, 0, width, height};
         AdjustWindowRectEx(
             &frame,
             static_cast<DWORD>(GetWindowLongPtrW(entry->hwnd, GWL_STYLE)),
             GetMenu(entry->hwnd) != nullptr,
             static_cast<DWORD>(GetWindowLongPtrW(entry->hwnd, GWL_EXSTYLE)));
-        width = frame.right - frame.left;
-        height = frame.bottom - frame.top;
+        width = std::max(static_cast<int>(frame.right - frame.left), 1);
+        height = std::max(static_cast<int>(frame.bottom - frame.top), 1);
     }
     if (!entry->is_form && entry->is_placed && entry->placed[0] == left &&
         entry->placed[1] == top && entry->placed[2] == width &&
@@ -2008,27 +2033,31 @@ void Win32Host::set_form_frame(const WindowId window, const FormFrame& frame) {
             ? (frame.min_button ? static_cast<DWORD>(WS_MINIMIZEBOX) : 0U) |
                   (frame.max_button ? static_cast<DWORD>(WS_MAXIMIZEBOX) : 0U)
             : 0U;
+    // Without a control box and a caption there is no title bar.
+    const DWORD title = frame.caption
+                            ? static_cast<DWORD>(WS_CAPTION)
+                            : static_cast<DWORD>(WS_POPUP | WS_BORDER);
     switch (frame.border_style) {
         case 0:
             flags |= WS_POPUP;
             break;
         case 1:
-            flags |= WS_CAPTION | system | boxes;
+            flags |= title | system | boxes;
             break;
         case 3:
-            flags |= WS_CAPTION | system;
+            flags |= title | system;
             extended |= WS_EX_DLGMODALFRAME;
             break;
         case 4:
-            flags |= WS_CAPTION | system;
+            flags |= title | system;
             extended |= WS_EX_TOOLWINDOW;
             break;
         case 5:
-            flags |= WS_CAPTION | WS_THICKFRAME | system;
+            flags |= title | WS_THICKFRAME | system;
             extended |= WS_EX_TOOLWINDOW;
             break;
         default:
-            flags |= WS_CAPTION | WS_THICKFRAME | system | boxes;
+            flags |= title | WS_THICKFRAME | system | boxes;
             break;
     }
     // ShowInTaskbar: a window with an owner has no taskbar button unless
@@ -2058,6 +2087,16 @@ void Win32Host::set_window_state(const WindowId window, const int state) {
         return;
     }
     entry->window_state = state;
+    WINDOWPLACEMENT placement{};
+    placement.length = sizeof(placement);
+    if (entry->visible && state == 0 && IsIconic(entry->hwnd) != FALSE &&
+        GetWindowPlacement(entry->hwnd, &placement) != FALSE) {
+        // Minimized from maximized, the system would maximize it again.
+        placement.flags &= ~static_cast<UINT>(WPF_RESTORETOMAXIMIZED);
+        placement.showCmd = SW_SHOWNORMAL;
+        SetWindowPlacement(entry->hwnd, &placement);
+        return;
+    }
     if (entry->visible) {
         ShowWindow(entry->hwnd, state == 1   ? SW_MINIMIZE
                                 : state == 2 ? SW_MAXIMIZE
@@ -2276,6 +2315,80 @@ void Win32Host::set_mnemonic(const WindowId window, const bool mnemonic) {
                      : style | SS_NOPREFIX;
     SetWindowLongPtrW(entry->hwnd, GWL_STYLE, style);
     InvalidateRect(entry->hwnd, nullptr, TRUE);
+}
+
+std::optional<FormPlace> Win32Host::form_place(const WindowId window) const {
+    const auto* entry = find(window);
+    if (entry == nullptr || !entry->is_form || entry->hwnd == nullptr) {
+        return std::nullopt;
+    }
+    if (fit_ && !entry->mdi_child) {
+        // Scaled to the screen, a form has no frame and the size it asks for.
+        FormPlace place;
+        place.window = entry->bounds;
+        place.client_width = entry->bounds.width;
+        place.client_height = entry->bounds.height;
+        place.state = entry->window_state;
+        return place;
+    }
+    RECT outer{};
+    RECT inner{};
+    GetWindowRect(entry->hwnd, &outer);
+    GetClientRect(entry->hwnd, &inner);
+    if (entry->mdi_child) {
+        MapWindowPoints(nullptr, GetParent(entry->hwnd),
+                        reinterpret_cast<POINT*>(&outer), 2);
+    }
+    const auto x = [this](const LONG pixels) {
+        return static_cast<double>(pixels) * 1440.0 /
+               static_cast<double>(dpi_x_);
+    };
+    const auto y = [this](const LONG pixels) {
+        return static_cast<double>(pixels) * 1440.0 /
+               static_cast<double>(dpi_y_);
+    };
+    FormPlace place;
+    place.window =
+        Rect{x(outer.left), y(outer.top), x(outer.right - outer.left),
+             y(outer.bottom - outer.top)};
+    place.client_width = x(inner.right);
+    place.client_height = y(inner.bottom);
+    RECT frame{0, 0, 1000, 1000};
+    AdjustWindowRectEx(
+        &frame, static_cast<DWORD>(GetWindowLongPtrW(entry->hwnd, GWL_STYLE)),
+        GetMenu(entry->hwnd) != nullptr,
+        static_cast<DWORD>(GetWindowLongPtrW(entry->hwnd, GWL_EXSTYLE)));
+    place.frame_width = x(frame.right - frame.left - 1000);
+    place.frame_height = y(frame.bottom - frame.top - 1000);
+    place.state = IsIconic(entry->hwnd) != FALSE   ? 1
+                  : IsZoomed(entry->hwnd) != FALSE ? 2
+                                                   : 0;
+    return place;
+}
+
+void Win32Host::set_mdi_client(const WindowId window, const Rect& area) {
+    auto* entry = find(window);
+    if (entry == nullptr || entry->client == nullptr) {
+        return;
+    }
+    const auto to_x = [this](const double twips) {
+        return static_cast<LONG>(
+            std::lround(twips * static_cast<double>(dpi_x_) / 1440.0));
+    };
+    const auto to_y = [this](const double twips) {
+        return static_cast<LONG>(
+            std::lround(twips * static_cast<double>(dpi_y_) / 1440.0));
+    };
+    RECT whole{};
+    GetClientRect(entry->hwnd, &whole);
+    const LONG left = to_x(area.left);
+    const LONG top = to_y(area.top);
+    const LONG width = to_x(area.width);
+    const LONG height = to_y(area.height);
+    entry->client_edges =
+        RECT{left, top, std::max<LONG>(whole.right - left - width, 0L),
+             std::max<LONG>(whole.bottom - top - height, 0L)};
+    MoveWindow(entry->client, left, top, width, height, TRUE);
 }
 
 std::optional<std::pair<double, double>> Win32Host::center_form(
@@ -2604,6 +2717,16 @@ void Win32Host::set_scroll(const WindowId window, const long minimum,
     info.nMax = static_cast<int>(std::max(minimum, maximum)) + page - 1;
     info.nPos = static_cast<int>(value);
     SetScrollInfo(entry->hwnd, SB_CTL, &info, TRUE);
+}
+
+void Win32Host::set_flat_bar(const WindowId window, const bool horizontal,
+                             const long appearance, const long arrows) {
+    if (const auto* entry = find(window); entry != nullptr &&
+                                          entry->hwnd != nullptr &&
+                                          entry->kind.rfind("Flat", 0) == 0) {
+        SendMessageW(entry->hwnd, kFlatBarLook, MAKEWPARAM(appearance, arrows),
+                     horizontal ? 1 : 0);
+    }
 }
 
 namespace {

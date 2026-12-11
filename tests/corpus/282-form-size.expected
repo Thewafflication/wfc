@@ -1,0 +1,46 @@
+load 4740 3585 | 4500 3000 | 0 sm1
+  resize 5000 3585 | 4755 3000 | 0 sm1
+load width 5000 3585 | 4755 3000 | 0 sm1
+same 5000 3585 | 4755 3000 | 0 sm1
+load move 5000 3585 | 4755 3000 | 0 sm1
+300 400
+  resize 5000 3585 | 4755 3000 | 0 sm1
+activate 5000 3585 | 4755 3000 | 0 sm1
+300 400
+  resize 2400 420 | 0 0 | 1 sm1
+min 2400 420 | 0 0 | 1 sm1
+width min 2400 420 | 0 0 | 1 sm1 err 384 A form can't be moved or sized while minimized or maximized
+left min 2400 420 | 0 0 | 1 sm1 err 384 A form can't be moved or sized while minimized or maximized
+  resize 4995 3585 | 4755 3000 | 0 sm1
+normal 4995 3585 | 4755 3000 | 0 sm1
+  resize 29040 16440 | 28800 15855 | 2 sm1
+max 29040 16440 | 28800 15855 | 2 sm1
+height max 29040 16440 | 28800 15855 | 2 sm1 err 384 A form can't be moved or sized while minimized or maximized
+top max 29040 16440 | 28800 15855 | 2 sm1 err 384 A form can't be moved or sized while minimized or maximized
+move max 29040 16440 | 28800 15855 | 2 sm1 err 384 A form can't be moved or sized while minimized or maximized
+  resize 2400 420 | 0 0 | 1 sm1
+max to min 2400 420 | 0 0 | 1 sm1
+  resize 4995 3585 | 4755 3000 | 0 sm1
+min to normal 4995 3585 | 4755 3000 | 0 sm1
+  resize 2040 3585 | 1800 3000 | 0 sm1
+  resize 4000 3585 | 3765 3000 | 0 sm1
+  limited 4000 3585 | 3765 3000 | 0 sm1
+limit 4000 3585 | 3765 3000 | 0 sm1
+  resize 2040 3585 | 1800 3000 | 0 sm1
+tiny 2040 3585 | 1800 3000 | 0 sm1
+  resize 5240 3585 | 4995 3000 | 0 sm1
+back 5240 3585 | 4995 3000 | 0 sm1
+  resize 3240 3585 | 200 200 | 0 sm3
+pixels 3240 3585 | 200 200 | 0 sm3
+scale 3240 3585 | 100 50 | 0 sm0
+  resize 5240 3585 | 166.5 50 | 0 sm0
+scale wide 5240 3585 | 166.5 50 | 0 sm0
+3.333333 30
+  resize 5240 5000 | 166.5 73.5 | 0 sm0
+scale high 5240 5000 | 166.5 73.5 | 0 sm0
+twips 5240 5000 | 4995 4410 | 0 sm1
+100 900
+hidden 5240 5000 | 4995 4410 | 0 sm1
+  resize 4000 5000 | 3765 4410 | 0 sm1
+hidden width 4000 5000 | 3765 4410 | 0 sm1
+shown 4000 5000 | 3765 4410 | 0 sm1

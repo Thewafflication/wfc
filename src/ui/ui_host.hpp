@@ -178,6 +178,12 @@ struct CommonSnapshot {
     bool checkboxes{false};
     bool gridlines{false};
     bool full_row{false};
+    bool hover_selection{false};  // ListView: the pointer selects by waiting
+    bool hot_tracking{false};
+    bool column_reorder{false};
+    bool flat_bars{false};
+    bool sunken{false};  // MonthView: Appearance 1
+    bool border{false};  // MonthView: BorderStyle 1
     long large_change{5};
     long small_change{1};
     long tick_frequency{1};
@@ -225,6 +231,21 @@ struct FormFrame {
     bool max_button{true};
     bool moveable{true};
     bool show_in_taskbar{true};
+    bool caption{true};  // false: no ControlBox and no Caption, no title bar
+    bool menu{false};    // the form has a menu bar
+};
+
+// Where a form's window is, in twips: its rectangle (in its MDI form for a
+// child), the size of the client area inside, what the frame with its caption
+// and menu bar adds to a client area, and the state (0 normal, 1 minimized,
+// 2 maximized).
+struct FormPlace {
+    Rect window;
+    double client_width{0.0};
+    double client_height{0.0};
+    double frame_width{0.0};
+    double frame_height{0.0};
+    int state{0};
 };
 
 // What a TextBox's properties ask of its edit window (REQ-0118): the
@@ -343,6 +364,17 @@ public:
     virtual void set_window_state(WindowId window, int state) {
         static_cast<void>(window);
         static_cast<void>(state);
+    }
+    // Nothing when the host has no window for the form or places it itself.
+    [[nodiscard]] virtual std::optional<FormPlace> form_place(
+        WindowId window) const {
+        static_cast<void>(window);
+        return std::nullopt;
+    }
+    // The part of an MDI form's client area its children have (twips).
+    virtual void set_mdi_client(WindowId window, const Rect& area) {
+        static_cast<void>(window);
+        static_cast<void>(area);
     }
     // StartUpPosition 1 (center owner) or 2 (center screen) at the first
     // Show: the form's new position in twips, or nothing when the host does
@@ -475,6 +507,16 @@ public:
         static_cast<void>(last);
     }
     // A scroll bar's range, position and step sizes.
+    // How a FlatScrollBar looks: `appearance` 0 in relief, 1 flat, 2 flat
+    // and raised under the pointer; `arrows` 0 both, 1 the left or upper one,
+    // 2 the right or lower one.
+    virtual void set_flat_bar(WindowId window, bool horizontal, long appearance,
+                              long arrows) {
+        static_cast<void>(window);
+        static_cast<void>(horizontal);
+        static_cast<void>(appearance);
+        static_cast<void>(arrows);
+    }
     virtual void set_scroll(WindowId window, long minimum, long maximum,
                             long value, long small_change, long large_change) {
         static_cast<void>(window);

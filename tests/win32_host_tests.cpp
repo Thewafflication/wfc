@@ -832,6 +832,66 @@ int main() {
         host.destroy_window(page);
     }
 
+    {
+        // A FlatScrollBar answers the mouse as a scroll bar does.
+        const WindowId bar = host.create_window("FlatHScrollBar", form);
+        host.set_bounds(bar, Rect{100, 2600, 3000, 300});
+        host.set_scroll(bar, 0, 100, 30, 1, 20);
+        host.set_flat_bar(bar, true, 1, 1);
+        HWND__* const window = host.handle_of(bar);
+        RECT client{};
+        GetClientRect(window, &client);
+        const auto click = [&](const int x) {
+            SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, 5));
+            SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(x, 5));
+        };
+        const auto moved = [&](const double by) {
+            return wait_for(host, "UserScrollBy", event) &&
+                   event.window == bar && !event.arguments.empty() &&
+                   std::get<double>(event.arguments[0]) == by;
+        };
+        click(3);
+        expect(moved(-1.0), "the left arrow of a flat bar");
+        click(client.right - 30);
+        expect(moved(20.0), "the track of a flat bar");
+        click(client.right - 3);
+        bool answered = false;
+        while (const auto other = host.next_event(false)) {
+            answered = answered || other->name == "UserScrollBy";
+        }
+        expect(!answered, "Arrows 1 leaves the right arrow out");
+        host.set_flat_bar(bar, true, 1, 0);
+        click(client.right - 3);
+        expect(moved(1.0), "the right arrow of a flat bar");
+        // The thumb, dragged to the end.
+        const int thumb = client.right * 3 / 10 + 20;
+        SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(thumb, 5));
+        SendMessageW(window, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(2000, 5));
+        SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(2000, 5));
+        expect(wait_for(host, "UserScroll", event) && event.window == bar &&
+                   std::get<double>(event.arguments[0]) == 100.0,
+               "the thumb of a flat bar");
+        host.destroy_window(bar);
+    }
+
+    {
+        // The extended styles of a ListView, in every view.
+        const WindowId view = host.create_window("ListView", form);
+        CommonSnapshot snapshot;
+        snapshot.kind = "listview";
+        snapshot.view = 0;
+        snapshot.hover_selection = true;
+        snapshot.hot_tracking = true;
+        snapshot.column_reorder = true;
+        snapshot.gridlines = true;
+        snapshot.flat_bars = true;
+        host.sync_common(view, snapshot);
+        expect(SendMessageW(host.handle_of(view), LVM_GETEXTENDEDLISTVIEWSTYLE,
+                            0, 0) == 0x4159 + 2,
+               "extended styles of a ListView");
+        host.destroy_window(view);
+    }
+
     PostMessageW(host.handle_of(form), WM_CLOSE, 0, 0);
     expect(wait_for(host, "Close", event) && event.window == form,
            "closing the window becomes a Close event");

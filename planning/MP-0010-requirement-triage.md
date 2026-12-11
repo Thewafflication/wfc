@@ -78,7 +78,7 @@ WERM port, and have no `Proposed` requirement of their own.
 | Floating-point `Declare` arguments on x64/ARM64 | `REQ-0307` known limits; carry-over | done in WP-5 (`TC-MP0010-declare-floats`) | - | - |
 | Accessibility (names and roles for screen readers) | profile "forms and controls"; roadmap suites | windowed controls inherit Win32 MSAA; windowless controls (Label, Image, Shape, Line) have none; no test | B (audit and windowless names) or variance | M |
 | Per-monitor DPI | MP-0004 deferral | system DPI only | C (variance: system DPI) or B | M |
-| `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Accepted), `REQ-0064` | done in WP-6 (corpus 266, 268, 269 and 271) | - | - |
+| `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Implemented), `REQ-0064` | done in WP-6 (corpus 266, 268, 269 and 271) | - | - |
 | A WFC `UserControl` or OCX library control in a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294`, `COMPATIBILITY.md` of `wfc-mscomctl` | in-project only; `DllGetClassObject` refuses MSComctl controls | C | L |
 | `ObjectEvent` of `VBControlExtender` | `REQ-0068`, `REQ-0293` | done in WP-6 (corpus 270) | - | - |
 | `GetObject` with a moniker (`"winmgmts:"`) | WERM port #10 | done in WP-5: monikers bound already; the errors now match VB6 (`TC-MP0002-corpus-265-getobject-moniker`) | - | - |
@@ -352,12 +352,12 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | `wfc-mscomctl REQ-0033` | ListView searching and sorting | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0026`) | no VB6 behaviour probe | - |
 | `wfc-mscomctl REQ-0034` | ListView label editing | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0027`) | no VB6 behaviour probe | - |
 | `wfc-mscomctl REQ-0035` | ImageList collection and binding | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0028`) | no VB6 behaviour probe | - |
-| `wfc-mscomctl REQ-0036` | ImageList rendering and composition | B | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0029`) | `ImageList.Draw` is a no-op headless; overlay mask composite not rendered (carried from MP-0008) | S |
+| `wfc-mscomctl REQ-0036` | ImageList rendering and composition | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0029`); corpus 278 (pixels of MSCOMCTL.OCX) | - | - |
 | `wfc-mscomctl REQ-0037` | Slider value and selection range | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0030`) | no VB6 behaviour probe | - |
 | `wfc-mscomctl REQ-0038` | Slider input and event timing | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0031`) | no VB6 behaviour probe | - |
 | `wfc-mscomctl REQ-0039` | Slider ticks and orientation | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0032`) | no VB6 behaviour probe | - |
 | `wfc-mscomctl REQ-0040` | ImageCombo collection insertion | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0033`) | no VB6 behaviour probe | - |
-| `wfc-mscomctl REQ-0041` | ListView report presentation options | B | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0034`) | ListView hover selection (carried from MP-0008) | XS |
+| `wfc-mscomctl REQ-0041` | ListView report presentation options | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0034`); hover selection, hot tracking, column reorder and flat scroll bars by the styles of MSCOMCTL.OCX (`TC-MP0004-win32-host`) | - | - |
 | `wfc-mscomctl REQ-0042` | ImageCombo item presentation | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0035`) | no VB6 behaviour probe | - |
 | `wfc-mscomctl REQ-0043` | ImageCombo editing lock | A* | corpus 188-195 (MP-0006 coverage matrix); `control-probe` (`REQ-0317`) (was `REQ-0036`) | no VB6 behaviour probe | - |
 
@@ -366,8 +366,8 @@ behaviour requirements were renumbered when they moved to `lib/wfc-mscomctl`
 | Requirement | Title | Class | Evidence found | Gap | Left |
 | --- | --- | --- | --- | --- | --- |
 | `wfc-mscomctl2 REQ-0001` | UpDown control (`MSComCtl2.UpDown`) | A* | corpus 211-221, `control-probe-2` | known differences of `control-probe-2` | - |
-| `wfc-mscomctl2 REQ-0002` | FlatScrollBar control (`MSComCtl2.FlatScrollBar`) | B | corpus 211-221, `control-probe-2` | flat drawing of FlatScrollBar | XS |
-| `wfc-mscomctl2 REQ-0003` | MonthView control (`MSComCtl2.MonthView`) | B | corpus 211-221, `control-probe-2` | several months (`MonthRows`/`MonthColumns`) drawn as one | S |
+| `wfc-mscomctl2 REQ-0002` | FlatScrollBar control (`MSComCtl2.FlatScrollBar`) | A* | corpus 211-221, `control-probe-2`; drawn and driven as MSCOMCT2.OCX does (`TC-MP0004-win32-host`, corpus 284) | - | - |
+| `wfc-mscomctl2 REQ-0003` | MonthView control (`MSComCtl2.MonthView`) | A* | corpus 211-221, `control-probe-2`; several months (corpus 284) | - | - |
 | `wfc-mscomctl2 REQ-0004` | DTPicker control (`MSComCtl2.DTPicker`) | A* | corpus 211-221, `control-probe-2` | known differences of `control-probe-2` | - |
 | `wfc-mscomctl2 REQ-0005` | Animation control (`MSComCtl2.Animation`) | A* | corpus 211-221, `control-probe-2` | known differences of `control-probe-2` | - |
 | `wfc-mscomctl2 REQ-0006` | Member table of the type library | A | generated member table from `mscomct2-2.0-type-library.json` | - | - |

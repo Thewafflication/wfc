@@ -170,12 +170,17 @@ bool Win32Host::month_size(const WindowId window, const long rows,
                      reinterpret_cast<LPARAM>(&one)) == 0) {
         return false;
     }
-    width = static_cast<double>(one.right - one.left) *
-            static_cast<double>(std::max(1L, columns)) * 1440.0 /
-            static_cast<double>(dpi_x_);
-    height = static_cast<double>(one.bottom - one.top) *
-             static_cast<double>(std::max(1L, rows)) * 1440.0 /
-             static_cast<double>(dpi_y_);
+    // The months stand two pixels apart and share the line of today.
+    const auto across = static_cast<double>(std::max(1L, columns));
+    const auto down = static_cast<double>(std::max(1L, rows));
+    constexpr double kGap = 2.0;
+    constexpr double kToday = 15.0;
+    width = (static_cast<double>(one.right - one.left) * across +
+             kGap * (across - 1.0)) *
+            1440.0 / static_cast<double>(dpi_x_);
+    height = (static_cast<double>(one.bottom - one.top) * down -
+              kToday * (down - 1.0)) *
+             1440.0 / static_cast<double>(dpi_y_);
     return true;
 }
 
@@ -345,14 +350,29 @@ void Win32Host::sync_common(const WindowId window,
         };
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
         style &= ~static_cast<LONG_PTR>(MCS_NOTODAY | MCS_NOTODAYCIRCLE |
-                                        MCS_WEEKNUMBERS);
+                                        MCS_WEEKNUMBERS | WS_BORDER);
         if (!snapshot.show_today) {
             style |= MCS_NOTODAY | MCS_NOTODAYCIRCLE;
         }
         if (snapshot.week_numbers) {
             style |= MCS_WEEKNUMBERS;
         }
-        SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+        if (snapshot.border) {
+            style |= WS_BORDER;
+        }
+        LONG_PTR extended = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        extended &= ~static_cast<LONG_PTR>(WS_EX_CLIENTEDGE);
+        if (snapshot.sunken) {
+            extended |= WS_EX_CLIENTEDGE;
+        }
+        if (style != GetWindowLongPtrW(hwnd, GWL_STYLE) ||
+            extended != GetWindowLongPtrW(hwnd, GWL_EXSTYLE)) {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, extended);
+            SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                             SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
         SYSTEMTIME limits[2] = {to_system(snapshot.date_min),
                                 to_system(snapshot.date_max)};
         SendMessageW(hwnd, MCM_SETRANGE, GDTR_MIN | GDTR_MAX,
@@ -438,8 +458,8 @@ void Win32Host::sync_common(const WindowId window,
                 const long width = snapshot.items[i].width;
                 // Every panel keeps its own width (1440 twips by default);
                 // the last one does not stretch to the end of the bar.
-                right += static_cast<int>((width > 0 ? width : 1440) *
-                                          dpi_x_ / 1440);
+                right += static_cast<int>((width > 0 ? width : 1440) * dpi_x_ /
+                                          1440);
                 edges.push_back(right);
             }
             if (edges.empty()) {
@@ -472,8 +492,8 @@ void Win32Host::sync_common(const WindowId window,
         if (reserved) {
             // VB6 reserves the room of a 16 by 15 picture for every button
             // even when there is none; a blank list does the same here.
-            HIMAGELIST blank = ImageList_Create(16, 15, ILC_COLOR32 | ILC_MASK,
-                                                1, 0);
+            HIMAGELIST blank =
+                ImageList_Create(16, 15, ILC_COLOR32 | ILC_MASK, 1, 0);
             if (blank != nullptr) {  // one white picture, all of it masked
                 HDC screen = GetDC(nullptr);
                 HDC memory = CreateCompatibleDC(screen);
@@ -629,7 +649,24 @@ void Win32Host::sync_common(const WindowId window,
         extended |= snapshot.checkboxes ? LVS_EX_CHECKBOXES : 0;
         extended |= snapshot.gridlines ? LVS_EX_GRIDLINES : 0;
         extended |= snapshot.full_row ? LVS_EX_FULLROWSELECT : 0;
+        extended |= snapshot.hover_selection ? LVS_EX_TRACKSELECT : 0;
+        extended |= snapshot.hot_tracking ? LVS_EX_ONECLICKACTIVATE : 0;
+        extended |= snapshot.column_reorder ? LVS_EX_HEADERDRAGDROP : 0;
+        extended |= snapshot.flat_bars ? LVS_EX_FLATSB : 0;
+        extended |= LVS_EX_SUBITEMIMAGES | LVS_EX_LABELTIP;
         SendMessageW(hwnd, LVM_SETEXTENDEDLISTVIEWSTYLE, ~0U, extended);
+        // The places the user dragged the columns to stay.
+        const HWND header =
+            reinterpret_cast<HWND>(SendMessageW(hwnd, LVM_GETHEADER, 0, 0));
+        const auto columns = static_cast<std::size_t>(std::max<LRESULT>(
+            header != nullptr ? SendMessageW(header, HDM_GETITEMCOUNT, 0, 0)
+                              : 0,
+            0));
+        std::vector<int> places(columns);
+        if (columns != 0U) {
+            SendMessageW(hwnd, LVM_GETCOLUMNORDERARRAY, columns,
+                         reinterpret_cast<LPARAM>(places.data()));
+        }
         SendMessageW(hwnd, LVM_DELETEALLITEMS, 0, 0);
         while (SendMessageW(hwnd, LVM_DELETECOLUMN, 0, 0) != FALSE) {
         }
@@ -654,6 +691,10 @@ void Win32Host::sync_common(const WindowId window,
             column.iSubItem = static_cast<int>(i);
             SendMessageW(hwnd, LVM_INSERTCOLUMNW, i,
                          reinterpret_cast<LPARAM>(&column));
+        }
+        if (columns != 0U && columns == snapshot.columns.size()) {
+            SendMessageW(hwnd, LVM_SETCOLUMNORDERARRAY, columns,
+                         reinterpret_cast<LPARAM>(places.data()));
         }
         for (std::size_t i = 0; i < snapshot.items.size(); ++i) {
             std::wstring text = wide_text(snapshot.items[i].text);

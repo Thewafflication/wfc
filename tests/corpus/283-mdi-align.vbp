@@ -1,0 +1,5 @@
+Type=Exe
+Form=283-mdi-align.frm
+Module=LogMod; 283-mdi-align.bas
+Startup="Form1"
+Name="P283"

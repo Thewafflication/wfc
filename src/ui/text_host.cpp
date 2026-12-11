@@ -84,7 +84,10 @@ WindowId TextHost::create_window(const std::string& kind,
     const WindowId id = next_id_++;
     Window entry;
     // A ListBox's creation flags ("ListBox:cn") are the graphical hosts'.
-    entry.kind = kind.rfind("ListBox:", 0) == 0 ? "ListBox" : kind;
+    entry.kind = kind.rfind("ListBox:", 0) == 0 ? "ListBox"
+                 : kind == "FlatHScrollBar"     ? "HScrollBar"
+                 : kind == "FlatVScrollBar"     ? "VScrollBar"
+                                                : kind;
     entry.parent = parent;
     windows_.emplace(id, std::move(entry));
     if (parent == kNoWindow) {
