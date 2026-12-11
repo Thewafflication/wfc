@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** corpus 151-163 (containment, `Controls`, `Controls.Add`, control arrays, `Load`/`Unload` of elements); `TC-MP0002-control-probe-5-interpret`; z-order as a VB6-compiled probe showed it (the first control in the form file is in front, `ZOrder` 0 front and 1 back, windows and drawn controls in separate layers): `TC-MP0004-gui-zorder` and `TC-MP0004-win32-host`. WFC draws a Label's background in the drawn layer but its text is a window, so a Shape in front of a Label covers its background, not its text.
+**References:** corpus 151-163 (containment, `Controls`, `Controls.Add`, control arrays, `Load`/`Unload` of elements); `TC-MP0002-control-probe-5-interpret`; z-order as a VB6-compiled probe showed it (the first control in the form file is in front, `ZOrder` 0 front and 1 back, windows and drawn controls in separate layers): `TC-MP0004-gui-zorder`, `TC-MP0004-gui-frame-tabstrip` and `TC-MP0004-win32-host`. WFC draws a Label's background in the drawn layer but its text is a window, so a Shape in front of a Label covers its background, not its text.
 
 Build nested frames and picture boxes, enumerate and index controls, test duplicate names and sparse indices, dynamically load/show/unload array elements, compare copied properties and tab order, and record invalid lookup/removal errors.
 

@@ -561,6 +561,33 @@ all  11  hello there.*options  0 True"
       PASS_REGULAR_EXPRESSION
         "design red.*shape1-back green.*shape1-front red.*shape2-front green"
   )
+  # Frames in front of a TabStrip paint their background when first shown, and
+  # ZOrder orders the overlapping windows (REQ-0111).
+  set(
+    wfc_frame_tabstrip
+    "shown page1 page page2 covered label face tabs covered"
+    "again page1 page page2 covered label face tabs covered"
+    "both page1 covered page2 face label covered tabs covered"
+    "page1-front page1 page page2 covered label face tabs covered"
+    "page1-back page1 covered page2 face label covered tabs covered"
+    "tabs-front page1 covered page2 covered label covered tabs face"
+    "tabs-back page1 covered page2 face label covered tabs covered"
+  )
+  list(JOIN wfc_frame_tabstrip ".*" wfc_frame_tabstrip)
+  add_test(
+    NAME TC-MP0004-gui-frame-tabstrip
+    COMMAND
+      wfc --interpret
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/gui-frame-tabstrip.vbp" --gui
+  )
+  set_tests_properties(
+    TC-MP0004-gui-frame-tabstrip
+    PROPERTIES
+      RESOURCE_LOCK desktop
+      LABELS "integration;windows;mp-0004;forms"
+      TIMEOUT 60
+      PASS_REGULAR_EXPRESSION "${wfc_frame_tabstrip}"
+  )
   # GDI calls through `Declare` draw on form surfaces: BitBlt from one picture
   # box to another, read back with GetPixel and Point.
   add_test(
