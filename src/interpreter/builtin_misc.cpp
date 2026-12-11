@@ -3,6 +3,7 @@
 // Split out of src/evaluator.cpp; see src/interpreter/README.md.
 
 #include "ado_helper.hpp"
+#include "format_picture.hpp"
 #include "forms.hpp"
 #include "interpreter.hpp"
 #include "pds_screen.hpp"
@@ -1802,7 +1803,19 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         if (!arity(1, 5)) {
             return std::nullopt;
         }
-        const auto value = number_at(0, 0.0);
+        Value operand = arguments[0];
+        if (std::holds_alternative<Empty>(operand)) {
+            operand = Value{Integer{0}};
+        } else if (const auto* text = std::get_if<std::string>(&operand)) {
+            // A String that is a number, or else a date, counts as one.
+            const auto number = parse_numeric_string(*text);
+            if (number.status == NumericStringStatus::valid) {
+                operand = Value{number.value};
+            } else if (const auto moment = parse_local_date_text(*text)) {
+                operand = Value{*moment};
+            }
+        }
+        auto value = decimal_digits(operand);
         const auto digits = number_at(1, -1.0);
         if (!value || !digits) {
             return bad_type();
@@ -1813,10 +1826,16 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         const bool percent = name == "formatpercent";
         const bool currency = name == "formatcurrency";
         const int places = *digits < 0.0 ? 2 : static_cast<int>(*digits);
-        double scaled = percent ? *value * 100.0 : *value;
-        const bool negative = scaled < 0.0;
+        const bool negative = value->negative;
+        value->negative = false;
+        value->point += percent && !value->is_zero() ? 2 : 0;
         // Rounded half away from zero on the decimal form, as Format does.
-        std::string digits_text = fixed_half_up(std::fabs(scaled), places);
+        const std::string digits_text =
+            FormatPicture(
+                places == 0
+                    ? std::string{"0"}
+                    : "0." + std::string(static_cast<std::size_t>(places), '0'))
+                .number(*value);
         const auto point = digits_text.find('.');
         std::string whole = digits_text.substr(0, point);
         const std::string fraction =

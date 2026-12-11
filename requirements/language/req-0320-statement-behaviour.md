@@ -54,7 +54,10 @@ out of them:
   calling a private member of an object is error 438; `Name (a) + 1` as a
   statement passes the whole expression; `Len` of a user-defined type is an
   Integer and counts a variable-length String as 4 bytes; `LSet` of one
-  record to another copies it.
+  record to another copies it; `LSet` to a record of another type copies the
+  bytes of the first in memory into the second, as many as both have (corpus
+  285; a Boolean whose bytes are neither 0 nor -1 is True here, the number
+  itself there).
 - **Conversions.** `CLng`, `CInt` and the others read the number of an error
   value (`CVErr(11)` is 11).
 - **Rnd.** `Rnd(negative)` seeds from the bits of the Single and steps once;

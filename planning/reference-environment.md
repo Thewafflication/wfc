@@ -100,5 +100,17 @@ existing conformance fixtures merely to add metadata. The 13 prior reference
 sets do not have these capture records. Their individual READMEs may support
 some identity fields (e.g. Select Case IDE 6.00.8176 or the first control
 probe's MSCOMCTL.OCX 6.00.8177); do not infer missing fields from the MP-0001
-discovery baseline. Probes that require the compiled VB6 `/make` workflow
-still need provenance from that workflow, not an IDE record.
+discovery baseline.
+
+A probe that needs the compiled program (or that should run without the IDE
+window and the keyboard) uses the `/make` workflow: `run_vb6_probe.py --make`
+compiles the project into a temporary folder, runs the program there, copies
+the file it wrote to the output path and records the capture with the mode
+`vb6-make-compile`. The picture probe was captured this way:
+
+```powershell
+pwsh -NoProfile -File scripts/New-PictureProbe.ps1
+$probe = "evidence/reference/picture-probe"
+python -B scripts/run_vb6_probe.py --make "$probe/PictureProbe.vbp" "$probe/capture/picture-probe.txt"
+python -B scripts/vb6_probe_record.py "$probe/capture/picture-probe.txt"
+```

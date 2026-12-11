@@ -52,6 +52,17 @@ its type name and text, `Null`, or `err<number>`).
   `StrComp`, `Replace`, `Split` and `Filter`, in the interpreter and in native
   code.
 
+## Variance
+
+`Sin`, `Cos`, `Tan`, `Atn` and `Exp` are those of the C library: correctly
+rounded or within one unit in the last place. Visual Basic 6 uses the
+instructions of the x87, which differ in the last bit for about one argument in
+eight and, above about 10^6, reduce the argument with a 66-bit pi, so their
+answers drift from the true value there (measured 2026-12-11 for 700
+arguments; `Sqr`, `Log` and `^` gave the same bits). WFC keeps the more exact
+answer, as the owner decided for the other quirks of the x87 and of compiled
+programs.
+
 ## Verification
 
 **Method:** Test

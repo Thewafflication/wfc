@@ -1,4 +1,8 @@
-"""Capture and validate the provenance of a local VB6 IDE probe result."""
+"""Capture and validate the provenance of a local VB6 probe result.
+
+A probe runs in the IDE (Start With Full Compile) or is compiled with
+`VB6.EXE /make` and run as an executable; the record names which.
+"""
 
 import argparse
 import ctypes
@@ -12,6 +16,8 @@ import struct
 import sys
 import tempfile
 from datetime import datetime, timezone
+
+MODES = ("vb6-ide-full-compile", "vb6-make-compile")
 
 
 def identity(path):
@@ -121,7 +127,7 @@ def validate(record, output):
         raise ValueError("missing or unsupported provenance schema")
     if (
         record["schema_version"] != 1
-        or record.get("mode") != "vb6-ide-full-compile"
+        or record.get("mode") not in MODES
     ):
         raise ValueError("missing or unsupported provenance schema or mode")
 
@@ -171,10 +177,10 @@ def validate(record, output):
         raise ValueError("probe result is empty or does not match its record")
 
 
-def write_record(output, environment):
+def write_record(output, environment, mode=MODES[0]):
     record = {
         "schema_version": 1,
-        "mode": "vb6-ide-full-compile",
+        "mode": mode,
         "captured_at_utc": datetime.now(timezone.utc).isoformat(
             timespec="seconds"
         ),

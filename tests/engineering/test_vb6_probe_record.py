@@ -119,6 +119,32 @@ class TestProbeProvenance(unittest.TestCase):
         manifest = json.loads(path.read_text(encoding="utf-8"))
         record.validate(manifest, self.output)
 
+    def test_make_runner_records_its_mode(self):
+        def make_probe(*_):
+            self.output.write_bytes(b"made output")
+
+        with patch.object(
+            runner, "inputs", return_value=self.environment
+        ), patch.object(
+            runner, "run_make", side_effect=make_probe
+        ), patch.object(
+            runner, "run", side_effect=AssertionError("the IDE ran")
+        ):
+            runner.capture(
+                self.project, self.output, 10, self.vb6, self.runtime, [],
+                make=True,
+            )
+        path = record.record_path(self.output)
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        record.validate(manifest, self.output)
+        self.assertEqual(manifest["mode"], "vb6-make-compile")
+
+    def test_rejects_unknown_mode(self):
+        manifest = self.write()
+        manifest["mode"] = "guessed"
+        with self.assertRaisesRegex(ValueError, "mode"):
+            record.validate(manifest, self.output)
+
     def test_runner_failure_clears_old_manifest(self):
         self.write()
         with patch.object(

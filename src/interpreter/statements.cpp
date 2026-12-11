@@ -404,8 +404,23 @@ std::optional<bool> Interpreter::parse_error_handling_statement(
             record != nullptr &&
             std::holds_alternative<ObjectInstance>(*variable.value) &&
             is_udt_class(record->data->class_name)) {
-            // LSet of one record to another: the fields are copied.
-            *variable.value = Value{ObjectInstance{clone_udt(*record->data)}};
+            // LSet of one record to another of its type copies the fields; to
+            // another type it copies the bytes, as many as both have.
+            auto source = ObjectInstance{clone_udt(*record->data)};
+            auto& target = std::get<ObjectInstance>(*variable.value);
+            if (source.data->class_name == target.data->class_name) {
+                *variable.value = Value{std::move(source)};
+                return true;
+            }
+            Value from{std::move(source)};
+            std::string bytes(udt_memory_layout(from, false, false).first,
+                              '\0');
+            if (right ||
+                !transfer_udt_memory(from, false, false, bytes, 0U, true) ||
+                !transfer_udt_memory(*variable.value, false, false, bytes, 0U,
+                                     false)) {
+                return raise_runtime(13, "Type mismatch", statement_offset);
+            }
             return true;
         }
         // A number, Boolean or Date is written as its text; Null is refused.

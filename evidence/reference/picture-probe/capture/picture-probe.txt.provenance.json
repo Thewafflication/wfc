@@ -1,0 +1,37 @@
+{
+  "binaries": {
+    "ide": {
+      "architecture": "x86",
+      "file_version": "6.0.81.76",
+      "name": "VB6.EXE",
+      "sha256": "12626cecbb06c29a813fa82ce63a22880a8662c4b67a9b427c6b3b02f3a7b52e",
+      "size": 1880064
+    },
+    "runtime": {
+      "architecture": "x86",
+      "file_version": "6.0.98.48",
+      "name": "msvbvm60.dll",
+      "sha256": "898288bd3b21d0e7d5f406df2e0b69a5bbfa4f241baf29a2cdf8a3cf4d4619f2",
+      "size": 1436032
+    }
+  },
+  "captured_at_utc": "2026-12-11T20:03:00+00:00",
+  "mode": "vb6-make-compile",
+  "project": {
+    "name": "PictureProbe.vbp",
+    "sha256": "34b5eb11b53ef7b7db2519a65dceed16a4c1db47d21d2c5467a7b3c1a683918c",
+    "size": 3723
+  },
+  "result": {
+    "name": "picture-probe.txt",
+    "sha256": "3abfe993862833b7824f91cf0ce34aad84e3f1f7f50a5c30c269675673704eba",
+    "size": 316290
+  },
+  "schema_version": 1,
+  "windows": {
+    "architecture": "AMD64",
+    "system_locale": "en-US",
+    "user_locale": "en-US",
+    "version": "10.0.26100"
+  }
+}

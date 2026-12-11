@@ -33,7 +33,8 @@ everything earlier.
 | `assignment.cpp` | Assignment, `Set`, property `Let`/`Set`, array elements, `Mid` statement |
 | `calls.cpp` | Procedure calls, arguments, class instances, member access |
 | `expressions.cpp` | Expression parsing, literals, conversions, comparison, arithmetic |
-| `format.cpp` | `Format` and numeric rendering |
+| `format.cpp` | The text of a value (`render`) |
+| `format_picture.cpp` | The pictures of `Format`: numbers, dates and text |
 | `files.cpp` | File I/O statements and functions |
 | `builtin_functions.cpp` | The intrinsic VBA function library (`parse_function_call_impl`) |
 | `builtin_misc.cpp` | Miscellaneous and date/time functions, `Rnd`/`Randomize` |

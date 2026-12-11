@@ -113,6 +113,8 @@ target_sources(
     src/interpreter/resources.cpp
     src/interpreter/com_automation.cpp
     src/interpreter/format.cpp
+    src/interpreter/format_picture.cpp
+    src/interpreter/format_picture.hpp
     src/interpreter/native_engine.cpp
     src/interpreter/native_engine.hpp
     src/interpreter/select_case.cpp
@@ -3373,6 +3375,29 @@ Print v.x & q.x]=]
       set_tests_properties(
         TC-MP0002-format-probe-${probe_mode}
         PROPERTIES LABELS "integration;mp-0002;library" TIMEOUT 1500
+      )
+    endforeach()
+  endif()
+
+  # Format, Left, Right and Mid answer as in Visual Basic 6 for 14,405 calls,
+  # pictures of every kind with values of every type, most of them random
+  # (evidence/reference/picture-probe, captured with VB6 /make).
+  set(
+    picture_probe_script
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/picture_probe/Test-PictureProbe.ps1"
+  )
+  if(WFC_PWSH)
+    foreach(probe_mode interpret native)
+      add_test(
+        NAME TC-MP0010-picture-probe-${probe_mode}
+        COMMAND
+          "${WFC_PWSH}" -NoProfile -File "${picture_probe_script}" -Wfc
+          "$<TARGET_FILE:wfc>" -Mode ${probe_mode} -Work
+          "${CMAKE_BINARY_DIR}/picture-probe-${probe_mode}"
+      )
+      set_tests_properties(
+        TC-MP0010-picture-probe-${probe_mode}
+        PROPERTIES LABELS "integration;mp-0010;library" TIMEOUT 900
       )
     endforeach()
   endif()

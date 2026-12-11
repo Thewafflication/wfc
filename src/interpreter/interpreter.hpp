@@ -1739,6 +1739,13 @@ private:
     // fixed-length string has two bytes for each character.
     [[nodiscard]] std::pair<std::size_t, std::size_t> udt_memory_layout(
         const Value& value, bool fixed_string, bool variant) const;
+    // Copies a value inside a record to (`store`) or from its place `at` in the
+    // bytes of the record in memory; bytes past the end stay as they are.
+    // False for a value that has no bytes of its own there (a String of
+    // variable length, a Variant, an object, a dynamic array).
+    [[nodiscard]] bool transfer_udt_memory(Value& value, bool fixed_string,
+                                           bool variant, std::string& bytes,
+                                           std::size_t at, bool store) const;
 
     [[nodiscard]] std::optional<Value> instantiate_class(
         const std::string& class_name, const std::size_t offset);
@@ -2303,109 +2310,6 @@ private:
     // uses for Double/Single rendering. No leading space (see render_str_
     // style callers, which add one for Str's sign-space convention).
     [[nodiscard]] static std::string render_currency(const std::int64_t scaled);
-
-    // Fixed-point text of a non-negative finite number with `places` decimals,
-    // rounded half-up from its 15-significant-digit decimal form (how VB's
-    // Format rounds: 2.5 -> "3", 0.285 -> "0.29"), instead of from the exact
-    // binary value.
-    [[nodiscard]] static std::string fixed_half_up(const double magnitude,
-                                                   const int places);
-
-    // Render a finite double using VBA's "Fixed"/"Standard" Format styles:
-    // exactly two decimal digits, an optional grouped integer part, and a
-    // leading '-' only when the rounded magnitude is nonzero.
-    [[nodiscard]] static std::string render_fixed_style(const double value,
-                                                        const bool grouping);
-
-    // Render a finite double using VBA's "Scientific" Format style: one
-    // mantissa digit, two fraction digits, an uppercase 'E', an explicit
-    // exponent sign, and a minimum two-digit exponent.
-    [[nodiscard]] static std::string render_scientific_style(
-        const double value);
-
-    // A custom numeric picture section, after expanding every `\`-escaped
-    // pair (REQ-0221) and every `"`-quoted run (REQ-0222): `text` drops
-    // the backslashes and the quote delimiters themselves, and
-    // `forced_literal[i]` is true exactly when `text[i]` came from either
-    // one rather than appearing bare -- so it must be rendered as a plain
-    // literal character at its position even when it is one of this
-    // format's own special characters, never interpreted as a digit
-    // placeholder, decimal point, grouping comma, or section separator. A
-    // trailing lone `\` (nothing left to escape) is kept as a literal
-    // backslash character instead, and an unterminated `"..."` run (no
-    // closing quote before the section ends) makes the rest of the
-    // section literal -- both disclosed simplifications, since real VB6
-    // pictures do not normally end mid-escape or mid-quote.
-    struct EscapedPicture {
-        std::string text;
-        std::vector<bool> forced_literal;
-    };
-
-    [[nodiscard]] static EscapedPicture parse_picture_escapes(
-        const std::string& section);
-
-    // Splits a custom numeric picture `Format` `Style` on `;` into its
-    // positive/negative/zero sections (REQ-0220) and renders `value`
-    // through whichever section real VB6 selects for it, delegating the
-    // actual character-by-character rendering of that one section to
-    // `render_custom_numeric_picture_section`. An escaped `\;` (REQ-0221)
-    // or a `;` inside a `"..."` quoted run (REQ-0222) is not treated as a
-    // section separator -- checked textually here, ahead of
-    // `render_custom_numeric_picture_section`'s own escape/quote
-    // expansion, since a section boundary has to be decided before any
-    // one section's own text is otherwise interpreted. A quoted run left
-    // open at the end of a section (no closing `"` before the next `;`,
-    // or the end of the whole picture) swallows that `;` too, matching
-    // `parse_picture_escapes`'s own "unterminated quote" simplification.
-    //
-    // One section (no `;` at all) applies to every value unchanged
-    // (REQ-0218's original behavior, including its automatic leading `-`
-    // for a negative value). Two sections split positive-or-zero (the
-    // first) from negative (the second); three add a dedicated zero
-    // section (the third), selected whenever `value` is exactly `0.0`,
-    // ahead of the positive/negative check. A fourth (text) section, for
-    // applying `Format` to a `String` expression, is out of scope --
-    // `REQ-0193`'s Scope already excludes a `String` expression from every
-    // named/custom style.
-    //
-    // A negative value rendered through the dedicated negative section
-    // uses its own magnitude (`std::fabs`) with no automatic leading `-`:
-    // passing a non-negative number into the single-section helper below
-    // means its own "negative ⇒ leading '-'" check never fires, so any
-    // sign in the output must come from the negative section's own
-    // literal characters -- matching real VB6, where the negative section
-    // is responsible for its own sign.
-    [[nodiscard]] static std::string render_custom_numeric_picture(
-        const double value, const std::string& picture);
-
-    // Renders one section of a VBA "custom numeric picture" `Format`
-    // `Style` (REQ-0218; multi-section dispatch is `REQ-0220`, above; `\`
-    // escapes are `REQ-0221`, quoted text `REQ-0222`, and an unescaped
-    // `%`'s x100 scaling `REQ-0223`, below): any `Style` section that
-    // does not name one of the reserved named styles above is treated
-    // this way, character by character. `0` is a digit placeholder that
-    // forces a `0` when no digit remains at that position; `#` is a digit
-    // placeholder that shows nothing when no digit remains; `.` marks the
-    // single decimal point, splitting the picture into an integer and a
-    // fraction section; a `,` among the integer section's digit
-    // placeholders (and nowhere else in that section) enables
-    // comma-grouped thousands separators; every other character is a
-    // literal, copied through unchanged at its position -- unless it was
-    // itself `\`-escaped, in which case it is always a literal
-    // (`escaped.forced_literal`, from `parse_picture_escapes`), even if it
-    // would otherwise be one of `0`/`#`/`.`/`,` above. The fraction
-    // section is rounded to its own placeholder count using the same
-    // nearest-even rounding `to_chars`'s fixed format already gives
-    // `Fixed`/`Standard`, and a trailing run of `#`-placeholder digits
-    // that rounded to `0` is trimmed. A negative `value` gets a leading
-    // `-` unless the entire rendered magnitude is zero, matching
-    // `Fixed`/`Standard`'s own convention (a multi-section picture's
-    // negative section is only ever called with a non-negative magnitude
-    // by the dispatcher above, so this never fires for it). A second
-    // *unescaped* literal `.` (if any) is treated as an ordinary literal
-    // character within the fraction section, not a second decimal point.
-    [[nodiscard]] static std::string render_custom_numeric_picture_section(
-        const double value, const std::string& picture);
 
     // Advance the verified VB6-reference Rnd generator by one 24-bit linear
     // congruential step: state' = (state * 0x43FD43FD + 0xC39EC3) mod 2^24.

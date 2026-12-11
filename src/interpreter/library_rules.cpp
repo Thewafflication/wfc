@@ -103,18 +103,6 @@ bool Interpreter::measured_library_call(const std::string_view identifier,
         result = Value{std::string{}};
         return true;
     }
-    if ((key == "format" || key == "format$") && arguments.size() >= 2U &&
-        is_null(0)) {
-        // Measured with the picture "0.00"; a picture of digits and signs
-        // only, as that one is.
-        const auto* picture = std::get_if<std::string>(&arguments[1]);
-        if (picture != nullptr &&
-            picture->find_first_not_of("0#.,%;+-() $") == std::string::npos) {
-            result = Value{std::string{}};
-            return true;
-        }
-    }
-
     // A Date or a String that is a number, where a number is wanted.
     const auto as_serial = [&](const std::size_t index) {
         if (const auto* date = std::get_if<DateValue>(&arguments[index])) {
@@ -129,18 +117,6 @@ bool Interpreter::measured_library_call(const std::string_view identifier,
     };
     if (number_format) {
         as_serial(0);
-    }
-    if ((key == "format" || key == "format$") && arguments.size() >= 2U) {
-        if (const auto* pattern = std::get_if<std::string>(&arguments[1])) {
-            const bool text_format =
-                pattern->find_first_of("@&<>") != std::string::npos;
-            const bool date_format =
-                pattern->find_first_of("dDmMyYhHnNsStTaApP") !=
-                std::string::npos;
-            if (!text_format && !date_format) {
-                as_serial(0);
-            }
-        }
     }
     if (key == "sqr" || key == "sin" || key == "cos" || key == "tan" ||
         key == "atn" || key == "exp" || key == "log") {

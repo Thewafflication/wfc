@@ -2,32 +2,11 @@
 // Internal to the WFC evaluator; not part of the public API.
 // Split out of src/evaluator.cpp; see src/interpreter/README.md.
 
+#include "format_picture.hpp"
 #include "interpreter.hpp"
+#include "vb_local_date.hpp"
 
 namespace wfc::detail {
-
-namespace {
-
-// True when a Format picture works on text (@ & < > !), outside literals.
-[[nodiscard]] bool format_text_picture(const std::string& style) {
-    for (std::size_t i = 0; i < style.size(); ++i) {
-        const char c = style[i];
-        if (c == '\\') {
-            ++i;
-        } else if (c == '"') {
-            const auto close = style.find('"', i + 1U);
-            if (close == std::string::npos) {
-                break;
-            }
-            i = close;
-        } else if (c == '@' || c == '&' || c == '<' || c == '>' || c == '!') {
-            return true;
-        }
-    }
-    return false;
-}
-
-}  // namespace
 
 std::optional<Value> Interpreter::parse_function_call(
     const std::string_view identifier, const std::size_t identifier_offset) {
@@ -787,6 +766,10 @@ std::optional<Value> Interpreter::parse_function_call_impl(
         for (std::size_t index = first;
              index <= last && index < arguments.size(); ++index) {
             auto& argument = arguments[index];
+            if (is_mid && index == 2U &&
+                std::holds_alternative<Null>(arguments[0])) {
+                break;  // Mid of a Null does not read the length
+            }
             if (std::holds_alternative<Integer>(argument) ||
                 std::holds_alternative<Null>(argument)) {
                 continue;
@@ -1547,7 +1530,18 @@ std::optional<Value> Interpreter::parse_function_call_impl(
     }
 
     if (is_format) {
-        if (arguments.size() == 1U) {
+        const auto* no_style = arguments.size() > 1U
+                                   ? std::get_if<std::string>(&arguments[1])
+                                   : nullptr;
+        if (arguments.size() == 1U ||
+            (no_style != nullptr && no_style->empty())) {
+            // The text of the value; a String that is a number is its number.
+            if (const auto* text = std::get_if<std::string>(&arguments[0])) {
+                const auto number = parse_numeric_string(*text);
+                if (number.status == NumericStringStatus::valid) {
+                    return Value{render(Value{number.value})};
+                }
+            }
             return Value{execute_ ? render(arguments[0]) : std::string{}};
         }
         const auto* style = std::get_if<std::string>(&arguments[1]);
@@ -1556,264 +1550,79 @@ std::optional<Value> Interpreter::parse_function_call_impl(
                       identifier_offset);
             return std::nullopt;
         }
-        // Visual Basic gives "" for a Null, whatever the picture.
-        if (std::holds_alternative<Null>(arguments[0])) {
-            return Value{std::string{}};
-        }
-        const bool text_picture = format_text_picture(*style);
-        const bool date_picture = is_date_picture(*style);
-        if (const auto* flag = std::get_if<bool>(&arguments[0])) {
-            // A Boolean is its name for a text picture and -1 or 0 otherwise.
-            if (text_picture && !date_picture) {
-                arguments[0] = Value{std::string{*flag ? "True" : "False"}};
-            } else {
-                arguments[0] = Value{static_cast<Integer>(*flag ? -1 : 0)};
-            }
-        }
-        if (const auto* date_argument = std::get_if<DateValue>(&arguments[0])) {
-            if (date_picture) {
-                return Value{execute_ ? format_date_pattern(
-                                            date_argument->serial, *style)
-                                      : std::string{}};
-            }
-            // A Date is its text for a text picture and its serial otherwise.
-            arguments[0] = text_picture ? Value{render(arguments[0])}
-                                        : Value{date_argument->serial};
-        }
-        if (const auto* text = std::get_if<std::string>(&arguments[0]);
-            text != nullptr && !text->empty() && !text_picture) {
-            // A String that is a number is that number.
-            const auto parsed = parse_numeric_string(*text);
-            if (parsed.status == NumericStringStatus::valid) {
-                arguments[0] = Value{parsed.value};
-            }
-        }
-        if (is_number(arguments[0]) && date_picture) {
-            // A numeric value formatted with a date/time picture is a serial;
-            // one outside the range of a Date is an overflow.
-            const double serial = as_double(arguments[0]);
-            if (!(serial > -657435.0 && serial < 2958466.0)) {
-                set_error("WFC0009", "numeric overflow", identifier_offset);
+        std::array<std::int64_t, 2> calendar{1, 1};
+        for (std::size_t i = 2; i < arguments.size(); ++i) {
+            const auto given = whole_value(arguments[i]);
+            if (given.has_value() &&
+                (*given < 0 || *given > (i == 2U ? 7 : 3))) {
+                set_error("WFC0101", "Invalid procedure call or argument",
+                          identifier_offset);
                 return std::nullopt;
             }
-            return Value{execute_ ? format_date_pattern(serial, *style)
-                                  : std::string{}};
-        }
-        if (is_number(arguments[0]) && text_picture &&
-            style->find_first_of("0#") == std::string::npos) {
-            arguments[0] = Value{
-                render(arguments[0])};  // `@@@@` formats the digits as text
-        }
-        if (const auto* text_argument =
-                std::get_if<std::string>(&arguments[0])) {
-            // REQ-0264: string formats -- `@`/`&` placeholders, `<`, `>`, `!`.
-            if (!execute_) {
-                return Value{std::string{}};
-            }
-            std::string fmt = *style;
-            if (text_argument->empty() && fmt.find(';') == std::string::npos) {
-                return Value{std::string{}};  // "" has nothing to place
-            }
-            const auto section = fmt.find(';');
-            if (section != std::string::npos) {
-                fmt = text_argument->empty() &&
-                              fmt.find(';', section + 1) != std::string::npos
-                          ? fmt.substr(fmt.find(';', section + 1) + 1)
-                          : fmt.substr(0, section);
-            }
-            bool upper = false, lower = false, left_fill = false;
-            // Work in UTF-16 units;  marks a literal character in the mask.
-            const std::u16string wide_fmt = to_utf16_units(fmt);
-            std::u16string mask;
-            for (std::size_t i = 0; i < wide_fmt.size(); ++i) {
-                const char16_t c = wide_fmt[i];
-                if (c == u'>') {
-                    upper = true;
-                } else if (c == u'<') {
-                    lower = true;
-                } else if (c == u'!') {
-                    left_fill = true;
-                } else if (c == u'\\' && i + 1 < wide_fmt.size()) {
-                    mask.push_back(u'');
-                    mask.push_back(wide_fmt[++i]);
-                } else if (c == u'"') {
-                    while (++i < wide_fmt.size() && wide_fmt[i] != u'"') {
-                        mask.push_back(u'');
-                        mask.push_back(wide_fmt[i]);
-                    }
-                } else {
-                    mask.push_back(c);
-                }
-            }
-            std::u16string chars = to_utf16_units(*text_argument);
-            if (left_fill) {
-                // `!` keeps the last characters of a text that is too long.
-                std::size_t slots = 0;
-                for (std::size_t i = 0; i < mask.size(); ++i) {
-                    if (mask[i] == u'\x01') {
-                        ++i;
-                    } else if (mask[i] == u'@' || mask[i] == u'&') {
-                        ++slots;
-                    }
-                }
-                if (slots != 0 && chars.size() > slots) {
-                    chars = chars.substr(chars.size() - slots);
-                }
-            }
-            for (auto& c : chars) {
-                if (upper) {
-                    c = unit_to_upper(c);
-                }
-                if (lower) {
-                    c = unit_to_lower(c);
-                }
-            }
-            std::size_t placeholders = 0;
-            for (std::size_t i = 0; i < mask.size(); ++i) {
-                if (mask[i] == u'') {
-                    ++i;
-                    continue;
-                }
-                if (mask[i] == u'@' || mask[i] == u'&') {
-                    ++placeholders;
-                }
-            }
-            if (placeholders == 0) {
-                return Value{from_utf16_units(chars)};
-            }
-            std::u16string out;
-            // `@` pads with a space, `&` with nothing; characters fill right to
-            // left unless `!` asks for left to right.
-            std::size_t next = left_fill ? 0
-                                         : (chars.size() > placeholders
-                                                ? chars.size() - placeholders
-                                                : 0);
-            const std::size_t skip =
-                left_fill
-                    ? 0
-                    : (placeholders > chars.size() ? placeholders - chars.size()
-                                                   : 0);
-            std::size_t seen = 0;
-            std::u16string tail;
-            if (left_fill && chars.size() > placeholders) {
-                tail = chars.substr(placeholders);
-            }
-            if (!left_fill && chars.size() > placeholders) {
-                out = chars.substr(0, chars.size() - placeholders);
-            }
-            for (std::size_t i = 0; i < mask.size(); ++i) {
-                if (mask[i] == u'') {
-                    out.push_back(mask[++i]);
-                    continue;
-                }
-                if (mask[i] == u'@' || mask[i] == u'&') {
-                    const bool pad = !left_fill && seen < skip;
-                    if (pad) {
-                        if (mask[i] == u'@') {
-                            out.push_back(u' ');
-                        }
-                    } else if (next < chars.size()) {
-                        out.push_back(chars[next++]);
-                    } else if (mask[i] == u'@') {
-                        out.push_back(u' ');
-                    }
-                    ++seen;
-                } else {
-                    out.push_back(mask[i]);
-                }
-            }
-            return Value{from_utf16_units(out + tail)};
-        }
-        if (std::holds_alternative<Null>(arguments[0])) {
-            return Value{Null{}};
-        }
-        if (std::holds_alternative<Empty>(arguments[0])) {
-            return Value{std::string{}};
-        }
-        if (!is_number(arguments[0]) &&
-            !std::holds_alternative<bool>(arguments[0])) {
-            set_error("WFC0073",
-                      "Format with a Style argument requires a Long, Double, "
-                      "or Boolean expression",
-                      identifier_offset);
-            return std::nullopt;
+            calendar[i - 2U] = given.value_or(1) == 0 ? 1 : given.value_or(1);
         }
         if (!execute_) {
             return Value{std::string{}};
         }
-        std::string lowered_style = *style;
-        for (char& character : lowered_style) {
-            character = ascii_lower(character);
+        const FormatPicture picture(*style);
+        auto& value = arguments[0];
+        if (std::holds_alternative<Null>(value) ||
+            std::holds_alternative<Empty>(value)) {
+            return Value{picture.nothing()};
         }
-        // An empty Style behaves exactly like the one-argument form
-        // (REQ-0218), matching real VB6.
-        if (style->empty() || lowered_style == "general number") {
-            if (const auto* integer = std::get_if<Integer>(&arguments[0])) {
-                return Value{std::to_string(*integer)};
+        const auto* text = std::get_if<std::string>(&value);
+        if (picture.kind() == PictureKind::text) {
+            return Value{picture.text(render(value))};
+        }
+        if (text != nullptr) {
+            // A String that is a number or a date counts as one; for a
+            // picture of a date the date comes first ("12.5" is 12:05). Any
+            // other String stays as it is.
+            const auto number = parse_numeric_string(*text);
+            const auto moment = parse_local_date_text(*text);
+            const bool is_number_text =
+                number.status == NumericStringStatus::valid;
+            if (moment.has_value() &&
+                (!is_number_text || picture.kind() == PictureKind::date)) {
+                value = Value{DateValue{*moment}};
+            } else if (is_number_text) {
+                value = Value{number.value};
+            } else {
+                return Value{*text};
             }
-            if (std::holds_alternative<bool>(arguments[0])) {
-                return Value{
-                    std::string{std::get<bool>(arguments[0]) ? "-1" : "0"}};
-            }
-            return Value{render(arguments[0])};
         }
-        const double widened = std::holds_alternative<bool>(arguments[0])
-                                   ? (std::get<bool>(arguments[0]) ? -1.0 : 0.0)
-                                   : as_double(arguments[0]);
-        if (lowered_style == "yes/no") {
-            return Value{std::string{widened != 0.0 ? "Yes" : "No"}};
+        const auto digits = decimal_digits(value);
+        if (!digits.has_value()) {
+            set_error("WFC0073",
+                      "Format with a Style argument requires a number, a "
+                      "Date, a Boolean or a String",
+                      identifier_offset);
+            return std::nullopt;
         }
-        if (lowered_style == "true/false") {
-            return Value{std::string{widened != 0.0 ? "True" : "False"}};
-        }
-        if (lowered_style == "on/off") {
-            return Value{std::string{widened != 0.0 ? "On" : "Off"}};
-        }
-        if (lowered_style == "fixed") {
-            return Value{render_fixed_style(widened, false)};
-        }
-        if (lowered_style == "standard") {
-            return Value{render_fixed_style(widened, true)};
-        }
-        if (lowered_style == "currency") {
-            // A disclosed, unverified-against-the-reference-runtime
-            // simplification (REQ-0193): real VB6's Currency style
-            // uses the *system locale's* currency symbol and negative-
-            // value convention (commonly parenthesized, e.g.
-            // "($1,234.50)" under a US locale), neither of which this
-            // evaluator has any notion of. This renders a fixed
-            // US-dollar-sign prefix ahead of the same grouped,
-            // two-decimal "Standard" magnitude, with a leading '-' for
-            // a negative value (matching every other numeric style's
-            // own negative-sign convention) rather than parentheses.
-            std::string rendered = render_fixed_style(widened, true);
-            const bool negative_amount =
-                !rendered.empty() && rendered.front() == '-';
-            if (negative_amount) {
-                // The negative amount of the system (US) locale is in
-                // parentheses.
-                rendered.erase(0U, 1U);
-                return Value{"($" + rendered + ")"};
-            }
-            return Value{"$" + rendered};
-        }
-        if (lowered_style == "percent") {
-            const double scaled = widened * 100.0;
-            if (!std::isfinite(scaled)) {
+        if (picture.kind() == PictureKind::date) {
+            // The number is a serial; outside the range of a Date it is an
+            // overflow.
+            const auto* date = std::get_if<DateValue>(&value);
+            const auto* flag = std::get_if<bool>(&value);
+            const double serial = date != nullptr   ? date->serial
+                                  : flag != nullptr ? (*flag ? -1.0 : 0.0)
+                                                    : as_double(value);
+            if (!(serial > -657435.0 && serial < 2958466.0)) {
                 set_error("WFC0009", "numeric overflow", identifier_offset);
                 return std::nullopt;
             }
-            return Value{render_fixed_style(scaled, false) + "%"};
+            return Value{picture.date(serial, calendar[0], calendar[1])};
         }
-        if (lowered_style == "scientific") {
-            return Value{render_scientific_style(widened)};
+        if (picture.is_general_number()) {
+            if (const auto* flag = std::get_if<bool>(&value)) {
+                return Value{std::string{*flag ? "-1" : "0"}};
+            }
+            if (const auto* date = std::get_if<DateValue>(&value)) {
+                return Value{render(Value{date->serial})};
+            }
+            return Value{render(value)};
         }
-        // Any Style that names none of the reserved styles above is a
-        // custom numeric picture (REQ-0218), matching real VB6: it is
-        // never rejected outright, only rendered character by
-        // character (retiring the old WFC0102 "unsupported Style"
-        // diagnostic this branch used to report unconditionally).
-        return Value{render_custom_numeric_picture(widened, *style)};
+        return Value{picture.number(*digits)};
     }
 
     if (is_rnd) {

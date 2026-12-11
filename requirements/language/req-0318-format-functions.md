@@ -41,9 +41,54 @@ are in `evidence/reference/format-probe/vb6-reference.txt`.
 - **`FormatDateTime`** with a style outside 0 to 4 is error 5 whatever the
   value, before the value is looked at.
 
+### Pictures of every kind
+
+A second probe (`evidence/reference/picture-probe`, 14,405 calls, measured
+2026-12-11 with `VB6.EXE /make`) gives random pictures of every kind with values
+of every type. Its rules:
+
+- **The kind of a picture** is that of the first character of it, in any
+  section, that has a meaning: `0`, `#` or `.` a number; `@ & < > !` text; a
+  part of a date (`d m y h n s w q c ttttt AM/PM A/P`, `/` and `:`) a date. A
+  picture of literals only is one for numbers.
+- **A String** is read as a number first and as a date second, a date first
+  for a date picture (`Format("12.5", "hh:nn")` is `12:05`). A String that is
+  neither stays as it is, whatever the picture.
+- **Literals.** Outside text pictures every other character is itself, `\x`
+  and `"text"` are literal, `*x` and a trailing `\` are nothing, `[` hides up
+  to its `]` (and the rest when there is none). A section of literals only
+  shows no number, with a `-` before it for a negative value.
+- **Sections.** An empty section (also one of `*x` only) leaves its values to
+  the first; an empty first section gives nothing. A value that rounds to zero
+  takes the zero section, the first when there is none. Null and Empty take
+  the fourth section of a numeric picture and the second of a text picture.
+- **Numbers.** Exact digits: a Decimal or a Currency keeps all of its, a Double
+  15 and a Single 7, rounded half away from zero. A `#` after a `0` shows a
+  zero. A `,` between placeholders groups by three; at the end of the whole
+  part it divides by 1000; before any placeholder it is a literal. `%`
+  multiplies by 100 once a placeholder has come before it. `E+` and `E-` after
+  a placeholder or the point make an exponent with at least as many digits as
+  there are places up to its last `0`; an `E` at the end is dropped.
+- **Text.** The text fills its places from the right (`!`: from the left,
+  keeping its last characters); what does not fit follows the picture. `<` and
+  `>` in one picture cancel each other.
+- **Dates.** The longest part wins (`mmmmm` is `mmmm` and `m`); `m` right after
+  an hour is minutes; a year has four digits (`3/4/0150`); `w` and `ww` follow
+  the third and fourth arguments of `Format`.
+
+The calls WFC still answers differently are in `known-differences.txt` there,
+with the reasons (pictures no program writes; the week-53 error of OLE
+Automation).
+
 ## Verification
 
 **Method:** Test
+
+`TC-MP0010-picture-probe-interpret` and `-native`
+(`tests/picture_probe/Test-PictureProbe.ps1`) generate the picture probe
+(`scripts/New-PictureProbe.ps1`), run it under WFC and compare every answer
+with the capture of Visual Basic 6, whose provenance is checked by
+`scripts/vb6_probe_record.py`.
 
 `TC-MP0002-format-probe-interpret` and `-native` generate the probe
 (`scripts/New-FormatProbe.ps1`), run it under WFC and compare all lines with

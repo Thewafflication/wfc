@@ -133,24 +133,36 @@ struct DateParts {
     return buffer;
 }
 
-[[nodiscard]] inline std::string render_date_part(const DateParts& parts) {
+[[nodiscard]] inline std::string four_digit_year(const std::int64_t year) {
+    const auto text = std::to_string(year);
+    return std::string(text.size() < 4U ? 4U - text.size() : 0U, '0') + text;
+}
+
+// `full_year`: a year before 1000 has four digits, as Format writes it.
+[[nodiscard]] inline std::string render_date_part(
+    const DateParts& parts, const bool full_year = false) {
     return std::to_string(parts.month) + "/" + std::to_string(parts.day) + "/" +
-           std::to_string(parts.year);
+           (full_year ? four_digit_year(parts.year)
+                      : std::to_string(parts.year));
 }
 
 // VB6 "General Date" (US locale): date, time, or both.
-[[nodiscard]] inline std::string render_date(const double serial) {
+[[nodiscard]] inline std::string render_date(const double serial,
+                                             const bool full_year = false) {
     const auto parts = split_date(serial);
     const bool has_time =
         parts.hour != 0 || parts.minute != 0 || parts.second != 0;
-    const bool has_date = std::trunc(serial) != 0.0;
+    // The seconds are rounded, which can reach the next day.
+    const bool has_date =
+        date_serial(parts.year, parts.month, parts.day) != 0.0;
     if (has_date && has_time) {
-        return render_date_part(parts) + " " + render_time_part(parts);
+        return render_date_part(parts, full_year) + " " +
+               render_time_part(parts);
     }
     if (has_time || !has_date) {
         return render_time_part(parts);
     }
-    return render_date_part(parts);
+    return render_date_part(parts, full_year);
 }
 
 // Reads a date, a time, or both from text, by the rules measured under Visual
@@ -460,242 +472,6 @@ struct DateParts {
         return std::nullopt;
     }
     return date_serial(year, month, day) + time_part;
-}
-
-// True when a Format picture is a date/time picture: a named date format, or
-// a picture with date/time tokens and no numeric digit placeholders.
-[[nodiscard]] inline bool is_date_picture(const std::string& style) {
-    std::string lowered;
-    for (const char c : style) {
-        lowered.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c);
-    }
-    for (const char* named :
-         {"general date", "long date", "medium date", "short date", "long time",
-          "medium time", "short time"}) {
-        if (lowered == named) {
-            return true;
-        }
-    }
-    for (const char* named :
-         {"general number", "currency", "fixed", "standard", "percent",
-          "scientific", "yes/no", "true/false", "on/off"}) {
-        if (lowered == named) {
-            return false;
-        }
-    }
-    bool token = lowered.find("ttttt") != std::string::npos;
-    for (std::size_t i = 0; i < lowered.size(); ++i) {
-        const char c = lowered[i];
-        if (c == '\\') {
-            ++i;
-        } else if (c == '"') {
-            const auto close = lowered.find('"', i + 1U);
-            if (close == std::string::npos) {
-                break;
-            }
-            i = close;
-        } else if (c == '0' || c == '#') {
-            return false;
-        } else if (std::string_view{"dmyhnsqwc"}.find(c) !=
-                   std::string_view::npos) {
-            token = true;
-        } else if (lowered.compare(i, 4U, "am/p") == 0 ||
-                   lowered.compare(i, 3U, "a/p") == 0) {
-            token = true;
-        }
-    }
-    return token;
-}
-
-// Custom/named date format for Format(date, style) (REQ-0242).
-[[nodiscard]] inline std::string format_date_pattern(const double serial,
-                                                     const std::string& style) {
-    static const char* const month_names[] = {
-        "January", "February", "March",     "April",   "May",      "June",
-        "July",    "August",   "September", "October", "November", "December"};
-    static const char* const day_names[] = {"Sunday",    "Monday",   "Tuesday",
-                                            "Wednesday", "Thursday", "Friday",
-                                            "Saturday"};
-    const auto parts = split_date(serial);
-    std::string lowered;
-    for (const char c : style) {
-        lowered.push_back(
-            static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-    }
-    const auto pad2 = [](const std::int64_t v) {
-        char buffer[16];
-        std::snprintf(buffer, sizeof(buffer), "%02lld",
-                      static_cast<long long>(v));
-        return std::string(buffer);
-    };
-    if (lowered == "general date" || style.empty()) {
-        return render_date(serial);
-    }
-    if (lowered == "long date") {
-        return std::string(day_names[parts.weekday - 1]) + ", " +
-               month_names[parts.month - 1] + " " + std::to_string(parts.day) +
-               ", " + std::to_string(parts.year);
-    }
-    if (lowered == "medium date") {
-        return pad2(parts.day) + "-" +
-               std::string(month_names[parts.month - 1]).substr(0, 3) + "-" +
-               pad2(parts.year % 100);
-    }
-    if (lowered == "short date") {
-        return render_date_part(parts);
-    }
-    if (lowered == "long time") {
-        return render_time_part(parts);
-    }
-    if (lowered == "medium time") {
-        const auto h12 = parts.hour % 12 == 0 ? 12 : parts.hour % 12;
-        return pad2(h12) + ":" + pad2(parts.minute) + " " +
-               (parts.hour < 12 ? "AM" : "PM");
-    }
-    if (lowered == "short time") {
-        return pad2(parts.hour) + ":" + pad2(parts.minute);
-    }
-    const auto hour12 = parts.hour % 12 == 0 ? 12 : parts.hour % 12;
-    const bool has_ampm = lowered.find("am/pm") != std::string::npos ||
-                          lowered.find("ampm") != std::string::npos ||
-                          lowered.find("a/p") != std::string::npos;
-    std::string out;
-    std::size_t i = 0;
-    const auto run_length = [&](const char c) {
-        std::size_t n = 0;
-        while (i + n < lowered.size() && lowered[i + n] == c) {
-            ++n;
-        }
-        return n;
-    };
-    // Whether a `m` token at lowered[pos] means minutes (follows h, precedes
-    // s).
-    const auto is_minute = [&](const std::size_t pos, const std::size_t len) {
-        std::size_t before = pos;
-        while (before > 0 &&
-               (lowered[before - 1] == ' ' || lowered[before - 1] == ':')) {
-            --before;
-        }
-        if (before > 0 && lowered[before - 1] == 'h') {
-            return true;
-        }
-        std::size_t after = pos + len;
-        while (after < lowered.size() &&
-               (lowered[after] == ' ' || lowered[after] == ':')) {
-            ++after;
-        }
-        return after < lowered.size() && lowered[after] == 's';
-    };
-    while (i < style.size()) {
-        const char c = lowered[i];
-        if (c == '"') {
-            ++i;
-            while (i < style.size() && style[i] != '"') {
-                out.push_back(style[i++]);
-            }
-            ++i;
-        } else if (c == '\\' && i + 1 < style.size()) {
-            out.push_back(style[i + 1]);
-            i += 2;
-        } else if (c == 'y') {
-            const auto n = run_length('y');
-            if (n == 1) {
-                out += std::to_string(
-                    static_cast<std::int64_t>(std::trunc(serial) -
-                                              date_serial(parts.year, 1, 1)) +
-                    1);
-            } else {
-                out += n >= 3 ? std::to_string(parts.year)
-                              : pad2(parts.year % 100);
-            }
-            i += n;
-        } else if (c == 'w') {
-            const auto n = run_length('w');
-            if (n == 1) {
-                out += std::to_string(parts.weekday);
-            } else {
-                const auto doy =
-                    static_cast<std::int64_t>(std::floor(serial) -
-                                              date_serial(parts.year, 1, 1)) +
-                    1;
-                const auto jan1_weekday =
-                    split_date(date_serial(parts.year, 1, 1)).weekday;
-                out += std::to_string((doy - 1 + jan1_weekday - 1) / 7 + 1);
-            }
-            i += n;
-        } else if (c == 'q') {
-            out += std::to_string((parts.month - 1) / 3 + 1);
-            ++i;
-        } else if (c == 'm') {
-            const auto n = run_length('m');
-            if (is_minute(i, n)) {
-                out +=
-                    n >= 2 ? pad2(parts.minute) : std::to_string(parts.minute);
-            } else if (n == 1) {
-                out += std::to_string(parts.month);
-            } else if (n == 2) {
-                out += pad2(parts.month);
-            } else if (n == 3) {
-                out += std::string(month_names[parts.month - 1]).substr(0, 3);
-            } else {
-                out += month_names[parts.month - 1];
-            }
-            i += n;
-        } else if (c == 'd' && lowered.compare(i, 6, "dddddd") == 0) {
-            out += format_date_pattern(serial, "Long Date");
-            i += 6;
-        } else if (c == 'd' && lowered.compare(i, 5, "ddddd") == 0) {
-            out += render_date_part(parts);
-            i += 5;
-        } else if (c == 'd') {
-            const auto n = run_length('d');
-            if (n == 1) {
-                out += std::to_string(parts.day);
-            } else if (n == 2) {
-                out += pad2(parts.day);
-            } else if (n == 3) {
-                out += std::string(day_names[parts.weekday - 1]).substr(0, 3);
-            } else {
-                out += day_names[parts.weekday - 1];
-            }
-            i += n;
-        } else if (c == 'h') {
-            const auto n = run_length('h');
-            const auto h = has_ampm ? hour12 : parts.hour;
-            out += n >= 2 ? pad2(h) : std::to_string(h);
-            i += n;
-        } else if (c == 'n') {
-            const auto n = run_length('n');
-            out += n >= 2 ? pad2(parts.minute) : std::to_string(parts.minute);
-            i += n;
-        } else if (c == 's') {
-            const auto n = run_length('s');
-            out += n >= 2 ? pad2(parts.second) : std::to_string(parts.second);
-            i += n;
-        } else if (lowered.compare(i, 5, "am/pm") == 0) {
-            out += parts.hour < 12 ? (style[i] == 'a' ? "am" : "AM")
-                                   : (style[i] == 'a' ? "pm" : "PM");
-            i += 5;
-        } else if (lowered.compare(i, 4, "ampm") == 0) {
-            out += parts.hour < 12 ? "AM" : "PM";
-            i += 4;
-        } else if (lowered.compare(i, 3, "a/p") == 0) {
-            out += parts.hour < 12 ? (style[i] == 'a' ? "a" : "A")
-                                   : (style[i] == 'a' ? "p" : "P");
-            i += 3;
-        } else if (lowered.compare(i, 5, "ttttt") == 0) {
-            out += render_time_part(parts);
-            i += 5;
-        } else if (lowered[i] == 'c' && i + 1U >= lowered.size()) {
-            // `c` alone is the general date and time (ddddd ttttt).
-            out += render_date(serial);
-            ++i;
-        } else {
-            out.push_back(style[i]);
-            ++i;
-        }
-    }
-    return out;
 }
 
 }  // namespace wfc::detail

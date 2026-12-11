@@ -1,5 +1,10 @@
 """Runs a Visual Basic 6 project in the VB6 IDE and waits for its output file.
 
+With --make the project is compiled with `VB6.EXE /make` into a temporary
+folder instead and the executable runs there (no IDE window, no keyboard; the
+compile needs elevation only when the project references an OCX); the file it
+writes next to itself is copied to the output path.
+
 The probes of evidence/reference write a text file next to the project. This
 script opens the project in Visual Basic 6, presses Start With Full Compile
 (Ctrl+F5), waits until the program has ended and the file is complete, closes
@@ -15,6 +20,7 @@ Usage:
                                     [--vb6 <path to VB6.EXE>]
                                     [--runtime <path to msvbvm60.dll>]
                                     [--component <path to x86 DLL/OCX> ...]
+                                    [--make]
 
 Example (generate the project first with scripts/New-SelectCaseProbe.ps1):
     python scripts/run_vb6_probe.py
@@ -25,8 +31,10 @@ Example (generate the project first with scripts/New-SelectCaseProbe.ps1):
 import argparse
 import ctypes
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -219,7 +227,42 @@ def run(project, output, timeout, vb6):
         print("dialog:", line)
 
 
-def capture(project, output, timeout, vb6, runtime, components):
+def run_make(project, output, timeout, vb6):
+    """Compiles the project with /make, runs the executable and copies the
+    file it wrote (the name of `output`) to `output`."""
+    project = os.path.abspath(project)
+    output = os.path.abspath(output)
+    if os.path.exists(output):
+        os.remove(output)
+    with tempfile.TemporaryDirectory(prefix="vb6probe-") as folder:
+        log = os.path.join(folder, "make.log")
+        try:
+            subprocess.run([vb6, "/make", project, "/outdir", folder,
+                            "/out", log], timeout=timeout, check=False)
+        except subprocess.TimeoutExpired:
+            raise SystemExit("the compile did not end in time")
+        programs = [name for name in os.listdir(folder)
+                    if name.lower().endswith(".exe")]
+        if len(programs) != 1:
+            text = ""
+            if os.path.exists(log):
+                with open(log, encoding="mbcs", errors="replace") as stream:
+                    text = stream.read().strip()
+            raise SystemExit("the compile made no program: " + text)
+        try:
+            subprocess.run([os.path.join(folder, programs[0])], cwd=folder,
+                           timeout=timeout, check=False)
+        except subprocess.TimeoutExpired:
+            raise SystemExit("the program did not finish in time")
+        written = os.path.join(folder, os.path.basename(output))
+        if not os.path.exists(written):
+            raise SystemExit("the program wrote no " +
+                             os.path.basename(output))
+        shutil.copyfile(written, output)
+    print(f"{output}: {os.path.getsize(output)} bytes")
+
+
+def capture(project, output, timeout, vb6, runtime, components, make=False):
     project, vb6, runtime, *components = (
         path.resolve(strict=True)
         for path in (project, vb6, runtime, *components)
@@ -236,10 +279,11 @@ def capture(project, output, timeout, vb6, runtime, components):
     environment = inputs(project, vb6, runtime, components)
     # A failed rerun must not leave a previous capture's provenance in place.
     sidecar.unlink(missing_ok=True)
-    run(str(project), str(output), timeout, str(vb6))
+    (run_make if make else run)(str(project), str(output), timeout, str(vb6))
     if environment != inputs(project, vb6, runtime, components):
         raise ValueError("probe inputs or settings changed during the run")
-    print(f"provenance: {write_record(output, environment)}")
+    mode = "vb6-make-compile" if make else "vb6-ide-full-compile"
+    print(f"provenance: {write_record(output, environment, mode)}")
 
 
 def default_runtime():
@@ -259,6 +303,8 @@ def main():
     )
     parser.add_argument("--component", type=Path, action="append", default=[],
                         help="another x86 reference binary; may be repeated")
+    parser.add_argument("--make", action="store_true",
+                        help="compile with /make and run the program")
     arguments = parser.parse_args()
     if sys.platform != "win32":
         raise SystemExit("Windows only")
@@ -266,7 +312,7 @@ def main():
         capture(Path(arguments.project), Path(arguments.output),
                 arguments.timeout,
                 Path(arguments.vb6), arguments.runtime or default_runtime(),
-                arguments.component)
+                arguments.component, arguments.make)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"probe provenance: {exc}\n")
 

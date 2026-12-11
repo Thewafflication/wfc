@@ -429,7 +429,8 @@ int main() {
         "0.00 0.00");
     expect_success("Print Format(5, \"###0\")", "5");
     expect_success("Print Format(1234.5, \"\")", "1234.5");
-    expect_success("Print Format(5, \"Value: 0\")", "Value: 5");
+    // `:` is a part of a date, so this is a date picture (measured).
+    expect_success("Print Format(5, \"Value: 0\")", "Value: 0");
     expect_success("Print Format(3.14159, \"0.00 units\")", "3.14 units");
     expect_success("Print Format(True, \"0\")", "-1");
     expect_success("Print Format(0.5, \".00\")", ".50");
@@ -473,7 +474,8 @@ int main() {
     // An escaped `0`/`#`/`,`/`.` never participates in placeholder/
     // grouping/decimal-point logic; an escaped `;` does not split a
     // custom picture into sections.
-    expect_success("Print Format(5, \"\\0\\0\\0\")", "5000");
+    // Literals only: no number is shown (measured).
+    expect_success("Print Format(5, \"\\0\\0\\0\")", "000");
     expect_success("Print Format(1234, \"0\\,000\")", "1,234");
     expect_success("Print Format(5, \"0\\;0\")", "0;5");
     expect_success("Print Format(5, \"0\\.0\")", "0.5");
@@ -2998,7 +3000,9 @@ int main() {
     expect_program_failure("Print Format(1, 2, 3, 4, 5)", "WFC0072");
     expect_program_failure("Print Format(42, 5)", "WFC0073");
     expect_program_success("Print Format(\"x\", \"Fixed\")", "x");
-    expect_program_failure("Print Format(1e308, \"Percent\")", "WFC0009");
+    // The digits are scaled, not the Double: no overflow (measured).
+    expect_program_success("Print Format(1e308, \"Percent\")",
+                           "1" + std::string(310, '0') + ".00%");
     expect_program_failure("Print Rnd(\"x\")", "WFC0073");
     expect_program_failure("Print Rnd(1, 2)", "WFC0072");
     expect_program_failure("Randomize \"x\"", "WFC0073");

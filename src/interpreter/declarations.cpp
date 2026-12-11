@@ -2,6 +2,9 @@
 // Internal to the WFC evaluator; not part of the public API.
 // Split out of src/evaluator.cpp; see src/interpreter/README.md.
 
+#include <algorithm>
+#include <cstring>
+
 #include "interpreter.hpp"
 
 #include "../ui/control_tables.hpp"
@@ -3647,7 +3650,7 @@ std::size_t Interpreter::udt_byte_size(const Value& value) const {
             if (const auto* text = std::get_if<std::string>(&field->second)) {
                 total +=
                     instance->data->fields.fixed_string_lengths.contains(name)
-                        ? text->size()
+                        ? utf16_length(*text)
                         : 4U;
             } else {
                 total += udt_byte_size(field->second);
@@ -3656,7 +3659,7 @@ std::size_t Interpreter::udt_byte_size(const Value& value) const {
         return total;
     }
     if (const auto* text = std::get_if<std::string>(&value)) {
-        return text->size();
+        return utf16_length(*text);
     }
     return 16;  // Variant / Decimal
 }
@@ -3729,6 +3732,109 @@ std::pair<std::size_t, std::size_t> Interpreter::udt_memory_layout(
         return {16U, 4U};
     }
     return {4U, 4U};  // Long, Single, a reference
+}
+
+bool Interpreter::transfer_udt_memory(Value& value, const bool fixed_string,
+                                      const bool variant, std::string& bytes,
+                                      const std::size_t at,
+                                      const bool store) const {
+    if (variant) {
+        return false;
+    }
+    const auto scalar = [&](auto& number) {
+        if (at + sizeof(number) <= bytes.size()) {
+            if (store) {
+                std::memcpy(bytes.data() + at, &number, sizeof(number));
+            } else {
+                std::memcpy(&number, bytes.data() + at, sizeof(number));
+            }
+        }
+        return true;
+    };
+    if (auto* integer = std::get_if<Integer>(&value)) {
+        return scalar(*integer);
+    }
+    if (auto* small = std::get_if<Int16>(&value)) {
+        return scalar(*small);
+    }
+    if (auto* byte = std::get_if<Byte>(&value)) {
+        return scalar(*byte);
+    }
+    if (auto* single = std::get_if<float>(&value)) {
+        return scalar(*single);
+    }
+    if (auto* number = std::get_if<double>(&value)) {
+        return scalar(*number);
+    }
+    if (auto* currency = std::get_if<Currency>(&value)) {
+        return scalar(currency->scaled);
+    }
+    if (auto* date = std::get_if<DateValue>(&value)) {
+        return scalar(date->serial);
+    }
+    if (auto* flag = std::get_if<bool>(&value)) {
+        Int16 word = *flag ? -1 : 0;
+        static_cast<void>(scalar(word));
+        *flag = word != 0;
+        return true;
+    }
+    if (auto* text = std::get_if<std::string>(&value)) {
+        if (!fixed_string) {
+            return false;
+        }
+        std::u16string units = to_utf16_units(*text);
+        for (std::size_t i = 0; i < units.size(); ++i) {
+            if (at + (i + 1U) * 2U <= bytes.size()) {
+                if (store) {
+                    std::memcpy(bytes.data() + at + i * 2U, &units[i], 2U);
+                } else {
+                    std::memcpy(&units[i], bytes.data() + at + i * 2U, 2U);
+                }
+            }
+        }
+        if (!store) {
+            *text = from_utf16_units(units);
+        }
+        return true;
+    }
+    std::size_t offset = 0;
+    const auto member = [&](Value& part, const bool fixed, const bool any) {
+        const auto [size, align] = udt_memory_layout(part, fixed, any);
+        offset = (offset + align - 1U) / align * align;
+        const bool done =
+            transfer_udt_memory(part, fixed, any, bytes, at + offset, store);
+        offset += size;
+        return done;
+    };
+    if (auto* array = std::get_if<ArrayValue>(&value)) {
+        return !array->is_dynamic &&
+               std::all_of(array->elements.begin(), array->elements.end(),
+                           [&](Value& element) {
+                               return member(element,
+                                             array->element_fixed_length != 0U,
+                                             array->is_variant_element);
+                           });
+    }
+    if (auto* instance = std::get_if<ObjectInstance>(&value)) {
+        const auto definition =
+            class_definitions_.find(instance->data->class_name);
+        if (definition == class_definitions_.end() ||
+            !definition->second.is_udt) {
+            return false;
+        }
+        auto& fields = instance->data->fields;
+        for (const auto& name : definition->second.field_order) {
+            const auto field = fields.variables.find(name);
+            if (field != fields.variables.end() &&
+                !member(field->second,
+                        fields.fixed_string_lengths.contains(name),
+                        fields.variant_variables.contains(name))) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 bool Interpreter::parse_property_declaration_skip(

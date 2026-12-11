@@ -120,10 +120,10 @@ installed wfc), `TC-MP0010-dynamic-package-connect4` and `-pipes`,
 - `Select Case` follows Visual Basic 6 (REQ-0313, measured; rows #34 and #35).
   The comparison operators (REQ-0314, #36 and #37) and the arithmetic and
   logical operators (REQ-0315, #38) and the library functions (REQ-0316, #39)
-  follow it too. Open: the library functions with more than one operand of
-  every kind (`Mid` with a Null length, `Format` with other pictures, `Left` of
-  a number), `Sin` (the x87 and the C library differ in the last digit), and
-  the Windows 2000 runtime, which has none of these library rules.
+  follow it too. Done in MP-0010 WP-9 (2026-12-11): `Format` with pictures of
+  every kind, `Left`, `Right` and `Mid` of every operand (the picture probe,
+  REQ-0318), and `Sin` recorded as a variance (REQ-0316). Open: the Windows
+  2000 runtime, which has none of these library rules.
 - Windows 2000: the library functions on Variants (service 77; 85 of the 143
   corpus programs the small runtime refuses stop there, `Format` being the
   most used) and Variant arrays (`Array`, `Split`), then classes, `Like`,

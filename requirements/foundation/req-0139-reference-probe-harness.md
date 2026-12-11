@@ -46,6 +46,10 @@ exact output bytes, and the existing CMake driver compares WFC with a selected
 reference file. See the [capture and comparison procedure](../../planning/reference-environment.md#capture-and-verify-a-fresh-ide-probe).
 
 The Linux-portable tests cover the record and runner integration with a
-simulated IDE run. A fresh real VB6 capture and WFC comparison are still
-required. Existing reference sets have not been retrospectively attributed;
-probes using the compiled `/make` path still need equivalent capture support.
+simulated IDE run. `run_vb6_probe.py --make` compiles the project with `VB6.EXE /make`, runs the
+program and records the capture with the mode `vb6-make-compile`. The first
+fresh capture with a record is the picture probe of 2026-12-11
+(`evidence/reference/picture-probe/capture`, 14,405 calls), compared by
+`TC-MP0010-picture-probe-interpret` and `-native`; the calls WFC answers
+differently are approved variances listed with their reasons. Existing
+reference sets have not been retrospectively attributed.
