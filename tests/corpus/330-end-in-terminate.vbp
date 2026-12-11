@@ -1,0 +1,4 @@
+Type=Exe
+Form=330-end-in-terminate.frm
+Startup="Form1"
+WfcUiScript=330-end-in-terminate.ui

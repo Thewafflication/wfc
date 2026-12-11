@@ -283,41 +283,52 @@ wfc::Evaluation Interpreter::evaluate_program_text() {
     // other return in this function, and running more class-member code
     // during that unwind is more likely to compound the failure than
     // clean up after it.
-    if (!drain_scope_instances(module_scope())) {
-        return std::move(error_);
-    }
-    // REQ-0230: a `Static` Variant local (REQ-0206) can already hold an
-    // object reference via `Set` (REQ-0200), persisted on its own
-    // procedure's/class-member's `ProcedureDef::statics` -- storage
-    // this evaluator never previously drained at all, unlike the
-    // module scope just above, so `Class_Terminate` would never run
-    // for an instance only ever reachable through one at program end.
-    for (auto& [name, definition] : procedures_) {
-        if (!drain_scope_instances(definition.statics)) {
+    const auto drain = [this] {
+        if (!drain_scope_instances(module_scope())) {
+            return false;
+        }
+        // REQ-0230: a `Static` Variant local (REQ-0206) can already hold an
+        // object reference via `Set` (REQ-0200), persisted on its own
+        // procedure's/class-member's `ProcedureDef::statics` -- storage
+        // this evaluator never previously drained at all, unlike the
+        // module scope just above, so `Class_Terminate` would never run
+        // for an instance only ever reachable through one at program end.
+        for (auto& [name, definition] : procedures_) {
+            if (!drain_scope_instances(definition.statics)) {
+                return false;
+            }
+        }
+        for (auto& [class_name, class_def] : class_definitions_) {
+            for (auto& [member_name, definition] : class_def.methods) {
+                if (!drain_scope_instances(definition.statics)) {
+                    return false;
+                }
+            }
+            for (auto& [member_name, definition] : class_def.property_get) {
+                if (!drain_scope_instances(definition.statics)) {
+                    return false;
+                }
+            }
+            for (auto& [member_name, definition] : class_def.property_let) {
+                if (!drain_scope_instances(definition.statics)) {
+                    return false;
+                }
+            }
+            for (auto& [member_name, definition] : class_def.property_set) {
+                if (!drain_scope_instances(definition.statics)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    end_requested_ = false;
+    if (!drain()) {
+        if (!end_requested_) {
             return std::move(error_);
         }
-    }
-    for (auto& [class_name, class_def] : class_definitions_) {
-        for (auto& [member_name, definition] : class_def.methods) {
-            if (!drain_scope_instances(definition.statics)) {
-                return std::move(error_);
-            }
-        }
-        for (auto& [member_name, definition] : class_def.property_get) {
-            if (!drain_scope_instances(definition.statics)) {
-                return std::move(error_);
-            }
-        }
-        for (auto& [member_name, definition] : class_def.property_let) {
-            if (!drain_scope_instances(definition.statics)) {
-                return std::move(error_);
-            }
-        }
-        for (auto& [member_name, definition] : class_def.property_set) {
-            if (!drain_scope_instances(definition.statics)) {
-                return std::move(error_);
-            }
-        }
+        // `End` in a Terminate handler: the program just ends.
+        error_ = wfc::Evaluation{};
     }
 
     wfc::Evaluation result;
