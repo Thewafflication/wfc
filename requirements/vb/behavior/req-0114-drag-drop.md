@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed
+**Status:** Implemented
 
 **Source:** Installed `VB6.OLB`; VB6 form/control documentation baseline
 
@@ -46,4 +46,10 @@ compatibility-scope or architecture decision that identifies its user impact.
 
 ## Implementation Record
 
-Not implemented.
+Implemented. The rules are in `REQ-0289` (manual drag, and OLE drag and drop);
+`src/ui/win32_ole.inc` has the OLE objects. Verified by corpus 168, 185 and 272,
+and by the VB6 traces in `evidence/reference/ole-drag`, which WFC repeats in a
+real window, interpreted and compiled. Text, late text, files and bitmaps were
+dragged between a VB6 program and a WFC program in both directions.
+
+Known differences: WFC does not offer the palette format (9) beside a bitmap.

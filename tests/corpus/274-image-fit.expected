@@ -1,0 +1,42 @@
+A set 105,105 600x300
+A set small 105,105 15x30
+A size 105,105 900x800
+A set again 105,105 600x300
+A stretch 105,105 600x300
+A size 105,105 900x800
+A set stretched 105,105 900x800
+A unstretch 105,105 15x30
+A nothing 105,105 15x30
+A border 105,105 15x30
+A set 105,105 660x360
+A border back 105,105 630x330
+A empty 105,105 630x330
+A appearance 105,105 630x330
+B set 105,105 660x360
+B set small 105,105 75x90
+B size 105,105 900x800
+B set again 105,105 660x360
+B stretch 105,105 660x360
+B size 105,105 900x800
+B set stretched 105,105 900x800
+B unstretch 105,105 75x90
+B nothing 105,105 75x90
+B border 105,105 75x90
+B set 105,105 600x300
+B border back 105,105 630x330
+B empty 105,105 630x330
+B appearance 105,105 630x330
+C set 103,104 1501x707
+C set small 103,104 1501x707
+C size 103,104 900x800
+C set again 103,104 900x800
+C stretch 103,104 900x800
+C size 103,104 900x800
+C set stretched 103,104 900x800
+C unstretch 105,105 15x30
+C nothing 105,105 15x30
+C border 105,105 15x30
+C set 105,105 660x360
+C border back 105,105 630x330
+C empty 105,105 630x330
+C appearance 105,105 630x330

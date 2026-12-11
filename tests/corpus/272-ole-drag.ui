@@ -1,0 +1,49 @@
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Txt 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Lst 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Auto 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Auto 300 150
+click Form1.Cmd
+oledrag Form1.Txt Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Auto Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Auto Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Auto Form1.Txt 300 150
+click Form1.Cmd
+oledrag Form1.Auto Form1.Auto 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Auto 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Auto 300 150
+click Form1.Cmd
+oledrag Form1.Lst Form1.Pic 300 150
+click Form1.Cmd
+oledrag Form1.Src Form1.Pic 300 150
+close Form1

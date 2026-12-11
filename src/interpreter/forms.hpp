@@ -55,6 +55,16 @@ struct FormRuntime {
     // The control being dragged with `Drag vbBeginDrag`, if any.
     ui::WindowId drag_source{ui::kNoWindow};
     std::deque<PendingKey> keys;
+    // OLE drag and drop (REQ-0114): what the host calls, the data under the
+    // pointer while a handler of the target runs, and the DataObjects of the
+    // target and of the drag this program started.
+    std::unique_ptr<ui::OleDragSite> ole_site;
+    ui::OleReader* ole_reader{nullptr};
+    Value ole_target{Nothing{}};
+    Value ole_source{Nothing{}};
+    WindowBinding ole_from;
+    bool ole_failed{false};   // a handler of a drag failed
+    bool ole_to_self{false};  // dropped on the text box it came from
     // Surfaces whose lightweight controls changed: repainted once, when the
     // program next returns to the event loop, instead of per assignment.
     std::vector<std::pair<std::weak_ptr<InstanceData>, ui::WindowId>> dirty;
@@ -75,6 +85,10 @@ struct FormRuntime {
     // program next returns to the event loop (REQ-0294).
     std::vector<std::weak_ptr<InstanceData>> pending_shows;
 };
+
+// Whether the data dragged over the program has `format`, or with `get` that
+// data: a string, a picture, a Byte array or (15) the file names.
+[[nodiscard]] Value ole_data(Interpreter& in, bool get, long format);
 
 // A hosted UserControl given to a variable of its own class is the control
 // itself, not the extender that holds it.

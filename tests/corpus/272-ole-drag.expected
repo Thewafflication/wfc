@@ -1,0 +1,213 @@
+# text to pic
+Src Start 0 text False files False
+Pic Over 3 s0 20,10 state 0 TrueFalseFalse
+Src Feedback 3 True
+Pic Over 3 s0 20,10 state 2 TrueFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  text [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3 [] []
+# text to textbox manual
+Src Start 0 text False files False
+Txt Over 3 s0 300,150 state 0 TrueFalseFalse
+Src Feedback 3 True
+Txt Over 3 s0 300,150 state 2 TrueFalseFalse
+Src Feedback 3 True
+Txt Drop 3 b0 s0 300,150
+  text [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3 [] []
+# text to list none
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Feedback 0 True
+Src Complete 0 [] []
+# text to auto textbox
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Feedback 2 True
+Src Complete 2 [plain] []
+# over none
+Src Start 0 text False files False
+Pic Over 3 s0 20,10 state 0 TrueFalseFalse
+Src Feedback 0 True
+Pic Over 3 s0 20,10 state 2 TrueFalseFalse
+Src Feedback 0 True
+Pic Over 0 s0 0,0 state 1 TrueFalseFalse
+Src Complete 0 [plain] []
+# over copy
+Src Start 0 text False files False
+Pic Over 3 s0 20,10 state 0 TrueFalseFalse
+Src Feedback 1 True
+Pic Over 3 s0 20,10 state 2 TrueFalseFalse
+Src Feedback 1 True
+Pic Drop 3 b0 s0 20,10
+  text [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3 [plain] []
+# drop none
+Src Start 0 text False files False
+Pic Over 3 s0 20,10 state 0 TrueFalseFalse
+Src Feedback 3 True
+Pic Over 3 s0 20,10 state 2 TrueFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  text [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 0 [plain] []
+# drop move
+Src Start 0 text False files False
+Pic Over 3 s0 20,10 state 0 TrueFalseFalse
+Src Feedback 3 True
+Pic Over 3 s0 20,10 state 2 TrueFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  text [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 2 [plain] []
+# copy only
+Src Start 0 text False files False
+Pic Over 1 s0 20,10 state 0 TrueFalseFalse
+Src Feedback 1 True
+Pic Over 1 s0 20,10 state 2 TrueFalseFalse
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  text [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1 [plain] []
+# late text
+Src Start 0 text False files False
+Pic Over 3 s0 20,10 state 0 TrueFalseFalse
+Src Feedback 3 True
+Pic Over 3 s0 20,10 state 2 TrueFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+Src SetData 1
+  text [late text]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3 [plain] []
+# files
+Src Start 0 text False files False
+Pic Over 1 s0 20,10 state 0 FalseFalseTrue
+Src Feedback 1 True
+Pic Over 1 s0 20,10 state 2 FalseFalseTrue
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  files 2 err 0 
+    C:\a.txt
+    C:\b.txt
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1 [plain] []
+# nothing
+Src Start 0 text False files False
+# bytes
+Src Start 0 text False files False
+Pic Over 1 s0 20,10 state 0 TrueFalseFalse
+Src Feedback 1 True
+Pic Over 1 s0 20,10 state 2 TrueFalseFalse
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  text [AB]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1 [plain] []
+# files without SetData
+Src Start 0 text False files False
+# files to auto
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Feedback 0 True
+Src Complete 0 [plain] []
+# from textbox default
+Txt Start 0 text False files False
+# from textbox auto
+Auto Start 3 text True files False
+Pic Over 3 s0 20,10 state 0 TrueFalseFalse
+Auto Feedback 3 True
+Pic Over 3 s0 20,10 state 2 TrueFalseFalse
+Auto Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  text [some]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Auto Complete 3 [some words] [some words]
+# move then manual
+Auto Start 3 text True files False
+Pic Over 3 s0 20,10 state 0 TrueFalseFalse
+Auto Feedback 3 True
+Pic Over 3 s0 20,10 state 2 TrueFalseFalse
+Auto Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  text [bc]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Auto Complete 2 [adef] [some words]
+# auto move text
+Auto Start 3 text True files False
+Auto Feedback 2 True
+Auto Feedback 2 True
+Auto Complete 2 [he world] [llo]
+# auto move same box
+Auto Start 3 text True files False
+Auto Feedback 2 True
+Auto Feedback 2 True
+Auto Complete 2 [he worldllo] [llo]
+# read only
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Feedback 0 True
+Src Complete 0 [he worldllo] [llo]
+# maxlength
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Feedback 2 True
+Src Complete 2 [abcpl] [llo]
+# from list auto
+Lst Start 1 text True files False
+Pic Over 1 s0 20,10 state 0 TrueFalseFalse
+Lst Feedback 1 True
+Pic Over 1 s0 20,10 state 2 TrueFalseFalse
+Lst Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  text [one
+three]
+  files 0 err 461 Specified format doesn't match format of data
+  get files err 5
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Lst Complete 1 [abcpl] [llo]
+# disabled
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Feedback 0 True
+Src Complete 0 [abcpl] [llo]

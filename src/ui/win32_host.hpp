@@ -122,6 +122,12 @@ public:
     void set_button_image(WindowId window, long picture, long down,
                           long mask) override;
     void begin_drag(WindowId window) override;
+    void accept_ole_drops(WindowId window) override;
+    void set_ole_source(WindowId window, bool automatic) override;
+    [[nodiscard]] long ole_drag(WindowId window, const OleData& data,
+                                long allowed) override;
+    [[nodiscard]] long text_position(WindowId window, double x,
+                                     double y) const override;
     void sync_common(WindowId window, const CommonSnapshot& snapshot) override;
     bool month_hit(WindowId window, long x, long y, long& area,
                    double& date) override;
@@ -162,11 +168,19 @@ private:
     struct Entry;
     WindowId drag_source_{kNoWindow};
     friend struct Win32Support;
+    friend class Win32DropTarget;
     friend struct FitSupport;
 
     [[nodiscard]] Entry* find(WindowId window);
     [[nodiscard]] const Entry* find(WindowId window) const;
     void queue(UiEvent event);
+    // OLE drag and drop (win32_ole.inc).
+    void ole_happened();
+    void refuse_ole_drops(HWND__* top);
+    std::map<HWND__*, class Win32DropTarget*> drop_targets_;
+    bool ole_ready_{false};
+    // How many calls wait for input: only then may a drop run handlers.
+    int accepting_{0};
     void refresh_menu_bar(WindowId form);
     std::map<long, HBRUSH__*> label_brushes_;
     // Paints the persistent surface of the window `hwnd` onto `target`;

@@ -16,6 +16,9 @@
 #include <objbase.h>
 #include <ocidl.h>
 #include <olectl.h>
+#include <shellapi.h>
+#include <shlobj.h>
+// The headers above stay before initguid.h: libuuid has their GUIDs.
 #ifdef __WINE__
 // Wine's headers give SetWindowTheme C++ linkage and leave the WIC class id
 // undefined in the import libraries.
@@ -35,6 +38,7 @@ extern "C" {
 #include <cstring>
 #include <set>
 #include <string_view>
+#include <utility>
 
 namespace wfc::ui {
 namespace {
@@ -135,10 +139,15 @@ struct Win32Host::Entry {
     std::string callback_asked;            // DTPicker: the last field asked for
     std::string bold_asked;  // MonthView range GetDayBold was last asked for
     void* small_images{nullptr};
-    bool moveable{true};       // a form's Moveable
-    int window_state{0};       // a form's WindowState (0, 1 minimized, 2 max)
-    long mouse_pointer{0};     // MousePointer; 99 shows mouse_icon
-    long mouse_icon{0};        // a picture id
+    bool moveable{true};      // a form's Moveable
+    int window_state{0};      // a form's WindowState (0, 1 minimized, 2 max)
+    long mouse_pointer{0};    // MousePointer; 99 shows mouse_icon
+    long mouse_icon{0};       // a picture id
+    bool ole_source{false};   // OLEDragMode = Automatic
+    bool ole_pressed{false};  // the button went down on it
+    bool ole_held{false};     // ... on a text box's selection
+    int ole_press_x{0};       // where, in pixels
+    int ole_press_y{0};
     bool check_list{false};    // a ListBox with check boxes (Style = 1)
     std::vector<bool> checks;  // and its items' check marks
     // A graphical button's pictures, normal and pressed: the handle shown,
@@ -507,6 +516,9 @@ struct Win32Support {
         const WindowId light =
             host->lightweight_at(window, x_twips, y_twips, origin_x, origin_y);
         const WindowId target = light != kNoWindow ? light : window;
+        if (automatic_drag(*host, hwnd, target, message, wparam, lparam)) {
+            return 0;
+        }
         const unsigned long now = GetTickCount();
         const auto report = [&](const WindowId to, const char* name,
                                 const double ox, const double oy) {
@@ -557,7 +569,59 @@ struct Win32Support {
         } else {
             report(target, "MouseMove", origin_x, origin_y);
         }
+        if (const auto* own = host->find(target);
+            down && own != nullptr && own->ole_held) {
+            return 0;  // the selection stays while it may be dragged
+        }
         return DefSubclassProc(hwnd, message, wparam, lparam);
+    }
+
+    // OLEDragMode = Automatic: a press and a move start a drag. On a text box
+    // the press must be on the selection. True: the move started one.
+    static bool automatic_drag(Win32Host& host, HWND hwnd,
+                               const WindowId target, const UINT message,
+                               const WPARAM wparam, const LPARAM lparam) {
+        auto* own = host.find(target);
+        if (own == nullptr || !own->ole_source) {
+            return false;
+        }
+        const int x = static_cast<short>(LOWORD(lparam));
+        const int y = static_cast<short>(HIWORD(lparam));
+        const bool text = own->kind.rfind("TextBox", 0) == 0;
+        if (message == WM_LBUTTONDOWN) {
+            own->ole_pressed = true;
+            own->ole_press_x = x;
+            own->ole_press_y = y;
+            if (text) {
+                DWORD from = 0;
+                DWORD to = 0;
+                SendMessageW(hwnd, EM_GETSEL, reinterpret_cast<WPARAM>(&from),
+                             reinterpret_cast<LPARAM>(&to));
+                const DWORD at = LOWORD(
+                    SendMessageW(hwnd, EM_CHARFROMPOS, 0, MAKELPARAM(x, y)));
+                // Without the focus the press only gives it, as in VB6.
+                own->ole_held =
+                    GetFocus() == hwnd && from < to && at >= from && at < to;
+                own->ole_pressed = own->ole_held;
+            }
+        } else if (message == WM_MOUSEMOVE && own->ole_pressed &&
+                   (wparam & MK_LBUTTON) != 0) {
+            if (std::abs(x - own->ole_press_x) >= GetSystemMetrics(SM_CXDRAG) ||
+                std::abs(y - own->ole_press_y) >= GetSystemMetrics(SM_CYDRAG)) {
+                own->ole_pressed = false;
+                own->ole_held = false;
+                host.press_target_ = kNoWindow;
+                host.queue(UiEvent{target, "OleBegin", {}});
+                return true;
+            }
+        } else if (message == WM_LBUTTONUP) {
+            own->ole_pressed = false;
+            if (std::exchange(own->ole_held, false)) {
+                // It was a click after all.
+                DefSubclassProc(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lparam);
+            }
+        }
+        return false;
     }
 
     static Win32Host* host_of(HWND hwnd) {
@@ -1332,6 +1396,9 @@ void Win32Host::destroy_window(const WindowId window) {
     const HBITMAP own_images[] = {entry->button_image.owned,
                                   entry->button_down.owned};
     windows_.erase(window);
+    if (handle != nullptr) {
+        refuse_ole_drops(handle);
+    }
     if (handle != nullptr && mdi_client != nullptr) {
         // DestroyWindow would leave the child in the MDI client's list, and
         // its WindowList menu empty from then on.
@@ -2024,28 +2091,42 @@ void Win32Host::set_edit_options(const WindowId window,
     InvalidateRect(hwnd, nullptr, TRUE);
 }
 
+namespace {
+// The edit control of a text box or a combo box, if it has one.
+HWND edit_window(const HWND hwnd, const std::string& kind) {
+    if (hwnd == nullptr || kind.rfind("TextBox", 0) == 0) {
+        return hwnd;
+    }
+    return kind.rfind("ComboBox", 0) == 0
+               ? FindWindowExW(hwnd, nullptr, L"Edit", nullptr)
+               : nullptr;
+}
+}  // namespace
+
 void Win32Host::set_edit_selection(const WindowId window, const long start,
                                    const long length) {
     const auto* entry = find(window);
-    if (entry == nullptr || entry->hwnd == nullptr ||
-        entry->kind.rfind("TextBox", 0) != 0) {
+    const HWND edit =
+        entry != nullptr ? edit_window(entry->hwnd, entry->kind) : nullptr;
+    if (edit == nullptr) {
         return;
     }
-    SendMessageW(entry->hwnd, EM_SETSEL, static_cast<WPARAM>(start),
+    SendMessageW(edit, EM_SETSEL, static_cast<WPARAM>(start),
                  static_cast<LPARAM>(start + length));
-    SendMessageW(entry->hwnd, EM_SCROLLCARET, 0, 0);
+    SendMessageW(edit, EM_SCROLLCARET, 0, 0);
 }
 
 std::optional<std::pair<long, long>> Win32Host::edit_selection(
     const WindowId window) const {
     const auto* entry = find(window);
-    if (entry == nullptr || entry->hwnd == nullptr ||
-        entry->kind.rfind("TextBox", 0) != 0) {
+    const HWND edit =
+        entry != nullptr ? edit_window(entry->hwnd, entry->kind) : nullptr;
+    if (edit == nullptr) {
         return std::nullopt;
     }
     DWORD first = 0;
     DWORD last = 0;
-    SendMessageW(entry->hwnd, EM_GETSEL, reinterpret_cast<WPARAM>(&first),
+    SendMessageW(edit, EM_GETSEL, reinterpret_cast<WPARAM>(&first),
                  reinterpret_cast<LPARAM>(&last));
     return std::pair<long, long>{static_cast<long>(first),
                                  static_cast<long>(last - first)};
@@ -3394,6 +3475,11 @@ void Win32Host::wake_timer(const int slot, const long interval_ms) {
 }
 
 std::optional<UiEvent> Win32Host::next_event(const bool wait) {
+    struct Accepting {
+        int& count;
+        explicit Accepting(int& counter) : count(counter) { ++count; }
+        ~Accepting() { --count; }
+    } accepting{accepting_};
     while (true) {
         if (!queue_.empty()) {
             UiEvent event = std::move(queue_.front());
@@ -3462,6 +3548,7 @@ bool Win32Host::exhausted() const {
 
 #include "win32_comctl.inc"
 #include "win32_dialogs.inc"
+#include "win32_ole.inc"
 
 }  // namespace wfc::ui
 

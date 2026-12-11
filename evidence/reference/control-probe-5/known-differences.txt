@@ -100,12 +100,6 @@ ComboBox | FontName | set 'abc'
 ComboBox | FontSize | set 1!
 ComboBox | FontSize | set 0.5!
 ComboBox | FontSize | set 100!
-ComboBox | ListIndex | set 0
-ComboBox | ListIndex | set 1
-ComboBox | ListIndex | set 2
-ComboBox | ListIndex | set 3
-ComboBox | ListIndex | set 5
-ComboBox | ListIndex | set 99
 ComboBox | DataChanged | get
 ComboBox | RightToLeft | set True
 ComboBox | TopIndex | set 0
@@ -128,12 +122,6 @@ ListBox | FontName | set 'abc'
 ListBox | FontSize | set 1!
 ListBox | FontSize | set 0.5!
 ListBox | FontSize | set 100!
-ListBox | ListIndex | set 0
-ListBox | ListIndex | set 1
-ListBox | ListIndex | set 2
-ListBox | ListIndex | set 3
-ListBox | ListIndex | set 5
-ListBox | ListIndex | set 99
 ListBox | Columns | set 0
 ListBox | Columns | set 1
 ListBox | Columns | set 2

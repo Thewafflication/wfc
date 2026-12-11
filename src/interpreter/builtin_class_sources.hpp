@@ -735,6 +735,8 @@ inline constexpr std::string_view kDataObjectSource =
 Private mData() As Variant
 Private mCount As Long
 Private mFiles As WfcDataObjectFiles
+Private mTarget As Boolean
+Private mLate() As Boolean
 Private Function Find(ByVal Format As Long) As Long
 Dim i As Long
 For i = 1 To mCount
@@ -745,37 +747,76 @@ End If
 Next i
 End Function
 Public Property Get Files() As Object
-If mFiles Is Nothing Then Set mFiles = New WfcDataObjectFiles
+Dim names As Variant
+Dim i As Long
+If mFiles Is Nothing Then
+If mTarget Then
+If Not WfcOleData("has", 15) Then Fail461
+End If
+Set mFiles = New WfcDataObjectFiles
+If mTarget Then
+names = Split(WfcOleData("get", 15), vbNullChar)
+For i = 0 To UBound(names) - 1
+mFiles.Add names(i)
+Next i
+End If
+End If
 Set Files = mFiles
 End Property
+Private Sub Fail461()
+Err.Raise 461, , "Specified format doesn't match format of data"
+End Sub
+Private Sub Fail425()
+Err.Raise 425, , "Invalid object use"
+End Sub
 Public Sub Clear()
+If mTarget Then Fail425
 mCount = 0
 If Not mFiles Is Nothing Then mFiles.Clear
 End Sub
 Public Sub SetData(Optional Value, Optional Format)
 Dim f As Long
 Dim i As Long
+If mTarget Then Fail425
 If IsMissing(Format) Then f = 1 Else f = CLng(Format)
-If f = 15 Then Err.Raise 5, , "Invalid procedure call or argument"
+If f = 15 And Not IsMissing(Value) Then
+Err.Raise 5, , "Invalid procedure call or argument"
+End If
 i = Find(f)
 If i = 0 Then
 mCount = mCount + 1
 ReDim Preserve mFormats(1 To mCount)
 ReDim Preserve mData(1 To mCount)
+ReDim Preserve mLate(1 To mCount)
 i = mCount
 End If
 mFormats(i) = f
+mLate(i) = IsMissing(Value)
+If IsMissing(Value) Then Exit Sub
 If IsObject(Value) Then Set mData(i) = Value Else mData(i) = Value
 End Sub
 Public Function GetData(ByVal Format As Integer) As Variant
 Dim i As Long
+If mTarget Then
+If Format = 15 Then Err.Raise 5, , "Invalid procedure call or argument"
+If Not WfcOleData("has", Format) Then Fail461
+If Format = 2 Or Format = 8 Then
+Set GetData = WfcOleData("get", Format)
+Else
+GetData = WfcOleData("get", Format)
+End If
+Exit Function
+End If
 i = Find(Format)
-If i = 0 Then Err.Raise 461, , "Specified format doesn't match format of data"
+If i = 0 Then Fail461
 If IsObject(mData(i)) Then Set GetData = mData(i) Else GetData = mData(i)
 End Function
 Public Function GetFormat(ByVal Format As Integer) As Boolean
-If Format = 15 Then
-GetFormat = (Not mFiles Is Nothing) And (Files.Count > 0)
+If mTarget Then
+GetFormat = WfcOleData("has", Format)
+ElseIf Format = 15 Then
+GetFormat = Find(15) <> 0
+If Not mFiles Is Nothing Then GetFormat = GetFormat Or mFiles.Count > 0
 Else
 GetFormat = Find(Format) <> 0
 End If

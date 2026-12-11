@@ -1,0 +1,227 @@
+# auto at start
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Complete 2
+returned [] [plainhello world] 0
+auto sel 0,5 txt sel 0,0 pics 0,0,0
+# auto at end
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Complete 2
+returned [] [hello worldplain] 0
+auto sel 11,5 txt sel 0,0 pics 0,0,0
+# auto in middle
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Complete 2
+returned [] [hello plainworld] 0
+auto sel 6,5 txt sel 0,0 pics 0,0,0
+# auto over selection
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Complete 2
+returned [] [hello plainworld] 0
+auto sel 6,5 txt sel 0,0 pics 0,0,0
+# auto copy only
+Src Start 0 text False files False
+Src Feedback 1 True
+Src Complete 1
+returned [] [hello plainworldplain] 0
+auto sel 16,5 txt sel 0,0 pics 0,0,0
+# auto move text
+Auto Start 3 text True files False
+Auto Feedback 2 True
+Auto Complete 2
+returned [llo] [he world] 0
+auto sel 2,0 txt sel 0,3 pics 0,0,0
+# auto move same box
+Auto Start 3 text True files False
+Auto Feedback 2 True
+Auto Complete 2
+returned [llo] [he worldllo] 0
+auto sel 8,3 txt sel 0,3 pics 0,0,0
+# auto no selection
+Auto Start 3 text True files False
+Auto Feedback 2 True
+Auto Complete 2
+returned [llo] [hello world] 0
+auto sel 2,0 txt sel 3,0 pics 0,0,0
+# auto ctrl
+Auto Start 3 text True files False
+Auto Feedback 2 True
+Auto Feedback 1 True
+Auto Complete 1
+returned [llo] [hello world] 0
+auto sel 2,3 txt sel 0,3 pics 0,0,0
+# manual ctrl
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s2 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s2 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s2 20,10
+  has 1 String err 0
+    [plain]
+Src Complete 3
+returned [llo] [hello world] 0
+# manual shift
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s1 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s1 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s1 20,10
+  has 1 String err 0
+    [plain]
+Src Complete 3
+returned [llo] [hello world] 0
+# manual ctrl shift
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s3 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s3 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s3 20,10
+  has 1 String err 0
+    [plain]
+Src Complete 3
+returned [llo] [hello world] 0
+# escape
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 0 b1 s0 0,0 state 1 TrueFalseFalseFalse
+Src Complete 0
+returned [llo] [hello world] 0
+# list to auto
+Lst Start 1 text True files False
+Lst Feedback 1 True
+Lst Complete 1
+returned [one] [hello world] 0
+auto sel 2,3 txt sel 0,3 pics 0,0,0
+# pic auto move
+Src Start 3 text False files False
+Src Feedback 2 True
+Src Complete 2
+returned [one] [hello world] 1
+auto sel 2,3 txt sel 0,3 pics 1,0,0
+# pic auto empty
+Src Start 3 text False files False
+returned [one] [hello world] 1
+auto sel 2,3 txt sel 0,3 pics 1,0,0
+# picture file
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Complete 0
+returned [one] [hello world] 0
+auto sel 2,3 txt sel 0,3 pics 0,0,0
+# image
+Src Start 0 text False files False
+Img Over 3 b1 s0 255,345 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Img Over 3 b1 s0 255,345 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Img Over 3 b1 s0 255,345 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Img Drop 3 b0 s0 255,345
+  has 1 String err 0
+    [plain]
+Src Complete 3
+returned [one] [hello world] 0
+# label
+Src Start 0 text False files False
+Lab Over 3 b1 s0 150,345 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Lab Over 3 b1 s0 150,345 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Lab Over 3 b1 s0 150,345 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Lab Drop 3 b0 s0 150,345
+  has 1 String err 0
+    [plain]
+Src Complete 3
+returned [one] [hello world] 0
+# label none
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Complete 0
+returned [one] [hello world] 0
+# image source
+Img Start 3 text False files False
+Pic Over 3 b1 s0 20,10 state 0 FalseTrueTrueFalse
+Img Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 FalseTrueTrueFalse
+Img Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 FalseTrueTrueFalse
+Img Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  has 2 Long err 0
+  has 8 Long err 0
+  has 9 Long err 0
+Img Complete 3
+returned [one] [hello world] 0
+# cross
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 0 b1 s0 0,0 state 1 TrueFalseFalseFalse
+Form Over 3 b1 s0 2325,2535 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Form Over 3 b1 s0 2325,2535 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Form Over 3 b1 s0 2325,2535 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Form Drop 3 b0 s0 2325,2535
+  has 1 String err 0
+    [plain]
+Src Complete 3
+returned [one] [hello world] 0
+# cross none
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 0 b1 s0 0,0 state 1 TrueFalseFalseFalse
+Src Feedback 0 True
+Src Complete 0
+returned [one] [hello world] 0
+# disabled
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Complete 0
+returned [one] [hello world] 0
+# read only
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Complete 0
+returned [one] [hello world] 0
+auto sel 2,3 txt sel 0,3 pics 0,0,0
+# maxlength
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Complete 2
+returned [one] [abcpl] 0
+auto sel 3,2 txt sel 0,3 pics 0,0,0

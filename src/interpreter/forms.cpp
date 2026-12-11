@@ -782,6 +782,31 @@ struct FormSupport {
         return *in.forms_;
     }
 
+    // The host calls the program about OLE drags from the first control that
+    // takes part in them.
+    static FormRuntime& ole_runtime(Interpreter& in) {
+        auto& state = runtime(in);
+        if (state.ole_site == nullptr) {
+            state.ole_site = make_ole_site(in);
+            state.host->set_ole_site(state.ole_site.get());
+        }
+        return state;
+    }
+    [[nodiscard]] static std::unique_ptr<ui::OleDragSite> make_ole_site(
+        Interpreter& in);
+
+    // OLEDropMode and OLEDragMode reach the host.
+    static void push_ole_modes(Interpreter& in, const ControlObject& object) {
+        if (object.window == ui::kNoWindow) {
+            return;
+        }
+        if (number_of(object, "oledropmode") != 0.0) {
+            ole_runtime(in).host->accept_ole_drops(object.window);
+        }
+        runtime(in).host->set_ole_source(
+            object.window, number_of(object, "oledragmode") == 1.0);
+    }
+
     [[nodiscard]] static Value control_value(InstanceData& form,
                                              const ControlObject& object);
     // Whether `member` of an ActiveX control belongs to the control itself
@@ -1660,8 +1685,16 @@ struct FormSupport {
         return {};
     }
 
+    // The text of a combo box is that of its current item, without Change.
+    static void show_item_text(Interpreter& in, ControlObject& combo) {
+        combo.values["text"] = Value{item_text(combo)};
+        combo.values["selstart"] = Value{Integer{0}};
+        combo.values["sellength"] = Value{Integer{0}};
+        sync_list(in, combo);
+    }
+
     // Moves the selection (from code or from the user), mirroring the text
-    // of a combo box and raising Click (and Change for a combo's text).
+    // of a combo box and raising Click.
     [[nodiscard]] static bool select_item(Interpreter& in, ControlObject& list,
                                           const long index,
                                           const bool raise_events) {
@@ -1682,20 +1715,12 @@ struct FormSupport {
             }
         }
         if (list.class_key == "combobox") {
-            list.values["text"] = Value{item_text(list)};
+            show_item_text(in, list);
+        } else {
+            sync_list(in, list);
         }
-        sync_list(in, list);
-        if (list.window != ui::kNoWindow && list.class_key == "combobox") {
-            runtime(in).host->set_text(list.window, item_text(list));
-        }
-        if (!raise_events || index == previous) {
-            return true;
-        }
-        if (!raise_table_event(in, list, "Click", {}, in.offset_)) {
-            return false;
-        }
-        return list.class_key != "combobox" ||
-               raise_table_event(in, list, "Change", {}, in.offset_);
+        return !raise_events || index == previous ||
+               raise_table_event(in, list, "Click", {}, in.offset_);
     }
 
     // List members of get(); false when `member` is not a list member.
@@ -1793,7 +1818,10 @@ struct FormSupport {
             }
             if (*wanted < -1 ||
                 static_cast<std::size_t>(*wanted + 1) > self.items.size()) {
-                failure = NativeFailure{381, "Invalid property array index"};
+                failure =
+                    self.class_key == "listbox" || self.class_key == "combobox"
+                        ? NativeFailure{380, "Invalid property value"}
+                        : NativeFailure{381, "Invalid property array index"};
                 return true;
             }
             if (!select_item(in, self, *wanted, true)) {
@@ -1804,6 +1832,10 @@ struct FormSupport {
         if (member == "list") {
             if (const auto at = position()) {
                 self.items[*at] = text_of(value);
+                if (self.class_key == "combobox" &&
+                    self.list_index == static_cast<long>(*at)) {
+                    show_item_text(in, self);
+                }
                 sync_list(in, self);
             }
             return true;
@@ -1836,6 +1868,22 @@ struct FormSupport {
                     }
                 }
             }
+            return true;
+        }
+        if (member == "text" && self.class_key == "combobox" &&
+            number_of(self, "style") == 2.0) {
+            // A list without an edit box takes only the text of an item.
+            const std::string wanted = lower_text(Interpreter::render(value));
+            for (std::size_t i = 0; i < self.items.size(); ++i) {
+                if (lower_text(self.items[i]) == wanted) {
+                    self.list_index = -1;  // Click comes for the same item too
+                    if (!select_item(in, self, static_cast<long>(i), true)) {
+                        failure = reported();
+                    }
+                    return true;
+                }
+            }
+            failure = NativeFailure{383, "'Text' property is read-only"};
             return true;
         }
         if (member == "text" && self.class_key == "listbox") {
@@ -1922,6 +1970,9 @@ struct FormSupport {
             self.chosen.erase(self.chosen.begin() + static_cast<long>(at));
             if (self.list_index == static_cast<long>(at)) {
                 self.list_index = -1;
+                if (self.class_key == "combobox") {
+                    show_item_text(in, self);
+                }
             } else if (self.list_index > static_cast<long>(at)) {
                 --self.list_index;
             }
@@ -1934,6 +1985,9 @@ struct FormSupport {
             self.chosen.clear();
             self.list_index = -1;
             self.new_index = -1;
+            if (self.class_key == "combobox") {
+                show_item_text(in, self);
+            }
             sync_list(in, self);
             return true;
         }
@@ -2117,6 +2171,9 @@ struct FormSupport {
             text.push_back(static_cast<char>(ascii));
         }
         source.values["text"] = Value{text};
+        if (has_edit(source)) {
+            source.list_index = -1;
+        }
         runtime(in).host->set_text(source.window, text);
         return raise_table_event(in, source, "Change", {}, in.offset_);
     }
@@ -2708,6 +2765,7 @@ struct FormSupport {
         if (object.window == ui::kNoWindow) {
             return;
         }
+        push_ole_modes(in, object);
         auto& host = *runtime(in).host;
         host.set_tooltip(object.window, text_value(object, "tooltiptext"));
         long icon = 0;
@@ -4355,6 +4413,13 @@ struct FormSupport {
         return options;
     }
 
+    // A text box, or a combo box that is not just a list.
+    [[nodiscard]] static bool has_edit(const ControlObject& control) {
+        return control.class_key == "textbox" ||
+               (control.class_key == "combobox" &&
+                number_of(control, "style") != 2.0);
+    }
+
     // Pushes a text box's SelStart and SelLength (byte offsets into its
     // text) to the host, which counts UTF-16 units; after SelText, also the
     // text, with its Change event.
@@ -4362,7 +4427,10 @@ struct FormSupport {
                                                   ControlObject& box,
                                                   const bool text_changed,
                                                   NativeFailure& failure) {
-        if (box.window == ui::kNoWindow || box.class_key != "textbox") {
+        if (text_changed) {
+            box.list_index = -1;
+        }
+        if (box.window == ui::kNoWindow || !has_edit(box)) {
             return true;
         }
         auto& host = *runtime(in).host;
@@ -4396,7 +4464,7 @@ struct FormSupport {
     // Reads the user's selection in a live text box back into SelStart and
     // SelLength.
     static void pull_edit_selection(Interpreter& in, ControlObject& box) {
-        if (box.window == ui::kNoWindow || box.class_key != "textbox") {
+        if (box.window == ui::kNoWindow || !has_edit(box)) {
             return;
         }
         const auto selection = runtime(in).host->edit_selection(box.window);
@@ -5313,8 +5381,13 @@ struct FormSupport {
             return print_form(in, self, failure);
         }
         if (member == "printform" || member == "arrange" ||
-            member == "whatsthismode" || member == "showwhatsthis" ||
-            member == "oledrag") {
+            member == "whatsthismode" || member == "showwhatsthis") {
+            return true;
+        }
+        if (member == "oledrag") {
+            if (form != nullptr && !start_ole_drag(in, *form, self)) {
+                failure = reported();
+            }
             return true;
         }
         if (member == "drag") {
@@ -5721,6 +5794,47 @@ struct FormSupport {
     }
 
     // Mirrors a changed property to the host and raises its events.
+    // An Image without Stretch takes the size of its picture and stands on
+    // whole pixels. A new BorderStyle moves the edges by one pixel each.
+    static void fit_image(ControlObject& image, const std::string& member,
+                          const Value& old_value) {
+        constexpr double kPixel = 15.0;
+        constexpr double kImageBorder = 4.0 * kPixel;
+        if ((member != "picture" && member != "stretch" &&
+             member != "borderstyle") ||
+            flag_of(image, "stretch")) {
+            return;
+        }
+        const auto held = image.values.find("picture");
+        const PictureObject* picture =
+            held != image.values.end() ? picture_of(held->second) : nullptr;
+        if (picture == nullptr || picture->bytes.empty()) {
+            return;
+        }
+        const auto whole = [](const double twips) {
+            return std::floor(twips / kPixel + 0.5) * kPixel;
+        };
+        const auto set = [&image](const char* key, const double twips) {
+            image.values[key] = Value{static_cast<float>(twips)};
+        };
+        const bool border = number_of(image, "borderstyle") != 0.0;
+        if (member == "borderstyle") {
+            if (image.values[member] == old_value) {
+                return;
+            }
+            const double change = border ? 2.0 * kPixel : -2.0 * kPixel;
+            set("width", std::max(kPixel, number_of(image, "width") + change));
+            set("height",
+                std::max(kPixel, number_of(image, "height") + change));
+            return;
+        }
+        const double extra = border ? kImageBorder : 0.0;
+        set("left", whole(number_of(image, "left")));
+        set("top", whole(number_of(image, "top")));
+        set("width", whole(himetric_to_twips(picture->info.width)) + extra);
+        set("height", whole(himetric_to_twips(picture->info.height)) + extra);
+    }
+
     [[nodiscard]] static bool property_changed(Interpreter& in,
                                                ControlObject& self,
                                                const std::string& member,
@@ -5775,6 +5889,9 @@ struct FormSupport {
             if (member == "caption") {
                 push_label_style(in, self);  // text or not: transparent or not
             }
+        }
+        if (self.class_key == "image" && live) {
+            fit_image(self, member, old_value);
         }
         if (is_lightweight(self) && live) {
             if (const auto owner = self.form.lock()) {
@@ -5840,6 +5957,11 @@ struct FormSupport {
             return true;
         }
         if (member == "caption" || member == "text") {
+            if (member == "text" && has_edit(self) && !(now == old_value)) {
+                self.values["selstart"] = Value{Integer{0}};
+                self.values["sellength"] = Value{Integer{0}};
+                self.list_index = -1;
+            }
             if (live && std::holds_alternative<std::string>(now)) {
                 host.set_text(self.window, std::get<std::string>(now));
                 autosize_label(in, self);
@@ -5869,6 +5991,7 @@ struct FormSupport {
         }
         if (live && (member == "tooltiptext" || member == "mousepointer" ||
                      member == "mouseicon" || member == "usemnemonic" ||
+                     member == "oledropmode" || member == "oledragmode" ||
                      member == "righttoleft")) {
             push_pointer_and_tip(in, self);
             return true;
@@ -5916,11 +6039,20 @@ struct FormSupport {
             if (picture != nullptr && !picture->bytes.empty() &&
                 self.class_key == "picturebox" && flag_of(self, "autosize")) {
                 // AutoSize fits the box to the picture (plus the border).
-                const double border = flag_of(self, "borderstyle") ? 60.0 : 0.0;
-                self.values["width"] = Value{static_cast<float>(
-                    himetric_to_twips(picture->info.width) + border)};
-                self.values["height"] = Value{static_cast<float>(
-                    himetric_to_twips(picture->info.height) + border)};
+                const double border =
+                    !self.values.contains("borderstyle") ||
+                            number_of(self, "borderstyle") != 0.0
+                        ? 60.0
+                        : 0.0;
+                const auto fitted = [border](const long himetric) {
+                    constexpr double kPixel = 15.0;
+                    return Value{static_cast<float>(
+                        std::floor(himetric_to_twips(himetric) / kPixel + 0.5) *
+                            kPixel +
+                        border)};
+                };
+                self.values["width"] = fitted(picture->info.width);
+                self.values["height"] = fitted(picture->info.height);
                 host.set_bounds(
                     self.window,
                     ui::Rect{number_of(self, "left"), number_of(self, "top"),
@@ -6003,6 +6135,10 @@ struct FormSupport {
     [[nodiscard]] static bool dispatch(Interpreter& in,
                                        const ui::UiEvent& event) {
         auto& state = runtime(in);
+        if (event.name == "WfcOle") {
+            // Handlers of a drag ran while the host waited for input.
+            return !std::exchange(state.ole_failed, false);
+        }
         const auto binding = state.bindings.find(event.window);
         if (binding == state.bindings.end()) {
             return true;
@@ -6026,8 +6162,11 @@ struct FormSupport {
              name == "userselect" || name == "userscroll" ||
              name == "userscrollby" || name == "userfocus" ||
              name == "scripttype" || name == "comctlinput" ||
-             name == "dropon")) {
+             name == "dropon" || name == "olebegin")) {
             return true;
+        }
+        if (name == "olebegin") {
+            return start_ole_drag(in, *form, *source);
         }
         if (name == "close") {
             return !source->is_form || unload(in, *form, 0, in.offset_);
@@ -6044,6 +6183,7 @@ struct FormSupport {
                 return true;
             }
             source->values["text"] = Value{typed};
+            source->list_index = -1;
             if (is_bindable(*source) &&
                 !text_value(*source, "datafield").empty()) {
                 source->values["datachanged"] = Value{true};
@@ -6409,55 +6549,389 @@ struct FormSupport {
         return true;
     }
 
-    // The scripted equivalent of an OLE drag: OLEStartDrag on the source
-    // fills a DataObject, then OLEDragOver and OLEDragDrop run on the target
-    // when its OLEDropMode is manual, and OLECompleteDrag ends it.
-    [[nodiscard]] static bool ole_drag(Interpreter& in, const Target& source,
-                                       const Target& destination,
-                                       const double x, const double y) {
-        ControlObject* from =
-            control_named(*source.form, source.control, source.index);
-        ControlObject* to = control_named(
-            *destination.form, destination.control, destination.index);
-        if (from == nullptr || to == nullptr ||
-            !in.class_definitions_.contains("wfcdataobject")) {
+    // ----- OLE drag and drop (REQ-0114) ---------------------------------
+
+    static constexpr char kFolderEnd =
+#ifdef _WIN32
+        '\\';
+#else
+        '/';
+#endif
+    [[nodiscard]] static std::size_t offset_of(const Interpreter& in) {
+        return in.offset_;
+    }
+
+    // A new DataObject, or Nothing when the program never names one: it has
+    // no handler that could use it then.
+    [[nodiscard]] static std::optional<Value> make_data_object(
+        Interpreter& in, const bool target) {
+        if (!in.class_definitions_.contains("wfcdataobject")) {
+            return Value{Nothing{}};
+        }
+        auto made = in.instantiate_class("wfcdataobject", in.offset_);
+        if (made.has_value()) {
+            if (const auto* held = std::get_if<ObjectInstance>(&*made)) {
+                held->data->fields.variables["mtarget"] = Value{target};
+            }
+        }
+        return made;
+    }
+
+    // The text an OLEDragMode = Automatic control drags.
+    [[nodiscard]] static std::string ole_text(Interpreter& in,
+                                              ControlObject& control) {
+        std::string text;
+        if (control.is_list() && control.class_key != "combobox") {
+            for (std::size_t i = 0; i < control.items.size(); ++i) {
+                const bool taken =
+                    number_of(control, "multiselect") != 0.0
+                        ? i < control.chosen.size() && control.chosen[i]
+                        : static_cast<long>(i) == control.list_index;
+                if (taken) {
+                    text += (text.empty() ? "" : "\r\n") + control.items[i];
+                }
+            }
+            return text;
+        }
+        std::vector<CallArgument> none;
+        Value chosen{std::string{}};
+        NativeFailure problem;
+        if (control.get(in, "seltext", none, chosen, problem)) {
+            text = text_of(chosen);
+        }
+        return text;
+    }
+
+    // What an OLEDragMode = Automatic control offers (measured with VB6).
+    static void ole_prefill(Interpreter& in, ControlObject& control,
+                            ui::OleData& data, long& allowed) {
+        if (control.class_key == "textbox" || control.class_key == "combobox" ||
+            control.class_key == "listbox") {
+            data.push_back(
+                {1, text_to_ansi_bytes(ole_text(in, control)), true, false});
+            allowed = control.class_key == "listbox" ? 1 : 3;
+        } else if (control.class_key == "filelistbox") {
+            std::string path = text_value(control, "path");
+            if (!path.empty() && path.back() != kFolderEnd) {
+                path += kFolderEnd;
+            }
+            std::string names;
+            std::istringstream lines(ole_text(in, control));
+            for (std::string line; std::getline(lines, line);) {
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
+                names += path + line;
+                names.push_back('\0');
+            }
+            if (!names.empty()) {
+                data.push_back({15, names, false, false});
+            }
+            allowed = 1;
+        } else {
+            const auto held = control.values.find("picture");
+            const PictureObject* picture = held != control.values.end()
+                                               ? picture_of(held->second)
+                                               : nullptr;
+            if (picture != nullptr && !picture->bytes.empty()) {
+                data.push_back({2, picture->bytes, false, false});
+                data.push_back({8, picture->bytes, false, false});
+            }
+            allowed = 3;
+        }
+    }
+
+    // One value given to DataObject.SetData, as the bytes of its format.
+    [[nodiscard]] static ui::OleItem ole_item(const long format,
+                                              const Value& value,
+                                              const bool late) {
+        ui::OleItem item;
+        item.format = format;
+        item.late = late;
+        if (const PictureObject* picture = picture_of(value)) {
+            item.data = picture->bytes;
+        } else if (const auto* array = std::get_if<ArrayValue>(&value);
+                   array != nullptr && (format == 1 || format == 7)) {
+            // As text a Byte array is a string in VB6's own form.
+            std::u16string units;
+            for (std::size_t i = 0; i < array->elements.size(); i += 2U) {
+                const auto part = [&](const std::size_t at) {
+                    return at < array->elements.size()
+                               ? whole_value(array->elements[at]).value_or(0)
+                               : 0;
+                };
+                units.push_back(
+                    static_cast<char16_t>(part(i) | (part(i + 1U) << 8)));
+            }
+            item.text = true;
+            item.data = text_to_ansi_bytes(from_utf16_units(units));
+        } else if (array != nullptr) {
+            for (const auto& element : array->elements) {
+                item.data.push_back(
+                    static_cast<char>(whole_value(element).value_or(0) & 0xFF));
+            }
+        } else if (!late) {
+            item.text = true;
+            item.data = text_to_ansi_bytes(text_of(value));
+        }
+        return item;
+    }
+
+    // The formats of the DataObject of a drag this program starts.
+    [[nodiscard]] static ui::OleData ole_items(const Value& object) {
+        ui::OleData data;
+        const auto* held = std::get_if<ObjectInstance>(&object);
+        if (held == nullptr) {
+            return data;
+        }
+        auto& fields = held->data->fields.variables;
+        const auto count = whole_value(fields["mcount"]).value_or(0);
+        const auto* formats = std::get_if<ArrayValue>(&fields["mformats"]);
+        const auto* values = std::get_if<ArrayValue>(&fields["mdata"]);
+        const auto* late = std::get_if<ArrayValue>(&fields["mlate"]);
+        std::string names;
+        if (const auto* files =
+                std::get_if<ObjectInstance>(&fields["mfiles"])) {
+            auto& inner = files->data->fields.variables;
+            const auto many = whole_value(inner["mcount"]).value_or(0);
+            if (const auto* list = std::get_if<ArrayValue>(&inner["mnames"])) {
+                for (Integer i = 0; i < many; ++i) {
+                    names +=
+                        text_of(list->elements[static_cast<std::size_t>(i)]);
+                    names.push_back('\0');
+                }
+            }
+        }
+        if (formats == nullptr || values == nullptr || late == nullptr) {
+            return data;
+        }
+        for (Integer i = 0; i < count; ++i) {
+            const auto at = static_cast<std::size_t>(i);
+            const long format = whole_value(formats->elements[at]).value_or(0);
+            if (format == 15) {
+                // Data.Files is offered once SetData names vbCFFiles.
+                if (!names.empty()) {
+                    data.push_back({15, names, false, false});
+                }
+            } else {
+                const auto* waits = std::get_if<bool>(&late->elements[at]);
+                data.push_back(ole_item(format, values->elements[at],
+                                        waits != nullptr && *waits));
+            }
+        }
+        return data;
+    }
+
+    // Fills the DataObject of OLEStartDrag with what the control offers.
+    static void ole_fill(const Value& object, const ui::OleData& data) {
+        const auto* held = std::get_if<ObjectInstance>(&object);
+        if (held == nullptr) {
+            return;
+        }
+        ArrayValue formats{};
+        formats.is_dynamic = true;
+        formats.is_allocated = true;
+        formats.lower_bound = 1;
+        ArrayValue values = formats;
+        ArrayValue late = formats;
+        formats.element_type_index = Value{Integer{}}.index();
+        values.is_variant_element = true;
+        values.element_type_index = Value{Empty{}}.index();
+        late.element_type_index = Value{false}.index();
+        for (const auto& item : data) {
+            Value value{ansi_bytes_to_text(item.data)};
+            if (item.format == 15) {
+                value = Value{Empty{}};  // the names are in ole_files
+            } else if (!item.text) {
+                value = ole_picture(item.data);
+            }
+            formats.elements.push_back(
+                Value{static_cast<Integer>(item.format)});
+            values.elements.push_back(std::move(value));
+            late.elements.push_back(Value{item.format == 15});
+        }
+        auto& fields = held->data->fields.variables;
+        fields["mcount"] = Value{static_cast<Integer>(formats.elements.size())};
+        if (!formats.elements.empty()) {
+            fields["mformats"] = Value{std::move(formats)};
+            fields["mdata"] = Value{std::move(values)};
+            fields["mlate"] = Value{std::move(late)};
+        }
+    }
+
+    [[nodiscard]] static Value ole_picture(const std::string& bytes) {
+        PictureInfo info;
+        return read_picture_header(bytes, info)
+                   ? make_picture_value(bytes, info)
+                   : make_empty_picture_value();
+    }
+
+    // `OLEDrag`, or the mouse dragging an OLEDragMode = Automatic control:
+    // OLEStartDrag, the drag itself, OLECompleteDrag. False: a handler
+    // failed.
+    [[nodiscard]] static bool start_ole_drag(Interpreter& in,
+                                             InstanceData& form,
+                                             ControlObject& control) {
+        auto& state = ole_runtime(in);
+        if (!std::holds_alternative<Nothing>(state.ole_source) ||
+            state.ole_from.form.lock() != nullptr) {
+            return true;  // one drag at a time
+        }
+        const auto binding = state.bindings.find(control.window);
+        if (binding == state.bindings.end()) {
             return true;
         }
-        auto data = in.instantiate_class("wfcdataobject", in.offset_);
-        if (!data.has_value()) {
+        const std::string name = control.is_form ? std::string{} : control.name;
+        const long index = control.index;
+        const bool automatic = number_of(control, "oledragmode") == 1.0;
+        ui::OleData offered;
+        long allowed = 0;
+        if (automatic) {
+            ole_prefill(in, control, offered, allowed);
+        }
+        auto made = make_data_object(in, false);
+        if (!made.has_value()) {
             return false;
         }
-        // vbDropEffectCopy (1) | vbDropEffectMove (2) are allowed.
-        std::vector<Value> start{*data, Value{Integer{3}}};
-        if (!raise(in, *source.form, from->is_form ? std::string{} : from->name,
-                   from->index, "olestartdrag", start, in.offset_)) {
-            return false;
-        }
-        long effect = 3;
-        if (number_of(*to, "oledropmode") == 1.0) {
-            for (const char* name : {"oledragover", "oledragdrop"}) {
-                std::vector<Value> arguments{*data, Value{Integer{effect}}};
-                arguments.push_back(Value{Int16{1}});  // Button
-                arguments.push_back(Value{Int16{0}});  // Shift
-                arguments.push_back(Value{static_cast<float>(x)});
-                arguments.push_back(Value{static_cast<float>(y)});
-                if (std::string_view(name) == "oledragover") {
-                    arguments.push_back(Value{Int16{0}});  // vbEnter
-                }
-                if (!raise(in, *destination.form,
-                           to->is_form ? std::string{} : to->name, to->index,
-                           name, arguments, in.offset_)) {
-                    return false;
-                }
-                effect = whole_value(arguments[1]).value_or(effect);
+        struct Session {
+            FormRuntime& state;
+            explicit Session(FormRuntime& runtime) : state(runtime) {}
+            ~Session() {
+                state.ole_source = Value{Nothing{}};
+                state.ole_from = WindowBinding{};
+                state.ole_to_self = false;
             }
-        } else {
-            effect = 0;  // vbDropEffectNone: nothing accepts the data
+        } session{state};
+        state.ole_source = *made;
+        state.ole_from = binding->second;
+        ole_fill(*made, offered);
+        std::vector<Value> start{*made, Value{Integer{allowed}}};
+        if (!raise(in, form, name, index, "olestartdrag", start, in.offset_)) {
+            return false;
         }
-        std::vector<Value> done{Value{Integer{effect}}};
-        return raise(in, *source.form,
-                     from->is_form ? std::string{} : from->name, from->index,
-                     "olecompletedrag", done, in.offset_);
+        allowed = whole_value(start[1]).value_or(0);
+        if (!std::holds_alternative<Nothing>(*made)) {
+            ui::OleData given = ole_items(*made);
+            // The program may keep the file names the control put there.
+            for (const auto& item : offered) {
+                if (item.format == 15 &&
+                    std::none_of(given.begin(), given.end(),
+                                 [](const ui::OleItem& one) {
+                                     return one.format == 15;
+                                 })) {
+                    given.push_back(item);
+                }
+            }
+            offered = std::move(given);
+        }
+        ControlObject* from = control_named(form, name, index);
+        if (offered.empty() || from == nullptr) {
+            return true;  // nothing to drag: not even OLECompleteDrag
+        }
+        const long effect =
+            state.host->ole_drag(from->window, offered, allowed);
+        if (std::exchange(state.ole_failed, false)) {
+            return false;
+        }
+        from = control_named(form, name, index);
+        if (from == nullptr) {
+            return true;
+        }
+        if (automatic && effect == 2 && !state.ole_to_self &&
+            !ole_remove(in, *from)) {
+            return false;
+        }
+        std::vector<Value> done{Value{static_cast<Integer>(effect)}};
+        return raise(in, form, name, index, "olecompletedrag", done,
+                     in.offset_);
+    }
+
+    [[nodiscard]] static bool ole_assign(Interpreter& in,
+                                         ControlObject& control,
+                                         const std::string& property,
+                                         const Value& value) {
+        std::vector<CallArgument> none;
+        NativeFailure problem;
+        static_cast<void>(control.put(in, property, none, value, problem));
+        return problem.number == 0;
+    }
+
+    // What was moved out of an automatic source leaves it.
+    [[nodiscard]] static bool ole_remove(Interpreter& in,
+                                         ControlObject& control) {
+        if (has_edit(control)) {
+            return ole_assign(in, control, "seltext", Value{std::string{}});
+        }
+        if (control.class_key == "picturebox" || control.class_key == "image") {
+            return ole_assign(in, control, "picture",
+                              make_empty_picture_value());
+        }
+        return true;
+    }
+
+    // Text dropped on an OLEDropMode = Automatic text box goes where the
+    // pointer is and is selected. Dropping a selection on itself does
+    // nothing; moving it inside its box takes it from its old place.
+    [[nodiscard]] static long ole_drop_text(Interpreter& in,
+                                            ControlObject& control,
+                                            const std::string& text,
+                                            const long effect,
+                                            const long position) {
+        auto& state = runtime(in);
+        const auto form = control.self.lock();
+        const auto number = [&](const char* property) {
+            std::vector<CallArgument> none;
+            Value value{Integer{0}};
+            NativeFailure problem;
+            static_cast<void>(control.get(in, property, none, value, problem));
+            return static_cast<long>(whole_value(value).value_or(0));
+        };
+        const auto length = [&]() {
+            return static_cast<long>(text_value(control, "text").size());
+        };
+        const auto assign = [&](const char* property, const long value) {
+            return ole_assign(in, control, property,
+                              Value{static_cast<Integer>(value)});
+        };
+        const auto source = state.bindings.find(control.window);
+        const bool own =
+            source != state.bindings.end() &&
+            state.ole_from.form.lock() != nullptr &&
+            state.ole_from.form.lock() == source->second.form.lock() &&
+            state.ole_from.control == source->second.control &&
+            state.ole_from.index == source->second.index;
+        const long from = number("selstart");
+        const long taken = number("sellength");
+        long at = position < 0 ? length() : std::min(position, length());
+        if (own && taken > 0 && at >= from && at <= from + taken) {
+            return 0;
+        }
+        const long before = length();
+        bool ok = assign("selstart", at) && assign("sellength", 0);
+        std::string fitting = text;
+        if (const long limit =
+                static_cast<long>(number_of(control, "maxlength"));
+            limit > 0) {
+            fitting.resize(std::min<std::size_t>(
+                fitting.size(),
+                static_cast<std::size_t>(std::max(0L, limit - before))));
+        }
+        ok = ok && ole_assign(in, control, "seltext", Value{fitting});
+        const long added = length() - before;
+        if (ok && own && effect == 2) {
+            const long old = at <= from ? from + added : from;
+            ok = assign("selstart", old) && assign("sellength", taken) &&
+                 ole_assign(in, control, "seltext", Value{std::string{}});
+            if (at > from) {
+                at -= taken;
+            }
+            state.ole_to_self = true;
+        }
+        ok = ok && assign("selstart", at) && assign("sellength", added);
+        if (!ok) {
+            state.ole_failed = true;
+        }
+        return effect;
     }
 
     // One line of the scripted input.
@@ -6675,7 +7149,15 @@ struct FormSupport {
                 !resolve_target(in, destination_text, destination)) {
                 return true;
             }
-            return ole_drag(in, source, destination, x, y);
+            ControlObject* from =
+                control_named(*source.form, source.control, source.index);
+            const ControlObject* to = control_named(
+                *destination.form, destination.control, destination.index);
+            if (from == nullptr || to == nullptr || state.headless == nullptr) {
+                return true;
+            }
+            state.headless->aim_ole_drag(to->window, x, y);
+            return start_ole_drag(in, *source.form, *from);
         }
         if (command == "drag") {
             // drag <source> <destination> [x y]
@@ -6844,6 +7326,9 @@ struct FormSupport {
             if (command == "set") {
                 const Value text{rest};
                 object->values["text"] = text;
+                if (has_edit(*object)) {
+                    object->list_index = -1;
+                }
                 if (is_bindable(*object) &&
                     !text_value(*object, "datafield").empty()) {
                     object->values["datachanged"] = Value{true};
@@ -7372,6 +7857,260 @@ void unwrap_user_control(Value& value, const std::string& class_name) {
     }
 }
 
+// What the host calls while an OLE drag runs (REQ-0114).
+class OleSite final : public ui::OleDragSite {
+public:
+    explicit OleSite(Interpreter& interpreter) : in_(interpreter) {}
+
+    [[nodiscard]] long drag_over(const ui::WindowId window, ui::OleReader& data,
+                                 const long allowed, const long button,
+                                 const long shift, const double x,
+                                 const double y, const int state) override {
+        Target target;
+        if (!find(window, target)) {
+            return 0;
+        }
+        if (target.mode == 2) {
+            return state == 1 ? 0
+                              : automatic_effect(target, data, allowed, shift);
+        }
+        return raise(target, data, "oledragover", allowed, button, shift, x, y,
+                     state);
+    }
+
+    [[nodiscard]] long drag_drop(const ui::WindowId window, ui::OleReader& data,
+                                 const long allowed, const long button,
+                                 const long shift, const double x,
+                                 const double y) override {
+        Target target;
+        if (!find(window, target)) {
+            return 0;
+        }
+        if (target.mode != 2) {
+            return raise(target, data, "oledragdrop", allowed, button, shift, x,
+                         y, -1);
+        }
+        const long effect = automatic_effect(target, data, allowed, shift);
+        if (effect == 0) {
+            return 0;
+        }
+        auto& runtime = FormSupport::runtime(in_);
+        if (target.control->class_key == "textbox") {
+            std::string text = data.get(1).value_or(std::string{});
+            text.resize(std::min(text.size(), text.find('\0')));
+            return FormSupport::ole_drop_text(
+                in_, *target.control, ansi_bytes_to_text(text), effect,
+                runtime.host->text_position(window, x, y));
+        }
+        const auto bytes = data.get(data.has(2) ? 2 : 8);
+        if (!bytes.has_value() ||
+            !FormSupport::ole_assign(in_, *target.control, "picture",
+                                     FormSupport::ole_picture(*bytes))) {
+            return 0;
+        }
+        return effect;
+    }
+
+    [[nodiscard]] std::string late_data(const long format) override {
+        auto& state = FormSupport::runtime(in_);
+        const auto form = state.ole_from.form.lock();
+        if (form == nullptr || state.ole_failed) {
+            return {};
+        }
+        std::vector<Value> arguments{state.ole_source,
+                                     Value{static_cast<Int16>(format)}};
+        if (!FormSupport::raise(in_, *form, state.ole_from.control,
+                                state.ole_from.index, "olesetdata", arguments,
+                                FormSupport::offset_of(in_))) {
+            state.ole_failed = true;
+            return {};
+        }
+        for (const auto& item : FormSupport::ole_items(state.ole_source)) {
+            if ((item.format & 0xFFFF) == (format & 0xFFFF)) {
+                return item.data;
+            }
+        }
+        return {};
+    }
+
+    [[nodiscard]] bool give_feedback(const long effect) override {
+        auto& state = FormSupport::runtime(in_);
+        const auto form = state.ole_from.form.lock();
+        if (form == nullptr || state.ole_failed) {
+            return true;
+        }
+        std::vector<Value> arguments{Value{static_cast<Integer>(effect)},
+                                     Value{true}};
+        if (!FormSupport::raise(in_, *form, state.ole_from.control,
+                                state.ole_from.index, "olegivefeedback",
+                                arguments, FormSupport::offset_of(in_))) {
+            state.ole_failed = true;
+            return true;
+        }
+        const auto* own = std::get_if<bool>(&arguments[1]);
+        return own == nullptr || *own;
+    }
+
+    [[nodiscard]] bool failed() const override {
+        return FormSupport::runtime(in_).ole_failed;
+    }
+
+private:
+    struct Target {
+        std::shared_ptr<InstanceData> form;
+        ControlObject* control{nullptr};
+        long mode{0};
+    };
+
+    // The control under the pointer, when it takes drops now.
+    [[nodiscard]] bool find(const ui::WindowId window, Target& target) const {
+        auto& state = FormSupport::runtime(in_);
+        const auto binding = state.bindings.find(window);
+        if (binding == state.bindings.end() || state.ole_failed ||
+            state.ended) {
+            return false;
+        }
+        target.form = binding->second.form.lock();
+        if (target.form == nullptr ||
+            (!state.modal.empty() && state.modal.back() != target.form.get())) {
+            return false;
+        }
+        target.control = FormSupport::control_named(
+            *target.form, binding->second.control, binding->second.index);
+        if (target.control == nullptr) {
+            return false;
+        }
+        const auto enabled = target.control->values.find("enabled");
+        if (enabled != target.control->values.end() &&
+            std::holds_alternative<bool>(enabled->second) &&
+            !std::get<bool>(enabled->second)) {
+            return false;
+        }
+        target.mode = static_cast<long>(
+            FormSupport::number_of(*target.control, "oledropmode"));
+        return target.mode != 0;
+    }
+
+    // The effect of OLEDropMode = Automatic: a move, or a copy with Ctrl.
+    [[nodiscard]] static long automatic_effect(const Target& target,
+                                               ui::OleReader& data,
+                                               const long allowed,
+                                               const long shift) {
+        const ControlObject& control = *target.control;
+        const bool takes =
+            control.class_key == "textbox"
+                ? data.has(1) && !FormSupport::flag_of(control, "locked")
+                : data.has(2) || data.has(8);
+        if (!takes) {
+            return 0;
+        }
+        if ((allowed & 1) != 0 && ((shift & 2) != 0 || (allowed & 2) == 0)) {
+            return 1;
+        }
+        return allowed & 2;
+    }
+
+    // Raises OLEDragOver (with a `state`) or OLEDragDrop.
+    [[nodiscard]] long raise(const Target& target, ui::OleReader& data,
+                             const char* event, const long allowed,
+                             const long button, const long shift,
+                             const double x, const double y, const int state) {
+        auto& runtime = FormSupport::runtime(in_);
+        if (state == 0 || std::holds_alternative<Nothing>(runtime.ole_target)) {
+            auto made = FormSupport::make_data_object(in_, true);
+            if (!made.has_value()) {
+                runtime.ole_failed = true;
+                return 0;
+            }
+            runtime.ole_target = std::move(*made);
+        }
+        struct Reading {
+            FormRuntime& state;
+            ui::OleReader* previous;
+            Reading(FormRuntime& forms, ui::OleReader& reader)
+                : state(forms),
+                  previous(std::exchange(forms.ole_reader, &reader)) {}
+            ~Reading() { state.ole_reader = previous; }
+        } reading{runtime, data};
+        ControlObject& control = *target.control;
+        const ControlObject* scale = FormSupport::is_surface(control)
+                                         ? &control
+                                         : control_of(*target.form);
+        const bool scaled = scale != nullptr && state != 1;
+        std::vector<Value> arguments{runtime.ole_target,
+                                     Value{static_cast<Integer>(allowed)},
+                                     Value{static_cast<Int16>(button)},
+                                     Value{static_cast<Int16>(shift)}};
+        arguments.push_back(Value{static_cast<float>(
+            scaled ? FormSupport::from_twips_x(*scale, x) : x)});
+        arguments.push_back(Value{static_cast<float>(
+            scaled ? FormSupport::from_twips_y(*scale, y) : y)});
+        if (state >= 0) {
+            arguments.push_back(Value{static_cast<Int16>(state)});
+        }
+        const bool ok = FormSupport::raise(
+            in_, *target.form, control.is_form ? std::string{} : control.name,
+            control.index, event, arguments, FormSupport::offset_of(in_));
+        if (state == 1 || state == -1) {
+            runtime.ole_target = Value{Nothing{}};
+        }
+        if (!ok) {
+            runtime.ole_failed = true;
+            return 0;
+        }
+        return whole_value(arguments[1]).value_or(0);
+    }
+
+    Interpreter& in_;
+};
+
+std::unique_ptr<ui::OleDragSite> FormSupport::make_ole_site(Interpreter& in) {
+    return std::make_unique<OleSite>(in);
+}
+
+Value ole_data(Interpreter& in, const bool get, const long format) {
+    ui::OleReader* reader = FormSupport::runtime(in).ole_reader;
+    if (!get) {
+        return Value{reader != nullptr && reader->has(format)};
+    }
+    std::string bytes;
+    if (reader != nullptr) {
+        bytes = reader->get(format).value_or(std::string{});
+    }
+    if (format == 2 || format == 8) {
+        return FormSupport::ole_picture(bytes);
+    }
+    if (format == 15) {
+        return Value{bytes};
+    }
+    const long wanted = format & 0xFFFF;
+    if (wanted == 1 || wanted == 7 || wanted == 0xBF01) {
+        bytes.resize(std::min(bytes.size(), bytes.find('\0')));
+        return Value{ansi_bytes_to_text(bytes)};
+    }
+    if (wanted == 13) {
+        std::u16string units;
+        for (std::size_t i = 0; i + 1U < bytes.size(); i += 2U) {
+            const auto unit = static_cast<char16_t>(
+                static_cast<unsigned char>(bytes[i]) |
+                (static_cast<unsigned char>(bytes[i + 1U]) << 8U));
+            if (unit == 0) {
+                break;
+            }
+            units.push_back(unit);
+        }
+        return Value{from_utf16_units(units)};
+    }
+    ArrayValue data{};
+    data.is_dynamic = true;
+    data.is_allocated = true;
+    data.element_type_index = Value{Byte{}}.index();
+    for (const char byte : bytes) {
+        data.elements.push_back(Value{static_cast<Byte>(byte)});
+    }
+    return Value{std::move(data)};
+}
+
 bool raise_hosted_ocx_event(Interpreter& in, InstanceData& ocx,
                             const std::string& event,
                             const std::vector<std::string>& names,
@@ -7489,7 +8228,7 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
     }
     if (member == "selstart" || member == "sellength" || member == "seltext") {
         FormSupport::pull_edit_selection(in, *this);
-        if (member == "seltext" && class_key == "textbox") {
+        if (member == "seltext" && FormSupport::has_edit(*this)) {
             const std::string content = FormSupport::text_value(*this, "text");
             const auto start =
                 std::min(static_cast<std::size_t>(std::max(

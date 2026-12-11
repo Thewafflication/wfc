@@ -1,0 +1,4 @@
+Type=Exe
+Form=275-combo-text.frm
+Module=LogMod; 275-combo-text.bas
+Startup="Form1"

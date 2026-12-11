@@ -1,0 +1,329 @@
+# text to pic
+Src Start 0 text False files False
+Pic Over 3 b0 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b0 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  has 1 String err 0
+    [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3
+returned [] [] 0
+# text to textbox manual
+Src Start 0 text False files False
+Txt Over 3 b0 s0 300,150 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Txt Over 3 b0 s0 300,150 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Txt Over 3 b1 s0 300,150 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Txt Drop 3 b0 s0 300,150
+  has 1 String err 0
+    [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3
+returned [] [] 0
+# text to list none
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Complete 0
+returned [] [] 0
+# text to auto textbox
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Complete 2
+returned [] [plain] 0
+# over none
+Src Start 0 text False files False
+Pic Over 3 b0 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 0 True
+Pic Over 3 b0 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 0 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 0 True
+Pic Over 0 b1 s0 0,0 state 1 TrueFalseFalseFalse
+Src Complete 0
+returned [] [plain] 0
+# over copy
+Src Start 0 text False files False
+Pic Over 3 b0 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Over 3 b0 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Drop 3 b0 s0 20,10
+  has 1 String err 0
+    [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3
+returned [] [plain] 0
+# over move
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 2 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 2 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 2 True
+Pic Drop 3 b0 s0 20,10
+  has 1 String err 0
+    [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3
+returned [] [plain] 0
+# drop none
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  has 1 String err 0
+    [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 0
+returned [] [plain] 0
+# drop move
+Src Start 0 text False files False
+Pic Over 3 b0 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b0 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  has 1 String err 0
+    [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 2
+returned [] [plain] 0
+# copy only
+Src Start 0 text False files False
+Pic Over 1 b0 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Over 1 b0 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  has 1 String err 0
+    [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1
+returned [] [plain] 0
+# late text
+Src Start 0 text False files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+Src SetData 1
+  has 1 String err 0
+    [late text]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3
+returned [] [plain] 0
+# files
+Src Start 0 text False files False
+Pic Over 1 b1 s0 20,10 state 0 FalseFalseFalseTrue
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 FalseFalseFalseTrue
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 FalseFalseFalseTrue
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  has 15 Empty err 5
+  files 2 err 0
+    \a.txt
+    \b.txt
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1
+returned [] [plain] 0
+# nothing
+Src Start 0 text False files False
+returned [] [plain] 0
+# bytes
+Src Start 0 text False files False
+Pic Over 1 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  has 1 String err 0
+    [AB]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1
+returned [] [plain] 0
+# picture
+Src Start 0 text False files False
+Pic Over 1 b1 s0 20,10 state 0 FalseTrueFalseFalse
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 FalseTrueFalseFalse
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 FalseTrueFalseFalse
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  has 2 Long err 0
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1
+returned [] [plain] 0
+# picture to auto
+Src Start 0 text False files False
+Src Feedback 1 True
+Src Complete 1
+returned [] [plain] 1
+# two formats
+Src Start 0 text False files False
+Pic Over 1 b0 s0 20,10 state 0 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Over 1 b0 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  has 1 String err 0
+    [plain]
+  has -16639 String err 0
+    [rich]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1
+returned [] [plain] 1
+# custom
+Src Start 0 text False files False
+Pic Over 1 b1 s0 20,10 state 0 FalseFalseFalseFalse
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 FalseFalseFalseFalse
+Src Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 FalseFalseFalseFalse
+Src Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  has 600 Byte() err 0
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 1
+returned [] [plain] 1
+# move to auto text
+Src Start 0 text False files False
+Src Feedback 2 True
+Src Complete 2
+returned [] [plainmoved] 1
+# text to auto pic
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Complete 0
+returned [] [plainmoved] 1
+# files to auto
+Src Start 0 text False files False
+Src Feedback 0 True
+Src Complete 0
+returned [] [plainmoved] 1
+# from textbox default
+Txt Start 0 text False files False
+returned [some words] [plainmoved] 1
+# from textbox auto
+Auto Start 3 text True files False
+Pic Over 3 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Auto Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Auto Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Auto Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  has 1 String err 0
+    [some]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Auto Complete 3
+returned [some words] [some words] 1
+# from textbox auto to self
+Auto Start 3 text True files False
+Auto Feedback 2 True
+Auto Complete 0
+returned [some words] [some words] 1
+# from list auto
+Lst Start 1 text True files False
+Pic Over 1 b1 s0 20,10 state 0 TrueFalseFalseFalse
+Lst Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Lst Feedback 1 True
+Pic Over 1 b1 s0 20,10 state 2 TrueFalseFalseFalse
+Lst Feedback 1 True
+Pic Drop 1 b0 s0 20,10
+  has 1 String err 0
+    [one]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Lst Complete 1
+returned [some words] [some words] 1
+# from pic auto
+AutoPic Start 3 text False files False
+Pic Over 3 b1 s0 20,10 state 0 FalseTrueTrueFalse
+AutoPic Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 FalseTrueTrueFalse
+AutoPic Feedback 3 True
+Pic Over 3 b1 s0 20,10 state 2 FalseTrueTrueFalse
+AutoPic Feedback 3 True
+Pic Drop 3 b0 s0 20,10
+  has 2 Long err 0
+  has 8 Long err 0
+  has 9 Long err 0
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+AutoPic Complete 3
+returned [some words] [some words] 1
+# to form
+Src Start 0 text False files False
+Form Over 3 b0 s0 2250,3000 state 0 TrueFalseFalseFalse
+Src Feedback 3 True
+Form Over 3 b0 s0 2250,3000 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Form Over 3 b1 s0 2250,3000 state 2 TrueFalseFalseFalse
+Src Feedback 3 True
+Form Drop 3 b0 s0 2250,3000
+  has 1 String err 0
+    [plain]
+  files 0 err 461 Specified format doesn't match format of data
+  missing err 461 Specified format doesn't match format of data
+  set err 425 Invalid object use
+Src Complete 3
+returned [some words] [some words] 1

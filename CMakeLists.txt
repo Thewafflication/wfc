@@ -148,6 +148,7 @@ target_sources(
     src/ui/win32_host.cpp
     src/ui/win32_host.hpp
     src/ui/win32_dialogs.inc
+    src/ui/win32_ole.inc
     src/interpreter/ocx_dispatch.inc
     src/interpreter/ocx_support.inc
   PUBLIC
@@ -178,7 +179,7 @@ target_link_libraries(
 if(WIN32 OR WFC_WINELIB)
   target_link_libraries(
     wfc_frontend
-    PUBLIC ole32 oleaut32 user32 gdi32 comctl32 comdlg32 ws2_32 uxtheme
+    PUBLIC ole32 oleaut32 shell32 user32 gdi32 comctl32 comdlg32 ws2_32 uxtheme
   )
 endif()
 if(WFC_WINELIB)
@@ -525,6 +526,10 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       269-usercontrol-focus
       270-object-event
       271-async-read
+      272-ole-drag
+      273-byref-any-is
+      274-image-fit
+      275-combo-text
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

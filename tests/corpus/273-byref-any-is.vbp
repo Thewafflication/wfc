@@ -1,0 +1,4 @@
+Type=Exe
+Form=273-byref-any-is.frm
+Module=LogMod; 273-byref-any-is.bas
+Startup="Form1"

@@ -1,0 +1,19 @@
+complete 1 [café text]
+setdata 1
+complete 1
+complete 1
+complete 1
+over 3 19,44 0 TrueFalseFalse
+drop 3 49,48
+  [café]
+over 3 6,45 0 TrueFalseFalse
+drop 3 59,38
+  [late]
+over 1 6,45 0 FalseFalseTrue
+drop 1 59,38
+  file C:\x\a.txt
+  file C:\x\b c.txt
+over 1 6,45 0 FalseTrueFalse
+drop 1 59,38
+  picture 1 1058x529
+end []

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -518,6 +519,77 @@ WindowId HeadlessHost::parent_of(const WindowId window) const {
 std::string HeadlessHost::kind_of(const WindowId window) const {
     const auto* target = find(window);
     return target != nullptr ? target->kind : std::string{};
+}
+
+namespace {
+
+// The data of a scripted OLE drag, as its target reads it.
+class ScriptedData final : public OleReader {
+public:
+    ScriptedData(OleData data, OleDragSite& site)
+        : data_(std::move(data)), site_(site) {}
+    [[nodiscard]] bool has(const long format) override {
+        return find(format) != nullptr;
+    }
+    [[nodiscard]] std::optional<std::string> get(const long format) override {
+        OleItem* item = find(format);
+        if (item == nullptr) {
+            return std::nullopt;
+        }
+        if (item->late) {
+            item->data = site_.late_data(item->format);
+            item->late = false;
+        }
+        return item->data;
+    }
+
+private:
+    [[nodiscard]] OleItem* find(const long format) {
+        for (auto& item : data_) {
+            if ((item.format & 0xFFFF) == (format & 0xFFFF)) {
+                return &item;
+            }
+        }
+        return nullptr;
+    }
+
+    OleData data_;
+    OleDragSite& site_;
+};
+
+}  // namespace
+
+long HeadlessHost::ole_drag(const WindowId window, const OleData& data,
+                            const long allowed) {
+    static_cast<void>(window);
+    const WindowId target = std::exchange(ole_target_, kNoWindow);
+    if (ole_site_ == nullptr) {
+        return 0;
+    }
+    OleDragSite& site = *ole_site_;
+    ScriptedData reader(data, site);
+    if (target == kNoWindow) {
+        static_cast<void>(site.give_feedback(0));
+        return 0;
+    }
+    long effect = 0;
+    for (const int state : {0, 2}) {
+        effect = site.drag_over(target, reader, allowed, 1, 0, ole_x_, ole_y_,
+                                state) &
+                 allowed;
+        if (site.failed()) {
+            return 0;
+        }
+        static_cast<void>(site.give_feedback(effect));
+        if (site.failed()) {
+            return 0;
+        }
+    }
+    if (effect == 0) {
+        static_cast<void>(site.drag_over(target, reader, 0, 1, 0, 0.0, 0.0, 1));
+        return 0;
+    }
+    return site.drag_drop(target, reader, allowed, 0, 0, ole_x_, ole_y_);
 }
 
 }  // namespace wfc::ui

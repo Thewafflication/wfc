@@ -7913,7 +7913,7 @@ private:
             if ((left.type == VbType::variant ||
                  right.type == VbType::variant || late_bound(left) ||
                  late_bound(right)) &&
-                !typed(left) && !typed(right)) {
+                (!typed(left) || !typed(right))) {
                 // Objects of the engine are compared as Variants.
                 const auto first = to_variant(left, expression.at);
                 const auto second = to_variant(right, expression.at);

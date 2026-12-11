@@ -35,6 +35,14 @@ public:
     void set_button_image(WindowId window, long picture, long down,
                           long mask) override;
     [[nodiscard]] void* activex_object(WindowId window) override;
+    [[nodiscard]] long ole_drag(WindowId window, const OleData& data,
+                                long allowed) override;
+    // Where the next OLE drag is dropped (twips); kNoWindow for nowhere.
+    void aim_ole_drag(const WindowId window, const double x, const double y) {
+        ole_target_ = window;
+        ole_x_ = x;
+        ole_y_ = y;
+    }
     void draw(WindowId window, const DrawOp& operation) override;
     [[nodiscard]] std::optional<long> pixel(WindowId window, double x,
                                             double y) const override;
@@ -95,6 +103,9 @@ private:
     std::map<std::string, long> pictures_;
     WindowId next_id_{1};
     WindowId focus_{kNoWindow};
+    WindowId ole_target_{kNoWindow};
+    double ole_x_{0.0};
+    double ole_y_{0.0};
     long now_{0};
 };
 

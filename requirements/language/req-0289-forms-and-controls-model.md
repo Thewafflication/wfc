@@ -55,8 +55,8 @@
   `RemoveItem`, `Clear`, `List(i)`, `ItemData(i)`, `ListCount`, `ListIndex`,
   `NewIndex`, `Selected(i)`, `SelCount` and `Text` work. Setting `ListIndex`
   or choosing an item (`select <control> <index>` in the input script) raises
-  `Click` (and `Change` for a combo box, whose `Text` follows the selection).
-  An index outside the list raises 381.
+  `Click`; the `Text` of a combo box follows the selection. An index outside
+  the list raises 381 (380 for `ListIndex` of a list or combo box).
 
 - **Scroll bars.** `Value` must lie between `Min` and `Max` (else 380) and a
   change raises `Change`. The input script's `scroll <control> <value>` drags
@@ -167,25 +167,48 @@ subclasses every hosted window to observe the mouse; the input script commands
 `mousedown`, `mouseup` and `mousemove <target> [button x y]` (twips) do the same
 headless. A control with `DragMode = Automatic` starts a drag on `MouseDown`;
 releasing the button over a control or form raises `DragOver` and `DragDrop`
-there (headless: `mouseup` on the destination). OLE drag and drop is not
-implemented.
+there (headless: `mouseup` on the destination).
 
 ## Printer and Printers
 
 `Printer` and `Printers` reach the Windows printers, or the virtual printer
 ("WFC Virtual Printer") in headless and scripted runs; see REQ-0321.
 
-## OLE drag and drop (headless model)
+## ComboBox text and selection
 
-`DataObject` (`SetData`, `GetData`, `GetFormat`, `Clear`, `Files`) and the
-`vbDropEffect*`, `vbOLEDrag*` and `vbOLEDrop*` constants exist. The input script
-command `oledrag <source> <destination> [x y]` runs the sequence of an OLE drag:
-`OLEStartDrag(Data, AllowedEffects)` on the source (copy and move allowed), then,
-when the destination's `OLEDropMode` is manual, `OLEDragOver` (state `vbEnter`)
-and `OLEDragDrop` there with the effect the handler chose, and finally
-`OLECompleteDrag(Effect)` on the source (effect 0 when nothing accepts the
-data). Dragging between processes with a real `IDropSource`/`IDropTarget` is not
-implemented.
+Measured with VB6 (corpus 275). Picking an item with `ListIndex` sets `Text` and
+raises `Click`, not `Change`. New text raises `Change` and sets `ListIndex` to
+-1. Removing the current item and `Clear` empty the text without an event.
+With `Style` 2, `Text` selects the item with that text and raises `Click`;
+another text raises 383. A wrong `ListIndex` of a list or combo box raises 380.
+VB6 also selects the text of a picked item when the combo box has the focus; WFC
+does not.
+
+## OLE drag and drop
+
+A drag is a real OLE drag: the source gives an `IDataObject` and an
+`IDropSource` to `DoDragDrop`, and each top-level window is an `IDropTarget`
+that finds the control under the pointer, so text, files and bitmaps go to and
+come from other programs. The rules were measured with VB6
+(`evidence/reference/ole-drag`):
+
+- `OLEStartDrag` gets `AllowedEffects` 0 from a manual source (`OLEDrag`), copy
+  and move from an automatic text box, combo box, picture box or image, and copy
+  from a list. When no format or no effect is offered, the drag does not start
+  and `OLECompleteDrag` is not raised.
+- `OLEDragOver` is raised with state 0, then 2, and 1 (effect and position 0)
+  when the pointer leaves, Esc is pressed or the effect is none at the release.
+  `OLEDragDrop` starts again with the allowed effects.
+- A format given without data is asked for with `OLESetData` when the target
+  reads it. In the target, `SetData` raises 425, a missing format 461 and
+  `GetData(vbCFFiles)` 5; the files are in `Data.Files`.
+- An automatic target takes text (inserted at the pointer and selected, cut at
+  `MaxLength`, refused when `Locked`) or a picture. The effect is move, or copy
+  with Ctrl; a move removes the text or the picture from an automatic source.
+
+The input script command `oledrag <source> <destination> [x y]` runs the same
+sequence without a window. Known differences: WFC does not offer the palette
+format (9) beside a bitmap.
 
 ## Drive, directory and file list boxes
 

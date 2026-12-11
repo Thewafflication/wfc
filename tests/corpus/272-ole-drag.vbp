@@ -1,0 +1,5 @@
+Type=Exe
+Form=272-ole-drag.frm
+Module=LogMod; 272-ole-drag.bas
+Startup="Form1"
+WfcUiScript=272-ole-drag.ui

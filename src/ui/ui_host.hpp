@@ -237,6 +237,53 @@ struct EditOptions {
     bool hide_selection{true};
 };
 
+// One format of the data of an OLE drag (REQ-0114). Text is ANSI; 15
+// (vbCFFiles) holds file names, each ended by a zero, in UTF-8; 2 and 8
+// (vbCFBitmap, vbCFDIB) hold the bytes of an image file.
+struct OleItem {
+    long format{0};
+    std::string data;
+    bool text{false};  // a string: ended by a zero outside the program
+    bool late{false};  // no data yet: OleDragSite::late_data gives it
+};
+using OleData = std::vector<OleItem>;
+
+// Reads the data dragged over a window of the program.
+class OleReader {
+public:
+    OleReader() = default;
+    OleReader(const OleReader&) = delete;
+    OleReader& operator=(const OleReader&) = delete;
+    virtual ~OleReader() = default;
+    [[nodiscard]] virtual bool has(long format) = 0;
+    [[nodiscard]] virtual std::optional<std::string> get(long format) = 0;
+};
+
+// What the program does in an OLE drag; the host calls it while the drag
+// runs. Effects: 1 copy, 2 move, 4 link.
+class OleDragSite {
+public:
+    OleDragSite() = default;
+    OleDragSite(const OleDragSite&) = delete;
+    OleDragSite& operator=(const OleDragSite&) = delete;
+    virtual ~OleDragSite() = default;
+    // The pointer is over `window` at (x, y) twips. `state` is 0 when it
+    // enters, 1 when it leaves, else 2. The result is the effect of a drop.
+    [[nodiscard]] virtual long drag_over(WindowId window, OleReader& data,
+                                         long allowed, long button, long shift,
+                                         double x, double y, int state) = 0;
+    [[nodiscard]] virtual long drag_drop(WindowId window, OleReader& data,
+                                         long allowed, long button, long shift,
+                                         double x, double y) = 0;
+    // The data of a late format of the program's own drag.
+    [[nodiscard]] virtual std::string late_data(long format) = 0;
+    // The effect changed or the pointer moved; false when the program shows
+    // a pointer of its own.
+    [[nodiscard]] virtual bool give_feedback(long effect) = 0;
+    // A handler failed: the drag ends.
+    [[nodiscard]] virtual bool failed() const = 0;
+};
+
 class UiHost {
 public:
     UiHost() = default;
@@ -582,6 +629,34 @@ public:
     // host captures the mouse and, on release, posts a "DropOn" event to the
     // window under the pointer: arguments (source window, x, y twips).
     virtual void begin_drag(WindowId window) { static_cast<void>(window); }
+    // OLE drag and drop. `accept_ole_drops` makes the window a target; every
+    // drag over it is reported to the site.
+    void set_ole_site(OleDragSite* site) { ole_site_ = site; }
+    virtual void accept_ole_drops(WindowId window) {
+        static_cast<void>(window);
+    }
+    // A press and a move on the window post an "OleBegin" event
+    // (OLEDragMode = Automatic).
+    virtual void set_ole_source(WindowId window, bool automatic) {
+        static_cast<void>(window);
+        static_cast<void>(automatic);
+    }
+    // Drags `data` until it is dropped; returns the effect, 0 for none.
+    [[nodiscard]] virtual long ole_drag(WindowId window, const OleData& data,
+                                        long allowed) {
+        static_cast<void>(window);
+        static_cast<void>(data);
+        static_cast<void>(allowed);
+        return 0;
+    }
+    // The character position in a text box at (x, y) twips, -1 past the end.
+    [[nodiscard]] virtual long text_position(WindowId window, double x,
+                                             double y) const {
+        static_cast<void>(window);
+        static_cast<void>(x);
+        static_cast<void>(y);
+        return -1;
+    }
     // Shows a picture on a graphical button (Style = 1) instead of its text,
     // and `down` (0 for none) while the left button holds it pressed; with a
     // `mask` color (UseMaskColor, -1 for none) the bitmap pixels of that
@@ -665,6 +740,9 @@ public:
     // True when nothing can produce another event (no windows, timers or
     // queued events), so a message loop may end.
     [[nodiscard]] virtual bool exhausted() const = 0;
+
+protected:
+    OleDragSite* ole_site_{nullptr};
 };
 
 }  // namespace wfc::ui

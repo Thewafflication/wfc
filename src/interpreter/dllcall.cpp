@@ -419,12 +419,39 @@ std::optional<Value> Interpreter::call_declared_dll(
         definition.external_library.empty()) {
         return std::nullopt;
     }
-    const auto& parameters = definition.external_parameters;
-    if (arguments.size() > parameters.size() || parameters.size() > 12U) {
+    if (arguments.size() > definition.external_parameters.size() ||
+        definition.external_parameters.size() > 12U) {
         return std::nullopt;
     }
-    // A Variant is not supported. `As Any` is supported for an element of an
-    // array passed by reference (a buffer).
+    // A variable given to an `As Any` parameter decides its type: the routine
+    // gets the address of a user-defined type or a number.
+    auto parameters = definition.external_parameters;
+    for (std::size_t i = 0; i < arguments.size(); ++i) {
+        if (parameters[i].type != ExternalType::Any || parameters[i].by_val ||
+            arguments[i].by_value || arguments[i].omitted ||
+            arguments[i].element_array != nullptr) {
+            continue;
+        }
+        const Value& value = arguments[i].value;
+        if (const auto* held = std::get_if<ObjectInstance>(&value)) {
+            if (held->data != nullptr && is_udt_class(held->data->class_name)) {
+                parameters[i].type = ExternalType::Udt;
+                parameters[i].udt = held->data->class_name;
+            }
+        } else if (std::holds_alternative<Integer>(value)) {
+            parameters[i].type = ExternalType::Long;
+        } else if (std::holds_alternative<Int16>(value)) {
+            parameters[i].type = ExternalType::Integer;
+        } else if (std::holds_alternative<Byte>(value)) {
+            parameters[i].type = ExternalType::Byte;
+        } else if (std::holds_alternative<float>(value)) {
+            parameters[i].type = ExternalType::Single;
+        } else if (std::holds_alternative<double>(value)) {
+            parameters[i].type = ExternalType::Double;
+        }
+    }
+    // A Variant is not supported. Any other `As Any` is supported for an
+    // element of an array passed by reference (a buffer).
     for (std::size_t i = 0; i < parameters.size(); ++i) {
         const auto& parameter = parameters[i];
         const bool buffer =

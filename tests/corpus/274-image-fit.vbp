@@ -1,0 +1,4 @@
+Type=Exe
+Form=274-image-fit.frm
+Module=LogMod; 274-image-fit.bas
+Startup="Form1"

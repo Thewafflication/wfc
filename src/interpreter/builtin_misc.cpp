@@ -423,6 +423,7 @@ bool Interpreter::is_misc_function_name(const std::string_view name) {
 #if defined(_WIN32) && !defined(__WINE__)
                                                        "wfcclipboardtext",
 #endif
+                                                       "wfcoledata",
                                                        "wfcstore"};
     return names.contains(std::string(name));
 }
@@ -958,6 +959,18 @@ std::optional<Value> Interpreter::evaluate_misc_function(
             return Value{static_cast<Integer>(scaled)};
         }
         return Value{system_metric(index, forms_ && forms_->headless)};
+    }
+    if (name == "wfcoledata") {
+        // The data dragged over the program (the DataObject of a target).
+        if (!arity(2, 2)) {
+            return std::nullopt;
+        }
+        if (!execute_) {
+            return Value{Empty{}};
+        }
+        const auto* verb = std::get_if<std::string>(&arguments[0]);
+        return ole_data(*this, verb != nullptr && *verb == "get",
+                        whole_value(arguments[1]).value_or(0));
     }
 #if defined(_WIN32) && !defined(__WINE__)
     if (name == "wfcclipboardtext") {

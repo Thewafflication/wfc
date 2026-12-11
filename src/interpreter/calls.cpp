@@ -292,9 +292,7 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
         }
         const bool bare_candidate =
             type_character == '\0' &&
-            (at_end() || current() == ',' || current() == ')' ||
-             current() == '\r' || current() == '\n' || current() == ':' ||
-             current() == '\'');
+            (at_statement_end() || current() == ',' || current() == ')');
         if (bare_candidate) {
             const auto variable = find_variable(*identifier);
             if (variable.value != nullptr && variable.scope != nullptr &&
@@ -333,9 +331,8 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                 if (parse_lvalue_path(target)) {
                     skip_horizontal_whitespace();
                     if (target.ptr != nullptr &&
-                        (at_end() || current() == ',' || current() == ')' ||
-                         current() == '\r' || current() == '\n' ||
-                         current() == ':' || current() == '\'')) {
+                        (at_statement_end() || current() == ',' ||
+                         current() == ')')) {
                         CallArgument element{*target.ptr, target.ptr};
                         auto* const array =
                             std::get_if<ArrayValue>(variable.value);
