@@ -142,6 +142,7 @@ struct PrinterDialogResult {
 struct CommonItem {
     std::string text;
     std::string key;
+    std::string tip;  // ToolTipText of a button, tab or panel
     bool selected{false};
     bool checked{false};
     bool bold{false};
@@ -174,6 +175,7 @@ struct CommonSnapshot {
     long text_align{0};  // Toolbar: 0 text below the picture, 1 beside it
     bool vertical{false};
     bool smooth{false};
+    bool show_tips{true};  // ShowTips: the tips of the items are shown
     bool hide_headers{false};
     bool checkboxes{false};
     bool gridlines{false};

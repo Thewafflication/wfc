@@ -977,6 +977,105 @@ int main() {
     }
 
     {
+        // The ToolTipText of Toolbar buttons, tabs and panels (REQ-0112):
+        // the tip window of the control asks for it, and the panels of a
+        // StatusBar are tools of the form's tip window.
+        const auto tip_of = [&](WindowId control, UINT_PTR tool) {
+            HWND__* const handle = host.handle_of(control);
+            const bool bar = host.handle_of(control) != nullptr &&
+                             SendMessageW(handle, TB_BUTTONCOUNT, 0, 0) > 0;
+            NMTTDISPINFOW info{};
+            info.hdr.hwndFrom = reinterpret_cast<HWND>(SendMessageW(
+                handle, bar ? TB_GETTOOLTIPS : TCM_GETTOOLTIPS, 0, 0));
+            info.hdr.idFrom = tool;
+            info.hdr.code = TTN_GETDISPINFOW;
+            SendMessageW(GetParent(handle), WM_NOTIFY, 0,
+                         reinterpret_cast<LPARAM>(&info));
+            return info.hdr.hwndFrom != nullptr && info.lpszText != nullptr
+                       ? std::wstring(info.lpszText)
+                       : std::wstring(L"(none)");
+        };
+        CommonSnapshot buttons;
+        buttons.kind = "toolbar";
+        buttons.items.resize(2);
+        buttons.items[0].text = "Open";
+        buttons.items[0].tip = "Open a file";
+        buttons.items[1].tip = "Save the file";
+        const WindowId toolbar = host.create_window("Toolbar", form);
+        host.sync_common(toolbar, buttons);
+        expect(tip_of(toolbar, 1) == L"Open a file" &&
+                   tip_of(toolbar, 2) == L"Save the file",
+               "the tips of Toolbar buttons");
+        std::wstring unnamed = L"(no object)";
+        if (IAccessible* bar = object_of(host.handle_of(toolbar))) {
+            unnamed = told_of(bar, 2).name;
+            bar->Release();
+        }
+        expect(unnamed == L"Save the file",
+               "a button with only a ToolTipText is named by it");
+        buttons.show_tips = false;
+        host.sync_common(toolbar, buttons);
+        expect(tip_of(toolbar, 2).empty(), "ShowTips False hides them");
+
+        CommonSnapshot tabs;
+        tabs.kind = "tabstrip";
+        tabs.items.resize(2);
+        tabs.items[0].text = "One";
+        tabs.items[1].text = "Two";
+        tabs.items[1].tip = "The second tab";
+        const WindowId strip = host.create_window("TabStrip", form);
+        host.sync_common(strip, tabs);
+        expect(
+            tip_of(strip, 1) == L"The second tab" && tip_of(strip, 0).empty(),
+            "the tips of tabs");
+
+        CommonSnapshot panels;
+        panels.kind = "statusbar";
+        panels.items.resize(2);
+        panels.items[0].text = "Ready";
+        panels.items[1].text = "NUM";
+        panels.items[1].tip = "Num Lock";
+        const WindowId status = host.create_window("StatusBar", form);
+        host.sync_common(status, panels);
+        HWND tips = nullptr;
+        EnumThreadWindows(
+            GetCurrentThreadId(),
+            [](HWND candidate, LPARAM found) -> BOOL {
+                wchar_t name[32]{};
+                GetClassNameW(candidate, name, 32);
+                // The form's tip window has no owner; the controls' have.
+                if (std::wstring(name) == TOOLTIPS_CLASSW &&
+                    GetWindow(candidate, GW_OWNER) == nullptr) {
+                    *reinterpret_cast<HWND*>(found) = candidate;
+                    return FALSE;
+                }
+                return TRUE;
+            },
+            reinterpret_cast<LPARAM>(&tips));
+        const auto panel_tip = [&](UINT_PTR panel) {
+            wchar_t text[64]{};
+            TTTOOLINFOW tool{};
+            tool.cbSize = TTTOOLINFOW_V2_SIZE;
+            tool.hwnd = host.handle_of(status);
+            tool.uId = panel;
+            tool.lpszText = text;
+            if (tips != nullptr) {
+                SendMessageW(tips, TTM_GETTEXTW, 64,
+                             reinterpret_cast<LPARAM>(&tool));
+            }
+            return std::wstring(text);
+        };
+        expect(panel_tip(2) == L"Num Lock" && panel_tip(1).empty(),
+               "the tips of StatusBar panels");
+        panels.items[1].tip.clear();
+        host.sync_common(status, panels);
+        expect(panel_tip(2).empty(), "a panel without a tip loses its tool");
+        host.destroy_window(status);
+        host.destroy_window(strip);
+        host.destroy_window(toolbar);
+    }
+
+    {
         // The extended styles of a ListView, in every view.
         const WindowId view = host.create_window("ListView", form);
         CommonSnapshot snapshot;

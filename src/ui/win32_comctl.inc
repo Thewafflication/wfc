@@ -216,6 +216,12 @@ void Win32Host::sync_common(const WindowId window,
     HWND const hwnd = entry->hwnd;
     const std::string& kind = snapshot.kind;
     entry->applying = true;
+    entry->item_tips.clear();
+    if (snapshot.show_tips) {
+        for (const auto& item : snapshot.items) {
+            entry->item_tips.push_back(item.tip);
+        }
+    }
     if (kind == "progressbar") {
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
         style = snapshot.smooth ? (style | PBS_SMOOTH) : (style & ~PBS_SMOOTH);
@@ -473,6 +479,7 @@ void Win32Host::sync_common(const WindowId window,
                              reinterpret_cast<LPARAM>(text.c_str()));
             }
         }
+        panel_tips(*entry, snapshot.style == 1 ? 0 : snapshot.items.size());
     } else if (kind == "toolbar") {
         while (SendMessageW(hwnd, TB_BUTTONCOUNT, 0, 0) > 0) {
             SendMessageW(hwnd, TB_DELETEBUTTON, 0, 0);
@@ -813,9 +820,87 @@ static std::string month_range_text(const SYSTEMTIME& first, const int months) {
     return buffer;
 }
 
+bool Win32Host::item_tip(const void* raw_header, const std::intptr_t lparam) {
+    const NMHDR& header = *static_cast<const NMHDR*>(raw_header);
+    if (header.code != TTN_GETDISPINFOW) {
+        return false;
+    }
+    // The tip window belongs to a Toolbar (the tool is the command of a
+    // button, its index + 1) or to a TabStrip (the index of the tab).
+    for (const auto& [id, entry] : windows_) {
+        if (entry->hwnd == nullptr) {
+            continue;
+        }
+        std::size_t index = 0;
+        if (entry->kind == "Toolbar" &&
+            reinterpret_cast<HWND>(SendMessageW(entry->hwnd, TB_GETTOOLTIPS, 0,
+                                                0)) == header.hwndFrom) {
+            if (header.idFrom == 0) {
+                return false;
+            }
+            index = header.idFrom - 1;
+        } else if (entry->kind == "TabStrip" &&
+                   reinterpret_cast<HWND>(
+                       SendMessageW(entry->hwnd, TCM_GETTOOLTIPS, 0, 0)) ==
+                       header.hwndFrom) {
+            index = header.idFrom;
+        } else {
+            continue;
+        }
+        auto* info = reinterpret_cast<NMTTDISPINFOW*>(lparam);
+        item_tip_text_ = index < entry->item_tips.size()
+                             ? widen(entry->item_tips[index])
+                             : std::wstring{};
+        info->lpszText = item_tip_text_.data();
+        info->szText[0] = L'\0';
+        info->hinst = nullptr;
+        return true;
+    }
+    return false;
+}
+
+// The panels of a StatusBar show their ToolTipText wherever the pointer
+// rests, as in VB6 (the bar's own tips show only for a cut text).
+void Win32Host::panel_tips(Entry& entry, const std::size_t panels) {
+    const auto shown = std::min(panels, entry.item_tips.size());
+    const bool any =
+        std::any_of(entry.item_tips.begin(), entry.item_tips.begin() + shown,
+                    [](const std::string& tip) { return !tip.empty(); });
+    if (tooltip_ == nullptr && (!any || !make_tooltip())) {
+        return;
+    }
+    TTTOOLINFOW tool{};
+    tool.cbSize = TTTOOLINFOW_V2_SIZE;
+    tool.hwnd = entry.hwnd;
+    for (std::size_t i = 0; i < entry.panel_tools; ++i) {
+        tool.uId = i + 1;
+        SendMessageW(tooltip_, TTM_DELTOOLW, 0,
+                     reinterpret_cast<LPARAM>(&tool));
+    }
+    entry.panel_tools = shown;
+    for (std::size_t i = 0; i < shown; ++i) {
+        if (entry.item_tips[i].empty()) {
+            continue;
+        }
+        std::wstring text = widen(entry.item_tips[i]);
+        tool.uFlags = TTF_SUBCLASS;
+        tool.uId = i + 1;
+        SendMessageW(entry.hwnd, SB_GETRECT, i,
+                     reinterpret_cast<LPARAM>(&tool.rect));
+        tool.rect.top = 0;  // the bar may grow taller later
+        tool.rect.bottom = 0x7FFF;
+        tool.lpszText = text.data();
+        SendMessageW(tooltip_, TTM_ADDTOOLW, 0,
+                     reinterpret_cast<LPARAM>(&tool));
+    }
+}
+
 bool Win32Host::common_notify(const void* raw_header,
                               const std::intptr_t lparam) {
     const NMHDR& header = *static_cast<const NMHDR*>(raw_header);
+    if (item_tip(raw_header, lparam)) {
+        return true;
+    }
     const WindowId control = Win32Support::id_of(header.hwndFrom);
     auto* entry = find(control);
     // The callback fields of a date picker are answered while a snapshot is

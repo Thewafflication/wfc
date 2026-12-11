@@ -171,6 +171,12 @@ public:
 
 private:
     struct Entry;
+    // The ToolTipText of a Toolbar button or a tab, asked by the tip window
+    // of the control; and the tips of the panels of a StatusBar.
+    bool item_tip(const void* header, std::intptr_t lparam);
+    void panel_tips(Entry& entry, std::size_t panels);
+    bool make_tooltip();
+    std::wstring item_tip_text_;
     WindowId drag_source_{kNoWindow};
     friend struct Win32Support;
     friend class Win32DropTarget;

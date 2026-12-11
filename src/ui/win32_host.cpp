@@ -138,12 +138,15 @@ struct Win32Host::Entry {
     int off_x{0};
     int off_y{0};
     bool screen_form{false};
-    HFONT font{nullptr};                // set by set_font, owned by the entry
-    FontSpec font_spec;                 // what `font` was made from
-    double font_dpi{0.0};               // and at which resolution
-    void* images{nullptr};              // HIMAGELIST handed to the control
-    std::vector<double> bold_days;      // MonthView days drawn in bold
-    std::vector<CommonItem> callbacks;  // DTPicker: callback fields
+    HFONT font{nullptr};            // set by set_font, owned by the entry
+    FontSpec font_spec;             // what `font` was made from
+    double font_dpi{0.0};           // and at which resolution
+    void* images{nullptr};          // HIMAGELIST handed to the control
+    std::vector<double> bold_days;  // MonthView days drawn in bold
+    // ToolTipText of the buttons, tabs or panels, "" for none.
+    std::vector<std::string> item_tips;
+    std::size_t panel_tools{0};  // tools of a StatusBar in the tip window
+    std::vector<CommonItem> callbacks;     // DTPicker: callback fields
     std::set<std::string> callback_sized;  // DTPicker: fields asked a size
     std::string callback_asked;            // DTPicker: the last field asked for
     std::string bold_asked;  // MonthView range GetDayBold was last asked for
@@ -1206,12 +1209,12 @@ WindowId Win32Host::create_window(const std::string& kind,
         make_child(L"COMBOBOX",
                    CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP);
     } else if (kind == "TabStrip") {
-        make_child(L"SysTabControl32", TCS_TABS | WS_TABSTOP);
+        make_child(L"SysTabControl32", TCS_TABS | TCS_TOOLTIPS | WS_TABSTOP);
     } else if (kind == "Toolbar") {
         // Raised buttons with the text below, as Visual Basic 6 draws a
         // Toolbar; sync_common applies Style and TextAlignment.
-        make_child(L"ToolbarWindow32",
-                   CCS_NOPARENTALIGN | CCS_NORESIZE | CCS_NODIVIDER);
+        make_child(L"ToolbarWindow32", CCS_NOPARENTALIGN | CCS_NORESIZE |
+                                           CCS_NODIVIDER | TBSTYLE_TOOLTIPS);
         SetWindowTheme(entry->hwnd, L"", L"");
     } else if (kind == "StatusBar") {
         make_child(L"msctls_statusbar32",
@@ -2218,18 +2221,8 @@ void Win32Host::set_tooltip(const WindowId window, const std::string& text) {
     if (entry->asked) {
         name_by_tip(*entry);
     }
-    if (tooltip_ == nullptr) {
-        if (text.empty()) {
-            return;
-        }
-        tooltip_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
-                                   WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
-                                   CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
-                                   CW_USEDEFAULT, nullptr, nullptr,
-                                   GetModuleHandleW(nullptr), nullptr);
-        if (tooltip_ == nullptr) {
-            return;
-        }
+    if (tooltip_ == nullptr && (text.empty() || !make_tooltip())) {
+        return;
     }
     std::wstring wide = widen(text);
     TTTOOLINFOW tool{};
@@ -2243,6 +2236,17 @@ void Win32Host::set_tooltip(const WindowId window, const std::string& text) {
         SendMessageW(tooltip_, TTM_ADDTOOLW, 0,
                      reinterpret_cast<LPARAM>(&tool));
     }
+}
+
+bool Win32Host::make_tooltip() {
+    if (tooltip_ == nullptr) {
+        tooltip_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
+                                   WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                                   CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
+                                   CW_USEDEFAULT, nullptr, nullptr,
+                                   GetModuleHandleW(nullptr), nullptr);
+    }
+    return tooltip_ != nullptr;
 }
 
 void Win32Host::set_mouse_pointer(const WindowId window, const long pointer,
