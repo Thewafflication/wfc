@@ -130,5 +130,8 @@ installed wfc), `TC-MP0010-dynamic-package-connect4` and `-pipes`,
   `Rnd`, the library statements (files, dates), and forms with the full runtime on a C++
   toolchain that targets Windows 2000. WCRT's `exp`, `pow` and `sqrt` are a unit
   in the last place off for some arguments (the stub corrects them itself).
-- The install script is tested for the file layout only (`-FilesOnly`); the PATH,
-  Start menu and registry parts were not run on a real machine.
+- The install script's PATH, Start menu and registry parts run on fresh GitHub
+  Actions runners (x64 and ARM64, the "Clean install" jobs of `build.yml`,
+  `tests/install/Test-CleanInstall.ps1`): an install for the user and one for
+  the machine with the Microsoft ProgIDs, a program built from the fresh PATH,
+  and the uninstall of Apps & features, which leaves the machine as it was.

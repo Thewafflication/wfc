@@ -346,6 +346,53 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  install:
+    name: Clean install ${{ matrix.arch }}
+    # The PATH, Start menu and registry parts of the install, on a fresh
+    # runner: never on a machine someone works on.
+    needs: release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: arm64
+            runner: windows-11-arm
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download package input
+        uses: actions/download-artifact@v7
+        with:
+          name: wfc-${{ matrix.arch }}-package-input
+          path: out/install-package/${{ matrix.arch }}
+
+      - name: Arrange the package
+        shell: pwsh
+        run: |
+          $package = 'out/install-package'
+          New-Item -ItemType Directory -Force "$package/icons" | Out-Null
+          Copy-Item tools/file-icons/*.ico "$package/icons"
+          ./scripts/New-VsCodePackage.ps1 -Path "$package/wfc-vscode.vsix"
+
+      - name: Install for the user, then for the machine
+        shell: pwsh
+        run: |
+          $package = Resolve-Path out/install-package
+          $project = Resolve-Path tests/fixtures/native-default/Native.vbp
+          ./tests/install/Test-CleanInstall.ps1 -Package $package `
+            -Scope User -Project $project -Work out/install-user
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./tests/install/Test-CleanInstall.ps1 -Package $package `
+            -Scope Machine -RegisterMicrosoftIds -Project $project `
+            -Work out/install-machine
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
   linux:
     name: Linux ${{ matrix.arch }} (Winelib)
     runs-on: ${{ matrix.runner }}
