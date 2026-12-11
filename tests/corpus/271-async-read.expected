@@ -1,0 +1,38 @@
+bytes
+  progress [Data] type 2 code 11 0/0  target <temp>\wfc271.txt
+  progress [Data] type 2 code 13 0/0 text/plain target <temp>\wfc271.txt
+  progress [Data] type 2 code 14 0/11 <temp>\wfc271.txt target <temp>\wfc271.txt
+  progress [Data] type 2 code 6 11/11 file://<temp>\wfc271.txt target <temp>\wfc271.txt
+  complete [Data] type 2 code 6 11/11 file://<temp>\wfc271.txt target <temp>\wfc271.txt
+  bytes 0..10 hello async
+  returned
+file
+  progress [] type 1 code 11 0/0  target <temp>\wfc271.txt
+  progress [] type 1 code 13 0/0 text/plain target <temp>\wfc271.txt
+  progress [] type 1 code 14 0/11 <temp>\wfc271.txt target <temp>\wfc271.txt
+  progress [] type 1 code 6 11/11 file://<temp>\wfc271.txt target <temp>\wfc271.txt
+  complete [] type 1 code 6 11/11 file://<temp>\wfc271.txt target <temp>\wfc271.txt
+  file String hello async False
+  returned
+picture of text
+  progress [Pic] type 0 code 11 0/0  target <temp>\wfc271.txt
+  progress [Pic] type 0 code 13 0/0 text/plain target <temp>\wfc271.txt
+  progress [Pic] type 0 code 14 0/11 <temp>\wfc271.txt target <temp>\wfc271.txt
+  progress [Pic] type 0 code 6 11/11 file://<temp>\wfc271.txt target <temp>\wfc271.txt
+  complete [Pic] type 0 code 6 11/11 file://<temp>\wfc271.txt target <temp>\wfc271.txt
+  value error 481
+  error 481 Invalid picture
+  returned
+url
+  progress [Url] type 2 code 11 0/0  target file:///<temp>/wfc271.txt
+  progress [Url] type 2 code 13 0/0 text/plain target file:///<temp>/wfc271.txt
+  progress [Url] type 2 code 14 0/11 <temp>\wfc271.txt target file:///<temp>/wfc271.txt
+  progress [Url] type 2 code 6 11/11 file://<temp>\wfc271.txt target file:///<temp>/wfc271.txt
+  complete [Url] type 2 code 6 11/11 file://<temp>\wfc271.txt target file:///<temp>/wfc271.txt
+  bytes 0..10 hello async
+  returned
+missing
+  progress [None] type 2 code 11 0/0  target <temp>\wfc271-missing.txt
+  error 53 File not found
+  returned
+  cancel -2147024882

@@ -5,6 +5,7 @@
 // evaluator; not part of the public API.
 
 #include "forms.hpp"
+#include "../event_names.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -504,6 +505,9 @@ public:
     bool control_shown{false};  // a host: its UserControl has had Show
     bool events_live{false};    // ... and its events reach the form
     bool default_shown{false};  // ... and its Ambient.DisplayAsDefault
+    // A UserControl: the AsyncReads that run, by property name in lower
+    // case, and whether CancelAsyncRead stopped them.
+    std::map<std::string, bool> async_reads;
     ui::WindowId embedded{ui::kNoWindow};  // the window of an OLE object
     // A Printer object (REQ-0321): the device it prints on, and whether
     // drawing on it failed since the document started.
@@ -1157,15 +1161,46 @@ struct FormSupport {
             control != nullptr && control->class_key == "usercontrol"
                 ? control_of(control->extender)
                 : nullptr;
-        const auto form = host != nullptr ? host->form.lock() : nullptr;
-        if (form == nullptr || !host->events_live) {
+        if (host == nullptr || !host->events_live) {
+            return true;
+        }
+        std::vector<std::string> names;
+        const auto definition = in.class_definitions_.find(uc.class_name);
+        if (definition != in.class_definitions_.end() && has_listener(*host)) {
+            for (auto& declared : declared_events(definition->second.source)) {
+                if (lower_text(declared.front()) == event) {
+                    names = std::move(declared);
+                }
+            }
+        }
+        return raise_from_host(in, *host, event, names, arguments, offset);
+    }
+
+    // Whether a `WithEvents` variable holds an extender.
+    [[nodiscard]] static bool has_listener(const ControlObject& host) {
+        const auto self = host.self.lock();
+        return self != nullptr &&
+               (!self->event_sinks.empty() || self->external_sink);
+    }
+
+    // An event of the control inside an extender: the handler of the form,
+    // then ObjectEvent of the variables that hold the extender. `names`: the
+    // event and its parameters as they were declared.
+    [[nodiscard]] static bool raise_from_host(
+        Interpreter& in, const ControlObject& host, const std::string& event,
+        const std::vector<std::string>& names,
+        const std::vector<CallArgument>& arguments, const std::size_t offset) {
+        const auto form = host.form.lock();
+        const auto self = host.self.lock();
+        if (form == nullptr || self == nullptr) {
             return true;
         }
         std::vector<Value> values;
         for (const auto& argument : arguments) {
             values.push_back(argument.value);
         }
-        if (!raise(in, *form, host->name, host->index, event, values, offset)) {
+        if (!raise(in, *form, host.name, host.index, event, values, offset) ||
+            !object_event(in, *self, event, names, values, offset)) {
             return false;
         }
         for (std::size_t i = 0; i < arguments.size(); ++i) {
@@ -1174,6 +1209,180 @@ struct FormSupport {
             }
         }
         return true;
+    }
+
+    // ObjectEvent(Info As EventInfo) of VBControlExtender (REQ-0293). What
+    // the handler stores in the parameters goes back to `values`.
+    [[nodiscard]] static bool object_event(
+        Interpreter& in, InstanceData& extender, const std::string& event,
+        const std::vector<std::string>& names, std::vector<Value>& values,
+        const std::size_t offset) {
+        const ControlObject* host = control_of(extender);
+        if (host == nullptr || !has_listener(*host) ||
+            !in.class_definitions_.contains("eventinfo")) {
+            return true;
+        }
+        auto info = in.instantiate_class("eventinfo", offset);
+        if (!info.has_value()) {
+            return false;
+        }
+        const auto call = [&](const Value& object, const char* member,
+                              const Integer kind, std::vector<Value> rest) {
+            std::vector<Value> list{object, Value{std::string{member}},
+                                    Value{kind}};
+            list.insert(list.end(), rest.begin(), rest.end());
+            return in.evaluate_misc_function("callbyname", list, offset);
+        };
+        const auto items = call(*info, "EventParameters", 2, {});
+        if (!items.has_value() ||
+            !call(*info, "WfcSet", 1,
+                  {Value{names.empty() ? event : names.front()}})
+                 .has_value()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            const std::string name =
+                i + 1U < names.size() ? names[i + 1U] : std::string{};
+            if (!call(*items, "WfcAdd", 1, {Value{name}, values[i]})
+                     .has_value()) {
+                return false;
+            }
+        }
+        std::vector<CallArgument> argument{
+            CallArgument{*info, nullptr, false, {}}};
+        if (!in.dispatch_event_to_sinks(extender, "objectevent", argument,
+                                        offset)) {
+            return false;
+        }
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            const auto item =
+                call(*items, "Item", 2, {Value{static_cast<Integer>(i)}});
+            auto now =
+                item.has_value() ? call(*item, "Value", 2, {}) : std::nullopt;
+            if (!now.has_value()) {
+                return false;
+            }
+            values[i] = std::move(*now);
+        }
+        return true;
+    }
+
+    // AsyncRead of a UserControl. A local file is there at once: VB6 raises
+    // the events inside the call (measured: corpus 271).
+    static void async_read(Interpreter& in, ControlObject& control,
+                           InstanceData& uc, const std::string& target,
+                           const Integer kind, const std::string& property,
+                           NativeFailure& failure) {
+        const std::string key = lower_text(property);
+        std::string path = target;
+        const std::string scheme = lower_text(target.substr(0, 8));
+        if (scheme.rfind("file:", 0) == 0) {
+            path = target.substr(scheme == "file:///" ? 8U : 7U);
+            for (auto at = path.find("%20"); at != std::string::npos;
+                 at = path.find("%20")) {
+                path.replace(at, 3U, " ");
+            }
+            std::replace(path.begin(), path.end(), '/', '\\');
+        }
+        Value object{Nothing{}};
+        if (in.class_definitions_.contains("asyncproperty")) {
+            auto made = in.instantiate_class("asyncproperty", in.offset_);
+            if (!made.has_value()) {
+                failure = reported();
+                return;
+            }
+            object = std::move(*made);
+        }
+        const auto* held = std::get_if<ObjectInstance>(&object);
+        const auto set = [&](const char* field, Value value) {
+            if (held != nullptr) {
+                held->data->fields.variables[field] = std::move(value);
+            }
+        };
+        set("mpropertyname", Value{property});
+        set("mtarget", Value{target});
+        set("masynctype", Value{kind});
+        set("mfile", Value{path});
+        control.async_reads[key] = false;
+        // False: a handler failed or cancelled the read.
+        const auto report = [&](const char* event, const Integer code,
+                                const Integer read, const Integer size,
+                                const std::string& status) {
+            set("mstatuscode", Value{code});
+            set("mbytesread", Value{read});
+            set("mbytesmax", Value{size});
+            set("mstatus", Value{status});
+            std::vector<Value> arguments{object};
+            if (!raise(in, uc, "", -1, event, arguments, in.offset_)) {
+                failure = reported();
+                return false;
+            }
+            const auto still = control.async_reads.find(key);
+            return still != control.async_reads.end() && !still->second;
+        };
+        const auto run = [&]() {
+            if (!report("asyncreadprogress", 11, 0, 0, "")) {
+                return;
+            }
+            std::error_code missing;
+            const auto bytes = std::filesystem::file_size(path, missing);
+            if (missing) {
+                failure = NativeFailure{53, "File not found"};
+                return;
+            }
+            const auto size = static_cast<Integer>(bytes);
+            if (!report("asyncreadprogress", 13, 0, 0, mime_type(path)) ||
+                !report("asyncreadprogress", 14, 0, size, path)) {
+                return;
+            }
+            if (kind == 1) {
+                // The program gets a copy of its own.
+                static int copies = 0;
+                const auto copy =
+                    std::filesystem::temp_directory_path(missing) /
+                    ("wfc" +
+                     std::to_string(std::chrono::steady_clock::now()
+                                        .time_since_epoch()
+                                        .count()) +
+                     std::to_string(++copies) +
+                     std::filesystem::path(path).extension().string());
+                std::filesystem::copy_file(path, copy, missing);
+                if (missing) {
+                    failure = NativeFailure{75, "Path/File access error"};
+                    return;
+                }
+                set("mfile", Value{copy.string()});
+            } else if (held != nullptr) {
+                set("mbytesmax", Value{size});
+                std::vector<Value> load{object, Value{std::string{"WfcLoad"}},
+                                        Value{Integer{1}}};
+                if (!in.evaluate_misc_function("callbyname", load, in.offset_)
+                         .has_value()) {
+                    failure = reported();
+                    return;
+                }
+            }
+            if (report("asyncreadprogress", 6, size, size, "file://" + path)) {
+                static_cast<void>(report("asyncreadcomplete", 6, size, size,
+                                         "file://" + path));
+            }
+        };
+        run();
+        control.async_reads.erase(key);
+    }
+
+    // The type of a file's data, by its extension.
+    [[nodiscard]] static std::string mime_type(const std::string& path) {
+        static const std::map<std::string, std::string> types = {
+            {".txt", "text/plain"}, {".htm", "text/html"},
+            {".html", "text/html"}, {".xml", "text/xml"},
+            {".bmp", "image/bmp"},  {".gif", "image/gif"},
+            {".jpg", "image/jpeg"}, {".jpeg", "image/jpeg"},
+            {".png", "image/png"},  {".ico", "image/x-icon"}};
+        const auto found = types.find(
+            lower_text(std::filesystem::path(path).extension().string()));
+        return found != types.end() ? found->second
+                                    : "application/octet-stream";
     }
 
     // Creates the UserControl of a control added to a loaded form, with its
@@ -1312,7 +1521,6 @@ struct FormSupport {
     // Creates the control a site hosts and wires its events and design-time
     // properties; false (with an error raised) when it cannot be created.
     [[nodiscard]] static bool attach_activex(Interpreter& in,
-                                             InstanceData& form,
                                              ControlObject& control) {
         void* unknown = runtime(in).host->activex_object(control.window);
         if (unknown == nullptr) {
@@ -1330,8 +1538,7 @@ struct FormSupport {
             return false;
         }
         // Events reach `Name_Event` handlers of the form.
-        held->data->event_sinks.emplace_back(form.weak_from_this(),
-                                             control.name);
+        held->data->event_site = control.self;
         static_cast<void>(in.com_connect_events(*held->data));
         // Design-time properties the extender does not own go to the control.
         for (const auto& [key, value] : control.design) {
@@ -3989,7 +4196,7 @@ struct FormSupport {
             bind(in, *object);
             mirror_all(in, *object);
             if (object->is_activex()) {
-                created = attach_activex(in, form, *object) && created;
+                created = attach_activex(in, *object) && created;
             }
         }
         mirror_all(in, form_object);
@@ -5038,6 +5245,38 @@ struct FormSupport {
             // DDE is excluded from the product (REQ-0130 disposition).
             failure = NativeFailure{
                 282, "No foreign application responded to a DDE initiate"};
+            return true;
+        }
+        if (self.class_key == "usercontrol" && form != nullptr &&
+            (member == "asyncread" || member == "cancelasyncread")) {
+            const auto text_at = [&](const std::size_t at) {
+                return at < arguments.size() && !arguments[at].omitted
+                           ? text_of(arguments[at].value)
+                           : std::string{};
+            };
+            if (member == "cancelasyncread") {
+                const auto found =
+                    self.async_reads.find(lower_text(text_at(0)));
+                if (found != self.async_reads.end()) {
+                    found->second = true;
+                } else {
+                    failure = NativeFailure{
+                        -2147024882,
+                        "System Error &H80070057 (-2147024809).  The "
+                        "parameter is incorrect. "};
+                }
+                return true;
+            }
+            const auto kind = arguments.size() > 1U
+                                  ? whole_value(arguments[1].value).value_or(-1)
+                                  : -1;
+            if (kind < 0 || kind > 2) {
+                failure =
+                    NativeFailure{5, "Invalid procedure call or argument"};
+                return true;
+            }
+            async_read(in, self, *form, text_at(0), static_cast<Integer>(kind),
+                       text_at(2), failure);
             return true;
         }
         if (member == "validatecontrols" && form != nullptr) {
@@ -7133,6 +7372,17 @@ void unwrap_user_control(Value& value, const std::string& class_name) {
     }
 }
 
+bool raise_hosted_ocx_event(Interpreter& in, InstanceData& ocx,
+                            const std::string& event,
+                            const std::vector<std::string>& names,
+                            const std::vector<CallArgument>& arguments,
+                            const std::size_t offset) {
+    const auto site = ocx.event_site.lock();
+    const ControlObject* host = site != nullptr ? control_of(*site) : nullptr;
+    return host == nullptr || FormSupport::raise_from_host(
+                                  in, *host, event, names, arguments, offset);
+}
+
 bool raise_user_control_event(Interpreter& in, InstanceData& uc,
                               const std::string& event,
                               const std::vector<CallArgument>& arguments,
@@ -8629,7 +8879,7 @@ bool FormSupport::array_element(Interpreter& in, ControlArray& array,
             parent_window(*owner, *owner_object, *object));
         bind(in, *object);
         mirror_all(in, *object);
-        if (object->is_activex() && !attach_activex(in, *owner, *object)) {
+        if (object->is_activex() && !attach_activex(in, *object)) {
             return false;
         }
     }
@@ -8774,7 +9024,7 @@ bool FormSupport::controls_edit(Interpreter& in,
             parent_window(*form, *owner, *object));
         bind(in, *object);
         mirror_all(in, *object);
-        if (object->is_activex() && !attach_activex(in, *form, *object)) {
+        if (object->is_activex() && !attach_activex(in, *object)) {
             failure = reported();
             runtime_state.bindings.erase(object->window);
             runtime_state.host->destroy_window(object->window);

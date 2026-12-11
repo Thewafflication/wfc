@@ -1745,14 +1745,21 @@ public:
             events_ == nullptr) {
             return S_OK;
         }
-        BSTR event_name = nullptr;
+        // The event and its parameters.
+        std::array<BSTR, 33> spelled{};
         UINT names = 0;
-        if (FAILED(events_->GetNames(member, &event_name, 1, &names)) ||
-            event_name == nullptr) {
+        if (FAILED(events_->GetNames(member, spelled.data(),
+                                     static_cast<UINT>(spelled.size()),
+                                     &names)) ||
+            names == 0U || spelled[0] == nullptr) {
             return S_OK;
         }
-        std::string name = narrow(event_name);
-        SysFreeString(event_name);
+        std::vector<std::string> labels;
+        for (UINT i = 0; i < names; ++i) {
+            labels.push_back(narrow(spelled[i]));
+            SysFreeString(spelled[i]);
+        }
+        std::string name = labels.front();
         for (auto& c : name) {
             c = ascii_lower(c);
         }
@@ -1771,7 +1778,7 @@ public:
             arguments.push_back(CallArgument{
                 storage[i], by_reference ? &storage[i] : nullptr, false, {}});
         }
-        interpreter_->deliver_com_event(*source, name, arguments);
+        interpreter_->deliver_com_event(*source, name, labels, arguments);
         // Write ByRef results back to the server's variables.
         for (UINT i = 0; i < count; ++i) {
             VARIANT& raw = params->rgvarg[count - 1U - i];

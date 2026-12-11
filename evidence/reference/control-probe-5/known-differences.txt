@@ -175,6 +175,9 @@ DriveListBox | Height | set 100!
 DriveListBox | ListCount | get
 DriveListBox | ListIndex | get
 DriveListBox | ListIndex | set 1
+DriveListBox | ListIndex | set 2
+DriveListBox | ListIndex | set 3
+DriveListBox | ListIndex | set 5
 DriveListBox | FontName | set 'abc'
 DriveListBox | FontSize | set 1!
 DriveListBox | FontSize | set 0.5!

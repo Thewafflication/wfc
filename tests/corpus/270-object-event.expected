@@ -1,0 +1,40 @@
+# one
+One_Changed text False 5
+ObjectEvent Changed 3 EventInfo EventParameters
+  NewValue String EventParameter
+  Cancel Boolean EventParameter
+  Count Long EventParameter
+after Changed False 6
+ObjectEvent Bare 0 EventInfo EventParameters
+# dynamic
+ObjectEvent Changed 3 EventInfo EventParameters
+  NewValue String EventParameter
+  Cancel Boolean EventParameter
+  Count Long EventParameter
+item-1 -2147352565 Subscript out of range
+item0 NewValue
+item1 Cancel
+item2 Count
+item3 -2147352565 Subscript out of range
+byname 5
+badname -2147352572 Named argument not found
+set word -2147352571 Type mismatch
+after Changed True 99
+ObjectEvent Bare 0 EventInfo EventParameters
+item-1 -2147352565 Subscript out of range
+item0 -2147352565 Subscript out of range
+byname -2147352572 Named argument not found
+badname -2147352572 Named argument not found
+set Cancel -2147352572 Named argument not found
+set word -2147352572 Named argument not found
+set Count -2147352572 Named argument not found
+ObjectEvent Mixed 4 EventInfo EventParameters
+  Any1 String EventParameter
+  Half Integer EventParameter
+  Amount Double EventParameter
+  Item Nothing EventParameter
+Half 8
+after Mixed 12 2.5
+# off
+One_Changed text False 5
+after Changed False 6

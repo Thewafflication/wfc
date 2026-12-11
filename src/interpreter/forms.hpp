@@ -80,6 +80,13 @@ struct FormRuntime {
 // itself, not the extender that holds it.
 void unwrap_user_control(Value& value, const std::string& class_name);
 
+// An event of an OCX on a form goes to the form (forms.cpp), with the index
+// of a control array element; any other object is left alone.
+[[nodiscard]] bool raise_hosted_ocx_event(
+    Interpreter& in, InstanceData& ocx, const std::string& event,
+    const std::vector<std::string>& names,
+    const std::vector<CallArgument>& arguments, std::size_t offset);
+
 // An event a UserControl raises goes to the form that holds it (forms.cpp);
 // any other object is left alone. False: a handler failed.
 [[nodiscard]] bool raise_user_control_event(

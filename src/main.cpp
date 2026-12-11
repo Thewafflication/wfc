@@ -1,3 +1,4 @@
+#include "event_names.hpp"
 #include "wfc/evaluator.hpp"
 #include "wfc/project.hpp"
 #include "wfc/version.hpp"
@@ -14,6 +15,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -350,10 +352,19 @@ int prepare_native(const int argument_count, const char* const arguments[],
         if (i < project.class_form_texts.size() &&
             !project.class_form_texts[i].empty()) {
             // A form lives in the engine; its code is not compiled yet, so
-            // only the design is loaded.
+            // only the design is loaded, and the names of the events.
+            static std::deque<std::string> event_texts;
+            std::string& events = event_texts.emplace_back();
+            for (const auto& names :
+                 wfc::declared_events(project.class_sources[i])) {
+                events += "Public Event " + names.front() + "(";
+                for (std::size_t k = 1; k < names.size(); ++k) {
+                    events += (k > 1U ? ", " : "") + names[k];
+                }
+                events += ")\n";
+            }
             setup.classes.push_back(wfc::ClassModuleSource{
-                project.class_names[i], std::string_view{},
-                project.class_form_texts[i],
+                project.class_names[i], events, project.class_form_texts[i],
                 project.class_form_directories[i]});
             info.form_names.push_back(lower(project.class_names[i]));
             wfc::compiler::ClassSource form{

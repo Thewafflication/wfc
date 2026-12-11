@@ -20,13 +20,22 @@
   `Drag` belong to the container (twips, as for intrinsic controls) and
   `Object` returns the control's own object. Any other member is forwarded to
   the control (properties, methods, collections, default member).
-- **Events.** The control's events call `Name_Event` handlers of the form.
+- **Events.** The control's events call `Name_Event` handlers of the form, with
+  the `Index` of a control array element first, interpreted and compiled.
+- **`ObjectEvent`.** After that handler, a `WithEvents` variable `As
+  VBControlExtender` that holds the control gets `ObjectEvent(Info As
+  EventInfo)` for every event of the control itself, not for those of the
+  extender (measured from VB6, corpus 270). `Info.Name` is the event;
+  `Info.EventParameters` lists `EventParameter` objects (`Name`, `Value`) from
+  0, by position or name, and with `For Each`. A value assigned goes back to a
+  `ByRef` parameter. Errors are those of VB6: -2147352565 for a position,
+  -2147352572 for a name, -2147352571 for a value of another type.
 - **Control arrays and dynamic controls.** ActiveX controls may be control
   array elements (`Index`, `Load`, `Unload`). `Controls.Add(ProgID, Name[,
   Container])` accepts the ProgID or CLSID of a registered control (the control
   is invisible until `Visible = True`); an unknown ProgID raises 711 and an
   uncreatable control 429. `As VBControlExtender` variables accept any hosted
-  control (`ObjectEvent` and licensing are not implemented).
+  control (licensing is not implemented).
 
 ## OLE container control
 
@@ -48,6 +57,7 @@ WebBrowser) are not implemented.
 
 ## Verification
 
+`TC-MP0002-corpus-270-object-event`, interpreted and compiled.
 `TC-MP0002-corpus-177-form-activex`, `-178-form-controls-add-activex`, `-179-form-activex-array`, `-186-form-ole` (headless, `MSXML2.DOMDocument60` as the
 hosted object with its events) and `TC-MP0005-gui-activex` (a hosted
 `SHDocVw.WebBrowser` raising `DocumentComplete` in a real window).

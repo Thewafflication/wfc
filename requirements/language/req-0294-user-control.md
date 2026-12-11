@@ -61,6 +61,12 @@
   Enter and Esc raise `AccessKeyPress` 13 and 27, and
   `Ambient.DisplayAsDefault` says whether the control is the default button
   now, with `AmbientChanged`.
+- **`AsyncRead` and `CancelAsyncRead`** (corpus 271) read a local file or
+  `file:` URL. As in VB6 the events come inside the call:
+  `AsyncReadProgress` with `StatusCode` 11, 13, 14 and 6, then
+  `AsyncReadComplete`. `Value` is a Byte array, the path of a copy of the file,
+  or a picture, by `AsyncType`. A missing file raises 53 after the first event.
+  Cancelling a read that does not run raises -2147024882.
 - **`UserControl`** in the code of a control names the control itself
   (`UserControl.Width`).
 - **`PropertyChanged`** is accepted and does nothing.
@@ -69,7 +75,7 @@
 
 ## Known limits
 
-`Paint`, `AsyncRead`,
+`Paint`, `AsyncRead` from a web address (53 is raised),
 `PropertyBag.WriteProperty` with a control as the value, windowless and `Public` constituent controls, design-time property
 pages and exposure of a UserControl as an ActiveX control to other containers
 are not implemented. Custom property values come from plain lines in the form
@@ -83,5 +89,5 @@ it; WFC raises them at once, for every control.
 ## Verification
 
 `TC-MP0002-corpus-180-form-usercontrol`, `TC-MP0005-gui-usercontrol`, and
-corpus 266, 268 and 269 (the traces VB6 gives for the same projects), interpreted
+corpus 266, 268, 269 and 271 (the traces VB6 gives for the same projects), interpreted
 and compiled.

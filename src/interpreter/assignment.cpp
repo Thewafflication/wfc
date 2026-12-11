@@ -668,6 +668,9 @@ bool Interpreter::parse_assignment(std::string identifier,
             return true;
         }
     }
+    if (!execute_ && std::holds_alternative<ArrayValue>(*variable.value)) {
+        return true;  // what an object gives is known when the line runs
+    }
     if (!coerce_numeric_value(*value, variable.value->index(),
                               identifier_offset)) {
         return false;
@@ -1479,6 +1482,10 @@ bool Interpreter::parse_member_assignment(
             }
             field_iterator->second = copy_if_udt(std::move(*value));
         }
+        return true;
+    }
+    if (!execute_ &&
+        std::holds_alternative<ArrayValue>(field_iterator->second)) {
         return true;
     }
     if (!coerce_numeric_value(*value, field_iterator->second.index(),

@@ -448,6 +448,8 @@ struct InstanceData : std::enable_shared_from_this<InstanceData> {
     // WithEvents field name that holds this instance.
     std::vector<std::pair<std::weak_ptr<InstanceData>, std::string>>
         event_sinks;
+    // The extender on a form that holds this OCX: its events go there.
+    std::weak_ptr<InstanceData> event_site;
     // `Static` locals of this instance's methods (VB6 keeps them per object).
     std::map<const void*, Scope> static_scopes;
     // The compiled object that holds the code of this form (native programs).
@@ -645,7 +647,9 @@ public:
     }
     void set_app_properties(std::map<std::string, std::string> properties);
     // Delivers an event raised by a COM object to its WithEvents handlers.
+    // `names`: the event and its parameters, as the type library spells them.
     void deliver_com_event(InstanceData& source, const std::string& event_name,
+                           const std::vector<std::string>& names,
                            std::vector<CallArgument>& arguments);
     void set_startup_form(std::string name) { startup_form_ = std::move(name); }
     void set_ui_script(std::string path) { ui_script_ = std::move(path); }

@@ -523,6 +523,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       267-err-clear
       268-usercontrol-events
       269-usercontrol-focus
+      270-object-event
+      271-async-read
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
@@ -3169,6 +3171,12 @@ Print v.x & q.x]=]
       )
     endif()
   endforeach()
+  # Both runs read and remove the same temporary file.
+  set_tests_properties(
+    TC-MP0002-corpus-271-async-read
+    TC-MP0010-corpus-271-async-read-native
+    PROPERTIES RESOURCE_LOCK async-read
+  )
 
   # Select Case compares as Visual Basic 6 does: a probe of about 6,700
   # comparisons, run under WFC (interpreter and native code) and compared with

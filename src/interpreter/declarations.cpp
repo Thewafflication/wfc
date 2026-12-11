@@ -1622,6 +1622,21 @@ void Interpreter::scan_builtin_classes() {
                                       : "AmbientProperties",
                                   kAmbientSource});
     }
+    if ((any_source_mentions("vbcontrolextender", true) ||
+         any_source_mentions("eventinfo", true)) &&
+        !user_defines("eventinfo") && !user_defines("eventparameters") &&
+        !user_defines("eventparameter")) {
+        if (!user_defines("collection")) {
+            class_sources_.push_back({"Collection", kCollectionSource});
+        }
+        class_sources_.push_back({"EventParameter", kEventParameterSource});
+        class_sources_.push_back({"EventParameters", kEventParametersSource});
+        class_sources_.push_back({"EventInfo", kEventInfoSource});
+    }
+    if (any_source_mentions("asyncproperty", true) &&
+        !user_defines("asyncproperty")) {
+        class_sources_.push_back({"AsyncProperty", kAsyncPropertySource});
+    }
     if (any_source_mentions("propertybag", true)) {
         class_sources_.push_back(
             {user_defines("propertybag") ? "WfcPropertyBag" : "PropertyBag",

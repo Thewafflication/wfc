@@ -1,0 +1,7 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+UserControl=271-async-read.ctl
+Form=271-async-read.frm
+Module=LogMod; 271-async-read.bas
+Startup="Form1"
+Name="Project1"

@@ -539,6 +539,168 @@ mCount = mCount - 1
 End Sub
 )VB";
 
+// What VBControlExtender's ObjectEvent gives (REQ-0293). Values of another
+// type are refused, as VB6 refuses them.
+inline constexpr std::string_view kEventParameterSource =
+    R"VB(Private mName As String
+Private mValue As Variant
+Private Sub Refuse(ByVal Number As Long)
+If Number <> 0 Then Err.Raise -2147352571, , "Type mismatch"
+End Sub
+Public Sub WfcSet(ByVal Name As String, ByVal Value As Variant)
+mName = Name
+If IsObject(Value) Then
+Set mValue = Value
+Else
+mValue = Value
+End If
+End Sub
+Public Property Get Name() As String
+Name = mName
+End Property
+Public Property Get Value() As Variant
+Attribute Value.VB_UserMemId = 0
+If IsObject(mValue) Then
+Set Value = mValue
+Else
+Value = mValue
+End If
+End Property
+Public Property Let Value(ByVal NewValue As Variant)
+Dim Number As Long
+On Error Resume Next
+Select Case VarType(mValue)
+Case 2
+mValue = CInt(NewValue)
+Case 3
+mValue = CLng(NewValue)
+Case 4
+mValue = CSng(NewValue)
+Case 5
+mValue = CDbl(NewValue)
+Case 6
+mValue = CCur(NewValue)
+Case 7
+mValue = CDate(NewValue)
+Case 8
+mValue = CStr(NewValue)
+Case 11
+mValue = CBool(NewValue)
+Case 17
+mValue = CByte(NewValue)
+Case Else
+mValue = NewValue
+End Select
+Number = Err.Number
+On Error GoTo 0
+Refuse Number
+End Property
+Public Property Set Value(ByVal NewValue As Variant)
+Set mValue = NewValue
+End Property
+)VB";
+
+inline constexpr std::string_view kEventParametersSource =
+    R"VB(Private mItems As New Collection
+Public Sub WfcAdd(ByVal Name As String, ByVal Value As Variant)
+Dim p As New EventParameter
+p.WfcSet Name, Value
+mItems.Add p
+End Sub
+Public Property Get Count() As Long
+Count = mItems.Count
+End Property
+Public Property Get Item(ByVal Index As Variant) As EventParameter
+Attribute Item.VB_UserMemId = 0
+Dim i As Long
+If VarType(Index) = 8 Then
+For i = 1 To mItems.Count
+If LCase$(mItems(i).Name) = LCase$(Index) Then
+Set Item = mItems(i)
+Exit Property
+End If
+Next i
+Err.Raise -2147352572, , "Named argument not found"
+End If
+If Index < 0 Or Index >= mItems.Count Then
+Err.Raise -2147352565, , "Subscript out of range"
+End If
+Set Item = mItems(CLng(Index) + 1)
+End Property
+Public Function WfcItems() As Variant
+WfcItems = mItems.WfcItems
+End Function
+)VB";
+
+inline constexpr std::string_view kEventInfoSource =
+    R"VB(Private mName As String
+Private mItems As New EventParameters
+Public Sub WfcSet(ByVal Name As String)
+mName = Name
+End Sub
+Public Property Get Name() As String
+Name = mName
+End Property
+Public Property Get EventParameters() As Object
+Set EventParameters = mItems
+End Property
+)VB";
+
+// The object of AsyncReadProgress and AsyncReadComplete; the fields are
+// filled by FormSupport::async_read.
+inline constexpr std::string_view kAsyncPropertySource =
+    R"VB(Private mPropertyName As String
+Private mTarget As String
+Private mStatus As String
+Private mFile As String
+Private mAsyncType As Long
+Private mStatusCode As Long
+Private mBytesRead As Long
+Private mBytesMax As Long
+Private mBytes() As Byte
+Public Sub WfcLoad()
+Dim f As Integer
+If mAsyncType <> 2 Or mBytesMax = 0 Then Exit Sub
+ReDim mBytes(0 To mBytesMax - 1)
+f = FreeFile
+Open mFile For Binary Access Read Shared As #f
+Get #f, 1, mBytes
+Close #f
+End Sub
+Public Property Get PropertyName() As String
+PropertyName = mPropertyName
+End Property
+Public Property Get Target() As String
+Target = mTarget
+End Property
+Public Property Get Status() As String
+Status = mStatus
+End Property
+Public Property Get StatusCode() As Long
+StatusCode = mStatusCode
+End Property
+Public Property Get AsyncType() As Long
+AsyncType = mAsyncType
+End Property
+Public Property Get BytesRead() As Long
+BytesRead = mBytesRead
+End Property
+Public Property Get BytesMax() As Long
+BytesMax = mBytesMax
+End Property
+Public Property Get Value() As Variant
+Attribute Value.VB_UserMemId = 0
+Select Case mAsyncType
+Case 0
+Set Value = LoadPicture(mFile)
+Case 1
+Value = mFile
+Case Else
+Value = mBytes
+End Select
+End Property
+)VB";
+
 inline constexpr std::string_view kDataObjectFilesSource =
     R"VB(Private mNames() As String
 Private mCount As Long

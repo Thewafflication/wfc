@@ -82,8 +82,11 @@ bool Interpreter::dispatch_event_to_sinks(
 
 void Interpreter::deliver_com_event(InstanceData& source,
                                     const std::string& event_name,
+                                    const std::vector<std::string>& names,
                                     std::vector<CallArgument>& arguments) {
-    if (!dispatch_event_to_sinks(source, event_name, arguments, offset_)) {
+    if (!raise_hosted_ocx_event(*this, source, event_name, names, arguments,
+                                offset_) ||
+        !dispatch_event_to_sinks(source, event_name, arguments, offset_)) {
         com_event_failed_ = true;
     }
 }
