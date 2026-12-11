@@ -14,7 +14,9 @@
 #include <windows.h>
 #include "package.hpp"
 
+#ifdef _MSC_VER
 #pragma comment(lib, "version.lib")
+#endif
 #endif
 
 #ifndef WFC_MSCOMCTL_VERSION_STRING

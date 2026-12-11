@@ -346,9 +346,11 @@ struct Win32Support {
                 return false;
             }
             const auto init = reinterpret_cast<AtlAxWinInitFunction>(
-                GetProcAddress(module, "AtlAxWinInit"));
+                reinterpret_cast<void (*)()>(
+                    GetProcAddress(module, "AtlAxWinInit")));
             atl_get_control = reinterpret_cast<AtlAxGetControlFunction>(
-                GetProcAddress(module, "AtlAxGetControl"));
+                reinterpret_cast<void (*)()>(
+                    GetProcAddress(module, "AtlAxGetControl")));
             return init != nullptr && atl_get_control != nullptr &&
                    init() != FALSE;
         }();

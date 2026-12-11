@@ -134,6 +134,10 @@ constexpr long kVbRtf = 0xBF01;   // vbCFRTF
     return bytes;
 }
 
+}  // namespace
+
+// Outside the anonymous namespace: Win32DropTarget, declared in the header,
+// derives from it.
 template <typename Interface>
 class ComObject : public Interface {
 public:
@@ -166,6 +170,8 @@ public:
 private:
     ULONG references_{1};
 };
+
+namespace {
 
 // The data a drag of this program offers; a format without data yet asks the
 // program for it.

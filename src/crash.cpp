@@ -9,7 +9,9 @@
 
 #include <cstdio>
 
+#ifdef _MSC_VER
 #pragma comment(lib, "dbghelp.lib")
+#endif
 
 namespace wfc {
 namespace {

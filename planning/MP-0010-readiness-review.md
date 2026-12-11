@@ -49,7 +49,7 @@ passed in the Windows jobs of the same run.
 | --- | --- |
 | WP-6 | Nothing; closed 2026-12-11. |
 | WP-7 | The manual screen-reader pass, with WP-12. |
-| WP-8 | Close the historical provenance gaps and add ADODB requirements (the first fresh capture with a record, compiled with `/make`, is the picture probe of 2026-12-11). Decide the Winelib warning-policy variance or bring it into policy. |
+| WP-8 | Close the historical provenance gaps and add ADODB requirements (the first fresh capture with a record, compiled with `/make`, is the picture probe of 2026-12-11). The Winelib build is under the warning policy (REQ-0134, 2026-12-11). |
 | WP-9 | Verify COM client input and a clean Windows install and uninstall. The library edge cases are done (2026-12-11: picture probe, `LSet` between records, the x87 variance of `Sin`). |
 | WP-10 | Fix or explicitly disposition the probe differences. WP-3 probe notes are evidence, not a blanket approval for the remaining differences. |
 | WP-11 | Complete the compatibility, deployment, and migration documentation; record maintainer approval of the 1.0 profile and variances. |

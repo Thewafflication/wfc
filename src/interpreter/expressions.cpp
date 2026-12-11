@@ -1671,10 +1671,10 @@ std::optional<Value> Interpreter::parse_primary_base() {
         }
         // The constants of the other libraries come after every name of the
         // program.
-        const auto library_value =
-            type_character == '\0' || type_character == '&'
-                ? library_constant(*identifier)
-                : std::nullopt;
+        decltype(library_constant(*identifier)) library_value;
+        if (type_character == '\0' || type_character == '&') {
+            library_value = library_constant(*identifier);
+        }
         if (!allow_identifiers_) {
             if (library_value.has_value()) {
                 return Value{*library_value};

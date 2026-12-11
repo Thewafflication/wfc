@@ -41,10 +41,12 @@ struct AccessLibrary {
         static const AccessLibrary library = [] {
             AccessLibrary loaded;
             if (const HMODULE module = LoadLibraryW(L"oleacc.dll")) {
-                loaded.create = reinterpret_cast<Create>(
-                    GetProcAddress(module, "CreateStdAccessibleObject"));
-                loaded.answer = reinterpret_cast<Answer>(
-                    GetProcAddress(module, "LresultFromObject"));
+                loaded.create =
+                    reinterpret_cast<Create>(reinterpret_cast<void (*)()>(
+                        GetProcAddress(module, "CreateStdAccessibleObject")));
+                loaded.answer =
+                    reinterpret_cast<Answer>(reinterpret_cast<void (*)()>(
+                        GetProcAddress(module, "LresultFromObject")));
             }
             return loaded;
         }();

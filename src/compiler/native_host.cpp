@@ -7,6 +7,7 @@
 #include "../interpreter/pds_screen.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -2933,15 +2934,11 @@ std::intptr_t run_compiled_callback(void* /*owner*/, const std::string& key,
         const bool by_value = shape[2 * i] == 'v' || raw[i] == 0;
         const char type = shape[2 * i + 1];
         if (by_value) {
-            const auto whole = static_cast<std::int32_t>(raw[i]);
-            held[i] = callback_value(type, &whole);
-            if (type == 'i' || type == 'o') {
-                const auto narrow = static_cast<std::int16_t>(whole);
-                held[i] = callback_value(type, &narrow);
-            } else if (type == 'b') {
-                const auto narrow = static_cast<std::uint8_t>(whole);
-                held[i] = callback_value(type, &narrow);
-            }
+            // The slot's bytes, little-endian, with room for the widest
+            // value callback_value reads.
+            std::array<unsigned char, 16> slot{};
+            std::memcpy(slot.data(), &raw[i], sizeof raw[i]);
+            held[i] = callback_value(type, slot.data());
         } else {
             held[i] =
                 callback_value(type, reinterpret_cast<const void*>(raw[i]));
@@ -3512,6 +3509,7 @@ int run_native_image(const NativeImage& image, std::string& error,
 #else
         GetCurrentThreadStackLimits(&low, &high);
 #endif
+        static_cast<void>(high);  // only the limit below is needed
         const auto here = reinterpret_cast<std::uintptr_t>(&previous);
         const std::uintptr_t remaining = here > low ? here - low : 0;
         const std::uintptr_t limit = here - remaining / 2;

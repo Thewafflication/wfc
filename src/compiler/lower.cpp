@@ -4189,6 +4189,8 @@ private:
                 return fold_unary(expression);
             case ExprKind::binary:
                 return fold_binary(expression);
+            default:
+                break;
         }
         fail("unsupported constant expression", expression.at);
     }

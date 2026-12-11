@@ -25,6 +25,11 @@ namespace wfc::detail {
 namespace {
 
 #ifdef _WIN32
+// A function of any type, as GetProcAddress gives it; GCC's
+// -Wcast-function-type accepts casts to and from void (*)(), and a template
+// argument keeps no calling-convention attribute of FARPROC.
+using AnyFunction = void (*)();
+
 // How an argument reaches a DLL routine: as a whole number (an integer
 // register or stack slot), or as a Single or a Double, which go in the
 // floating-point registers on x64 and ARM64 (REQ-0307).
@@ -94,7 +99,7 @@ template <unsigned Mask, std::size_t K>
 }
 
 template <typename R, unsigned Mask>
-DllResult call_x64(FARPROC function, const Words& w, const Reals& r) {
+DllResult call_x64(AnyFunction function, const Words& w, const Reals& r) {
     using Function = R(__stdcall*)(RegisterType<Mask, 0>, RegisterType<Mask, 1>,
                                    RegisterType<Mask, 2>, RegisterType<Mask, 3>,
                                    std::intptr_t, std::intptr_t, std::intptr_t,
@@ -108,9 +113,9 @@ DllResult call_x64(FARPROC function, const Words& w, const Reals& r) {
 
 template <typename R, unsigned... Masks>
 [[nodiscard]] DllResult call_x64_masked(
-    const unsigned mask, FARPROC function, const Words& w, const Reals& r,
+    const unsigned mask, AnyFunction function, const Words& w, const Reals& r,
     std::integer_sequence<unsigned, Masks...> /*masks*/) {
-    using Call = DllResult (*)(FARPROC, const Words&, const Reals&);
+    using Call = DllResult (*)(AnyFunction, const Words&, const Reals&);
     static constexpr std::array<Call, sizeof...(Masks)> calls{
         &call_x64<R, Masks>...};
     return calls[mask](function, w, r);
@@ -136,7 +141,8 @@ template <typename R>
             words[i] = static_cast<std::intptr_t>(slot_bits(argument));
         }
     }
-    return call_x64_masked<R>(mask, function, words, reals,
+    return call_x64_masked<R>(mask, reinterpret_cast<AnyFunction>(function),
+                              words, reals,
                               std::make_integer_sequence<unsigned, 16>{});
 }
 #elif defined(_M_ARM64) || defined(__aarch64__)
@@ -169,9 +175,10 @@ template <typename R>
         std::intptr_t, std::intptr_t, std::intptr_t);
     const auto& w = words;
     const auto& r = reals;
-    return result_of(reinterpret_cast<Function>(function)(
-        w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], r[0], r[1], r[2], r[3],
-        r[4], r[5], r[6], r[7], w[8], w[9], w[10], w[11]));
+    return result_of(
+        reinterpret_cast<Function>(reinterpret_cast<AnyFunction>(function))(
+            w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], r[0], r[1], r[2],
+            r[3], r[4], r[5], r[6], r[7], w[8], w[9], w[10], w[11]));
 }
 #else
 // x86 (stdcall): everything on the stack in 4-byte words, a Double in two;
@@ -180,19 +187,21 @@ using Word = std::uint32_t;
 constexpr std::size_t kMaxWords = 24;
 
 template <typename R, std::size_t... I>
-DllResult call_words(FARPROC function, const std::array<Word, kMaxWords>& words,
+DllResult call_words(AnyFunction function,
+                     const std::array<Word, kMaxWords>& words,
                      std::index_sequence<I...> /*indices*/) {
     using Function = R(__stdcall*)(decltype(static_cast<void>(I), Word{})...);
     return result_of(reinterpret_cast<Function>(function)(words[I]...));
 }
 
 template <typename R, std::size_t... N>
-[[nodiscard]] DllResult call_counted(const std::size_t count, FARPROC function,
+[[nodiscard]] DllResult call_counted(const std::size_t count,
+                                     AnyFunction function,
                                      const std::array<Word, kMaxWords>& words,
                                      std::index_sequence<N...> /*counts*/) {
-    using Call = DllResult (*)(FARPROC, const std::array<Word, kMaxWords>&);
+    using Call = DllResult (*)(AnyFunction, const std::array<Word, kMaxWords>&);
     static constexpr std::array<Call, sizeof...(N)> calls{
-        +[](FARPROC f, const std::array<Word, kMaxWords>& w) {
+        +[](AnyFunction f, const std::array<Word, kMaxWords>& w) {
             return call_words<R>(f, w, std::make_index_sequence<N>{});
         }...};
     return calls[count](function, words);
@@ -220,8 +229,8 @@ template <typename R>
                              ? static_cast<Word>(slot_bits(argument))
                              : static_cast<Word>(argument.whole);
     }
-    return call_counted<R>(count, function, words,
-                           std::make_index_sequence<kMaxWords + 1>{});
+    return call_counted<R>(count, reinterpret_cast<AnyFunction>(function),
+                           words, std::make_index_sequence<kMaxWords + 1>{});
 }
 #endif
 #endif

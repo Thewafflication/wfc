@@ -314,7 +314,7 @@ void Win32Host::sync_common(const WindowId window,
                     queue(UiEvent{window, "ComctlInput", {"formatsize", run}});
                 }
                 SYSTEMTIME now = to_system(snapshot.date_value);
-                char when[32];
+                char when[64];
                 std::snprintf(when, sizeof(when),
                               "%04d-%02d-%02d %02d:%02d:%02d", now.wYear,
                               now.wMonth, now.wDay, now.wHour, now.wMinute,

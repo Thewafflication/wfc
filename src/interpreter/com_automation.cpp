@@ -2647,8 +2647,10 @@ bool Interpreter::com_serve() {
         static_cast<void>(ComServerSupport::build_typelib(*this, served_,
                                                           project_name_, path));
     }
-    const DWORD context = CLSCTX_INPROC_SERVER |
-                          (serve_mode_ == "server" ? CLSCTX_LOCAL_SERVER : 0);
+    const DWORD context =
+        CLSCTX_INPROC_SERVER |
+        (serve_mode_ == "server" ? static_cast<DWORD>(CLSCTX_LOCAL_SERVER)
+                                 : 0U);
     for (const auto& entry : served_) {
         std::string key;
         for (const char c : entry.class_name) {

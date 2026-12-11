@@ -6295,7 +6295,7 @@ struct FormSupport {
         namespace fs = std::filesystem;
         std::error_code ignored;
         const std::size_t offset = in.offset_;
-        const auto revert = [&](const long number, const char* description) {
+        const auto revert = [&](const int number, const char* description) {
             self.values[member] = old_value;
             failure = NativeFailure{number, description};
             return true;
@@ -6887,7 +6887,8 @@ struct FormSupport {
                     current == source->values.end()
                         ? 0
                         : static_cast<long>(as_double(current->second));
-                source->values["value"] = Value{Int16{now == 1 ? 0 : 1}};
+                source->values["value"] =
+                    Value{Int16{static_cast<Int16>(now == 1 ? 0 : 1)}};
             } else if (source->class_key == "commandbutton") {
                 // A button's Value is True while its own Click runs.
                 source->values["value"] = Value{true};
@@ -7402,7 +7403,7 @@ struct FormSupport {
         state.ole_source = *made;
         state.ole_from = binding->second;
         ole_fill(*made, offered);
-        std::vector<Value> start{*made, Value{Integer{allowed}}};
+        std::vector<Value> start{*made, Value{static_cast<Integer>(allowed)}};
         if (!raise(in, form, name, index, "olestartdrag", start, in.offset_)) {
             return false;
         }
@@ -11271,7 +11272,15 @@ bool Interpreter::run_forms_at_exit() {
 // The order matters: the control libraries share ocx_support.inc, and the
 // dispatch comes last.
 // clang-format off
+// The library's header defines helpers that not every user of it calls.
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
 #include <wfc/mscomctl/mscomctl.inc>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #include "ocx_support.inc"
 #include <wfc/comdlg32/comdlg32.inc>
 #include <wfc/mswinsck/mswinsck.inc>

@@ -570,6 +570,8 @@ std::vector<Frame> NativeDebugger::walk(const void* start) {
             break;
         }
     }
+#else
+    static_cast<void>(start);  // no stack walk for this target (Winelib)
 #endif
     std::reverse(frames.begin(), frames.end());
     return frames;

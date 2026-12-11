@@ -564,7 +564,8 @@ bool picture_pixels(PictureObject& picture, const long width, const long height,
     const auto count = static_cast<std::size_t>(width * height);
     // A pixel that shows what is behind it is not part of the picture.
     const auto on = [&](const int background) {
-        const RECT all{0, 0, width, height};
+        const RECT all{0, 0, static_cast<LONG>(width),
+                       static_cast<LONG>(height)};
         FillRect(dc, &all, static_cast<HBRUSH>(GetStockObject(background)));
         static_cast<void>(source->Render(dc, 0, 0, width, height, 0, high, wide,
                                          -high, nullptr));
