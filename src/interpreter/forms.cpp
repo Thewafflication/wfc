@@ -3556,6 +3556,19 @@ struct FormSupport {
         return created;
     }
 
+    // Selecting an option button clears the others in the same container;
+    // they raise no Click.
+    static void clear_option_group(Interpreter& in, InstanceData& form,
+                                   const ControlObject& selected) {
+        for_each_control(form, [&](ControlObject& other) {
+            if (&other != &selected && other.class_key == "optionbutton" &&
+                other.container == selected.container) {
+                other.values["value"] = Value{false};
+                push_state(in, other);
+            }
+        });
+    }
+
     // Pushes the check state or scroll range of a control to the host.
     static void push_state(Interpreter& in, ControlObject& object) {
         if (object.window == ui::kNoWindow) {
@@ -4968,6 +4981,12 @@ struct FormSupport {
             member == "largechange") {
             push_state(in, self);
         }
+        if (member == "value" && self.class_key == "optionbutton" &&
+            flag_of(self, "value")) {
+            if (const auto form = self.form.lock()) {
+                clear_option_group(in, *form, self);  // before its Click
+            }
+        }
         if (!self.is_form &&
             (member == "datasource" || member == "datamember" ||
              member == "datafield")) {
@@ -5318,13 +5337,7 @@ struct FormSupport {
                 source->values["value"] = Value{true};
             } else if (source->class_key == "optionbutton") {
                 source->values["value"] = Value{true};
-                for_each_control(*form, [&](ControlObject& other) {
-                    if (&other != source && other.class_key == "optionbutton" &&
-                        other.container == source->container) {
-                        other.values["value"] = Value{false};
-                        push_state(in, other);
-                    }
-                });
+                clear_option_group(in, *form, *source);
             }
             push_state(in, *source);
         }
