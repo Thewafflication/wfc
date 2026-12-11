@@ -51,7 +51,7 @@ struct Variable final {
     std::string event_prefix;  // a WithEvents variable: "name_"
     int fixed{};               // `String * n`: the length
     char coerce{};  // a Variant that keeps a type: 'd' Date, 'c' Currency, 'm'
-                    // Decimal
+                    // Decimal, 'o' an object
 };
 
 // The type a Variant variable keeps: Date, Currency and Decimal values are
@@ -66,7 +66,8 @@ struct Variable final {
     if (type_name == "decimal") {
         return 'm';
     }
-    return 0;
+    // `As Object` and the classes of the runtime: held as a Variant.
+    return type_name.empty() || type_name == "variant" ? '\0' : 'o';
 }
 
 // A field of a user-defined type or a class and where it lies.
@@ -273,6 +274,8 @@ public:
             case Service::run_forms:
             case Service::engine_statement:
             case Service::variant_call:
+            case Service::variant_let:
+            case Service::variant_set:
             case Service::variant_binary:
             case Service::variant_negate:
             case Service::variant_not:
@@ -1396,6 +1399,8 @@ private:
     }
 
     void lower_procedure(const Procedure& procedure, const int cls) {
+        // The functions compile.cpp makes pass objects on as they are.
+        in_thunk_ = procedure.name.rfind("wfcthunk_", 0) == 0;
         const auto& signature =
             cls < 0 ? (procedure.property == PropertyKind::let ||
                                procedure.property == PropertyKind::set
@@ -2146,7 +2151,8 @@ private:
         if (declaration.type == VbType::variant) {
             locals_[declaration.name].coerce =
                 coerce_kind(declaration.type_name);
-            if (locals_[declaration.name].coerce != 0) {
+            if (const char kind = locals_[declaration.name].coerce;
+                kind != 0 && kind != 'o') {
                 // A Date starts as the date 0, a Currency as 0.
                 store_value(locals_[declaration.name],
                             Value{ir::immediate(0), VbType::integer},
@@ -2965,7 +2971,8 @@ private:
             fail("the array '" + statement.text + "' needs an index",
                  statement.at);
         }
-        store_value(target, value, statement.at);
+        store_value(target, let_value(target, value, statement.at),
+                    statement.at);
     }
 
     // `jag(2)(0) = x`, `v(1)(0) = x`: the array an element holds is changed
@@ -3080,7 +3087,34 @@ private:
         }
         const auto value = lower_expression(*probe);
         const auto target = lower_place(*statement.target);
-        store_value(target, value, statement.at);
+        store_value(target, let_value(target, value, statement.at),
+                    statement.at);
+    }
+
+    // What an assignment without Set puts in a Variant: an object gives its
+    // default member.
+    [[nodiscard]] Value let_value(const Variable& target, const Value& value,
+                                  const Position at) {
+        if (in_thunk_ || target.type != VbType::variant ||
+            (value.type != VbType::variant && value.type != VbType::object)) {
+            return value;
+        }
+        if (value.type == VbType::object && value.cls >= 0) {
+            const auto& info = classes_[static_cast<std::size_t>(value.cls)];
+            const Signature* signature =
+                member_signature(info, info.default_member);
+            if (!info.default_member.empty() &&
+                (signature == nullptr || signature->parameters.empty() ||
+                 signature->parameters.front().is_optional)) {
+                return default_value(value, at);
+            }
+        }
+        Value taken;
+        taken.type = VbType::variant;
+        taken.operand = new_owned_variant();
+        builder_->runtime(Service::variant_let, {to_variant(value, at).operand},
+                          taken.operand, true);
+        return taken;
     }
 
     // `target = value` for a place that is not a record or an array.
@@ -3095,7 +3129,7 @@ private:
                                ? default_value(value, at)
                                : value,
                            at);
-            if (target.coerce != 0) {
+            if (target.coerce != 0 && target.coerce != 'o') {
                 boxed = emit_library_call(target.coerce == 'd'   ? "cdate"
                                           : target.coerce == 'c' ? "ccur"
                                                                  : "cdec",
@@ -6120,8 +6154,9 @@ private:
                     size = field.fixed > 0 ? field.fixed : 4;
                     break;
                 case VbType::variant:
-                    size =
-                        field.coerce == 'm' ? 16 : (field.coerce != 0 ? 8 : 16);
+                    size = field.coerce == 'o'                          ? 4
+                           : field.coerce == 'd' || field.coerce == 'c' ? 8
+                                                                        : 16;
                     break;
                 case VbType::record:
                     size = record_byte_size(field.udt);
@@ -6565,7 +6600,8 @@ private:
         if (target.kind == ExprKind::member) {
             for (const auto& field : info.layout.fields) {
                 if (field.name == target.text) {
-                    store_value(field_place(base, field, statement.at), value,
+                    const auto place = field_place(base, field, statement.at);
+                    store_value(place, let_value(place, value, statement.at),
                                 statement.at);
                     return;
                 }
@@ -6705,8 +6741,18 @@ private:
 
     // `owner`: the object whose field `place` is when that is not Me (a field
     // set from outside the class).
-    void assign_object(const Variable& place, const Value& value,
+    void assign_object(const Variable& place, const Value& given,
                        const Position at, const Operand* owner = nullptr) {
+        Value value = given;
+        if (given.type == VbType::variant) {
+            // Set takes only objects: error 424, 13 for a Variant.
+            const bool object =
+                place.type == VbType::object || place.coerce == 'o';
+            value.operand = new_owned_variant();
+            builder_->runtime(Service::variant_set,
+                              {given.operand, ir::immediate(object ? 424 : 13)},
+                              value.operand, true);
+        }
         const Operand listener = owner != nullptr ? *owner : me_;
         const bool can_listen = owner != nullptr || current_class_ >= 0;
         if (place.type == VbType::variant) {
@@ -8105,6 +8151,7 @@ private:
     std::map<std::string, Variable> fields_;  // the fields of Me, per method
     Operand me_;                              // the object of a method
     int current_class_{-1};
+    bool in_thunk_{};  // lowering a function made by thunk_source
     ir::Program program_;
     std::map<std::string, Variable> globals_;
     // Names as written, for debuggers (ADR-0013): the procedure's locals and

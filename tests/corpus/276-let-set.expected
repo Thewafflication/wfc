@@ -1,0 +1,138 @@
+# TextBox
+object: String 
+variant: String
+element: String
+field: String
+from element: String
+function: String
+set from let: error 13
+let function: String
+dictionary: String
+collection: String
+array: TextBox TextBox
+iif: String
+  byval TextBox
+  byval let String
+  byval TextBox
+  byval let String
+  opt let String err 0
+each: TextBox
+each let: String
+with: String
+# Font
+object: String 
+variant: String
+element: String
+field: String
+from element: String
+function: String
+set from let: error 13
+let function: String
+dictionary: String
+collection: String
+array: Font Font
+iif: String
+  byval Font
+  byval let String
+  byval Font
+  byval let String
+  opt let String err 0
+each: Font
+each let: String
+with: String
+# Collection
+object: error 450 Wrong number of arguments or invalid property assignment
+variant: error 450
+element: error 450
+field: error 450
+from element: error 450
+function: error 450
+set from let: error 450
+let function: error 450
+dictionary: error 450
+collection: error 450
+array: Collection Collection
+iif: error 450
+  byval Collection
+  byval Collection
+each: Collection
+each let: error 450
+with: error 450
+# Form
+object: error 450 Wrong number of arguments or invalid property assignment
+variant: error 450
+element: error 450
+field: error 450
+from element: error 450
+function: error 450
+set from let: error 450
+let function: error 450
+dictionary: error 450
+collection: error 450
+array: Form1 Form1
+iif: error 450
+  byval Form1
+  byval Form1
+each: Form1
+each let: error 450
+with: error 450
+# Nothing
+object: error 91 Object variable or With block variable not set
+variant: error 91
+element: error 91
+field: error 91
+from element: error 91
+function: error 91
+set from let: error 91
+let function: error 91
+dictionary: error 91
+collection: error 91
+array: Nothing Nothing
+iif: error 91
+  byval Nothing
+  byval Nothing
+each: Nothing
+each let: error 91
+with: error 91
+0 var=var Integer 13 Type mismatch
+0 var=func Integer 13
+0 obj=var Form1 424
+0 obj=func Form1 424
+0 coll=var Collection 424
+0 font=func Font 424
+0 elem=var Integer 13
+1 var=var Integer 13 Type mismatch
+1 var=func Integer 13
+1 obj=var Form1 424
+1 obj=func Form1 424
+1 coll=var Collection 424
+1 font=func Font 424
+1 elem=var Integer 13
+2 var=var Integer 13 Type mismatch
+2 var=func Integer 13
+2 obj=var Form1 424
+2 obj=func Form1 424
+2 coll=var Collection 424
+2 font=func Font 424
+2 elem=var Integer 13
+3 var=var Integer 13 Type mismatch
+3 var=func Integer 13
+3 obj=var Form1 424
+3 obj=func Form1 424
+3 coll=var Collection 424
+3 font=func Font 424
+3 elem=var Integer 13
+4 var=var Integer 13 Type mismatch
+4 var=func Integer 13
+4 obj=var Form1 424
+4 obj=func Form1 424
+4 coll=var Collection 424
+4 font=func Font 424
+4 elem=var Integer 13
+5 var=var Integer 13 Type mismatch
+5 var=func Nothing 0
+5 obj=var Form1 424
+5 obj=func Nothing 0
+5 coll=var Collection 424
+5 font=func Nothing 0
+5 elem=var Integer 13

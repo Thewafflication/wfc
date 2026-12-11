@@ -953,6 +953,78 @@ bool Interpreter::resolve_default_value(Value& value,
     return true;
 }
 
+// Collection and Dictionary are not classes of the program: their errors are
+// those of a library.
+bool Interpreter::is_library_collection(const std::string& class_name) {
+    return class_name == "collection" || class_name == "dictionary" ||
+           class_name == "wfcdictionary";
+}
+
+bool Interpreter::let_value(Value& value, const std::size_t offset) {
+    if (!execute_) {
+        return true;
+    }
+    if (std::holds_alternative<Nothing>(value)) {
+        return raise_runtime(91, vb_error_description(91), offset);
+    }
+    const auto* holder = std::get_if<ObjectInstance>(&value);
+    if (holder == nullptr || holder->data == nullptr) {
+        return true;
+    }
+    const auto instance = holder->data;  // kept alive across the calls
+    if (instance->com != nullptr) {
+        return com_let_value(value, offset);
+    }
+    if (instance->native != nullptr && instance->native->default_is_indexed()) {
+        return raise_runtime(450, vb_error_description(450), offset);
+    }
+    if (instance->native != nullptr && instance->class_name == "wfcnative") {
+        auto result = native_get_member(*instance, "_default", offset);
+        if (!result.has_value()) {
+            return false;
+        }
+        value = std::move(*result);
+        // The Picture of a PictureBox or Image gives its Handle.
+        if (const auto* inner = std::get_if<ObjectInstance>(&value);
+            inner != nullptr && inner->data != nullptr &&
+            inner->data->native != nullptr &&
+            inner->data->native->is_picture()) {
+            const auto picture = inner->data;
+            result = native_get_member(*picture, "_default", offset);
+            if (!result.has_value()) {
+                return false;
+            }
+            value = std::move(*result);
+        }
+        return true;
+    }
+    const auto definition = class_definitions_.find(instance->class_name);
+    if (definition == class_definitions_.end() || definition->second.is_udt) {
+        return true;
+    }
+    const auto& class_def = definition->second;
+    if (class_def.default_member.empty()) {
+        return raise_runtime(438, vb_error_description(438), offset);
+    }
+    const ProcedureDef* routine = nullptr;
+    if (const auto method = class_def.methods.find(class_def.default_member);
+        method != class_def.methods.end()) {
+        routine = &method->second;
+    } else if (const auto getter =
+                   class_def.property_get.find(class_def.default_member);
+               getter != class_def.property_get.end()) {
+        routine = &getter->second;
+    }
+    if (routine != nullptr && !routine->parameters.empty() &&
+        !routine->parameters.front().is_optional &&
+        !routine->parameters.front().is_param_array) {
+        const Integer number =
+            is_library_collection(instance->class_name) ? 450 : 449;
+        return raise_runtime(number, vb_error_description(number), offset);
+    }
+    return resolve_default_value(value, offset);
+}
+
 std::string Interpreter::runtime_error_message(const Integer number) {
     // Measured (statement probe, "error messages ..."): the messages of the
     // Printer and Clipboard objects and of the common dialog are not in the
@@ -1205,6 +1277,13 @@ Integer Interpreter::runtime_error_number() const {
     }
     if (code == "WFC0111") {
         return 9;
+    }
+    if (code == "WFC0106" &&
+        error_.diagnostic.find("Set requires") != std::string::npos) {
+        return 424;
+    }
+    if (code == "WFC0137") {
+        return 13;
     }
     if (code == "WFC0106" || code == "WFC0108") {
         return 91;

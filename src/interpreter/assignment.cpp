@@ -614,7 +614,7 @@ bool Interpreter::parse_assignment(std::string identifier,
         if (execute_) {
             // Assigning an object with a default property to a Variant
             // without Set takes the property's value.
-            if (!resolve_default_value(*value, identifier_offset)) {
+            if (!let_value(*value, identifier_offset)) {
                 return false;
             }
             if (!terminate_if_last_reference(*variable.value)) {
@@ -794,6 +794,14 @@ bool Interpreter::class_satisfies(
     return false;
 }
 
+// `Set` of a Variant: what is no object is a type mismatch (424 for an object
+// variable).
+bool Interpreter::set_takes(const Value& value, const std::size_t offset) {
+    return !execute_ || std::holds_alternative<Nothing>(value) ||
+           std::holds_alternative<ObjectInstance>(value) ||
+           raise_runtime(13, vb_error_description(13), offset);
+}
+
 bool Interpreter::assign_object_reference(
     Value& target, const std::string& declared_class_name, Value source,
     const std::size_t offset) {
@@ -850,7 +858,9 @@ bool Interpreter::invoke_property_let_or_set(
     const auto let_found = class_def.property_let.find(property_name);
     if (let_found != class_def.property_let.end() &&
         &let_found->second == &definition &&
-        !resolve_default_value(*value, property_offset)) {
+        !(is_library_collection(instance.class_name)
+              ? let_value(*value, property_offset)
+              : resolve_default_value(*value, property_offset))) {
         return false;
     }
     arguments.push_back(CallArgument{std::move(*value), nullptr});
@@ -967,6 +977,10 @@ bool Interpreter::parse_member_set_assignment(
         declared_class != instance.fields.object_class_names.end()
             ? declared_class->second
             : std::string{};
+    if (instance.fields.variant_variables.contains(*member_name) &&
+        !set_takes(*value, member_offset)) {
+        return false;
+    }
     return assign_field_reference(instance, *member_name,
                                   field_iterator->second, declared_class_name,
                                   std::move(*value), member_offset);
@@ -1146,6 +1160,9 @@ bool Interpreter::parse_set_statement() {
         if (!flat_offset.has_value()) {
             return false;
         }
+        if (array.is_variant_element && !set_takes(*value, identifier_offset)) {
+            return false;
+        }
         return assign_object_reference(array.elements[*flat_offset],
                                        array.element_class_name,
                                        std::move(*value), identifier_offset);
@@ -1175,6 +1192,10 @@ bool Interpreter::parse_set_statement() {
     skip_horizontal_whitespace();
     auto value = parse_expression();
     if (!value.has_value()) {
+        return false;
+    }
+    if (variable.scope->variant_variables.contains(*identifier) &&
+        !set_takes(*value, identifier_offset)) {
         return false;
     }
     const auto declared_class =
@@ -1477,6 +1498,9 @@ bool Interpreter::parse_member_assignment(
     }
     if (instance.fields.variant_variables.contains(*member_name)) {
         if (execute_) {
+            if (!let_value(*value, member_offset)) {
+                return false;
+            }
             if (!terminate_if_last_reference(field_iterator->second)) {
                 return false;
             }
@@ -2090,6 +2114,9 @@ bool Interpreter::parse_array_element_assignment_on(
     }
     if (!execute_) {
         return true;
+    }
+    if (array.is_variant_element && !let_value(*value, identifier_offset)) {
+        return false;
     }
     const auto flat_offset = array_flat_offset(array, *indices);
     if (!flat_offset.has_value()) {

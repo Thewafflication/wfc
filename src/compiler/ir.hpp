@@ -271,7 +271,13 @@ enum class Service : int {
     // `AddressOf Proc`: the address a DLL routine calls (name literal, how
     // each parameter is passed literal) -> Long.
     callback_address = 126,
-    count = 127,
+    // The value an assignment without Set takes: the default member of an
+    // object (value) -> new handle.
+    variant_let = 127,
+    // The value of `Set` (value, error number for what is no object) -> new
+    // handle.
+    variant_set = 128,
+    count = 129,
 };
 
 struct Instruction final {

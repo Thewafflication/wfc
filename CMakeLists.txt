@@ -530,6 +530,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       273-byref-any-is
       274-image-fit
       275-combo-text
+      276-let-set
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

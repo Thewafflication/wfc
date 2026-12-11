@@ -339,6 +339,15 @@ namespace {
     if (class_name == "picturebox" || class_name == "image") {
         return "picture";
     }
+    if (class_name == "timer") {
+        return "enabled";
+    }
+    if (class_name == "line") {
+        return "visible";
+    }
+    if (class_name == "shape") {
+        return "shape";
+    }
     if (class_name == "drivelistbox") {
         return "drive";
     }
@@ -410,6 +419,7 @@ const ui::ControlClass kExtenderClass = {
 // A form or an intrinsic control.
 class ControlObject final : public NativeObject {
 public:
+    [[nodiscard]] bool default_is_indexed() const override { return is_form; }
     ControlObject(const ui::ControlClass* control_class,
                   std::string object_name, const long array_index,
                   const bool form_object)
@@ -558,6 +568,7 @@ public:
 
 class ControlArray final : public NativeObject {
 public:
+    [[nodiscard]] bool default_is_indexed() const override { return true; }
     [[nodiscard]] std::string type_name() const override { return "Object"; }
     [[nodiscard]] bool has_member(const std::string& member) const override {
         return member == "count" || member == "lbound" || member == "ubound" ||
@@ -9381,6 +9392,7 @@ namespace {
 // The global `Forms` collection.
 class FormsCollection final : public NativeObject {
 public:
+    [[nodiscard]] bool default_is_indexed() const override { return true; }
     [[nodiscard]] std::string type_name() const override { return "Object"; }
     [[nodiscard]] bool has_member(const std::string& member) const override {
         return member == "count" || member == "item" || member == "_default";
@@ -9427,6 +9439,7 @@ namespace {
 // The `Controls` collection of a form.
 class ControlsCollection final : public NativeObject {
 public:
+    [[nodiscard]] bool default_is_indexed() const override { return true; }
     explicit ControlsCollection(std::weak_ptr<InstanceData> owner)
         : form(std::move(owner)) {}
     [[nodiscard]] std::string type_name() const override { return "Controls"; }
@@ -10038,6 +10051,7 @@ namespace {
 // The `Printers` collection: a Printer object for each installed printer.
 class PrintersCollection final : public NativeObject {
 public:
+    [[nodiscard]] bool default_is_indexed() const override { return true; }
     [[nodiscard]] std::string type_name() const override { return "Printers"; }
     [[nodiscard]] bool has_member(const std::string& member) const override {
         return member == "count" || member == "item" || member == "_default";

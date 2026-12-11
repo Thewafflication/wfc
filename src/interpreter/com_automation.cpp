@@ -131,6 +131,10 @@ std::string Interpreter::com_type_name(InstanceData&) {
 
 void Interpreter::com_default_value(Value&) {}
 
+bool Interpreter::com_let_value(Value&, std::size_t) {
+    return true;
+}
+
 void Interpreter::register_type_libraries() {}
 
 std::vector<std::pair<std::string, std::string>> type_library_constants(
@@ -1166,6 +1170,26 @@ void Interpreter::com_default_value(Value& value) {
         }
         value = std::move(outcome.result);
     }
+}
+
+// What a Let takes from a COM object: its default member (let_value).
+bool Interpreter::com_let_value(Value& value, const std::size_t offset) {
+    const auto keep = std::get<ObjectInstance>(value).data;
+    std::vector<CallArgument> none;
+    auto outcome = invoke_member(*keep, std::string{}, DISPATCH_PROPERTYGET,
+                                 none, nullptr);
+    if (!outcome.ok) {
+        // A default member that needs an index is the wrong number of
+        // arguments here, not a missing one.
+        if (outcome.failure.number == 449) {
+            return raise_runtime(450, vb_error_description(450), offset);
+        }
+        return raise_runtime(outcome.failure.number,
+                             outcome.failure.description, offset);
+    }
+    value = std::move(outcome.result);
+    com_default_value(value);
+    return true;
 }
 
 std::optional<Value> Interpreter::com_default_member(InstanceData& instance,

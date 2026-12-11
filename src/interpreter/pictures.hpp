@@ -36,6 +36,7 @@ struct PictureInfo {
 // picture (no bytes) has handle 0 and type 0.
 class PictureObject final : public NativeObject {
 public:
+    [[nodiscard]] bool is_picture() const override { return true; }
     PictureObject() = default;
     PictureObject(std::string image_bytes, const PictureInfo& header)
         : bytes(std::move(image_bytes)), info(header) {}

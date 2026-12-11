@@ -1368,6 +1368,31 @@ RtVariant* variant_null() {
     return box(wfc::detail::Value{wfc::detail::Null{}});
 }
 
+RtVariant* variant_let(RtVariant* value) {
+    const auto& held = value_of(value);
+    if (!std::holds_alternative<wfc::detail::ObjectInstance>(held) &&
+        !std::holds_alternative<wfc::detail::Nothing>(held)) {
+        return variant_retain(value);
+    }
+    wfc::detail::NativeError problem;
+    auto taken = engine().let_value(held, problem);
+    if (!taken.has_value()) {
+        raise_engine_error(problem);
+        return nullptr;
+    }
+    return box(std::move(*taken));
+}
+
+RtVariant* variant_set(RtVariant* value, const std::int32_t number) {
+    const auto& held = value_of(value);
+    if (std::holds_alternative<wfc::detail::ObjectInstance>(held) ||
+        std::holds_alternative<wfc::detail::Nothing>(held)) {
+        return variant_retain(value);
+    }
+    raise_error(number);
+    return nullptr;
+}
+
 void variant_assign(RtVariant** variable, RtVariant* value) {
     variant_retain(value);
     variant_release(*variable);
@@ -3181,7 +3206,11 @@ RtObject* variant_to_object(const RtVariant* handle) {
     bool valid = false;
     RtObject* object = object_of(value_of(handle), valid);
     if (!valid) {
-        raise_error(13);
+        // No object at all is "Object required", another object a mismatch.
+        raise_error(std::holds_alternative<wfc::detail::ObjectInstance>(
+                        value_of(handle))
+                        ? 13
+                        : 424);
         return nullptr;
     }
     object_addref(object);
@@ -3407,6 +3436,8 @@ int run_native_image(const NativeImage& image, std::string& error,
         address_of(&assertion_failed),
         address_of(&error_assign),
         address_of(&callback_address),
+        address_of(&variant_let),
+        address_of(&variant_set),
     };
     std::memcpy(memory, table, sizeof(table));
     DWORD previous = 0;

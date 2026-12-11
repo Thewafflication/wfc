@@ -398,6 +398,9 @@ struct NativeObject {
         static_cast<void>(items);
         return false;
     }
+    // The default member needs an index (a form, a collection).
+    [[nodiscard]] virtual bool default_is_indexed() const { return false; }
+    [[nodiscard]] virtual bool is_picture() const { return false; }
 };
 
 // The lower-cased type name of a native object (forms.cpp).
@@ -1008,6 +1011,13 @@ private:
     [[nodiscard]] bool resolve_default_value(Value& value,
                                              const std::size_t offset);
 
+    // The value a Let (an assignment without Set) to a Variant takes: an
+    // object gives its default member, once. Nothing raises 91, an object
+    // without a default member 438, one that needs arguments 449 or 450.
+    [[nodiscard]] bool let_value(Value& value, const std::size_t offset);
+    [[nodiscard]] static bool is_library_collection(
+        const std::string& class_name);
+
     // Attempt Integer/Long/Single/Double/Currency widening or checked
     // narrowing so `value` matches `target_index`. Leaves `value` unchanged,
     // and returns true, when no numeric conversion applies (including when it
@@ -1450,6 +1460,7 @@ private:
         const std::string& actual_class_name,
         const std::string& declared_class_name) const;
 
+    [[nodiscard]] bool set_takes(const Value& value, const std::size_t offset);
     [[nodiscard]] bool assign_object_reference(
         Value& target, const std::string& declared_class_name, Value source,
         const std::size_t offset);
@@ -2012,6 +2023,7 @@ private:
     // Replaces a COM object by its default property value when it has one
     // (repeating while the result is itself a COM object).
     void com_default_value(Value& value);
+    [[nodiscard]] bool com_let_value(Value& value, const std::size_t offset);
     [[nodiscard]] std::optional<Value> com_default_member(
         InstanceData& instance, std::size_t member_offset);
     // The elements `For Each` visits.

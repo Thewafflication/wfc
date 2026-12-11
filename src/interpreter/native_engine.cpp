@@ -901,6 +901,10 @@ struct NativeSupport {
         return in.resolve_default_value(value, 0U);
     }
 
+    static bool let_value(Interpreter& in, Value& value) {
+        return in.let_value(value, 0U);
+    }
+
     static void fetch_error(Interpreter& in, NativeError& error) {
         take_error(in, error);
     }
@@ -1132,6 +1136,16 @@ std::optional<Value> NativeEngine::default_value(const Value& value,
         return std::nullopt;
     }
     return resolved;
+}
+
+std::optional<Value> NativeEngine::let_value(const Value& value,
+                                             NativeError& error) {
+    Value taken = value;
+    if (!NativeSupport::let_value(*interpreter_, taken)) {
+        NativeSupport::fetch_error(*interpreter_, error);
+        return std::nullopt;
+    }
+    return taken;
 }
 
 bool NativeEngine::raise_user_control_event(InstanceData& uc,

@@ -1585,7 +1585,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 127
+#define SERVICE_COUNT 129
 
 static void* g_table[SERVICE_COUNT];
 
@@ -1658,6 +1658,20 @@ static void variant_release(RtVariant* handle) {
 
 static void variant_addref(RtVariant* handle) {
     variant_retain(handle);
+}
+
+/* What an assignment without Set takes: no Variant here holds an object, whose
+ * default member it would be. */
+static RtVariant* variant_let(RtVariant* value) {
+    variant_retain(value);
+    return value;
+}
+
+/* Set: never an object here, so always the error of the target's type. */
+static RtVariant* variant_set(RtVariant* value, int32_t number) {
+    (void)value;
+    raise_error(number);
+    return NULL;
 }
 
 static void variant_assign(RtVariant** variable, RtVariant* value) {
@@ -3648,6 +3662,8 @@ static void fill_table(void) {
     g_table[124] = (void*)assertion_failed; /* Debug.Assert: nothing */
     g_table[125] = (void*)error_assign;
     g_table[126] = (void*)callback_address;
+    g_table[127] = (void*)variant_let;
+    g_table[128] = (void*)variant_set;
 }
 
 /* ----- Finding and loading the program

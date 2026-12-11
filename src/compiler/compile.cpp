@@ -343,6 +343,13 @@ void collect_enum_names(const std::string& source,
                 }
                 out += ")\n";
             }
+            if (fewest > 0) {
+                // Visual Basic's own collections report 450.
+                out +=
+                    "Case 0\nErr.Raise " +
+                    std::string(module.name == "collection" ? "450" : "449") +
+                    "\n";
+            }
             out += "End Select\nEnd Function\n";
         }
     }
@@ -566,9 +573,9 @@ CompileResult compile_project(const std::string_view raw_source,
             item.is_form ? item.source +
                                "\nPublic wfchost As Variant\n"
                                "Public Sub WfcSetHost(ByVal h As Variant)\n"
-                               "wfchost = h\nEnd Sub\n"
+                               "Set wfchost = h\nEnd Sub\n"
                                "Public Function WfcGetHost() As Variant\n"
-                               "WfcGetHost = wfchost\nEnd Function\n"
+                               "Set WfcGetHost = wfchost\nEnd Function\n"
                          : item.source;
         auto parsed_class = parse_module(text, class_options);
         if (!parsed_class.error.empty()) {

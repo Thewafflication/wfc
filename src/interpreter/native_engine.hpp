@@ -136,6 +136,9 @@ public:
     // The default member of an object (the value itself for other values).
     [[nodiscard]] std::optional<Value> default_value(const Value& value,
                                                      NativeError& error);
+    // The value an assignment without Set to a Variant takes.
+    [[nodiscard]] std::optional<Value> let_value(const Value& value,
+                                                 NativeError& error);
     // The events an object of the runtime raises go to the handler (an
     // empty handler stops them).
     using EventHandler = std::function<void(const std::string& name,

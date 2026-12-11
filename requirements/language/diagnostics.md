@@ -142,7 +142,7 @@ A diagnostic with an `Err.Number` in the table below is a run-time error: an act
 | `WFC0103` | CCur requires a numeric value | 13 (Type mismatch) | `REQ-0196` |
 | `WFC0104` | Invalid use of Null | 94 (Invalid use of Null) | `REQ-0172`, `REQ-0197`, `REQ-0198`, `REQ-0199` |
 | `WFC0105` | CDec requires a numeric value | 13 (Type mismatch) | `REQ-0198` |
-| `WFC0106` | Set requires an object reference; Invalid use of Nothing; Object parameter requires an object reference | 91 (Object variable or With block variable not set) | `REQ-0200`, `REQ-0203`, `REQ-0212`, `REQ-0217`, `REQ-0228`, `REQ-0229`, `REQ-0235`, `REQ-0236` |
+| `WFC0106` | Set requires an object reference; Invalid use of Nothing; Object parameter requires an object reference | 91 (Object variable or With block variable not set); 424 (Object required) for `Set` | `REQ-0200`, `REQ-0203`, `REQ-0212`, `REQ-0217`, `REQ-0228`, `REQ-0229`, `REQ-0235`, `REQ-0236` |
 | `WFC0107` | Is requires object operands; TypeOf requires an object operand; object comparison requires Is | 424 (Object required) | `REQ-0200` |
 | `WFC0108` | Object assignment requires Set | — | `REQ-0200`, `REQ-0205`, `REQ-0212`, `REQ-0214`, `REQ-0234`, `REQ-0235` |
 | `WFC0109` | Set requires an Object or Variant target | — | `REQ-0200` |
@@ -167,7 +167,7 @@ A diagnostic with an `Err.Number` in the table below is a run-time error: an act
 | `WFC0134` | Unknown class name | — | `REQ-0203`, `REQ-0233` |
 | `WFC0135` | Unknown member; unknown member (no Property Set accessor) | — | `REQ-0203`, `REQ-0204`, `REQ-0205`, `REQ-0217`, `REQ-0233` |
 | `WFC0136` | Member access requires an object reference; With requires an object reference; indexing requires an array | 424 (Object required) | `REQ-0203`, `REQ-0235`, `REQ-0236` |
-| `WFC0137` | Set source does not match the target's declared class; argument does not match the parameter's declared class | — | `REQ-0203`, `REQ-0205`, `REQ-0212`, `REQ-0214`, `REQ-0228`, `REQ-0231`, `REQ-0233` |
+| `WFC0137` | Set source does not match the target's declared class; argument does not match the parameter's declared class | 13 (Type mismatch) | `REQ-0203`, `REQ-0205`, `REQ-0212`, `REQ-0214`, `REQ-0228`, `REQ-0231`, `REQ-0233` |
 | `WFC0138` | Me is only valid inside a class member | — | `REQ-0204` |
 | `WFC0139` | Class_Initialize/Class_Terminate must be a parameterless Sub | — | `REQ-0204` |
 | `WFC0140` | A required parameter cannot follow an Optional parameter | — | `REQ-0206` |

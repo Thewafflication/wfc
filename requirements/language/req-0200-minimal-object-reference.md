@@ -53,6 +53,21 @@ requirement's model can ever hold; see Scope for what remains deferred.
   `Empty`), since only the explicit conversion/concatenation paths need to
   raise an error.
 
+## Assignment with and without Set
+
+Measured with VB6 (corpus 276), the same in interpreted and compiled programs:
+
+- `v = obj` gives a Variant the value of the default member of the object, once:
+  when that is an object itself, the Variant holds it. An object without a
+  default member raises 438, one whose default member needs an argument 449 (450
+  for a collection, a form or an object of a library), `Nothing` 91.
+- `Set` of a value that is no object raises 13 when the target is a Variant and
+  424 when it is an object variable; an object of another class raises 13.
+
+Known differences: compiled code raises 13 instead of 424 for an element of an
+`Object` array and lets a variable of a library class hold an object of another
+class. `Screen`, `Clipboard` and `Err` cannot be used as values.
+
 ## Diagnostics
 
 `WFC0106` reports `CStr`, concatenation, or `Set`'s source expression
