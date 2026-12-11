@@ -3258,7 +3258,12 @@ int run_native_image(const NativeImage& image, std::string& error,
         return -1;
     }
     constexpr auto count = static_cast<std::size_t>(ir::Service::count);
-    if (image.bytes.empty() || image.table_count != count) {
+    // Services are only ever appended to the entry table, so an image made
+    // by an earlier runtime of the series uses the first `table_count` of
+    // them (Games built with 0.9.11 have 127 entries, this runtime more).
+    const std::size_t used = image.table_count;
+    if (image.bytes.empty() || used == 0U || used > count ||
+        image.bytes.size() < used * sizeof(void*)) {
         error = "the image does not match the runtime entry table";
         return -1;
     }
@@ -3277,7 +3282,7 @@ int run_native_image(const NativeImage& image, std::string& error,
         // Past the entry table (pointers of this architecture), which the
         // loader fills below.
         const auto* const loaded = static_cast<const std::uint8_t*>(memory);
-        for (auto at = count * sizeof(void*); at < image.bytes.size(); ++at) {
+        for (auto at = used * sizeof(void*); at < image.bytes.size(); ++at) {
             if (loaded[at] == image.bytes[at]) {
                 continue;
             }
@@ -3436,7 +3441,7 @@ int run_native_image(const NativeImage& image, std::string& error,
         address_of(&variant_let),
         address_of(&variant_set),
     };
-    std::memcpy(memory, table, sizeof(table));
+    std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;
     if (VirtualProtect(memory, image.bytes.size(), PAGE_EXECUTE_READWRITE,
                        &previous) == FALSE) {

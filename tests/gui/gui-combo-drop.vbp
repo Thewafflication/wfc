@@ -1,0 +1,5 @@
+Type=Exe
+Form=gui-combo-drop.frm
+Startup="frmComboDrop"
+Name="guicombodrop"
+ExeName32="gui-combo-drop.exe"

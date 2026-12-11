@@ -2621,13 +2621,23 @@ struct FormSupport {
     // is the key `code` with the modifiers `shift`.
     [[nodiscard]] static bool is_shortcut(const ControlObject& menu,
                                           const long code, const long shift) {
+        long wanted = 0;
+        long wanted_shift = 0;
+        return shortcut_key(menu, wanted, wanted_shift) && wanted == code &&
+               wanted_shift == shift;
+    }
+
+    // A menu's Shortcut as a key code and its Shift/Ctrl/Alt bits.
+    [[nodiscard]] static bool shortcut_key(const ControlObject& menu,
+                                           long& wanted, long& wanted_shift) {
+        wanted = 0;
+        wanted_shift = 0;
         const auto found = menu.values.find("shortcut");
         if (found == menu.values.end() ||
             !std::holds_alternative<std::string>(found->second)) {
             return false;
         }
         std::string spec = lower_text(std::get<std::string>(found->second));
-        long wanted_shift = 0;
         std::size_t at = 0;
         for (; at < spec.size(); ++at) {
             if (spec[at] == '^') {
@@ -2641,7 +2651,6 @@ struct FormSupport {
             }
         }
         spec.erase(0, at);
-        long wanted = 0;
         if (spec.size() == 1U) {
             wanted = std::toupper(static_cast<unsigned char>(spec[0]));
         } else if (spec.size() > 2U && spec.front() == '{' &&
@@ -2658,7 +2667,7 @@ struct FormSupport {
                 wanted = 8;
             }
         }
-        return wanted != 0 && wanted == code && wanted_shift == shift;
+        return wanted != 0;
     }
 
     // What a key does when the program does not swallow it.
@@ -2811,6 +2820,21 @@ struct FormSupport {
             }
         }
         return picture.host_id;
+    }
+
+    // Shows a form's Icon in its title bar.
+    static void push_form_icon(Interpreter& in, ControlObject& form) {
+        if (form.window == ui::kNoWindow) {
+            return;
+        }
+        long icon = 0;
+        if (const auto found = form.values.find("icon");
+            found != form.values.end()) {
+            if (PictureObject* picture = picture_of(found->second)) {
+                icon = host_picture(in, *picture);
+            }
+        }
+        runtime(in).host->set_form_icon(form.window, icon);
     }
 
     // Pushes ToolTipText, MousePointer with MouseIcon, RightToLeft and a
@@ -4380,6 +4404,10 @@ struct FormSupport {
             host.set_value(object.window, flag_of(object, "checked") ? 1 : 0);
             host.set_menu_window_list(object.window,
                                       flag_of(object, "windowlist"));
+            long code = 0;
+            long shift = 0;
+            static_cast<void>(shortcut_key(object, code, shift));
+            host.set_menu_shortcut(object.window, code, shift);
         } else if (object.is_scroll()) {
             host.set_scroll(
                 object.window, static_cast<long>(number_of(object, "min")),
@@ -5014,6 +5042,7 @@ struct FormSupport {
         }
         push_pointer_and_tip(in, object);
         if (object.is_form) {
+            push_form_icon(in, object);
             host.set_form_frame(object.window, form_frame(object));
             host.set_window_state(object.window,
                                   static_cast<int>(number_of("windowstate")));
@@ -6540,6 +6569,10 @@ struct FormSupport {
         }
         if (self.is_form && live && member == "borderstyle") {
             host.set_form_frame(self.window, form_frame(self));
+            return true;
+        }
+        if (self.is_form && live && member == "icon") {
+            push_form_icon(in, self);
             return true;
         }
         if (live && (member == "tooltiptext" || member == "mousepointer" ||

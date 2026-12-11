@@ -1,0 +1,6 @@
+Type=Exe
+Form=gui-menu-shortcut.frm
+Form=gui-menu-shortcut-other.frm
+Startup="frmShortcut"
+Name="guimenushortcut"
+ExeName32="gui-menu-shortcut.exe"

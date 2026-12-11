@@ -661,7 +661,23 @@ void Win32Host::sync_common(const WindowId window,
         extended |= snapshot.column_reorder ? LVS_EX_HEADERDRAGDROP : 0;
         extended |= snapshot.flat_bars ? LVS_EX_FLATSB : 0;
         extended |= LVS_EX_SUBITEMIMAGES | LVS_EX_LABELTIP;
-        SendMessageW(hwnd, LVM_SETEXTENDEDLISTVIEWSTYLE, ~0U, extended);
+        // Only the bits whose property changed: a style the program gave the
+        // window itself (LVS_EX_HEADERDRAGDROP through its hWnd) survives
+        // the rebuild that adding a row makes, as in VB6.
+        constexpr DWORD owned = LVS_EX_CHECKBOXES | LVS_EX_GRIDLINES |
+                                LVS_EX_FULLROWSELECT | LVS_EX_TRACKSELECT |
+                                LVS_EX_ONECLICKACTIVATE |
+                                LVS_EX_HEADERDRAGDROP | LVS_EX_FLATSB |
+                                LVS_EX_SUBITEMIMAGES | LVS_EX_LABELTIP;
+        const DWORD changed =
+            entry->list_styled
+                ? (extended ^ static_cast<DWORD>(entry->list_extended))
+                : owned;
+        if (changed != 0U) {
+            SendMessageW(hwnd, LVM_SETEXTENDEDLISTVIEWSTYLE, changed, extended);
+        }
+        entry->list_extended = extended;
+        entry->list_styled = true;
         // The places the user dragged the columns to stay.
         const HWND header =
             reinterpret_cast<HWND>(SendMessageW(hwnd, LVM_GETHEADER, 0, 0));

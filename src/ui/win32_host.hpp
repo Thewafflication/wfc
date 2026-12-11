@@ -61,6 +61,8 @@ public:
     void set_mnemonic(WindowId window, bool mnemonic) override;
     void set_z_order(WindowId window, bool front) override;
     void set_menu_window_list(WindowId menu, bool list) override;
+    void set_menu_shortcut(WindowId menu, long code, long shift) override;
+    void set_form_icon(WindowId form, long picture) override;
     void set_screen_pointer(long pointer) override;
     void set_right_to_left(WindowId window, bool right_to_left) override;
     void set_list_checks(WindowId window,
@@ -194,6 +196,10 @@ private:
     // How many calls wait for input: only then may a drop run handlers.
     int accepting_{0};
     void refresh_menu_bar(WindowId form);
+    // Whether `code` with the modifiers `shift`, pressed in `target`, is the
+    // Shortcut of an enabled, shown menu item of the form holding it.
+    [[nodiscard]] bool is_menu_shortcut(HWND__* target, long code,
+                                        long shift) const;
     std::map<long, HBRUSH__*> label_brushes_;
     // Paints the persistent surface of the window `hwnd` onto `target`;
     // or its background where it has none; false for a form never drawn on.
