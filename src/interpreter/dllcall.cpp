@@ -48,7 +48,9 @@ struct DllResult {
 
 // The bits of a Single or a Double as they sit in a stack slot (a Single in
 // the low four bytes).
-[[nodiscard]] std::uint64_t slot_bits(const DllArgument& argument) {
+// Not every target passes floating-point values on the stack.
+[[nodiscard, maybe_unused]] std::uint64_t slot_bits(
+    const DllArgument& argument) {
     if (argument.lane == Lane::single) {
         return std::bit_cast<std::uint32_t>(static_cast<float>(argument.real));
     }

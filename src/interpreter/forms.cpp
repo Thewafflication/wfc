@@ -11272,10 +11272,15 @@ bool Interpreter::run_forms_at_exit() {
 // The order matters: the control libraries share ocx_support.inc, and the
 // dispatch comes last.
 // clang-format off
-// The library's header defines helpers that not every user of it calls.
+// The library's header defines helpers that not every user of it calls, and
+// binds references to entries of static tables that GCC 13 takes for
+// temporaries (GCC bug 107532).
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
+#if __GNUC__ >= 13
+#pragma GCC diagnostic ignored "-Wdangling-reference"
+#endif
 #endif
 #include <wfc/mscomctl/mscomctl.inc>
 #if defined(__GNUC__)
