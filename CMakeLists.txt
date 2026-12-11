@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   WFC
-  VERSION 0.9.12
+  VERSION 0.9.13
   DESCRIPTION "Waughtal Foundation Classes"
   LANGUAGES CXX
 )
