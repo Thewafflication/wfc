@@ -410,6 +410,20 @@ public:
     virtual void set_screen_pointer(long pointer) {
         static_cast<void>(pointer);
     }
+    // A menu's Shortcut as a key code with the Shift/Ctrl/Alt bits (0 for
+    // none): the host keeps that key from the focused control, as VB's
+    // accelerator table does, so that Ctrl+V on a text box does not paste
+    // there before Edit > Paste runs.
+    virtual void set_menu_shortcut(WindowId menu, long code, long shift) {
+        static_cast<void>(menu);
+        static_cast<void>(code);
+        static_cast<void>(shift);
+    }
+    // A form's Icon (a picture id, 0 for none): its title bar shows it.
+    virtual void set_form_icon(WindowId form, long picture) {
+        static_cast<void>(form);
+        static_cast<void>(picture);
+    }
     // A menu's WindowList: on an MDI form, the menu lists its children.
     virtual void set_menu_window_list(WindowId menu, bool list) {
         static_cast<void>(menu);

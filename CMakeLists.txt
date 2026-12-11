@@ -565,6 +565,36 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       TIMEOUT 60
       PASS_REGULAR_EXPRESSION "tick 3.*unload"
   )
+  # Window behavior EDID Manager found different from VB6, each measured
+  # against a VB6 build of the same program, interpreted and native: the
+  # form's Icon in its title bar; Ctrl+V with an Edit > Paste ^V shortcut
+  # pastes once (and as usual where no menu has ^V); a ListView keeps the
+  # header dragging and column order given through its hWnd when a row is
+  # added; a drop-down combo of Height 315 still opens eight rows.
+  foreach(gui_case IN ITEMS form-icon menu-shortcut listview-native combo-drop)
+    foreach(gui_mode IN ITEMS native interpret)
+      if(gui_mode STREQUAL "interpret")
+        set(gui_flag --interpret)
+      else()
+        set(gui_flag --native)
+      endif()
+      add_test(
+        NAME TC-MP0010-gui-${gui_case}-${gui_mode}
+        COMMAND
+          wfc ${gui_flag}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/gui-${gui_case}.vbp" --gui
+          --ui-script "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/gui-${gui_case}.ui"
+      )
+      set_tests_properties(
+        TC-MP0010-gui-${gui_case}-${gui_mode}
+        PROPERTIES
+          RESOURCE_LOCK desktop
+          LABELS "integration;windows;mp-0010;forms"
+          TIMEOUT 90
+          PASS_REGULAR_EXPRESSION "caption = ok"
+      )
+    endforeach()
+  endforeach()
   # A TextBox's options and selection reach its window (REQ-0118).
   add_test(
     NAME TC-MP0004-gui-textbox
@@ -1060,6 +1090,17 @@ all  11  hello there.*options  0 True"
   wfc_enable_strict_warnings(wfc_debug_info_tests)
   add_test(NAME TC-ADR0013-debug-info COMMAND wfc_debug_info_tests)
   set_tests_properties(TC-ADR0013-debug-info PROPERTIES LABELS "unit;debugger")
+  # A later runtime runs the images of an earlier one of the series (the
+  # entry table only grows): Games built with 0.9.11 on a later wfcrt.dll.
+  add_executable(wfc_native_image_tests tests/native_image_tests.cpp)
+  target_compile_features(wfc_native_image_tests PRIVATE cxx_std_20)
+  target_link_libraries(wfc_native_image_tests PRIVATE wfc_frontend)
+  wfc_enable_strict_warnings(wfc_native_image_tests)
+  add_test(NAME TC-ADR0008-entry-table-versions COMMAND wfc_native_image_tests)
+  set_tests_properties(
+    TC-ADR0008-entry-table-versions
+    PROPERTIES LABELS "unit;native" TIMEOUT 60
+  )
   set_tests_properties(
     TC-MP0001-evaluator
     PROPERTIES

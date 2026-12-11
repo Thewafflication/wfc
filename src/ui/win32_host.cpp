@@ -113,6 +113,13 @@ struct Win32Host::Entry {
     bool enabled{true};
     bool checked{false};
     bool window_list{false};  // a menu's WindowList
+    long shortcut_code{0};    // a menu's Shortcut key, 0 for none
+    long shortcut_shift{0};   // and its Shift/Ctrl/Alt bits
+    HICON icon{nullptr};      // a form's Icon, owned
+    // The extended list-view style the properties last asked for, so that
+    // bits the program set through the window stay (VB6 keeps them).
+    unsigned long list_extended{0};
+    bool list_styled{false};
     std::string caption;
     long timer_interval{0};
     // The persistent drawing surface of a form or picture box.
@@ -1393,6 +1400,7 @@ void Win32Host::destroy_window(const WindowId window) {
         DeleteObject(entry->surface_bitmap);
     }
     HFONT own_font = entry->font;
+    const HICON own_icon = entry->icon;
     const HBITMAP own_images[] = {entry->button_image.owned,
                                   entry->button_down.owned};
     windows_.erase(window);
@@ -1409,6 +1417,9 @@ void Win32Host::destroy_window(const WindowId window) {
     }
     if (own_font != nullptr) {
         DeleteObject(own_font);
+    }
+    if (own_icon != nullptr) {
+        DestroyIcon(own_icon);
     }
     for (const HBITMAP own_image : own_images) {
         if (own_image != nullptr) {
@@ -1427,6 +1438,73 @@ void Win32Host::destroy_window(const WindowId window) {
     if (was_mdi_child && teardown_ == 1) {
         refresh_menu_bar(form);  // its MDI form shows its own menus again
     }
+}
+
+void Win32Host::set_menu_shortcut(const WindowId menu, const long code,
+                                  const long shift) {
+    if (auto* entry = find(menu); entry != nullptr && entry->is_menu) {
+        entry->shortcut_code = code;
+        entry->shortcut_shift = shift;
+    }
+}
+
+bool Win32Host::is_menu_shortcut(HWND__* const target, const long code,
+                                 const long shift) const {
+    if (target == nullptr || code == 0) {
+        return false;
+    }
+    for (const auto& [id, entry] : windows_) {
+        if (!entry->is_menu || entry->shortcut_code != code ||
+            entry->shortcut_shift != shift || !entry->enabled ||
+            !entry->visible) {
+            continue;
+        }
+        // Its form, and the menus above it, which must be shown too.
+        const Entry* form = nullptr;
+        bool shown = true;
+        for (const auto* up = find(entry->parent); up != nullptr;
+             up = find(up->parent)) {
+            if (up->is_form) {
+                form = up;
+                break;
+            }
+            shown = shown && up->visible && up->enabled;
+        }
+        if (!shown || form == nullptr || form->hwnd == nullptr) {
+            continue;
+        }
+        if (form->hwnd == target || IsChild(form->hwnd, target) != FALSE ||
+            GetAncestor(target, GA_ROOT) == form->hwnd) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Win32Host::set_form_icon(const WindowId form, const long picture) {
+    auto* entry = find(form);
+    if (entry == nullptr || !entry->is_form || entry->hwnd == nullptr) {
+        return;
+    }
+    HICON shown = nullptr;
+    if (const auto known = pictures_.find(picture); known != pictures_.end()) {
+        auto* const source = static_cast<IPicture*>(known->second);
+        SHORT type = 0;
+        OLE_HANDLE handle = 0;
+        if (SUCCEEDED(source->get_Type(&type)) && type == PICTYPE_ICON &&
+            SUCCEEDED(source->get_Handle(&handle)) && handle != 0) {
+            // A copy, so the window keeps it when the picture goes away.
+            shown = CopyIcon(
+                reinterpret_cast<HICON>(static_cast<UINT_PTR>(handle)));
+        }
+    }
+    // VB sets the large icon; Windows makes the small one from it.
+    SendMessageW(entry->hwnd, WM_SETICON, ICON_BIG,
+                 reinterpret_cast<LPARAM>(shown));
+    if (entry->icon != nullptr) {
+        DestroyIcon(entry->icon);
+    }
+    entry->icon = shown;
 }
 
 void Win32Host::set_menu_window_list(const WindowId menu, const bool list) {
@@ -1486,6 +1564,19 @@ void Win32Host::set_bounds(const WindowId window, const Rect& bounds) {
             static_cast<DWORD>(GetWindowLongPtrW(entry->hwnd, GWL_EXSTYLE)));
         width = frame.right - frame.left;
         height = frame.bottom - frame.top;
+    }
+    if (entry->kind == "ComboBox" || entry->kind == "DriveListBox") {
+        // A combo box's window height is its closed field plus the list it
+        // drops. VB6 ignores a Height too small for the list and still drops
+        // eight rows (fewer when it has fewer items; more when the Height
+        // leaves room): Height 315 must not open an empty list.
+        const auto field = static_cast<int>(SendMessageW(
+            entry->hwnd, CB_GETITEMHEIGHT, static_cast<WPARAM>(-1), 0));
+        const auto row =
+            static_cast<int>(SendMessageW(entry->hwnd, CB_GETITEMHEIGHT, 0, 0));
+        if (field > 0 && row > 0) {
+            height = std::max(height, field + 6 + 8 * row + 2);
+        }
     }
     if (!entry->is_form && entry->is_placed && entry->placed[0] == left &&
         entry->placed[1] == top && entry->placed[2] == width &&
@@ -3514,6 +3605,15 @@ std::optional<UiEvent> Win32Host::next_event(const bool wait) {
                             target,
                             message.message == WM_KEYDOWN ? "KeyDown" : "KeyUp",
                             {static_cast<long>(message.wParam), shift}});
+                    }
+                    // A menu's shortcut belongs to the menu (VB translates
+                    // it as an accelerator): the control does not see the
+                    // key, so Ctrl+V does not paste before Edit > Paste.
+                    if (message.message == WM_KEYDOWN &&
+                        is_menu_shortcut(message.hwnd,
+                                         static_cast<long>(message.wParam),
+                                         shift)) {
+                        continue;
                     }
                 }
             }

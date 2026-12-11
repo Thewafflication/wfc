@@ -629,7 +629,32 @@ void Win32Host::sync_common(const WindowId window,
         extended |= snapshot.checkboxes ? LVS_EX_CHECKBOXES : 0;
         extended |= snapshot.gridlines ? LVS_EX_GRIDLINES : 0;
         extended |= snapshot.full_row ? LVS_EX_FULLROWSELECT : 0;
-        SendMessageW(hwnd, LVM_SETEXTENDEDLISTVIEWSTYLE, ~0U, extended);
+        // Only the bits whose property changed: a style the program gave the
+        // window itself (LVS_EX_HEADERDRAGDROP through its hWnd) survives
+        // the rebuild that adding a row makes, as in VB6.
+        constexpr DWORD owned =
+            LVS_EX_CHECKBOXES | LVS_EX_GRIDLINES | LVS_EX_FULLROWSELECT;
+        const DWORD changed =
+            entry->list_styled
+                ? (extended ^ static_cast<DWORD>(entry->list_extended))
+                : owned;
+        if (changed != 0U) {
+            SendMessageW(hwnd, LVM_SETEXTENDEDLISTVIEWSTYLE, changed, extended);
+        }
+        entry->list_extended = extended;
+        entry->list_styled = true;
+        // The places the user dragged the columns to stay.
+        const HWND header =
+            reinterpret_cast<HWND>(SendMessageW(hwnd, LVM_GETHEADER, 0, 0));
+        const auto columns = static_cast<std::size_t>(std::max<LRESULT>(
+            header != nullptr ? SendMessageW(header, HDM_GETITEMCOUNT, 0, 0)
+                              : 0,
+            0));
+        std::vector<int> places(columns);
+        if (columns != 0U) {
+            SendMessageW(hwnd, LVM_GETCOLUMNORDERARRAY, columns,
+                         reinterpret_cast<LPARAM>(places.data()));
+        }
         SendMessageW(hwnd, LVM_DELETEALLITEMS, 0, 0);
         while (SendMessageW(hwnd, LVM_DELETECOLUMN, 0, 0) != FALSE) {
         }
@@ -654,6 +679,10 @@ void Win32Host::sync_common(const WindowId window,
             column.iSubItem = static_cast<int>(i);
             SendMessageW(hwnd, LVM_INSERTCOLUMNW, i,
                          reinterpret_cast<LPARAM>(&column));
+        }
+        if (columns != 0U && columns == snapshot.columns.size()) {
+            SendMessageW(hwnd, LVM_SETCOLUMNORDERARRAY, columns,
+                         reinterpret_cast<LPARAM>(places.data()));
         }
         for (std::size_t i = 0; i < snapshot.items.size(); ++i) {
             std::wstring text = wide_text(snapshot.items[i].text);

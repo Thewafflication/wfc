@@ -1,0 +1,6 @@
+Type=Exe
+Form=gui-form-icon.frm
+Startup="frmFormIcon"
+IconForm="frmFormIcon"
+Name="guiformicon"
+ExeName32="gui-form-icon.exe"
