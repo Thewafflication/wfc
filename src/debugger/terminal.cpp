@@ -74,8 +74,11 @@ Terminal::Terminal(const LoadedProject& project, std::istream& in,
 
 bool Terminal::read_command(std::string& line, Target* const target) {
     if (prompt_) {
-        out_ << "(wfc) " << std::flush;
+        out_ << "(wfc) ";
     }
+    // What the stop printed reaches a front end that reads the output
+    // through a pipe or a file (WFC Editor) before the debugger waits.
+    out_ << std::flush;
     bool read = false;
     if (target != nullptr && target->has_windows()) {
         auto pending = std::async(std::launch::async, [&] {

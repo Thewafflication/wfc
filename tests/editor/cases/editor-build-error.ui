@@ -1,0 +1,8 @@
+project Broken.vbp
+# A project the compiler rejects: Build says where, and that the program it
+# made runs in the interpreter.
+wait 200
+click frmEditor.mnuBuild
+waitfor frmEditor.mnuBuild enabled False
+waitfor frmEditor.mnuBuild enabled True
+get frmEditor.txtConsole text

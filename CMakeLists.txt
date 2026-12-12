@@ -3760,6 +3760,37 @@ Print v.x & q.x]=]
     endif()
   endforeach()
   if(WIN32)
+    # WFC Editor's Run, Build, Debug and End (tools/vb6proj/wfceditor.vbp):
+    # each tests/editor/cases/<name>.ui presses them with a UI script on a
+    # copy of tests/editor/fixtures in a folder whose path has spaces. The
+    # programs show real windows, so the cases hold the desktop.
+    file(
+      GLOB editor_cases
+      CONFIGURE_DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/cases/*.ui"
+    )
+    foreach(editor_case IN LISTS editor_cases)
+      get_filename_component(editor_name "${editor_case}" NAME_WE)
+      get_filename_component(editor_dir "${editor_case}" DIRECTORY)
+      add_test(
+        NAME TC-EDITOR-${editor_name}
+        COMMAND
+          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+          "-DEDITOR=${CMAKE_CURRENT_SOURCE_DIR}/tools/vb6proj/wfceditor.vbp"
+          "-DCASE=${editor_case}"
+          "-DEXPECTED=${editor_dir}/${editor_name}.expected"
+          "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/fixtures"
+          "-DSCRATCH=${CMAKE_BINARY_DIR}/editor work/${editor_name}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/run_editor_case.cmake"
+      )
+      set_tests_properties(
+        TC-EDITOR-${editor_name}
+        PROPERTIES
+          LABELS "integration;editor;gui"
+          RESOURCE_LOCK desktop
+          TIMEOUT 300
+      )
+    endforeach()
     # A fault inside wfc says so (WFC_CRASH_TEST makes one on purpose).
     add_cli_test(
       crash-report

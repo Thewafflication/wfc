@@ -1,0 +1,19 @@
+frmEditor.caption = Hello - WFC Editor
+frmEditor.mnuRun.enabled = True
+frmEditor.mnuEnd.enabled = False
+frmEditor.caption = Hello - WFC Editor [run]
+frmEditor.mnuRun.enabled = False
+frmEditor.mnuBuild.enabled = False
+frmEditor.mnuDebug.enabled = False
+frmEditor.mnuEnd.enabled = True
+frmEditor.caption = Hello - WFC Editor
+frmEditor.mnuRun.enabled = True
+frmEditor.mnuEnd.enabled = False
+frmEditor.txtConsole.text = WFC Editor
+Opened Hello.vbp
+Running Hello.vbp...
+Hello.vbp ended.
+
+
+contains shown.txt visible True
+lines shown.txt 1

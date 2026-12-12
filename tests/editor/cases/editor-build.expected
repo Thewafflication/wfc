@@ -1,0 +1,11 @@
+frmEditor.mnuBuild.enabled = False
+frmEditor.mnuRun.enabled = False
+frmEditor.mnuDebug.enabled = False
+frmEditor.caption = Hello - WFC Editor
+frmEditor.txtConsole.text = WFC Editor
+Opened Hello.vbp
+Building Hello.vbp...
+Build succeeded: @WORK@\Hello Built.exe
+
+
+exists Hello Built.exe

@@ -1,0 +1,4 @@
+Type=Exe
+Form=ForeverForm.frm
+Startup="ForeverForm"
+Name="Forever"

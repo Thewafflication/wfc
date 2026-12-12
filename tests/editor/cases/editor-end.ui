@@ -1,0 +1,19 @@
+project Forever.vbp
+# End stops a program that does not end by itself; Run works again after it.
+wait 200
+ui frmEditor.barTools button run
+waitfor frmEditor caption Forever - WFC Editor [run]
+wait 1500
+ui frmEditor.barTools button end
+waitfor frmEditor caption Forever - WFC Editor
+get frmEditor caption
+get frmEditor.mnuRun enabled
+click frmEditor.mnuRun
+waitfor frmEditor caption Forever - WFC Editor [run]
+wait 1500
+click frmEditor.mnuEnd
+waitfor frmEditor caption Forever - WFC Editor
+get frmEditor.mnuEnd enabled
+get frmEditor.txtConsole text
+lines started.txt 2
+gone Forever

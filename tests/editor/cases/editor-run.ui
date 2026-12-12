@@ -1,0 +1,24 @@
+project Hello.vbp
+# Run starts the program in its window, the editor is in run mode until the
+# program ends, and Run, Build and Debug do nothing meanwhile.
+wait 200
+get frmEditor caption
+get frmEditor.mnuRun enabled
+get frmEditor.mnuEnd enabled
+ui frmEditor.barTools button run
+waitfor frmEditor caption Hello - WFC Editor [run]
+get frmEditor caption
+get frmEditor.mnuRun enabled
+get frmEditor.mnuBuild enabled
+get frmEditor.mnuDebug enabled
+get frmEditor.mnuEnd enabled
+ui frmEditor.barTools button run
+click frmEditor.mnuRun
+click frmEditor.mnuDebug
+waitfor frmEditor caption Hello - WFC Editor
+get frmEditor caption
+get frmEditor.mnuRun enabled
+get frmEditor.mnuEnd enabled
+get frmEditor.txtConsole text
+contains shown.txt visible True
+lines shown.txt 1

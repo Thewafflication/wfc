@@ -1,0 +1,6 @@
+frmEditor.txtConsole.text = WFC Editor
+Opened Broken.vbp
+Building Broken.vbp...
+wfc: warning: @WORK@\Broken.bas:4:9: expected an expression (not compiled; the program runs in the interpreter)
+Built @WORK@\Broken.exe with warnings: see above.
+

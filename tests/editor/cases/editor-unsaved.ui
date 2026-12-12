@@ -1,0 +1,14 @@
+project Fails.vbp
+# Run uses the source as edited: the unsaved change is saved first, so the
+# run-time error is gone.
+wait 200
+select frmEditor.lstFiles 1
+get frmEditor.lblDocument caption
+set frmEditor.txtSource Sub Main(): Debug.Print "fixed": End Sub
+waitfor frmEditor.lblDocument caption Fails.bas *
+click frmEditor.mnuRun
+waitfor frmEditor.mnuRun enabled False
+waitfor frmEditor.mnuRun enabled True
+get frmEditor.lblDocument caption
+get frmEditor.txtConsole text
+contains Fails.bas Debug.Print "fixed"

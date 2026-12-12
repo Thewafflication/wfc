@@ -1,0 +1,56 @@
+project Steps.vbp
+# Debug stops at a breakpoint set with Toggle Breakpoint; Continue, Step
+# Over, Step Into and Step Out move through the program, the command line
+# reaches the debugger, and Step Out of Sub Main runs it to its end.
+wait 200
+get frmEditor.mnuStepInto enabled
+select frmEditor.lstFiles 1
+get frmEditor.lblDocument caption
+let frmEditor.txtSource selstart 101
+click frmEditor.mnuBreakpoint
+ui frmEditor.barTools button debug
+waitfor frmEditor caption Steps - WFC Editor [break]
+get frmEditor caption
+get frmEditor.mnuRun enabled
+get frmEditor.mnuBuild enabled
+get frmEditor.mnuDebug caption
+get frmEditor.mnuStepInto enabled
+get frmEditor.mnuEnd enabled
+get frmEditor.txtSource seltext
+ui frmEditor.barTools button debug
+wait 1500
+waitfor frmEditor caption Steps - WFC Editor [break]
+focus frmEditor.txtCommand
+set frmEditor.txtCommand print total
+press Enter
+wait 500
+click frmEditor.mnuBreakpoint
+click frmEditor.mnuStepOver
+waitfor frmEditor caption Steps - WFC Editor [break]
+waitfor frmEditor.txtSource selstart 128
+get frmEditor.txtSource seltext
+click frmEditor.mnuStepOver
+waitfor frmEditor caption Steps - WFC Editor [break]
+waitfor frmEditor.txtSource selstart 101
+get frmEditor.txtSource seltext
+click frmEditor.mnuStepOver
+waitfor frmEditor caption Steps - WFC Editor [break]
+waitfor frmEditor.txtSource selstart 128
+get frmEditor.txtSource seltext
+click frmEditor.mnuStepOver
+waitfor frmEditor caption Steps - WFC Editor [break]
+waitfor frmEditor.txtSource selstart 140
+get frmEditor.txtSource seltext
+click frmEditor.mnuStepInto
+waitfor frmEditor caption Steps - WFC Editor [break]
+waitfor frmEditor.txtSource selstart 231
+get frmEditor.txtSource seltext
+click frmEditor.mnuStepOut
+waitfor frmEditor caption Steps - WFC Editor [break]
+waitfor frmEditor.txtSource selstart 157
+get frmEditor.txtSource seltext
+click frmEditor.mnuStepOut
+waitfor frmEditor caption Steps - WFC Editor
+get frmEditor.mnuStepInto enabled
+get frmEditor.mnuRun enabled
+get frmEditor.txtConsole text

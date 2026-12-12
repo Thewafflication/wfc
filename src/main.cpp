@@ -269,6 +269,8 @@ struct PreparedNative final {
     std::optional<wfc::compiler::Architecture> target;
     // `--native-code`: the DLL that holds the image's code (ADR-0013).
     std::string code_dll;
+    // With quiet_compile: "file:line:column: message" of the compile error.
+    std::string compile_error;
 };
 
 // Loads the project and makes everything a native run needs: the compiled
@@ -497,6 +499,26 @@ int prepare_native(const int argument_count, const char* const arguments[],
     const auto compiled =
         wfc::compiler::compile_project(source, classes, architecture, info);
     if (!compiled.error.empty() && prepared.quiet_compile) {
+        // The caller may still say why the program is not compiled.
+        std::string message = compiled.error;
+        std::string module;
+        if (message.rfind("class ", 0) == 0) {
+            const auto name_end = message.find(": ");
+            if (name_end != std::string::npos) {
+                module = message.substr(6, name_end - 6);
+                message.erase(0, name_end + 2);
+            }
+        }
+        prepared.compile_error = message;
+        if (compiled.error_at.line != 0) {
+            const auto where = place_of(project, false)(
+                module, static_cast<std::uint32_t>(compiled.error_at.line));
+            if (!where.file.empty()) {
+                prepared.compile_error =
+                    where.file + ":" + std::to_string(where.line) + ":" +
+                    std::to_string(compiled.error_at.column) + ": " + message;
+            }
+        }
         return 3;
     }
     if (!compiled.error.empty()) {
@@ -842,6 +864,14 @@ int build_package(const int argument_count, const char* const arguments[]) {
             return failure;
         }
         native = failure == 0;
+        if (!native && !prepared->compile_error.empty()) {
+            // The program is built for the interpreter: say why, with the
+            // place, so an error in the program is not missed (WFC Editor
+            // shows it after Build).
+            std::cerr << "wfc: warning: " << prepared->compile_error
+                      << " (not compiled; the program runs in the "
+                         "interpreter)\n";
+        }
         if (native) {
             extra.emplace_back("__wfc_native.bin",
                                wfc::compiler::serialize_image(prepared->image));

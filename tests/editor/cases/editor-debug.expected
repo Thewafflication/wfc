@@ -1,0 +1,55 @@
+frmEditor.mnuStepInto.enabled = False
+frmEditor.lblDocument.caption = Steps.bas
+frmEditor.caption = Steps - WFC Editor [break]
+frmEditor.mnuRun.enabled = False
+frmEditor.mnuBuild.enabled = False
+frmEditor.mnuDebug.caption = &Continue	F5
+frmEditor.mnuStepInto.enabled = True
+frmEditor.mnuEnd.enabled = True
+frmEditor.txtSource.seltext = total = total + i
+frmEditor.txtSource.seltext = Next i
+frmEditor.txtSource.seltext = total = total + i
+frmEditor.txtSource.seltext = Next i
+frmEditor.txtSource.seltext = Twice total
+frmEditor.txtSource.seltext = Debug.Print "twice"; n * 2
+frmEditor.txtSource.seltext = Debug.Print "total"; total
+frmEditor.mnuStepInto.enabled = False
+frmEditor.mnuRun.enabled = True
+frmEditor.txtConsole.text = WFC Editor
+Opened Steps.vbp
+Opened Steps.bas
+Breakpoint set at Steps.bas:5.
+Debugging Steps.vbp...
+Breakpoint 1 at Steps.bas:5
+
+Breakpoint 1, Steps.Main () at Steps.bas:5
+5	        total = total + i
+Paused at Steps.bas:5.
+
+Breakpoint 1, Steps.Main () at Steps.bas:5
+5	        total = total + i
+Paused at Steps.bas:5.
+> print total
+$1 = 1
+Breakpoint cleared at Steps.bas:5.
+6	    Next i
+Paused at Steps.bas:6.
+5	        total = total + i
+Paused at Steps.bas:5.
+6	    Next i
+Paused at Steps.bas:6.
+7	    Twice total
+Paused at Steps.bas:7.
+Steps.Twice () at Steps.bas:12
+12	    Debug.Print "twice"; n * 2
+Paused at Steps.bas:12.
+Run till exit from #0  Steps.Twice () at Steps.bas:12
+twice 12 
+Steps.Main () at Steps.bas:8
+8	    Debug.Print "total"; total
+Paused at Steps.bas:8.
+"finish" not meaningful in the outermost frame.
+total 6 
+[Program exited normally]
+Steps.vbp ended.
+

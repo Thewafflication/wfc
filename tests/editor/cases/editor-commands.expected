@@ -1,0 +1,9 @@
+frmEditor.caption = WFC Editor
+frmEditor.mnuRun.enabled = False
+frmEditor.mnuBuild.enabled = False
+frmEditor.mnuDebug.enabled = False
+frmEditor.mnuEnd.enabled = False
+frmEditor.mnuStepInto.enabled = False
+frmEditor.caption = WFC Editor
+frmEditor.txtConsole.text = WFC Editor
+

@@ -7914,6 +7914,30 @@ struct FormSupport {
             in.output_line_open_ = false;
             return true;
         }
+        if (command == "let") {
+            // let <control> <property> <value>: sets the property as the
+            // program's code would (a number when the value reads as one),
+            // so a script can put the caret of a text box somewhere.
+            std::istringstream parts(rest);
+            std::string property;
+            parts >> property;
+            std::string text;
+            std::getline(parts, text);
+            if (!text.empty() && text.front() == ' ') {
+                text.erase(0, 1);
+            }
+            Value value{text};
+            char* end = nullptr;
+            const double number = std::strtod(text.c_str(), &end);
+            if (!text.empty() && end == text.c_str() + text.size()) {
+                value = Value{number};
+            }
+            std::vector<CallArgument> none;
+            NativeFailure problem;
+            static_cast<void>(
+                object->put(in, lower_text(property), none, value, problem));
+            return true;
+        }
         if (command == "click") {
             state.host->post_event(ui::UiEvent{object->window, "Click", {}});
         } else if (command == "dblclick") {

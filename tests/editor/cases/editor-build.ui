@@ -1,0 +1,12 @@
+project Hello.vbp
+# Build makes the program where the project's ExeName32 says, without asking,
+# in a folder that also holds folders named build and debug.
+wait 200
+ui frmEditor.barTools button build
+get frmEditor.mnuBuild enabled
+get frmEditor.mnuRun enabled
+get frmEditor.mnuDebug enabled
+waitfor frmEditor.mnuBuild enabled True
+get frmEditor caption
+get frmEditor.txtConsole text
+exists Hello Built.exe

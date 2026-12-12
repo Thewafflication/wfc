@@ -1,0 +1,7 @@
+frmEditor.caption = Fails - WFC Editor
+frmEditor.txtConsole.text = WFC Editor
+Opened Fails.vbp
+Running Fails.vbp...
+Run-time error '11': Division by zero
+Fails.vbp ended with exit code 1.
+

@@ -55,7 +55,23 @@ right-clicking the menu bar. The console records editor activity and
 streams standard output and errors from builds. See the
 [WFC UI source library](wfc-ui/README.md) for reuse.
 
-**Run**, **Build…**, and **Debug** use the installed `wfc.exe` or the
-executable selected next to **WFC exe**. Debug opens WFC's debugger console, where
-commands such as `break Module1.bas:12`, `run`, `next`, `step`,
-`backtrace`, and `info locals` work as usual.
+**Run**, **Build…**, **Debug**, and **End** use the installed `wfc.exe` or the
+executable selected next to **WFC exe**, as the VB6 IDE's Start, Make, and
+End do. Each saves the open file first. While a program runs, the title shows
+`[run]`, Run, Build, and Debug are unavailable, and its output and run-time
+errors appear in the console. **End** stops it. When it ends, the title shows
+the project again and the console reports the exit code.
+
+**Build…** writes the program beside the project, named by the project's
+`ExeName32`, or after the project when there is none. The console shows the
+compiler's output. When WFC cannot compile the project to machine code, the
+program it builds runs in the interpreter. The warning names the file and
+line that stopped the compiler.
+
+**Debug** (F5) runs the project under WFC's debugger inside the editor. Put
+the caret on a line and choose **Toggle Breakpoint** (F9) to stop there. At a
+breakpoint or a run-time error, the title shows `[break]` and the source
+selects the line. **Continue** (F5), **Step Into** (F8), **Step Over**
+(Shift+F8), and **Step Out** (Ctrl+Shift+F8) move on, and **End** stops the
+program. Type debugger commands such as `print total`, `info locals`, or
+`backtrace` in the line below the console and press Enter.

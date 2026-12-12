@@ -1,0 +1,147 @@
+# Drives WFC Editor (tools/vb6proj/wfceditor.vbp) with a UI script that
+# presses its Run, Build, Debug and End commands, as a user would, on a fresh
+# copy of the fixtures in a folder whose path has spaces, and compares what
+# the script reads back with the expected text.
+# Usage: cmake -DWFC=<wfc> -DEDITOR=<wfceditor.vbp> -DCASE=<name.ui>
+#   -DEXPECTED=<file> -DFIXTURES=<dir> -DSCRATCH=<dir> [-DACTUAL=<file>]
+#   -P run_editor_case.cmake
+# The case's first line, `project <file>`, names the file the editor opens.
+# @WORK@ stands for the copy of the fixtures; it also replaces that folder in
+# what the editor prints. Lines checked after the run:
+#   exists <file>             the file was made
+#   missing <file>            the file was not made
+#   contains <file> <text>    the file holds the text
+#   lines <file> <n>          the file has n lines
+#   gone <window title>       no window of that title is left (an ended
+#                             program does not keep running)
+# The editor runs the wfc beside it (WFC), so the commands use this build.
+set(work "${SCRATCH}/My Apps")
+file(REMOVE_RECURSE "${SCRATCH}")
+file(MAKE_DIRECTORY "${work}")
+file(COPY "${FIXTURES}/" DESTINATION "${work}")
+file(TO_NATIVE_PATH "${work}" native_work)
+
+file(STRINGS "${CASE}" lines)
+set(script "")
+set(checks "")
+set(project "")
+foreach(line IN LISTS lines)
+  if(line MATCHES "^project (.+)$")
+    set(project "${native_work}\\${CMAKE_MATCH_1}")
+  elseif(line MATCHES "^(exists|missing|contains|lines|gone) ")
+    list(APPEND checks "${line}")
+  else()
+    string(REPLACE [[@WORK@]] "${native_work}" line "${line}")
+    string(APPEND script "${line}\n")
+  endif()
+endforeach()
+file(WRITE "${SCRATCH}/case.ui" "${script}")
+
+set(
+  command
+  "${WFC}"
+  "${EDITOR}"
+  --gui
+  --ui-script
+  "${SCRATCH}/case.ui"
+)
+if(NOT project STREQUAL "")
+  list(APPEND command -- "${project}")
+endif()
+execute_process(
+  COMMAND ${command}
+  TIMEOUT 240
+  OUTPUT_VARIABLE printed
+  ERROR_VARIABLE errors
+  RESULT_VARIABLE result
+)
+if(NOT result STREQUAL "0")
+  message(FATAL_ERROR "the editor exited with ${result}: ${printed}${errors}")
+endif()
+
+# What the script read, with the work folder as @WORK@ and without the pane
+# names the dock panes print while they lay themselves out.
+string(REPLACE "\r\n" "\n" printed "${printed}")
+string(REPLACE "${native_work}" "@WORK@" printed "${printed}")
+string(REPLACE "${work}" "@WORK@" printed "${printed}")
+string(
+  REGEX REPLACE "(^|\n)  (Tools|Project files|Properties|Console)(\n|$)"
+  "\\1"
+  printed
+  "${printed}"
+)
+string(
+  REGEX REPLACE "(^|\n)  (Tools|Project files|Properties|Console)(\n|$)"
+  "\\1"
+  printed
+  "${printed}"
+)
+set(actual "${printed}")
+
+foreach(check IN LISTS checks)
+  if(check MATCHES "^exists (.+)$")
+    if(EXISTS "${work}/${CMAKE_MATCH_1}")
+      string(APPEND actual "\nexists ${CMAKE_MATCH_1}")
+    else()
+      string(APPEND actual "\nnot made: ${CMAKE_MATCH_1}")
+    endif()
+  elseif(check MATCHES "^missing (.+)$")
+    if(EXISTS "${work}/${CMAKE_MATCH_1}")
+      string(APPEND actual "\nmade: ${CMAKE_MATCH_1}")
+    else()
+      string(APPEND actual "\nmissing ${CMAKE_MATCH_1}")
+    endif()
+  elseif(check MATCHES "^contains ([^ ]+) (.+)$")
+    set(name "${CMAKE_MATCH_1}")
+    set(wanted "${CMAKE_MATCH_2}")
+    set(text "")
+    if(EXISTS "${work}/${name}")
+      file(READ "${work}/${name}" text)
+    endif()
+    string(FIND "${text}" "${wanted}" at)
+    if(at LESS 0)
+      string(APPEND actual "\n${name} lacks: ${wanted}")
+    else()
+      string(APPEND actual "\n${check}")
+    endif()
+  elseif(check MATCHES "^lines ([^ ]+) ([0-9]+)$")
+    set(name "${CMAKE_MATCH_1}")
+    set(count 0)
+    if(EXISTS "${work}/${name}")
+      file(STRINGS "${work}/${name}" held)
+      list(LENGTH held count)
+    endif()
+    string(APPEND actual "\nlines ${name} ${count}")
+  elseif(check MATCHES "^gone (.+)$")
+    set(title "${CMAKE_MATCH_1}")
+    execute_process(
+      COMMAND tasklist /FI "WINDOWTITLE eq ${title}"
+      OUTPUT_VARIABLE tasks
+      ERROR_VARIABLE tasks
+    )
+    if(tasks MATCHES "\\.exe")
+      string(APPEND actual "\nstill running: ${title}")
+      execute_process(
+        COMMAND taskkill /F /FI "WINDOWTITLE eq ${title}"
+        OUTPUT_QUIET
+        ERROR_QUIET
+      )
+    else()
+      string(APPEND actual "\ngone ${title}")
+    endif()
+  endif()
+endforeach()
+
+if(DEFINED ACTUAL)
+  file(WRITE "${ACTUAL}" "${actual}")
+endif()
+file(READ "${EXPECTED}" expected)
+string(REPLACE "\r\n" "\n" expected "${expected}")
+string(STRIP "${actual}" actual)
+string(STRIP "${expected}" expected)
+if(NOT actual STREQUAL expected)
+  message(
+    FATAL_ERROR
+    "output mismatch\n--- expected ---\n${expected}\n--- actual ---\n${actual}"
+  )
+endif()

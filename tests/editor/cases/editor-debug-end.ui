@@ -1,0 +1,21 @@
+project Fails.vbp
+# Under Debug a run-time error is a break at its line; End stops the
+# program there, and a project in a folder with spaces debugs again.
+wait 200
+select frmEditor.lstFiles 1
+click frmEditor.mnuDebug
+waitfor frmEditor caption Fails - WFC Editor [break]
+get frmEditor caption
+get frmEditor.txtSource seltext
+ui frmEditor.barTools button end
+waitfor frmEditor caption Fails - WFC Editor
+get frmEditor caption
+get frmEditor.mnuEnd enabled
+let frmEditor.txtSource selstart 63
+click frmEditor.mnuBreakpoint
+click frmEditor.mnuDebug
+waitfor frmEditor caption Fails - WFC Editor [break]
+get frmEditor.txtSource seltext
+click frmEditor.mnuEnd
+waitfor frmEditor caption Fails - WFC Editor
+get frmEditor.txtConsole text

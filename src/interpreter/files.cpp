@@ -6,10 +6,20 @@
 #include "pds_screen.hpp"
 #include "vb_local_date.hpp"
 
+#ifdef _WIN32
+#include <share.h>
+#endif
+
 namespace wfc::detail {
 
 std::FILE* Interpreter::open_file(const std::string& path, const char* mode) {
 #ifdef _WIN32
+    // A file opened only to read shares writing, as VB6's Open does: a
+    // program reads a log that another one is still writing (fopen_s opens
+    // without sharing writes).
+    if (std::string_view(mode) == "rb") {
+        return _fsopen(path.c_str(), mode, _SH_DENYNO);
+    }
     std::FILE* handle = nullptr;
     return fopen_s(&handle, path.c_str(), mode) == 0 ? handle : nullptr;
 #else

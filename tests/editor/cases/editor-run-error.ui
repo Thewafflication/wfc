@@ -1,0 +1,9 @@
+project Fails.vbp
+# A run-time error ends the run: the console shows the error and the exit
+# code, and the editor is back in design mode.
+wait 200
+click frmEditor.mnuRun
+waitfor frmEditor.mnuRun enabled False
+waitfor frmEditor.mnuRun enabled True
+get frmEditor caption
+get frmEditor.txtConsole text

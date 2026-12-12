@@ -44,11 +44,18 @@ Private Declare Function OpenProcess Lib "kernel32" ( _
 Private Declare Function GetExitCodeProcess Lib "kernel32" ( _
     ByVal process As Long, state As Long) As Long
 Private Declare Function CloseHandle Lib "kernel32" (ByVal handle As Long) As Long
+Private Declare Function CreateNamedPipe Lib "kernel32" Alias "CreateNamedPipeA" ( _
+    ByVal name As String, ByVal openMode As Long, ByVal pipeMode As Long, _
+    ByVal instances As Long, ByVal outSize As Long, ByVal inSize As Long, _
+    ByVal timeout As Long, ByVal security As Long) As Long
+Private Declare Function ConnectNamedPipe Lib "kernel32" ( _
+    ByVal pipe As Long, ByVal overlapped As Long) As Long
+Private Declare Function WriteFile Lib "kernel32" ( _
+    ByVal file As Long, ByVal buffer As String, ByVal length As Long, _
+    written As Long, ByVal overlapped As Long) As Long
 Private Declare Function ShellExecute Lib "shell32" Alias "ShellExecuteA" ( _
     ByVal owner As Long, ByVal operation As String, ByVal file As String, _
     ByVal arguments As String, ByVal folder As String, ByVal show As Long) As Long
-
-Private Const Base64Alphabet As String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 Public Sub EditorClient(ByVal window As Long, width As Long, height As Long)
     Dim area As WinRect
@@ -134,80 +141,89 @@ Public Function PaneContextMenu(ByVal window As Long, ByVal tools As Boolean, _
     Call DestroyMenu(menu)
 End Function
 
-Private Function PsLiteral(ByVal value As String) As String
-    PsLiteral = "'" & Replace(value, "'", "''") & "'"
+Private Function Quoted(ByVal value As String) As String
+    Quoted = """" & value & """"
 End Function
 
-Private Sub EncodeByte(ByVal value As Long, ByRef bits As Long, _
-                       ByRef width As Long, ByRef encoded As String)
-    Dim unit As Long
-    bits = bits * 256 + value
-    width = width + 8
-    Do While width >= 6
-        width = width - 6
-        unit = 2 ^ width
-        encoded = encoded & Mid$(Base64Alphabet, (bits \ unit) + 1, 1)
-        bits = bits Mod unit
-    Loop
-End Sub
-
-Private Function EncodePowerShell(ByVal script As String) As String
-    Dim i As Long, value As Long, bits As Long, width As Long, encoded As String
-    For i = 1 To Len(script)
-        value = AscW(Mid$(script, i, 1)) And &HFFFF&
-        EncodeByte value And 255, bits, width, encoded
-        EncodeByte value \ 256, bits, width, encoded
-    Next i
-    If width > 0 Then
-        encoded = encoded & Mid$(Base64Alphabet, bits * (2 ^ (6 - width)) + 1, 1)
-    End If
-    Do While Len(encoded) Mod 4 <> 0
-        encoded = encoded & "="
-    Loop
-    EncodePowerShell = encoded
-End Function
-
-Public Function LaunchEditorBuild(ByVal compiler As String, ByVal inputPath As String, _
-    ByVal outputPath As String, ByRef logPath As String, ByRef donePath As String, _
-    ByRef process As Long) As Boolean
-    Dim prefix As String, script As String, ps As String, task As Double
+' Starts `compiler arguments` hidden, in `folder`, through cmd.exe: standard
+' input comes from `inputPath` (NUL, or the editor's pipe to the debugger) and
+' standard output and errors go to a new log file in the temp folder, which
+' the editor reads while the tool runs. `process` is a handle to wait on and
+' `processId` the id of cmd.exe, whose tree StopEditorTool ends.
+Public Function LaunchEditorTool(ByVal compiler As String, ByVal arguments As String, _
+    ByVal folder As String, ByVal inputPath As String, ByRef logPath As String, _
+    ByRef process As Long, ByRef processId As Long) As Boolean
+    Dim shellPath As String, command As String, task As Double, f As Integer
+    Dim previous As String
     On Error GoTo Failed
-    prefix = Environ$("TEMP") & "\wfc-editor-build-" & Hex$(GetCurrentProcessId()) & _
-             "-" & Hex$(CLng(Timer * 1000))
-    logPath = prefix & ".log"
-    donePath = prefix & ".done"
-    If FileExists(logPath) Or FileExists(donePath) Then Exit Function
-    ps = Environ$("SystemRoot") & "\System32\WindowsPowerShell\v1.0\powershell.exe"
-    If Not FileExists(ps) Then Exit Function
-    script = "$code=1;try{Set-Location -ErrorAction Stop -LiteralPath " & _
-        PsLiteral(FolderOf(inputPath)) & "; & " & PsLiteral(compiler) & _
-        " build " & PsLiteral(inputPath) & " -o " & PsLiteral(outputPath) & _
-        " 2>&1 | ForEach-Object{Add-Content -LiteralPath " & PsLiteral(logPath) & _
-        " -Value ([string]$_) -Encoding Default};$code=$LASTEXITCODE}" & _
-        "catch{Add-Content -LiteralPath " & PsLiteral(logPath) & _
-        " -Value ([string]$_) -Encoding Default}" & _
-        "finally{[IO.File]::WriteAllText(" & PsLiteral(donePath & ".tmp") & _
-        ",[string]$code);[IO.File]::Move(" & PsLiteral(donePath & ".tmp") & _
-        "," & PsLiteral(donePath) & ")}"
-    task = Shell("""" & ps & """ -NoProfile -NonInteractive -EncodedCommand " & _
-                 EncodePowerShell(script), vbHide)
-    If task > 0 Then process = OpenProcess(&H1000, 0, CLng(task))
-    LaunchEditorBuild = task > 0
+    logPath = EditorTempName(".log")
+    f = FreeFile
+    Open logPath For Output As #f
+    Close #f
+    shellPath = Environ$("ComSpec")
+    If Len(shellPath) = 0 Then shellPath = Environ$("SystemRoot") & "\System32\cmd.exe"
+    If Not FileExists(shellPath) Then Exit Function
+    previous = CurDir$
+    command = Quoted(shellPath) & " /d /s /c """ & Quoted(compiler) & " " & arguments & _
+        " <" & Quoted(inputPath) & " >" & Quoted(logPath) & " 2>&1"""
+    If Len(folder) > 0 Then ChDir folder
+    task = Shell(command, vbHide)
+    If Len(folder) > 0 Then ChDir previous
+    If task <= 0 Then Exit Function
+    processId = CLng(task)
+    process = OpenProcess(&H101000, 0, processId)
+    LaunchEditorTool = process <> 0
     Exit Function
 Failed:
-    LaunchEditorBuild = False
+    LaunchEditorTool = False
 End Function
 
-Public Function BuildProcessFinished(ByVal process As Long, ByRef state As Long) As Boolean
-    If process = 0 Then Exit Function
-    If GetExitCodeProcess(process, state) <> 0 Then BuildProcessFinished = state <> 259
+' A file name in the temp folder that no other editor uses.
+Public Function EditorTempName(ByVal suffix As String) As String
+    Static serial As Long
+    serial = serial + 1
+    EditorTempName = Environ$("TEMP") & "\wfc-editor-" & Hex$(GetCurrentProcessId()) & _
+        "-" & Hex$(CLng(Timer * 1000)) & "-" & CStr(serial) & suffix
 End Function
 
-Public Sub CloseBuildProcess(ByVal process As Long)
-    If process <> 0 Then Call CloseHandle(process)
+' Ends a tool started by LaunchEditorTool and every process it started.
+Public Sub StopEditorTool(ByVal processId As Long)
+    If processId = 0 Then Exit Sub
+    On Error Resume Next
+    Call Shell(Quoted(Environ$("SystemRoot") & "\System32\taskkill.exe") & _
+        " /F /T /PID " & CStr(processId), vbHide)
 End Sub
 
-Public Function BuildLogChunk(ByVal path As String, ByRef offset As Long) As String
+' A pipe the editor writes debugger commands into; the debugger reads it as
+' its standard input (`name` is the path to give LaunchEditorTool).
+Public Function OpenEditorPipe(ByRef name As String) As Long
+    Dim handle As Long
+    name = "\\.\pipe\" & Mid$(EditorTempName(""), Len(Environ$("TEMP")) + 2)
+    handle = CreateNamedPipe(name, 2, 1, 1, 4096, 4096, 0, 0)
+    If handle = -1 Then handle = 0
+    OpenEditorPipe = handle
+End Function
+
+' Writes a line to the debugger; false while it has not opened the pipe yet.
+Public Function SendEditorPipe(ByVal handle As Long, ByVal text As String) As Boolean
+    Dim written As Long
+    If handle = 0 Then Exit Function
+    Call ConnectNamedPipe(handle, 0)
+    text = text & vbLf
+    If WriteFile(handle, text, Len(text), written, 0) = 0 Then Exit Function
+    SendEditorPipe = written = Len(text)
+End Function
+
+Public Sub CloseEditorHandle(ByVal handle As Long)
+    If handle <> 0 Then Call CloseHandle(handle)
+End Sub
+
+Public Function EditorToolFinished(ByVal process As Long, ByRef state As Long) As Boolean
+    If process = 0 Then Exit Function
+    If GetExitCodeProcess(process, state) <> 0 Then EditorToolFinished = state <> 259
+End Function
+
+Public Function EditorLogChunk(ByVal path As String, ByRef offset As Long) As String
     Dim f As Integer, n As Long, buffer As String
     On Error GoTo Failed
     If Not FileExists(path) Then Exit Function
@@ -217,7 +233,7 @@ Public Function BuildLogChunk(ByVal path As String, ByRef offset As Long) As Str
     If n > 0 Then
         buffer = Space$(n)
         Get #f, offset + 1, buffer
-        BuildLogChunk = buffer
+        EditorLogChunk = buffer
         offset = offset + Len(buffer)
     End If
     Close #f

@@ -1,0 +1,26 @@
+frmEditor.caption = Fails - WFC Editor [break]
+frmEditor.txtSource.seltext = a = 1 / 0
+frmEditor.caption = Fails - WFC Editor
+frmEditor.mnuEnd.enabled = False
+frmEditor.txtSource.seltext = a = 1 / 0
+frmEditor.txtConsole.text = WFC Editor
+Opened Fails.vbp
+Opened Fails.bas
+Debugging Fails.vbp...
+
+Run-time error '11': Division by zero
+Fails.Main () at Fails.bas:4
+4	    a = 1 / 0
+Paused at Fails.bas:4.
+Ending Fails.vbp...
+Ended Fails.vbp.
+Breakpoint set at Fails.bas:4.
+Debugging Fails.vbp...
+Breakpoint 1 at Fails.bas:4
+
+Breakpoint 1, Fails.Main () at Fails.bas:4
+4	    a = 1 / 0
+Paused at Fails.bas:4.
+Ending Fails.vbp...
+Ended Fails.vbp.
+

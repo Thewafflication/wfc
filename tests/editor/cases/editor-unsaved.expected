@@ -1,0 +1,11 @@
+frmEditor.lblDocument.caption = Fails.bas
+frmEditor.lblDocument.caption = Fails.bas
+frmEditor.txtConsole.text = WFC Editor
+Opened Fails.vbp
+Opened Fails.bas
+Saved Fails.bas
+Running Fails.vbp...
+Fails.vbp ended.
+
+
+contains Fails.bas Debug.Print "fixed"

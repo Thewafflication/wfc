@@ -1,0 +1,15 @@
+frmEditor.caption = Forever - WFC Editor
+frmEditor.mnuRun.enabled = True
+frmEditor.mnuEnd.enabled = False
+frmEditor.txtConsole.text = WFC Editor
+Opened Forever.vbp
+Running Forever.vbp...
+Ending Forever.vbp...
+Ended Forever.vbp.
+Running Forever.vbp...
+Ending Forever.vbp...
+Ended Forever.vbp.
+
+
+lines started.txt 2
+gone Forever

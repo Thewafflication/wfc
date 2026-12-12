@@ -1,0 +1,17 @@
+# With nothing open, Run, Build, Debug, End and the step commands are
+# unavailable, and pressing them does nothing.
+wait 200
+get frmEditor caption
+get frmEditor.mnuRun enabled
+get frmEditor.mnuBuild enabled
+get frmEditor.mnuDebug enabled
+get frmEditor.mnuEnd enabled
+get frmEditor.mnuStepInto enabled
+ui frmEditor.barTools button run
+ui frmEditor.barTools button build
+ui frmEditor.barTools button debug
+click frmEditor.mnuRun
+click frmEditor.mnuDebug
+wait 300
+get frmEditor caption
+get frmEditor.txtConsole text

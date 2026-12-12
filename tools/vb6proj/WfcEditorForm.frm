@@ -326,6 +326,18 @@ Begin VB.Form frmEditor
             Size            =   9
          EndProperty
       End
+      Begin VB.TextBox txtCommand
+         Left            =   0
+         Top             =   1140
+         Width           =   12930
+         Height          =   315
+         TabIndex        =   40
+         ToolTipText     =   "Debugger command (print, info locals, backtrace...)"
+         BeginProperty Font
+            Name            =   "Consolas"
+            Size            =   9
+         EndProperty
+      End
       Begin VB.CommandButton closeConsole
          Caption         =   "x"
          Left            =   12600
@@ -501,6 +513,28 @@ Begin VB.Form frmEditor
          Caption         =   "&Debug	F5"
          Shortcut        =   {F5}
       End
+      Begin VB.Menu mnuEnd
+         Caption         =   "&End"
+      End
+      Begin VB.Menu mnuRunSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuStepInto
+         Caption         =   "Step &Into	F8"
+         Shortcut        =   {F8}
+      End
+      Begin VB.Menu mnuStepOver
+         Caption         =   "Step &Over	Shift+F8"
+         Shortcut        =   +{F8}
+      End
+      Begin VB.Menu mnuStepOut
+         Caption         =   "Step Ou&t	Ctrl+Shift+F8"
+         Shortcut        =   ^+{F8}
+      End
+      Begin VB.Menu mnuBreakpoint
+         Caption         =   "Toggle &Breakpoint	F9"
+         Shortcut        =   {F9}
+      End
    End
    Begin VB.Menu mnuWindow
       Caption         =   "&Window"
@@ -552,10 +586,23 @@ Private inspectorDock As WfcDockPane
 Private consoleDock As WfcDockPane
 Private editorConsole As WfcConsole
 Private panesReady As Boolean
-Private buildLog As String
-Private buildDone As String
-Private buildOffset As Long
-Private buildProcess As Long
+Private baseCaption As String
+Private toolMode As String
+Private toolLog As String
+Private toolOffset As Long
+Private toolProcess As Long
+Private toolId As Long
+Private toolPipe As Long
+Private toolStopping As Boolean
+Private buildOutput As String
+Private buildWarned As Boolean
+Private debugPaused As Boolean
+Private debugTail As String
+Private debugQueue As String
+Private debugFile As String
+Private debugLine As Long
+Private breakList() As String
+Private breakCount As Long
 
 Private Sub Form_Load()
     Dim path As String
@@ -581,6 +628,7 @@ Private Sub Form_Load()
     barTools.Buttons.Add , "run", "Run", , "run"
     barTools.Buttons.Add , "build", "Build...", , "build"
     barTools.Buttons.Add , "debug", "Debug", , "debug"
+    barTools.Buttons.Add , "end", "End"
     panesReady = True
     SetEditorIcon Me.hwnd
     path = ResolveCompiler("")
@@ -711,18 +759,21 @@ Public Sub SizeDockContents()
     End If
     width = paneConsole.ScaleWidth
     room = paneConsole.ScaleHeight
-    If room > 400 And width > 90 Then
+    If room > 720 And width > 90 Then
         txtConsole.Width = width
-        txtConsole.Height = room - txtConsole.Top
+        txtConsole.Height = room - txtConsole.Top - txtCommand.Height - 30
+        txtCommand.Width = width
+        txtCommand.Top = room - txtCommand.Height
     End If
 End Sub
 
 Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
-    If Len(buildDone) > 0 Then
+    If toolMode = "build" Then
         EditorStatus "A build is running. Wait for it to finish before closing."
         Cancel = 1
         Exit Sub
     End If
+    If Len(toolMode) > 0 Then EndProgram
     If Not CanSwitch() Then
         Cancel = 1
         Exit Sub
@@ -867,13 +918,38 @@ Private Sub SyncCommands()
     mnuSource.Checked = Not designing And Len(activePath) > 0
     mnuAddFile.Enabled = cmdLink.Enabled
     mnuRemoveFile.Enabled = cmdUnlink.Enabled
-    mnuRun.Enabled = Len(runTarget) > 0
-    mnuBuild.Enabled = mnuRun.Enabled And Len(buildDone) = 0
-    mnuDebug.Enabled = mnuRun.Enabled
+    mnuRun.Enabled = Len(runTarget) > 0 And Len(toolMode) = 0
+    mnuBuild.Enabled = mnuRun.Enabled
+    mnuDebug.Enabled = mnuRun.Enabled Or debugPaused
+    If debugPaused Then
+        mnuDebug.Caption = "&Continue" & vbTab & "F5"
+    Else
+        mnuDebug.Caption = "&Debug" & vbTab & "F5"
+    End If
+    mnuStepInto.Enabled = debugPaused
+    mnuStepOver.Enabled = debugPaused
+    mnuStepOut.Enabled = debugPaused
+    mnuEnd.Enabled = toolMode = "run" Or toolMode = "debug"
+    mnuBreakpoint.Enabled = Len(activePath) > 0 And Not designing
     barTools.Buttons("save").Enabled = mnuSave.Enabled
     barTools.Buttons("run").Enabled = mnuRun.Enabled
     barTools.Buttons("build").Enabled = mnuBuild.Enabled
     barTools.Buttons("debug").Enabled = mnuDebug.Enabled
+    barTools.Buttons("end").Enabled = mnuEnd.Enabled
+    ShowModeCaption
+End Sub
+
+' The title says when the program runs or is in break mode, as in VB6.
+Private Sub ShowModeCaption()
+    Dim text As String
+    text = baseCaption
+    If Len(text) = 0 Then text = "WFC Editor"
+    If debugPaused Then
+        text = text & " [break]"
+    ElseIf toolMode = "run" Or toolMode = "debug" Then
+        text = text & " [run]"
+    End If
+    If Me.Caption <> text Then Me.Caption = text
 End Sub
 
 Private Sub mnuOpen_Click()
@@ -887,6 +963,7 @@ End Sub
 Private Sub mnuNewProject_Click()
     Dim path As String, formPath As String, name As String, startup As String
     Dim projectText As String, formText As String, disk As String
+    If Not ToolIdle() Then Exit Sub
     path = PickPath("Create a Visual Basic project", "Visual Basic projects|*.vbp", _
         FolderOf(workspacePath) & "Project1.vbp", True, "vbp")
     If Len(path) = 0 Then Exit Sub
@@ -987,6 +1064,7 @@ Private Sub barTools_ButtonClick(ByVal Button As MSComctlLib.Button)
     Case "run": RunProject
     Case "build": BuildProject
     Case "debug": DebugProject
+    Case "end": EndProgram
     End Select
 End Sub
 
@@ -1099,7 +1177,15 @@ Private Function IsSource(ByVal path As String) As Boolean
     End Select
 End Function
 
+' Opening another project while the program runs would leave it running
+' without an End: VB6 asks to end it first.
+Private Function ToolIdle() As Boolean
+    ToolIdle = Len(toolMode) = 0
+    If Not ToolIdle Then EditorStatus "End the program or wait for the build first."
+End Function
+
 Private Sub OpenWorkspace(ByVal path As String)
+    If Not ToolIdle() Then Exit Sub
     If Not IsSource(path) Or Not FileExists(path) Then
         EditorStatus "Choose a readable Visual Basic project or source file."
         Exit Sub
@@ -1153,8 +1239,9 @@ Private Sub LoadFileList()
             End If
         Next i
     End If
-    Me.Caption = "WFC Editor"
-    If Len(projectName) > 0 Then Me.Caption = projectName & " - " & Me.Caption
+    baseCaption = "WFC Editor"
+    If Len(projectName) > 0 Then baseCaption = projectName & " - " & baseCaption
+    ShowModeCaption
     settingLists = False
 End Sub
 
@@ -1253,9 +1340,9 @@ Private Function SaveDocument() As Boolean
             LoadFileList
             SelectFileInList
         End If
+        EditorStatus "Saved " & FileTitle(activePath)
     End If
     lblDocument.Caption = FileTitle(activePath)
-    EditorStatus "Saved " & FileTitle(activePath)
     SaveDocument = True
 End Function
 
@@ -1667,75 +1754,295 @@ Private Function ToolForTarget() As String
     End If
 End Function
 
-Private Sub StartWfc(ByVal arguments As String, ByVal done As String)
-    Dim tool As String, result As Long
+' Starts wfc with `arguments` in the project's folder; its output streams to
+' the console until it ends (tmrBuild). `mode` is run, build or debug.
+Private Function StartTool(ByVal mode As String, ByVal arguments As String) As Boolean
+    Dim tool As String, inputPath As String
+    If Len(toolMode) > 0 Then Exit Function
     tool = ToolForTarget()
-    If Len(tool) = 0 Then Exit Sub
-    result = LaunchEditorProgram(Me.hwnd, tool, arguments, FolderOf(runTarget))
-    If result > 32 Then
-        EditorStatus done
-    Else
-        EditorStatus "Could not start " & tool & " (Windows error " & CStr(result) & ")."
+    If Len(tool) = 0 Then Exit Function
+    inputPath = "NUL"
+    If mode = "debug" Then
+        toolPipe = OpenEditorPipe(inputPath)
+        If toolPipe = 0 Then
+            EditorStatus "Could not open a pipe to the WFC debugger."
+            Exit Function
+        End If
     End If
-End Sub
+    If Not LaunchEditorTool(tool, arguments, FolderOf(runTarget), inputPath, _
+                            toolLog, toolProcess, toolId) Then
+        CloseEditorHandle toolPipe
+        toolPipe = 0
+        EditorStatus "Could not start " & tool & "."
+        Exit Function
+    End If
+    toolMode = mode
+    toolOffset = 0
+    toolStopping = False
+    buildWarned = False
+    debugPaused = False
+    debugTail = ""
+    debugQueue = ""
+    consoleDock.SetOpen True
+    SyncCommands
+    tmrBuild.Enabled = True
+    StartTool = True
+End Function
 
 Private Sub RunProject()
-    StartWfc Arg(runTarget), "Started the project."
+    If Len(runTarget) = 0 Or Len(toolMode) > 0 Then Exit Sub
+    If StartTool("run", Arg(runTarget) & " --gui") Then
+        EditorStatus "Running " & FileTitle(runTarget) & "..."
+    End If
 End Sub
 
 Private Sub BuildProject()
-    Dim path As String, tool As String, log As String, done As String
-    If Len(runTarget) = 0 Or Len(buildDone) > 0 Then Exit Sub
-    path = Left$(runTarget, Len(runTarget) - 4) & ".exe"
-    path = PickPath("Build an executable", "Executables|*.exe", path, True)
-    If Len(path) = 0 Then Exit Sub
-    tool = ToolForTarget()
-    If Len(tool) = 0 Then Exit Sub
-    If Not LaunchEditorBuild(tool, runTarget, path, log, done, buildProcess) Then
-        EditorStatus "Could not start the build with " & tool & "."
+    Dim path As String
+    If Len(runTarget) = 0 Or Len(toolMode) > 0 Then Exit Sub
+    buildOutput = BuildTarget()
+    If StartTool("build", "--build " & Arg(runTarget) & " -o " & Arg(buildOutput)) Then
+        EditorStatus "Building " & FileTitle(runTarget) & "..."
+    End If
+End Sub
+
+' Build writes the program where VB6's Make puts it, without asking: the
+' project's ExeName32 (beside the project), or the project's own name.
+Private Function BuildTarget() As String
+    Dim entries() As KeyEntry, n As Long, i As Long, name As String
+    name = Left$(FileTitle(runTarget), Len(FileTitle(runTarget)) - 4) & ".exe"
+    If ExtensionOf(runTarget) = "vbp" Then
+        n = ReadKeyFile(runTarget, entries)
+        For i = 0 To n - 1
+            If LCase$(entries(i).Key) = "exename32" Then
+                If Len(Unquote(entries(i).Value)) > 0 Then name = Unquote(entries(i).Value)
+            End If
+        Next i
+    End If
+    BuildTarget = FullEditorPath(ResolvePath(FolderOf(runTarget), name))
+End Function
+
+' Debug (F5): starts the program under the WFC debugger with the
+' breakpoints set, or continues it from a break.
+Private Sub DebugProject()
+    Dim i As Long
+    If toolMode = "debug" Then
+        If debugPaused Then SendDebugger "continue"
         Exit Sub
     End If
-    buildLog = log
-    buildDone = done
-    buildOffset = 0
-    consoleDock.SetOpen True
-    EditorStatus "Building " & FileTitle(runTarget) & "..."
-    SyncCommands
-    tmrBuild.Enabled = True
+    If Len(runTarget) = 0 Or Len(toolMode) > 0 Then Exit Sub
+    If Not StartTool("debug", Arg(runTarget) & " --interpret --debug --gui") Then Exit Sub
+    EditorStatus "Debugging " & FileTitle(runTarget) & "..."
+    For i = 0 To breakCount - 1
+        SendDebugger "break " & breakList(i)
+    Next i
+    SendDebugger "run"
+End Sub
+
+' Sends a command to the debugger. Commands that resume the program leave
+' break mode; they wait in a queue until the debugger has opened its pipe.
+Private Sub SendDebugger(ByVal command As String)
+    If toolMode <> "debug" Then Exit Sub
+    Select Case LCase$(command)
+    Case "continue", "next", "step", "finish", "run"
+        debugPaused = False
+        SyncCommands
+    End Select
+    debugQueue = debugQueue & command & vbLf
+    FlushDebugger
+End Sub
+
+Private Sub FlushDebugger()
+    Dim lineEnd As Long
+    Do While Len(debugQueue) > 0
+        lineEnd = InStr(debugQueue, vbLf)
+        If Not SendEditorPipe(toolPipe, Left$(debugQueue, lineEnd - 1)) Then Exit Sub
+        debugQueue = Mid$(debugQueue, lineEnd + 1)
+    Loop
+End Sub
+
+' End: stops the running program, as VB6's End button does.
+Private Sub EndProgram()
+    If toolMode <> "run" And toolMode <> "debug" Then Exit Sub
+    If toolStopping Then Exit Sub
+    toolStopping = True
+    StopEditorTool toolId
+    EditorStatus "Ending " & FileTitle(runTarget) & "..."
+End Sub
+
+Private Sub mnuEnd_Click()
+    EndProgram
+End Sub
+
+Private Sub mnuStepInto_Click()
+    If debugPaused Then SendDebugger "step"
+End Sub
+
+Private Sub mnuStepOver_Click()
+    If debugPaused Then SendDebugger "next"
+End Sub
+
+Private Sub mnuStepOut_Click()
+    If debugPaused Then SendDebugger "finish"
+End Sub
+
+Private Sub mnuBreakpoint_Click()
+    ToggleBreakpoint
+End Sub
+
+' The line of the source caret, counted from 1.
+Private Function CaretLine() As Long
+    Dim before As String, at As Long
+    before = Left$(txtSource.Text, txtSource.SelStart)
+    CaretLine = 1
+    at = InStr(before, vbLf)
+    Do While at > 0
+        CaretLine = CaretLine + 1
+        at = InStr(at + 1, before, vbLf)
+    Loop
+End Function
+
+' Toggle Breakpoint (F9) on the line of the caret.
+Private Sub ToggleBreakpoint()
+    Dim where As String, i As Long, found As Long
+    If Len(activePath) = 0 Or designing Then
+        EditorStatus "Open a source file to set a breakpoint."
+        Exit Sub
+    End If
+    where = FileTitle(activePath) & ":" & CStr(CaretLine())
+    found = -1
+    For i = 0 To breakCount - 1
+        If LCase$(breakList(i)) = LCase$(where) Then found = i
+    Next i
+    If found < 0 Then
+        ReDim Preserve breakList(0 To breakCount)
+        breakList(breakCount) = where
+        breakCount = breakCount + 1
+        EditorStatus "Breakpoint set at " & where & "."
+        SendDebugger "break " & where
+    Else
+        For i = found To breakCount - 2
+            breakList(i) = breakList(i + 1)
+        Next i
+        breakCount = breakCount - 1
+        EditorStatus "Breakpoint cleared at " & where & "."
+        If toolMode = "debug" Then
+            SendDebugger "delete"
+            For i = 0 To breakCount - 1
+                SendDebugger "break " & breakList(i)
+            Next i
+        End If
+    End If
+End Sub
+
+' A command typed in the console's command line goes to the debugger.
+Private Sub txtCommand_KeyPress(KeyAscii As Integer)
+    Dim command As String
+    If KeyAscii <> 13 Then Exit Sub
+    KeyAscii = 0
+    command = Trim$(txtCommand.Text)
+    txtCommand.Text = ""
+    If Len(command) = 0 Then Exit Sub
+    If toolMode <> "debug" Then
+        EditorStatus "Start the program with Debug to use debugger commands."
+        Exit Sub
+    End If
+    editorConsole.WriteLine "> " & command
+    SendDebugger command
+End Sub
+
+' Reads the debugger's output a line at a time: a stop prints the line it
+' stopped at ("12<tab>source"), after a "Name () at File.bas:12" header when
+' the procedure changed, and then waits for a command.
+Private Sub WatchDebugger(ByVal output As String)
+    Dim lineEnd As Long, text As String, at As Long, number As String
+    If toolMode <> "debug" Then Exit Sub
+    debugTail = debugTail & Replace(output, vbCr, "")
+    lineEnd = InStr(debugTail, vbLf)
+    Do While lineEnd > 0
+        text = Left$(debugTail, lineEnd - 1)
+        debugTail = Mid$(debugTail, lineEnd + 1)
+        at = InStr(text, " () at ")
+        If at > 0 And Left$(text, 1) <> "#" Then
+            number = Mid$(text, at + 7)
+            at = InStrRev(number, ":")
+            If at > 0 Then debugFile = Left$(number, at - 1)
+        End If
+        If Left$(text, 8) = """finish""" Then
+            ' Step Out of the outermost procedure: VB6 runs on.
+            debugQueue = debugQueue & "continue" & vbLf
+        End If
+        at = InStr(text, vbTab)
+        If at > 1 Then
+            number = Left$(text, at - 1)
+            If IsNumeric(number) And InStr(number, " ") = 0 Then
+                debugLine = CLng(number)
+                debugPaused = True
+            End If
+        End If
+        lineEnd = InStr(debugTail, vbLf)
+    Loop
+End Sub
+
+' Break mode: the status bar names the line, and the source shows it
+' selected when that file is open.
+Private Sub ShowBreak()
+    Dim i As Long, start As Long
+    EditorStatus "Paused at " & debugFile & ":" & CStr(debugLine) & "."
+    If Len(activePath) = 0 Or designing Then Exit Sub
+    If LCase$(FileTitle(activePath)) <> LCase$(debugFile) Then Exit Sub
+    start = 1
+    For i = 2 To debugLine
+        start = InStr(start, txtSource.Text, vbLf)
+        If start = 0 Then Exit Sub
+        start = start + 1
+    Next i
+    i = InStr(start, txtSource.Text, vbCr)
+    If i = 0 Then i = Len(txtSource.Text) + 1
+    txtSource.SelStart = start - 1
+    txtSource.SelLength = i - start
 End Sub
 
 Private Sub tmrBuild_Timer()
-    Dim output As String, result As String, log As String, done As String
-    Dim state As Long, reported As Boolean
-    output = BuildLogChunk(buildLog, buildOffset)
-    If Len(output) > 0 Then editorConsole.Append output
-    reported = ReadFileText(buildDone, result)
-    If Not reported Then
-        If Not BuildProcessFinished(buildProcess, state) Then Exit Sub
-        reported = ReadFileText(buildDone, result)
-        If Not reported Then result = CStr(state)
+    Dim output As String, state As Long, finished As Boolean, wasPaused As Boolean
+    Dim mode As String, log As String
+    If toolMode = "debug" Then FlushDebugger
+    finished = EditorToolFinished(toolProcess, state)
+    output = EditorLogChunk(toolLog, toolOffset)
+    If Len(output) > 0 Then
+        editorConsole.Append output
+        If InStr(output, "wfc: warning:") > 0 Then buildWarned = True
+        wasPaused = debugPaused
+        WatchDebugger output
+        If debugPaused And Not wasPaused And Not finished Then
+            SyncCommands
+            ShowBreak
+        End If
     End If
-    output = BuildLogChunk(buildLog, buildOffset)
-    If Len(output) > 0 Then editorConsole.Append output
-    log = buildLog: done = buildDone
-    buildLog = "": buildDone = ""
-    CloseBuildProcess buildProcess
-    buildProcess = 0
+    If Not finished Then Exit Sub
+    mode = toolMode: log = toolLog
+    CloseEditorHandle toolProcess
+    CloseEditorHandle toolPipe
+    toolProcess = 0: toolPipe = 0: toolId = 0
+    toolMode = "": toolLog = ""
+    debugPaused = False
     tmrBuild.Enabled = False
     SyncCommands
-    If Not reported Then
-        EditorStatus "Build process ended before reporting a result (exit " & result & ")."
-    ElseIf Trim$(result) = "0" Then
-        EditorStatus "Build succeeded."
+    If mode = "build" Then
+        If state = 0 And FileExists(buildOutput) And buildWarned Then
+            EditorStatus "Built " & buildOutput & " with warnings: see above."
+        ElseIf state = 0 And FileExists(buildOutput) Then
+            EditorStatus "Build succeeded: " & buildOutput
+        Else
+            EditorStatus "Build failed (exit " & CStr(state) & ")."
+        End If
+    ElseIf toolStopping Then
+        EditorStatus "Ended " & FileTitle(runTarget) & "."
+    ElseIf state = 0 Then
+        EditorStatus FileTitle(runTarget) & " ended."
     Else
-        EditorStatus "Build failed (exit " & Trim$(result) & ")."
+        EditorStatus FileTitle(runTarget) & " ended with exit code " & CStr(state) & "."
     End If
+    toolStopping = False
     On Error Resume Next
     If FileExists(log) Then Kill log
-    If FileExists(done) Then Kill done
-End Sub
-
-Private Sub DebugProject()
-    StartWfc "debug " & Arg(runTarget), _
-             "Started the WFC debugger. Use break, run, next, or step in its console."
 End Sub
