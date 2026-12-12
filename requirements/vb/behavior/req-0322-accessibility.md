@@ -58,11 +58,6 @@ named above, and names given through dynamic annotation.
 
 - An Image without a `ToolTipText`, a Shape and a Line have no name: they have
   no text a user could be told.
-- The tips of Toolbar buttons, tabs and panels, and the name of a Toolbar
-  button that has only a `ToolTipText`: the window host shows them and a
-  screen reader reads the button by its tip (`TC-MP0004-win32-host`), but
-  `wfc-mscomctl` does not pass the `ToolTipText` of its items to the host
-  yet (a prepared change, held for the owner).
 - UI Automation (not Active Accessibility) reports a DTPicker and a MonthView
   as a pane without a value.
 - The text-mode host has no such support; a Winelib build compiles it, but it
