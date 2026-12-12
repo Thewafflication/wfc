@@ -37,6 +37,7 @@
 #include "debugger/terminal.hpp"
 #include "interpreter/native_engine.hpp"
 #include "package.hpp"
+#include "pe_file.hpp"
 
 namespace {
 
@@ -289,6 +290,16 @@ int prepare_native(const int argument_count, const char* const arguments[],
             image_file = arguments[++i];
         } else if (argument == "--native-code" && i + 1 < argument_count) {
             prepared.code_dll = arguments[++i];
+        } else if (argument == "--target" && i + 1 < argument_count) {
+            // `wfc check --target arm64`: that architecture's back end
+            // (win2000 is x86 code; host is this wfc's).
+            const std::string value = arguments[++i];
+            wfc::compiler::Architecture architecture{};
+            if (value == "win2000") {
+                prepared.target = wfc::compiler::Architecture::x86;
+            } else if (wfc::compiler::parse_architecture(value, architecture)) {
+                prepared.target = architecture;
+            }
         } else if (argument == "--gui") {
             options.ui_mode = "win32";
         } else if (argument == "--text-ui") {
@@ -546,9 +557,22 @@ int run_native(const int argument_count, const char* const arguments[],
     return code;
 }
 
+std::string project_setting(const std::filesystem::path& project,
+                            std::string_view key);
+
 // `wfc check <project>`: compiles without running.
 int check_project(const int argument_count, const char* const arguments[]) {
     auto prepared = std::make_unique<PreparedNative>();
+    // The architecture the project's `WfcTarget=` names (--target wins).
+    for (int i = 2; i < argument_count; ++i) {
+        const std::filesystem::path file = arguments[i];
+        wfc::compiler::Architecture architecture{};
+        if (file.extension() == ".vbp" &&
+            wfc::compiler::parse_architecture(
+                project_setting(file, "WfcTarget"), architecture)) {
+            prepared->target = architecture;
+        }
+    }
     const int failure = prepare_native(argument_count, arguments, 2, *prepared);
     if (failure == 0) {
         std::cout << "ok\n";
@@ -560,6 +584,29 @@ int check_project(const int argument_count, const char* const arguments[]) {
 // wfc.exe, or in the bin folder of the installation. Empty when there is none.
 std::filesystem::path runtime_file(const char* const name) {
     return wfc::cli::find_runtime_file(name);
+}
+
+// The value of a line `key=value` of the project (`WfcTarget=x86`), empty
+// when it has none.
+std::string project_setting(const std::filesystem::path& project,
+                            const std::string_view key) {
+    std::ifstream stream(project);
+    std::string line;
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.size() > key.size() && line[key.size()] == '=' &&
+            line.rfind(key, 0) == 0) {
+            auto value = line.substr(key.size() + 1U);
+            if (value.size() >= 2U && value.front() == '"' &&
+                value.back() == '"') {
+                value = value.substr(1U, value.size() - 2U);
+            }
+            return value;
+        }
+    }
+    return {};
 }
 
 // Whether the project lists a form (a `Form=` line) that it shows in
@@ -596,9 +643,29 @@ int build_package(const int argument_count, const char* const arguments[]) {
     bool console_only = false;
     bool pdb = false;  // --pdb: a PDB beside the program (ADR-0013)
     // --target: win2000 (the small runtime, or an error), host (the runtime of
-    // this wfc), or by default the small runtime when it can be used.
+    // this wfc), x86, x64 or arm64 (the full runtime of that architecture:
+    // cross-compiling), or by default the small runtime when it can be used.
     enum class Target { automatic, win2000, host };
     Target target = Target::automatic;
+    std::optional<wfc::compiler::Architecture> architecture;
+    // --runtime: the folder of the target's wfc.exe, wfcl.exe and wfcrt.dll.
+    std::string runtime_folder;
+    // Takes a --target or WfcTarget= value; false when it is none.
+    const auto take_target = [&](const std::string_view value) {
+        wfc::compiler::Architecture named{};
+        if (value == "win2000") {
+            target = Target::win2000;
+        } else if (value == "host") {
+            target = Target::host;
+        } else if (wfc::compiler::parse_architecture(std::string(value),
+                                                     named)) {
+            target = Target::host;
+            architecture = named;
+        } else {
+            return false;
+        }
+        return true;
+    };
     for (int i = 2; i < argument_count; ++i) {
         const std::string_view argument = arguments[i];
         if (argument == "-o" && i + 1 < argument_count) {
@@ -624,16 +691,14 @@ int build_package(const int argument_count, const char* const arguments[]) {
             bundle = true;
         } else if (argument == "--target" && i + 1 < argument_count) {
             const std::string_view value = arguments[++i];
-            if (value == "win2000") {
-                target = Target::win2000;
-            } else if (value == "host") {
-                target = Target::host;
-            } else {
-                std::cerr << "wfc: error: --target takes 'win2000' or 'host', "
-                             "not '"
+            if (!take_target(value)) {
+                std::cerr << "wfc: error: --target takes 'x86', 'x64', "
+                             "'arm64', 'win2000' or 'host', not '"
                           << value << "'\n";
                 return 2;
             }
+        } else if (argument == "--runtime" && i + 1 < argument_count) {
+            runtime_folder = std::filesystem::absolute(arguments[++i]).string();
         } else if (project.empty() && argument.rfind("-", 0) != 0) {
             project = arguments[i];
         } else {
@@ -648,6 +713,26 @@ int build_package(const int argument_count, const char* const arguments[]) {
     // Compiling changes the directory to the project's: keep the paths valid.
     project = std::filesystem::absolute(project);
     output = std::filesystem::absolute(output);
+    // The project may name its architecture (`WfcTarget=x86`); --target wins.
+    if (target == Target::automatic) {
+        if (const auto value = project_setting(project, "WfcTarget");
+            !value.empty() && !take_target(value)) {
+            std::cerr << "wfc: error: WfcTarget=" << value
+                      << " in the project: it takes 'x86', 'x64', 'arm64', "
+                         "'win2000' or 'host'\n";
+            return 2;
+        }
+    }
+    // Another architecture than this wfc's: cross-compiling.
+    const auto host = wfc::compiler::host_architecture();
+    const bool cross = architecture.has_value() && *architecture != host;
+    const char* const architecture_text =
+        wfc::compiler::architecture_name(cross ? *architecture : host);
+    // A file of the runtime of the program's architecture.
+    const auto target_file = [&](const char* const name) {
+        return std::filesystem::path(wfc::cli::find_runtime_file(
+            name, architecture_text, runtime_folder));
+    };
     // A VB6 program is a Windows program, never a console one (measured: VB6
     // writes the Windows subsystem even for a project of one module), so a
     // project that has forms shows them in windows without being asked:
@@ -746,6 +831,9 @@ int build_package(const int argument_count, const char* const arguments[]) {
         const char* compile_arguments[] = {"wfc", project_text.c_str()};
         auto prepared = std::make_unique<PreparedNative>();
         prepared->quiet_compile = !native;
+        if (cross) {
+            prepared->target = architecture;
+        }
         std::error_code ignored;
         const auto directory = std::filesystem::current_path(ignored);
         const int failure = prepare_native(2, compile_arguments, 1, *prepared);
@@ -789,38 +877,96 @@ int build_package(const int argument_count, const char* const arguments[]) {
         }
     }
     // Static: the program is a copy of this wfc. Dynamic: a copy of the small
-    // launcher, which loads the runtime library when it starts.
+    // launcher, which loads the runtime library when it starts. For another
+    // architecture: a copy of that architecture's wfc or launcher.
     auto image = wfc::package::running_image();
     if (dynamic) {
-        image = runtime_file("wfcl.exe");
-        if (image.empty() || runtime_file("wfcrt.dll").empty()) {
-            std::cerr << "wfc: error: --link dynamic needs wfcl.exe and "
-                         "wfcrt.dll beside wfc.exe or in the bin folder of "
-                         "the installation\n";
+        image = target_file("wfcl.exe");
+        if (image.empty() || target_file("wfcrt.dll").empty()) {
+            if (cross) {
+                std::cerr << "wfc: error: --link dynamic needs the "
+                          << architecture_text
+                          << " wfcl.exe and wfcrt.dll in --runtime <dir>, "
+                             "in bin\\"
+                          << architecture_text
+                          << " or in lib\\wfcrt of the installation\n";
+            } else {
+                std::cerr << "wfc: error: --link dynamic needs wfcl.exe and "
+                             "wfcrt.dll beside wfc.exe or in the bin folder "
+                             "of the installation\n";
+            }
             return 1;
         }
+    } else if (cross) {
+        image = target_file("wfc.exe");
+        if (image.empty()) {
+            std::cerr << "wfc: error: a program for " << architecture_text
+                      << " is a copy of the " << architecture_text
+                      << " wfc.exe, which was not found: install WFC for "
+                      << architecture_text << " beside this one (bin\\"
+                      << architecture_text
+                      << " of the installation) or name the folder that "
+                         "holds it with --runtime <dir>\n";
+            return 1;
+        }
+    }
+    // A program of another architecture runs the image only when its runtime
+    // is that architecture's, of this version (the entry table and the image
+    // format belong to the version).
+    const auto check_runtime = [&](const std::filesystem::path& file) {
+        const auto info = wfc::pe::read(file);
+        const auto made_for = wfc::pe::machine_name(info.machine);
+        if (!info.ok || made_for != architecture_text) {
+            std::cerr << "wfc: error: " << file.string() << " is not an "
+                      << architecture_text << " program"
+                      << (made_for.empty() ? "" : " (it is " + made_for + ")")
+                      << '\n';
+            return false;
+        }
+        const auto version = wfc::cli::runtime_file_version(file.string());
+        if (version != wfc::version) {
+            std::cerr << "wfc: error: " << file.string() << " is WFC "
+                      << (version.empty() ? "of an unknown version" : version)
+                      << "; this wfc writes programs with the runtime of its "
+                         "own version, "
+                      << wfc::version << '\n';
+            return false;
+        }
+        return true;
+    };
+    if (cross && (!check_runtime(image) ||
+                  (dynamic && !check_runtime(target_file("wfcrt.dll"))))) {
+        return 1;
     }
     if (!wfc::package::build(image, project, output, options, problem, extra)) {
         std::cerr << problem << '\n';
         return 1;
     }
     // The libraries the program needs beside it: with --bundle the runtime of
-    // a dynamic program, and always the control libraries this wfc loads as
-    // DLLs (a static program is a copy of this wfc).
+    // a dynamic program, and always the control libraries its runtime loads
+    // as DLLs (a static program is a copy of this wfc, or for another
+    // architecture of that architecture's wfc, whose imports say).
+    std::vector<std::string> imported;
+    if (cross && !dynamic) {
+        imported = wfc::pe::read(image).imports;
+    }
     std::vector<const char*> bundled;
     if (dynamic && bundle) {
         bundled.push_back("wfcrt.dll");
     }
     for (const char* const dll :
          {"mscomctl.ocx", "mscomct2.ocx", "comdlg32.ocx", "mswinsck.ocx"}) {
-        if ((dynamic && bundle) || wfc::cli::library_is_loaded(dll)) {
+        const bool loaded = cross ? std::find(imported.begin(), imported.end(),
+                                              dll) != imported.end()
+                                  : wfc::cli::library_is_loaded(dll);
+        if ((dynamic && bundle) || loaded) {
             bundled.push_back(dll);
         }
     }
     if (!bundled.empty()) {
         std::error_code error;
         for (const char* name : bundled) {
-            const auto library = runtime_file(name);
+            const auto library = target_file(name);
             if (library.empty()) {
                 continue;
             }

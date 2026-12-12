@@ -114,6 +114,36 @@ struct BackEndResult final {
 #endif
 }
 
+// The name of an architecture as the command line, the `.vbp` and the
+// library folders (`lib\<name>\<version>\<arch>`) spell it.
+[[nodiscard]] constexpr const char* architecture_name(
+    const Architecture architecture) {
+    return architecture == Architecture::x86   ? "x86"
+           : architecture == Architecture::x64 ? "x64"
+                                               : "arm64";
+}
+
+// The architecture of a name (`x86`, `x64`, `arm64`; `amd64` and `i386`
+// too), or false when the name is none of them.
+[[nodiscard]] inline bool parse_architecture(std::string text,
+                                             Architecture& architecture) {
+    for (auto& c : text) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+    if (text == "x86" || text == "i386" || text == "win32") {
+        architecture = Architecture::x86;
+    } else if (text == "x64" || text == "amd64" || text == "x86_64") {
+        architecture = Architecture::x64;
+    } else if (text == "arm64" || text == "aarch64") {
+        architecture = Architecture::arm64;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 // Writes the image offset of each class's Terminate function into its record
 // (a literal of the image; `string_offsets` says where each literal lies).
 inline std::vector<ImageClass> patch_class_records(

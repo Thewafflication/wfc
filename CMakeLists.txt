@@ -50,6 +50,8 @@ target_sources(
   PRIVATE
     src/cli.cpp
     src/cli.hpp
+    src/pe_file.cpp
+    src/pe_file.hpp
     src/crash.cpp
     src/crash.hpp
     src/debugger/dap.cpp
@@ -3802,6 +3804,29 @@ Print v.x & q.x]=]
       TC-ADR0013-build-pdb
       PROPERTIES LABELS "integration;package;debugger"
     )
+
+    # `wfc build --target x86|x64|arm64` writes a program for another
+    # architecture: a copy of that architecture's runtime with its machine
+    # code (cross-compiling).
+    find_program(WFC_POWERSHELL powershell)
+    if(WFC_POWERSHELL)
+      add_test(
+        NAME TC-MP0010-cross-compile
+        COMMAND
+          "${WFC_POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -File
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/Test-CrossCompile.ps1" -Wfc
+          "$<TARGET_FILE:wfc>" -Project
+          "${cli_fixtures}/native-default/Native.vbp" -Work
+          "${CMAKE_CURRENT_BINARY_DIR}/cross-compile"
+      )
+      set_tests_properties(
+        TC-MP0010-cross-compile
+        PROPERTIES
+          LABELS "integration;package;cross-compile"
+          FAIL_REGULAR_EXPRESSION "FAIL:"
+          TIMEOUT 600
+      )
+    endif()
 
     # The install script lays out the files and versioned libraries, and a
     # dynamically linked program finds its runtime there.

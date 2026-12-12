@@ -236,6 +236,26 @@ libraries are linked statically unless CMake is configured with
 `msvbvm60.dll` and as the static library `wfcvbrun_static.lib`. The game
 packages carry every game both ways (`<game>-x64.exe`, `<game>-x64-dynamic.exe`).
 
+**Cross-compiling.** `wfc build <project.vbp> -o app.exe --target
+x86|x64|arm64` writes a program for that architecture, whichever one wfc runs
+on (an x64 wfc writes x86 and ARM64 programs; an x86 or ARM64 wfc writes x64
+ones). `WfcTarget=arm64` in the `.vbp` does the same without the option;
+`--target` wins, and `--target host` means the architecture of this wfc. The
+machine code comes from that architecture's back end, and the program is a
+copy of that architecture's `wfc.exe` (static) or `wfcl.exe` with its
+`wfcrt.dll` (dynamic; `--bundle` copies its `wfcrt.dll` and control libraries
+of that architecture beside it). wfc looks for them in `--runtime <dir>` (the
+folder itself or `<dir>\<arch>`, as a release package lays them out), in
+`<arch>` beside the running wfc, in `bin\<arch>` of the installation
+(`Install-Wfc.ps1` installs the other architectures of a package there) and in
+`lib\wfcrt\<version>\<arch>`. They must be of the target's machine and of
+this wfc's version (the image format and the runtime entry table belong to the
+version); wfc says which file is wrong otherwise. `wfc env` lists what it finds
+for each architecture, and `wfc check --target <arch>` compiles with that
+back end without building. `wfc run` compiles for this wfc only. Linux
+(Winelib) programs are not a cross target yet: they are built by the Winelib
+wfc itself.
+
 The libraries are submodules below `lib/`, each with its own sources,
 `VERSION` and version resource.
 

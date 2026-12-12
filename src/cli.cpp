@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <iostream>
 
+#include "compiler/native_image.hpp"
 #include "version_order.hpp"
 #include "wfc/version.hpp"
 
@@ -63,6 +64,7 @@ constexpr Option kOptions[] = {
     {"-o", 1},
     {"--link", 1},
     {"--target", 1},
+    {"--runtime", 1},
     {"--bundle", 0},
     {"--serve", 0},
     {"--server", 0},
@@ -97,7 +99,7 @@ void print_powershell_completion() {
     if ($wordToComplete -eq '' -and $previous -eq '--link') {
         $words = 'static', 'dynamic'
     } elseif ($wordToComplete -eq '' -and $previous -eq '--target') {
-        $words = 'win2000', 'host'
+        $words = 'x86', 'x64', 'arm64', 'win2000', 'host'
     } else {
         $words = @()ps";
     bool first = true;
@@ -258,7 +260,14 @@ void print_help() {
            "no forms); the\n"
            "                       default of an x86 wfc, which falls back "
            "to the full runtime\n"
-           "  --target host        always the runtime of this wfc\n\n"
+           "  --target host        always the runtime of this wfc\n"
+           "  --target x86|x64|arm64\n"
+           "                       a program for that architecture "
+           "(cross-compiling);\n"
+           "                       also WfcTarget= in the .vbp\n"
+           "  --runtime <dir>      where the target's wfc.exe, wfcl.exe "
+           "and wfcrt.dll lie\n"
+           "                       (the folder, or <dir>\\<arch>)\n\n"
            "environment:\n"
            "  WFC_TARGET           win2000: the default target of "
            "`build` on any wfc\n"
@@ -304,12 +313,21 @@ void print_command_help(const std::string& command) {
         std::cout << "wfc build <project.vbp> -o <app.exe> "
                      "[--gui|--fullscreen|--console] "
                      "[--native] [--link static|dynamic]\n          "
-                     "[--bundle] [--target win2000|host]\n\n"
+                     "[--bundle] [--target x86|x64|arm64|win2000|host]\n"
+                     "          [--runtime <dir>]\n\n"
                      "A project with forms shows them in windows (--gui: a "
                      "Windows program with no\nconsole, as VB6 makes them) "
                      "unless --console asks for the headless console\n"
                      "program.\n\n"
-                     "Writes a program of the architecture of this wfc. "
+                     "Writes a program of the architecture of this wfc, or "
+                     "of the one --target\nnames (x86, x64 or arm64; or "
+                     "WfcTarget=x86 in the .vbp). A program for\nanother "
+                     "architecture is a copy of that architecture's wfc.exe "
+                     "(static) or\nwfcl.exe (dynamic), of this wfc's "
+                     "version, taken from --runtime <dir> (or\n"
+                     "<dir>\\<arch>), from bin\\<arch> of the installation "
+                     "(Install-Wfc.ps1 installs\nthe other architectures "
+                     "there) or from lib\\wfcrt\\<version>\\<arch>.\n\n"
                      "Static (default) copies\nthe whole runtime into the "
                      "program; dynamic writes a small launcher that\nloads "
                      "wfcrt.dll from beside it or from the installation, and "
@@ -405,6 +423,19 @@ void print_environment() {
               << '\n'
               << "libraries\n";
     print_libraries(false);
+    // What `wfc build --target` finds for each architecture.
+    std::cout << "targets\n";
+    for (const char* const target : {"x86", "x64", "arm64"}) {
+        const std::string_view name = target;
+        const std::string padding(7U - name.size(), ' ');
+        if (name == kArchitecture) {
+            std::cout << "  " << target << padding << "(this wfc)\n";
+            continue;
+        }
+        const auto program = find_runtime_file("wfc.exe", name, {});
+        std::cout << "  " << target << padding
+                  << (program.empty() ? "not installed" : program) << '\n';
+    }
 }
 
 }  // namespace
@@ -485,6 +516,40 @@ bool library_is_loaded(const char* const file) {
 #endif
 }
 
+namespace {
+
+#ifdef _WIN32
+// `lib\<name>\<version>\<architecture>\<file>` of the installation:
+// `preferred` when it has the file, otherwise the highest version.
+fs::path library_file(const fs::path& root, const std::string_view file,
+                      const std::string_view architecture,
+                      const std::string_view preferred) {
+    std::error_code error;
+    const auto stem = fs::path(file).stem().string();
+    const auto library = root / "lib" / library_folder_name(stem);
+    if (!preferred.empty()) {
+        const auto candidate = library / preferred / architecture / file;
+        if (fs::exists(candidate, error)) {
+            return candidate;
+        }
+    }
+    std::string best_version;
+    fs::path best;
+    for (const auto& entry : fs::directory_iterator(library, error)) {
+        const auto candidate = entry.path() / architecture / file;
+        const auto folder = entry.path().filename().string();
+        if (fs::exists(candidate, error) &&
+            (best.empty() || wfc::version_less<char>(best_version, folder))) {
+            best_version = folder;
+            best = candidate;
+        }
+    }
+    return best;
+}
+#endif
+
+}  // namespace
+
 std::string find_runtime_file(const std::string_view file) {
 #ifdef _WIN32
     std::error_code error;
@@ -500,21 +565,54 @@ std::string find_runtime_file(const std::string_view file) {
     if (fs::exists(in_bin, error)) {
         return in_bin.string();
     }
-    // lib\<name>\<version>\<arch>\<file>, the highest version first.
-    const auto stem = fs::path(file).stem().string();
-    const auto library = fs::path(root) / "lib" / library_folder_name(stem);
-    std::string best_version;
-    fs::path best;
-    for (const auto& entry : fs::directory_iterator(library, error)) {
-        const auto candidate = entry.path() / kArchitecture / file;
-        const auto folder = entry.path().filename().string();
-        if (fs::exists(candidate, error) &&
-            (best.empty() || wfc::version_less<char>(best_version, folder))) {
-            best_version = folder;
-            best = candidate;
+    return library_file(root, file, kArchitecture, {}).string();
+#else
+    static_cast<void>(file);
+    return {};
+#endif
+}
+
+std::string find_runtime_file(const std::string_view file,
+                              const std::string_view architecture,
+                              const std::string& folder) {
+    std::error_code error;
+    if (!folder.empty()) {
+        // --runtime: the folder of that architecture's files, or the folder
+        // of a package with one folder per architecture.
+        for (const auto& candidate : {fs::path(folder) / architecture / file,
+                                      fs::path(folder) / file}) {
+            if (fs::exists(candidate, error)) {
+                return candidate.string();
+            }
         }
     }
-    return best.string();
+    if (architecture == kArchitecture) {
+        return find_runtime_file(file);
+    }
+#ifdef _WIN32
+    // An installation of several architectures: bin\<arch> holds the
+    // programs of the others (Install-Wfc.ps1).
+    const auto beside = running_folder() / architecture / file;
+    if (fs::exists(beside, error)) {
+        return beside.string();
+    }
+    const auto root = install_root();
+    if (root.empty()) {
+        return {};
+    }
+    const auto in_bin = fs::path(root) / "bin" / architecture / file;
+    if (fs::exists(in_bin, error)) {
+        return in_bin.string();
+    }
+    return library_file(root, file, architecture, wfc::version).string();
+#else
+    return {};
+#endif
+}
+
+std::string runtime_file_version(const std::string& file) {
+#ifdef _WIN32
+    return file_version(file);
 #else
     static_cast<void>(file);
     return {};
@@ -659,6 +757,27 @@ std::optional<int> dispatch(std::vector<std::string>& arguments) {
             i + static_cast<std::size_t>(option->values) >= arguments.size()) {
             complain("option '" + argument + "' needs a value");
             return 2;
+        }
+        if (argument == "--target") {
+            const std::string& value = arguments[i + 1U];
+            wfc::compiler::Architecture ignored{};
+            if (value != "win2000" && value != "host" &&
+                !wfc::compiler::parse_architecture(value, ignored)) {
+                complain(
+                    "--target takes 'x86', 'x64', 'arm64', 'win2000' or "
+                    "'host', not '" +
+                    value + "'");
+                return 2;
+            }
+            if (arguments[1] != "--build" && arguments[1] != "--check" &&
+                value != "host" &&
+                (!wfc::compiler::parse_architecture(value, ignored) ||
+                 ignored != wfc::compiler::host_architecture())) {
+                complain("--target " + value +
+                         " is for 'build' and 'check': a program for another "
+                         "architecture cannot run in this wfc");
+                return 2;
+            }
         }
         if (argument == "--link" && arguments[i + 1U] != "static" &&
             arguments[i + 1U] != "dynamic") {
