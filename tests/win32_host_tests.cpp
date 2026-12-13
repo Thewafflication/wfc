@@ -206,6 +206,73 @@ int main() {
     expect(wait_for(host, "Click", event) && event.window == button,
            "button click becomes a Click event");
 
+    {
+        const WindowId frame = host.create_window("Frame", form);
+        const WindowId frame_check = host.create_window("CheckBox", frame);
+        const WindowId frame_option = host.create_window("OptionButton", frame);
+        const WindowId frame_edit = host.create_window("TextBox", frame);
+        const WindowId frame_tabs = host.create_window("TabStrip", frame);
+        const WindowId frame_scroll = host.create_window("HScrollBar", frame);
+        host.set_bounds(frame, Rect{2800, 100, 3000, 3500});
+        host.set_bounds(frame_check, Rect{100, 100, 1600, 300});
+        host.set_bounds(frame_option, Rect{100, 500, 1600, 300});
+        host.set_bounds(frame_edit, Rect{100, 900, 1800, 300});
+        host.set_bounds(frame_tabs, Rect{100, 1300, 1800, 600});
+        host.set_bounds(frame_scroll, Rect{100, 2100, 1800, 300});
+        for (const WindowId window : {frame, frame_check, frame_option,
+                                      frame_edit, frame_tabs, frame_scroll}) {
+            host.set_visible(window, true);
+        }
+
+        SendMessageW(host.handle_of(frame_check), BM_CLICK, 0, 0);
+        expect(wait_for(host, "Click", event) && event.window == frame_check,
+               "a check box in a frame raises Click for itself");
+        SendMessageW(host.handle_of(frame_option), BM_CLICK, 0, 0);
+        expect(wait_for(host, "Click", event) && event.window == frame_option,
+               "an option button in a frame raises Click for itself");
+
+        host.set_text(frame_edit, "inside frame");
+        expect(wait_for(host, "Change", event) && event.window == frame_edit,
+               "an edit in a frame raises Change for itself");
+
+        TCITEMW first{};
+        first.mask = TCIF_TEXT;
+        wchar_t first_text[] = L"First";
+        first.pszText = first_text;
+        SendMessageW(host.handle_of(frame_tabs), TCM_INSERTITEMW, 0,
+                     reinterpret_cast<LPARAM>(&first));
+        TCITEMW second{};
+        second.mask = TCIF_TEXT;
+        wchar_t second_text[] = L"Second";
+        second.pszText = second_text;
+        SendMessageW(host.handle_of(frame_tabs), TCM_INSERTITEMW, 1,
+                     reinterpret_cast<LPARAM>(&second));
+        SendMessageW(host.handle_of(frame_tabs), TCM_SETCURSEL, 1, 0);
+        NMHDR changed{};
+        changed.hwndFrom = host.handle_of(frame_tabs);
+        changed.idFrom = static_cast<UINT_PTR>(frame_tabs);
+        changed.code = TCN_SELCHANGE;
+        SendMessageW(host.handle_of(frame), WM_NOTIFY, changed.idFrom,
+                     reinterpret_cast<LPARAM>(&changed));
+        expect(wait_for(host, "ComctlInput", event) &&
+                   event.window == frame_tabs &&
+                   std::get<std::string>(event.arguments[0]) == "select" &&
+                   std::get<std::string>(event.arguments[1]) == "2",
+               "a common control in a frame forwards its notification");
+
+        SendMessageW(host.handle_of(frame), WM_HSCROLL,
+                     MAKEWPARAM(SB_LINERIGHT, 0),
+                     reinterpret_cast<LPARAM>(host.handle_of(frame_scroll)));
+        expect(wait_for(host, "UserScrollBy", event) &&
+                   event.window == frame_scroll,
+               "a scroll bar in a frame raises its scroll event");
+
+        for (const WindowId window : {frame_scroll, frame_tabs, frame_edit,
+                                      frame_option, frame_check, frame}) {
+            host.destroy_window(window);
+        }
+    }
+
     host.set_text(edit, "hello");
     expect(host.text(edit) == "hello", "edit text round trip");
     expect(wait_for(host, "Change", event) && event.window == edit,

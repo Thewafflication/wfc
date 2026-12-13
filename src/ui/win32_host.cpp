@@ -370,6 +370,15 @@ struct Win32Support {
                                        LPARAM lparam, UINT_PTR,
                                        DWORD_PTR data) {
         auto* const host = reinterpret_cast<Win32Host*>(data);
+        if (host != nullptr &&
+            (message == WM_COMMAND || message == WM_NOTIFY ||
+             message == WM_HSCROLL || message == WM_VSCROLL)) {
+            const auto* entry = host->find(id_of(hwnd));
+            if (entry != nullptr && entry->kind == "Frame" &&
+                control_message(*host, message, wparam, lparam)) {
+                return 0;
+            }
+        }
         long button = 0;
         bool down = false;
         bool up = false;
@@ -731,6 +740,75 @@ struct Win32Support {
         return true;
     }
 
+    static bool control_scroll(Win32Host& host, WPARAM wparam, LPARAM lparam) {
+        const HWND bar = reinterpret_cast<HWND>(lparam);
+        const WindowId control = bar != nullptr ? id_of(bar) : kNoWindow;
+        if (control == kNoWindow) {
+            return false;
+        }
+        if (const auto* spin = host.find(control);
+            spin != nullptr && spin->kind == "UpDown") {
+            // The arrows move before the interpreter raises button and Change
+            // events for the new position.
+            if (LOWORD(wparam) == SB_THUMBPOSITION) {
+                host.queue(
+                    UiEvent{control,
+                            "ComctlInput",
+                            {std::string{"position"},
+                             std::to_string(static_cast<long>(
+                                 SendMessageW(bar, UDM_GETPOS32, 0, 0)))}});
+            }
+            return true;
+        }
+        if (const auto* slider = host.find(control);
+            slider != nullptr && slider->kind == "Slider") {
+            host.queue(
+                UiEvent{control,
+                        "ComctlInput",
+                        {std::string{"value"},
+                         std::to_string(SendMessageW(bar, TBM_GETPOS, 0, 0))}});
+            return true;
+        }
+        SCROLLINFO info{};
+        info.cbSize = sizeof(info);
+        info.fMask = SIF_ALL;
+        GetScrollInfo(bar, SB_CTL, &info);
+        const int request = LOWORD(wparam);
+        if (request == SB_THUMBTRACK || request == SB_THUMBPOSITION) {
+            host.queue(UiEvent{
+                control, "UserScroll", {static_cast<double>(info.nTrackPos)}});
+        } else if (request != SB_ENDSCROLL) {
+            const int delta =
+                request == SB_LINEUP || request == SB_LINELEFT      ? -1
+                : request == SB_LINEDOWN || request == SB_LINERIGHT ? 1
+                : request == SB_PAGEUP || request == SB_PAGELEFT
+                    ? -static_cast<int>(info.nPage)
+                    : static_cast<int>(info.nPage);
+            host.queue(
+                UiEvent{control, "UserScrollBy", {static_cast<double>(delta)}});
+        }
+        return true;
+    }
+
+    static bool control_message(Win32Host& host, const UINT message,
+                                const WPARAM wparam, const LPARAM lparam) {
+        switch (message) {
+            case WM_COMMAND:
+                return lparam != 0 && control_command(host, wparam, lparam);
+            case WM_NOTIFY: {
+                const auto* header = reinterpret_cast<const NMHDR*>(lparam);
+                return header != nullptr &&
+                       host.common_notify(header,
+                                          static_cast<std::intptr_t>(lparam));
+            }
+            case WM_HSCROLL:
+            case WM_VSCROLL:
+                return control_scroll(host, wparam, lparam);
+            default:
+                return false;
+        }
+    }
+
     // WM_PAINT of a form or picture box: the persistent surface is copied
     // to the screen. Drawing invalidates the window without erasing it, so
     // the background message alone would leave the new drawing unshown
@@ -852,10 +930,7 @@ struct Win32Support {
                     UiEvent{static_cast<WindowId>(wparam), "Timer", {}});
                 return 0;
             case WM_NOTIFY: {
-                const auto* header = reinterpret_cast<const NMHDR*>(lparam);
-                if (header != nullptr &&
-                    host->common_notify(header,
-                                        static_cast<std::intptr_t>(lparam))) {
+                if (control_message(*host, message, wparam, lparam)) {
                     return 0;
                 }
                 break;
@@ -873,61 +948,17 @@ struct Win32Support {
                     }
                     return 0;
                 }
-                if (control_command(*host, wparam, lparam)) {
+                if (control_message(*host, message, wparam, lparam)) {
                     return 0;
                 }
                 break;
             }
             case WM_HSCROLL:
             case WM_VSCROLL: {
-                const HWND bar = reinterpret_cast<HWND>(lparam);
-                const WindowId control = bar != nullptr ? id_of(bar) : 0U;
-                if (control == kNoWindow) {
-                    break;
-                }
-                if (const auto* spin = host->find(control);
-                    spin != nullptr && spin->kind == "UpDown") {
-                    // The arrows moved: the new position, for the interpreter
-                    // to raise UpClick, DownClick and Change.
-                    if (LOWORD(wparam) == SB_THUMBPOSITION) {
-                        host->queue(UiEvent{
-                            control,
-                            "ComctlInput",
-                            {std::string{"position"},
-                             std::to_string(static_cast<long>(
-                                 SendMessageW(bar, UDM_GETPOS32, 0, 0)))}});
-                    }
+                if (control_message(*host, message, wparam, lparam)) {
                     return 0;
                 }
-                if (const auto* slider = host->find(control);
-                    slider != nullptr && slider->kind == "Slider") {
-                    host->queue(UiEvent{
-                        control,
-                        "ComctlInput",
-                        {std::string{"value"},
-                         std::to_string(SendMessageW(bar, TBM_GETPOS, 0, 0))}});
-                    return 0;
-                }
-                SCROLLINFO info{};
-                info.cbSize = sizeof(info);
-                info.fMask = SIF_ALL;
-                GetScrollInfo(bar, SB_CTL, &info);
-                const int request = LOWORD(wparam);
-                if (request == SB_THUMBTRACK || request == SB_THUMBPOSITION) {
-                    host->queue(UiEvent{control,
-                                        "UserScroll",
-                                        {static_cast<double>(info.nTrackPos)}});
-                } else if (request != SB_ENDSCROLL) {
-                    const int delta =
-                        request == SB_LINEUP || request == SB_LINELEFT      ? -1
-                        : request == SB_LINEDOWN || request == SB_LINERIGHT ? 1
-                        : request == SB_PAGEUP || request == SB_PAGELEFT
-                            ? -static_cast<int>(info.nPage)
-                            : static_cast<int>(info.nPage);
-                    host->queue(UiEvent{
-                        control, "UserScrollBy", {static_cast<double>(delta)}});
-                }
-                return 0;
+                break;
             }
             default:
                 break;
@@ -971,8 +1002,8 @@ struct Win32Support {
             paint(host, hwnd, wparam);
             return 0;
         }
-        if (host != nullptr && message == WM_COMMAND && lparam != 0 &&
-            control_command(*host, wparam, lparam)) {
+        if (host != nullptr &&
+            control_message(*host, message, wparam, lparam)) {
             return 0;
         }
         if (host != nullptr &&
