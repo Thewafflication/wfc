@@ -483,15 +483,16 @@ struct NativeSupport {
     }
 
     // How the next member call gives its arguments: the ones left out (bit i)
-    // and the names of the others.
+    // and the names of the others. No member initializer: GCC cannot use one
+    // for `shape_` inside the class that holds both.
     struct ArgumentShape final {
-        std::uint32_t omitted{};
+        std::uint32_t omitted;
         std::vector<std::string> names;
         [[nodiscard]] bool plain() const {
             return omitted == 0 && names.empty();
         }
     };
-    static inline ArgumentShape shape_;
+    static inline ArgumentShape shape_{};
 
     // `name(wfcarg1, wfcarg2, ...)`: the member and its arguments as source.
     static std::string member_text(const std::string& name,
