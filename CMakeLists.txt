@@ -596,6 +596,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       282-form-size
       283-mdi-align
       284-control-months
+      288-object-class-check
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

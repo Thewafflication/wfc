@@ -1057,7 +1057,8 @@ std::optional<Value> Interpreter::invoke_definition(
             const auto found = scopes_.back().variables.find(parameter.name);
             if (found != scopes_.back().variables.end()) {
                 Value left = found->second;
-                if (com_cast(left, arguments[index].target_class)) {
+                if (object_fits(left, arguments[index].target_class) &&
+                    com_cast(left, arguments[index].target_class)) {
                     *arguments[index].byref_target = std::move(left);
                 }
             }
@@ -1139,8 +1140,8 @@ std::optional<Value> Interpreter::invoke_definition(
             // declared with (measured: error 13 when it lacks that one, and
             // the variable keeps what it held).
             Value left = scopes_.back().variables.at(parameter.name);
-            if (!com_to_class(left, arguments[index].target_class,
-                              identifier_offset) ||
+            if (!object_to_class(left, arguments[index].target_class,
+                                 identifier_offset) ||
                 !terminate_if_last_reference(*arguments[index].byref_target)) {
                 write_back_ok = false;
                 break;

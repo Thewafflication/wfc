@@ -22,7 +22,7 @@ namespace wfc::compiler {
 
 // A word for what a service without the small runtime belongs to.
 [[nodiscard]] constexpr const char* small_runtime_feature(const int service) {
-    if ((service >= 69 && service <= 76) || service == 88) {
+    if ((service >= 69 && service <= 76) || service == 88 || service == 132) {
         return "classes";
     }
     if (service == 77 || service == 78 || service == 79 || service == 85 ||

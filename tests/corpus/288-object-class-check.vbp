@@ -1,0 +1,13 @@
+Type=Exe
+Class=Face; 288-object-class-check-face.cls
+Class=First; 288-object-class-check-first.cls
+Class=Second; 288-object-class-check-second.cls
+Class=Third; 288-object-class-check-third.cls
+Class=Owner; 288-object-class-check-owner.cls
+Form=288-object-class-check-1.frm
+Form=288-object-class-check-2.frm
+Module=Main288; 288-object-class-check.bas
+Module=References288; 288-object-class-check-references.bas
+Module=Forms288; 288-object-class-check-forms.bas
+Startup="Sub Main"
+Name="ObjectClassCheck"

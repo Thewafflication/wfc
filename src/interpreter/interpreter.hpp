@@ -1503,6 +1503,15 @@ private:
         const std::string& declared_class_name) const;
 
     [[nodiscard]] bool set_takes(const Value& value, const std::size_t offset);
+    [[nodiscard]] bool parse_set_element(ArrayValue& array,
+                                         const std::size_t identifier_offset);
+    // Whether a variable of the declared class can hold the object.
+    [[nodiscard]] bool object_fits(
+        const Value& value, const std::string& declared_class_name) const;
+    // Makes an object the one such a variable holds, or raises error 13.
+    [[nodiscard]] bool object_to_class(Value& value,
+                                       const std::string& declared_class_name,
+                                       const std::size_t offset);
     [[nodiscard]] bool assign_object_reference(
         Value& target, const std::string& declared_class_name, Value source,
         const std::size_t offset);

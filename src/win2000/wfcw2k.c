@@ -203,6 +203,8 @@ static const char* standard_error_text(int32_t number) {
             return "For loop not initialized";
         case 94:
             return "Invalid use of Null";
+        case 424:
+            return "Object required";
         case 429:
             return "ActiveX component can't create object";
         case 438:
@@ -1585,7 +1587,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 132
+#define SERVICE_COUNT 133
 
 static void* g_table[SERVICE_COUNT];
 

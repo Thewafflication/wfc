@@ -285,7 +285,10 @@ enum class Service : int {
     // -> new handle, and back (variable address, value, descriptor).
     records_to_variant = 130,
     records_from_variant = 131,
-    count = 132,
+    // An object on its way into a variable of a class of the project:
+    // (object, class record); error 13 when it is of another class.
+    object_fits = 132,
+    count = 133,
 };
 
 struct Instruction final {

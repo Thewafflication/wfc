@@ -1007,11 +1007,20 @@ struct NativeSupport {
         const std::vector<Value>& arguments, NativeError& error) {
         if (name == "wfcsetas") {
             // `Set variable = object`, the variable of a class of a type
-            // library: the object (checked before) and the class.
+            // library or a form: the object (checked before) and the class.
             Value object = arguments.at(0);
             const auto* const type = std::get_if<std::string>(&arguments.at(1));
             in.execute_ = true;
-            if (type != nullptr && !in.com_to_class(object, *type, 0U)) {
+            const auto known = type != nullptr
+                                   ? in.class_definitions_.find(*type)
+                                   : in.class_definitions_.end();
+            const bool own = known != in.class_definitions_.end() &&
+                             known->second.form != nullptr;
+            // A user control stays the control of the form that it is.
+            Value checked = object;
+            if (type != nullptr &&
+                !(own ? in.object_to_class(checked, *type, 0U)
+                      : in.com_to_class(object, *type, 0U))) {
                 take_error(in, error);
                 return std::nullopt;
             }

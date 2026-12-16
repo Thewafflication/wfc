@@ -3403,8 +3403,8 @@ bool Interpreter::parse_for_each_statement() {
             const auto declared =
                 variable.scope->object_class_names.find(*identifier);
             if (declared != variable.scope->object_class_names.end() &&
-                !com_to_class(element_value, declared->second,
-                              variable_offset)) {
+                !object_to_class(element_value, declared->second,
+                                 variable_offset)) {
                 return false;
             }
             *variable.value = std::move(element_value);

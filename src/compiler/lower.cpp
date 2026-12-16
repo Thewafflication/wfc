@@ -53,7 +53,8 @@ struct Variable final {
     int fixed{};               // `String * n`: the length
     char coerce{};  // a Variant that keeps a type: 'd' Date, 'c' Currency, 'm'
                     // Decimal, 'o' an object
-    std::string com_class{};  // its class, when a type library has that
+    std::string com_class{};  // its class, when com_class_of has that
+    int object_cls{-1};       // an object held as a Variant: its declared class
 };
 
 // The type a Variant variable keeps: Date, Currency and Decimal values are
@@ -95,6 +96,7 @@ struct FieldInfo final {
     std::int64_t count{1};        // number of elements,
     std::int64_t element_size{};  // and the size of an element
     std::string com_class{};      // see Variable
+    int object_cls{-1};           // see Variable
 };
 
 struct UdtInfo final {
@@ -265,6 +267,7 @@ public:
             case Service::variant_to_object:
             case Service::variant_array_item:
             case Service::object_check:
+            case Service::object_fits:
             case Service::inline_element:
             case Service::array_flat_element:
             case Service::string_mid_assign:
@@ -693,6 +696,7 @@ private:
                         // An object of a class is held as `As Object` is.
                         entry.type = VbType::variant;
                         entry.coerce = 'o';
+                        entry.object_cls = cls;
                     }
                 }
                 std::int64_t size = 4;
@@ -882,7 +886,9 @@ private:
                         element, true);
                     Variable place{ir::indirect(element.value), field.type,
                                    false, field.udt};
+                    place.coerce = field.coerce;
                     place.com_class = field.com_class;
+                    place.object_cls = field.object_cls;
                     return place;
                 }
                 fail("the type '" + info.name + "' has no field '" +
@@ -912,6 +918,7 @@ private:
                         member.fixed = field.fixed;
                         member.coerce = field.coerce;
                         member.com_class = field.com_class;
+                        member.object_cls = field.object_cls;
                         return member;
                     }
                 }
@@ -3294,7 +3301,9 @@ private:
             // `copy = original`: the whole array.
             const auto original = lower_place(expression);
             if (original.type != target.type ||
-                (target.type == VbType::record && original.udt != target.udt)) {
+                ((target.type == VbType::record ||
+                  target.type == VbType::object) &&
+                 original.udt != target.udt)) {
                 fail("the arrays are not of the same type", at);
             }
             const auto handle = builder_->new_temp();
@@ -4177,7 +4186,8 @@ private:
         if (argument.kind != ExprKind::name && names_array(argument)) {
             const auto place = lower_place(argument);  // a field of a record
             if (place.type != type ||
-                (type == VbType::record && place.udt != cls)) {
+                ((type == VbType::record || type == VbType::object) &&
+                 place.udt != cls)) {
                 fail("'." + argument.text +
                          "' is not an array of the type needed",
                      argument.at);
@@ -4209,7 +4219,8 @@ private:
             return address_of(slot);
         }
         if (!variable.is_array || variable.type != type ||
-            (type == VbType::record && variable.udt != cls)) {
+            ((type == VbType::record || type == VbType::object) &&
+             variable.udt != cls)) {
             fail("'" + argument.text + "' is not an array of the type needed",
                  argument.at);
         }
@@ -4225,6 +4236,14 @@ private:
     std::vector<ArrayBack> array_backs_;
     // The same for objects given with another interface.
     std::vector<ArrayBack> interface_backs_;
+    // The same for variables of another class of the project.
+    struct ObjectBack final {
+        Operand slot;
+        VbType type{VbType::object};  // of the parameter
+        int cls{-1};                  // and its class
+        Variable variable;
+    };
+    std::vector<ObjectBack> object_backs_;
 
     // LBound(array [, dimension]) and UBound.
     [[nodiscard]] Value lower_bound(const bool upper,
@@ -5311,18 +5330,36 @@ private:
         return temp;
     }
 
-    // Checks that an object value fits an object parameter or variable of the
-    // class `cls` (-1: any).
-    void require_class(const int cls, const Value& value,
-                       const Position at) const {
+    // Whether every object a variable of the class `from` can hold fits one of
+    // the class `to` (-1: any). A variable of an interface holds objects of
+    // other classes.
+    [[nodiscard]] bool always_fits(const int from, const int to) const {
+        if (to < 0 || from == to) {
+            return true;
+        }
+        if (from < 0) {
+            return false;
+        }
+        const auto& info = classes_[static_cast<std::size_t>(from)];
+        return !info.is_interface &&
+               info.implements.contains(
+                   classes_[static_cast<std::size_t>(to)].name);
+    }
+
+    // An object on its way into a parameter or variable of the class `cls`
+    // (-1: any): error 13 when it runs if it is of another class.
+    void require_class(const int cls, const Value& value, const Position at) {
         if (value.type != VbType::object) {
             fail("an object is needed here", at);
         }
-        if (cls >= 0 && value.cls >= 0 && cls != value.cls &&
-            !classes_[static_cast<std::size_t>(value.cls)].implements.contains(
-                classes_[static_cast<std::size_t>(cls)].name)) {
-            fail("the object is of another class", at);
+        if (value.operand.kind == OperandKind::immediate ||  // Nothing
+            always_fits(value.cls, cls)) {
+            return;
         }
+        builder_->runtime(
+            Service::object_fits,
+            {value.operand,
+             ir::literal(classes_[static_cast<std::size_t>(cls)].record)});
     }
 
     // A member of an interface is called by name on whatever object holds it:
@@ -5357,14 +5394,20 @@ private:
         return arguments;  // the runtime reports the name
     }
 
-    // The class of a type library a type name stands for, or nothing.
+    // The class of a type library, or the form of the project, that a type
+    // name stands for, or nothing.
     [[nodiscard]] std::string com_class_of(const std::string& type_name) const {
-        return options_.library_classes.contains(type_name) ? type_name
-                                                            : std::string{};
+        const auto own = class_index_.find(type_name);
+        const bool is_form =
+            own != class_index_.end() &&
+            classes_[static_cast<std::size_t>(own->second)].is_form;
+        return is_form || options_.library_classes.contains(type_name)
+                   ? type_name
+                   : std::string{};
     }
 
-    // An object on its way into a variable of a class of a type library: its
-    // reference to the interface of that class (error 13 when it has none).
+    // An object on its way into a variable of such a class: its reference to
+    // the interface of that class, or the form (error 13 when it is another).
     [[nodiscard]] Value with_interface(const Value& value,
                                        const std::string& com_class) {
         if (com_class.empty()) {
@@ -5501,6 +5544,7 @@ private:
         const Position at) {
         const std::size_t backs_before = array_backs_.size();
         const std::size_t interfaces_before = interface_backs_.size();
+        const std::size_t objects_before = object_backs_.size();
         const std::size_t given =
             arguments.size() + (trailing != nullptr ? 1U : 0U);
         const bool has_rest = !signature.parameters.empty() &&
@@ -5595,10 +5639,13 @@ private:
                 continue;
             }
             passed.push_back(
-                is_trailing ? reference_to_value(*trailing, parameter.type,
-                                                 signature.parameter_cls[i], at)
-                            : by_reference(*arguments[i], parameter.type,
-                                           signature.parameter_cls[i]));
+                is_trailing
+                    ? reference_to_value(*trailing, parameter.type,
+                                         signature.parameter_cls[i], at)
+                    : by_reference(*arguments[i], parameter.type,
+                                   signature.parameter_cls[i],
+                                   parameter.type == VbType::variant &&
+                                       parameter.type_name == "object"));
         }
         Value result;
         result.type = signature.return_type;
@@ -5643,6 +5690,29 @@ private:
                 {address_of(back.variable.operand), left.operand});
         }
         interface_backs_.resize(interfaces_before);
+        for (std::size_t k = objects_before; k < object_backs_.size(); ++k) {
+            const auto back = object_backs_[k];
+            Value left{builder_->new_temp(), back.type, back.cls};
+            builder_->move_wide(left.operand, back.slot);
+            if (back.variable.type != VbType::object) {
+                assign_object(back.variable, left, at);
+                continue;
+            }
+            if (left.type == VbType::variant) {
+                left = from_variant(left, VbType::object, at);
+            }
+            // A variable the procedure left alone stays as it is. (What the
+            // branch skips must not make temporaries of the statement.)
+            const auto now = builder_->new_temp();
+            builder_->move_wide(now, back.variable.operand);
+            const auto same = builder_->new_temp();
+            builder_->runtime(Service::object_is, {left.operand, now}, same);
+            const int done = builder_->new_label();
+            builder_->branch(Opcode::branch_nonzero, same, done);
+            assign_object(back.variable, left, at);
+            builder_->place(done);
+        }
+        object_backs_.resize(objects_before);
         return result;
     }
 
@@ -5661,9 +5731,7 @@ private:
         std::optional<Variable> place;
         const bool is_place = !argument->parenthesized &&
                               place_type_of(*argument) == VbType::variant &&
-                              (argument->kind != ExprKind::name ||
-                               (!signatures_.contains(argument->text) &&
-                                !find_array(argument->text).has_value()));
+                              holds_object(*argument);
         if (is_place) {
             hold_field_owner_ = true;
             place = lower_place(*argument);
@@ -5729,9 +5797,40 @@ private:
         return address_of(slot);
     }
 
+    // The field of an object of a class of the project that `object.Name` is,
+    // or null (no code is generated).
+    [[nodiscard]] const FieldInfo* object_field_of(const Expr& expression) {
+        int cls = -1;
+        if (expression.kind != ExprKind::member ||
+            is_record_place(*expression.operands[0]) ||
+            !object_class_of(*expression.operands[0], cls) || cls < 0) {
+            return nullptr;
+        }
+        for (const auto& field :
+             classes_[static_cast<std::size_t>(cls)].layout.fields) {
+            if (field.name == expression.text) {
+                return &field;
+            }
+        }
+        return nullptr;
+    }
+
+    // Whether the argument is a variable, an element or a field of a record
+    // that holds one object or Variant.
+    [[nodiscard]] bool holds_object(const Expr& argument) {
+        const auto type = place_type_of(argument);
+        return (type == VbType::object || type == VbType::variant) &&
+               !names_array(argument) &&
+               (argument.kind != ExprKind::name ||
+                (!signatures_.contains(argument.text) &&
+                 !find_array(argument.text).has_value()));
+    }
+
     // The address argument of a ByRef parameter.
+    // `as_object`: a Variant parameter declared `As Object`.
     [[nodiscard]] Operand by_reference(const Expr& argument, const VbType type,
-                                       const int cls) {
+                                       const int cls,
+                                       const bool as_object = false) {
         if (type == VbType::record) {
             // The address is inside the object of a field: the object stays.
             hold_field_owner_ = called_record(argument) < 0;
@@ -5755,26 +5854,27 @@ private:
         int argument_cls = -1;
         const bool record_member =
             argument.kind == ExprKind::member_call &&
-            !object_class_of(*argument.operands[0], argument_cls);
+            !object_class_of(*argument.operands[0], argument_cls) &&
+            place_type_of(argument) != VbType::none;  // not a late-bound call
         // `object.Name` is a place only when Name is a field of the class; a
         // Property Get or a function gives a value.
-        bool member_is_value = false;
-        if (argument.kind == ExprKind::member &&
-            !is_record_place(*argument.operands[0])) {
-            int base_cls = -1;
-            if (object_class_of(*argument.operands[0], base_cls) &&
-                base_cls >= 0) {
-                member_is_value = true;
-                for (const auto& field :
-                     classes_[static_cast<std::size_t>(base_cls)]
-                         .layout.fields) {
-                    if (field.name == argument.text) {
-                        member_is_value = false;
-                    }
-                }
-            } else {
-                member_is_value = true;  // an object reached by name
-            }
+        const auto* const field = object_field_of(argument);
+        // So does a field of another class than the parameter (measured:
+        // what the procedure leaves does not come back).
+        const bool member_is_value =
+            argument.kind == ExprKind::member &&
+            !is_record_place(*argument.operands[0]) &&
+            (field == nullptr || (type == VbType::object && field->udt != cls));
+        if (as_object && !argument.parenthesized && holds_object(argument)) {
+            // A variable of a class given to an `As Object` parameter.
+            hold_field_owner_ = true;
+            const auto place = lower_place(argument);
+            hold_field_owner_ = false;
+            return place.type == VbType::object || place.object_cls >= 0 ||
+                           (!place.com_class.empty() &&
+                            place.event_prefix.empty())
+                       ? object_reference(place, type, cls, argument.at)
+                       : address_of(place.operand);
         }
         if (!argument.parenthesized && !through_temporary && !member_is_value &&
             (argument.kind == ExprKind::member || record_member ||
@@ -5783,12 +5883,10 @@ private:
             hold_field_owner_ = true;
             const auto place = lower_place(argument);
             hold_field_owner_ = false;
-            if (type == VbType::object && place.type == VbType::variant) {
-                // An object in a record is held in a Variant.
-                const auto copy = builder_->new_temp();
-                builder_->move_wide(copy, place.operand);
-                return reference_to_value(Value{copy, VbType::variant}, type,
-                                          cls, argument.at);
+            if (type == VbType::object &&
+                (place.type == VbType::variant ||
+                 (place.type == type && place.udt != cls))) {
+                return object_reference(place, type, cls, argument.at);
             }
             if (place.type != type) {
                 fail("ByRef argument type mismatch", argument.at);
@@ -5800,9 +5898,17 @@ private:
             !signatures_.contains(argument.text) &&
             has_variable(argument.text)) {
             const auto variable = find_variable(argument.text, argument.at);
+            if (type == VbType::object && variable.type == VbType::variant &&
+                !variable.is_array && variable.coerce == 'o') {
+                // `As Object`, or a class of the runtime.
+                return object_reference(variable, type, cls, argument.at);
+            }
             if (variable.type != type) {
                 fail("ByRef argument type mismatch for '" + argument.text + "'",
                      argument.at);
+            }
+            if (type == VbType::object && variable.udt != cls) {
+                return object_reference(variable, type, cls, argument.at);
             }
             if (variable.type == VbType::object && variable.auto_new) {
                 ensure_object(variable);  // `As New`: made when referenced
@@ -5810,14 +5916,35 @@ private:
             return address_of(variable.operand);
         }
         // An expression is passed by reference through a temporary.
-        return reference_to_value(lower_expression(argument), type, -1,
+        return reference_to_value(lower_expression(argument), type, cls,
                                   argument.at);
+    }
+
+    // The ByRef argument of an object parameter (of the class `cls`, or a
+    // Variant for `As Object`) from a variable declared with another class or
+    // held in a Variant: a copy, which goes back after the call.
+    [[nodiscard]] Operand object_reference(const Variable& place,
+                                           const VbType type, const int cls,
+                                           const Position at) {
+        if (place.type == VbType::object && place.auto_new) {
+            ensure_object(place);  // `As New`: made when referenced
+        }
+        const auto held = builder_->new_temp();
+        builder_->move_wide(held, place.operand);
+        const auto temp = builder_->new_temp();
+        const auto address = reference_to_value(
+            Value{held, place.type,
+                  place.type == VbType::object ? place.udt : -1},
+            type, cls, at, &temp);
+        object_backs_.push_back(ObjectBack{temp, type, cls, place});
+        return address;
     }
 
     // The address of a temporary that holds `value`, for a ByRef parameter.
     [[nodiscard]] Operand reference_to_value(const Value& value,
                                              const VbType type, const int cls,
-                                             const Position at) {
+                                             const Position at,
+                                             const Operand* slot = nullptr) {
         if (type == VbType::record) {
             const auto place = record_place(value, cls, at);
             if (place.udt != cls) {
@@ -5832,12 +5959,12 @@ private:
             copy_record(copy, place, at);
             return struct_pointer(copy);
         }
-        const auto temp = builder_->new_temp();
+        const auto temp = slot != nullptr ? *slot : builder_->new_temp();
         if (type == VbType::object) {
             const auto object = value.type == VbType::variant
                                     ? from_variant(value, VbType::object, at)
                                     : value;
-            require_class(-1, object, at);
+            require_class(cls, object, at);
             builder_->move_wide(temp, ir::immediate(0));
             builder_->runtime(Service::object_assign,
                               {address_of(temp), object.operand});
@@ -6995,8 +7122,10 @@ private:
         }
         const auto where =
             pointer_plus(base.operand, ir::kObjectHeader + field.offset);
-        return Variable{ir::indirect(where.value), field.type, field.is_array,
-                        field.udt, field.auto_new};
+        Variable place{ir::indirect(where.value), field.type, field.is_array,
+                       field.udt, field.auto_new};
+        place.com_class = field.com_class;
+        return place;
     }
 
     // The place of a field of an object.
@@ -7505,6 +7634,14 @@ private:
         const Operand listener = owner != nullptr ? *owner : me_;
         const bool can_listen = owner != nullptr || current_class_ >= 0;
         if (place.type == VbType::variant) {
+            if (place.object_cls >= 0) {
+                // A field of a record, declared as a class of the project.
+                require_class(place.object_cls,
+                              value.type == VbType::variant
+                                  ? from_variant(value, VbType::object, at)
+                                  : value,
+                              at);
+            }
             const auto boxed =
                 with_interface(to_variant(value, at), place.com_class);
             const bool listening = !place.event_prefix.empty() && can_listen;

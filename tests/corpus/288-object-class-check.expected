@@ -1,0 +1,176 @@
+variant to variable: 13 Type mismatch First
+object to variable: 13 Type mismatch First
+collection to variable: 13 Type mismatch First
+collection object to variable: 13 Type mismatch First
+number to variable: 424 Object required First
+empty to variable: 424 Object required First
+third to variable: 13 Type mismatch First
+third to interface: 0  Third
+area 333
+second to interface: 13 Type mismatch Third
+first to interface: 0  First
+area 70
+interface object to class: 0  First
+First7
+nothing in variant: 0  -
+nothing in object: 0  -
+as new: 13 Type mismatch First
+second typed: 13 Type mismatch First
+interface typed: 0  First
+interface typed holding third: 13 Type mismatch First
+first typed to second: 13 Type mismatch Second
+second typed to interface: 13 Type mismatch Third
+byval variant: 13 Type mismatch -
+byval object: 13 Type mismatch -
+  in ByVal1 First
+byval right: 0  -
+  in ByVal1 -
+byval nothing: 0  -
+byval second: 13 Type mismatch -
+byval interface: 13 Type mismatch -
+  in ByVal1 First
+byval variant right: 0  -
+byref collection: 13 Type mismatch -
+  in Opt First -
+optional: 0  -
+  in Opt - -
+optional left out: 0  -
+function result: 13 Type mismatch First
+function result right: 0  First
+function interface: 13 Type mismatch Third
+function interface right: 0  Third
+array: 13 Type mismatch First
+dynamic array: 13 Type mismatch First
+record field: 13 Type mismatch First
+record field object: 13 Type mismatch First
+record field typed: 13 Type mismatch First
+record array: 13 Type mismatch First
+record dynamic: 13 Type mismatch First
+record interface: 0  Third
+record interface wrong: 13 Type mismatch Third
+from record object: 13 Type mismatch First
+byval record object: 13 Type mismatch -
+  in ByVal1 First
+byval record field: 0  -
+class field: 13 Type mismatch First
+class field late: 13 Type mismatch First
+property set: 13 Type mismatch First
+property set late: 13 Type mismatch First
+property set byref: 13 Type mismatch First
+property set byref late: 13 Type mismatch First
+property set late right: 0  First
+method: 13 Type mismatch -
+method late: 13 Type mismatch -
+method byref late: 13 Type mismatch -
+method byref late right: 0  -
+open field: 13 Type mismatch -
+events: 0  -
+events wrong: 13 Type mismatch -
+events nothing: 0  -
+sorFirst7h1h2
+collection item: 13 Type mismatch -
+collection item right: 0  First
+  each First7
+walk: 13 Type mismatch -
+to collection: 13 Type mismatch -
+to collection right: 0  Collection
+object var wrong: 13 Type mismatch Second
+  in ByRef1 First
+object var right: 0  First
+  changed First
+object var changed: 0  First
+True
+object var changed wrong: 13 Type mismatch First
+  changed -
+object var to nothing: 0  -
+  changed First
+object var from nothing: 0  First
+  changed First
+face var changed: 0  First
+True
+face var holding third: 13 Type mismatch Third
+  changed -
+face var to nothing: 0  -
+second var: 13 Type mismatch Second
+  in ByRefFace First
+first var to face: 0  First
+first var to Object: 0  First
+True
+first var to Object wrong: 13 Type mismatch First
+first var to Object nothing: 0  -
+record object field: 13 Type mismatch -
+  changed First
+record first field: 0  First
+True
+  changed First
+object element: 0  First
+True
+object element wrong: 13 Type mismatch Second
+form: 0  Form1
+form2 in object: 13 Type mismatch Form1
+form2 in variant: 13 Type mismatch Form1
+form2 itself: 13 Type mismatch Form1
+form1 in object: 0  Form1
+1True
+new form1: 0  Form1
+5False
+as form: 0  Form1
+as form wrong: 13 Type mismatch Form1
+  in TakeForm 1
+takeform: 0  -
+takeform wrong: 13 Type mismatch -
+  in TakeForm 1
+takeform object: 0  -
+takeform object wrong: 13 Type mismatch -
+refform object wrong: 13 Type mismatch -
+  in RefForm 1
+refform: 0  -
+  in RefForm 1
+refform as form: 0  -
+  in AnyForm Form1
+anyform: 0  -
+  in OptForm TrueTrue
+left out: 0  -
+  in OptForm FalseFalse
+optional forms: 0  -
+  from form 1TrueTrue
+me: 0  -
+me to another: 13 Type mismatch -
+form changed: 0  Form1
+True
+form changed wrong: 13 Type mismatch Form1
+form to nothing: 0  -
+as new: 13 Type mismatch Form1
+array of forms: 13 Type mismatch Form1
+form in record: 13 Type mismatch Form1
+form in class: 13 Type mismatch Form1
+  in RefForm 1
+field of a form: 0  -
+  any Form2
+form to Object wrong: 13 Type mismatch Form1
+  any Form2
+record form to Object wrong: 13 Type mismatch Form1
+  in ByRef1 First
+class field: 0  -
+  in ByRefFace First
+class field to face: 0  First
+  any First
+item to Object: 0  -
+  any First
+item to Object changed: 0  Form2
+  any First
+late item to Object: 0  -
+  in ByRef1 First
+item to class: 0  -
+late item to class: 13 Type mismatch -
+  any First
+property to Object: 0  -
+  any TextBox
+control to Object: 0  -
+form to class: 13 Type mismatch First
+control to class: 13 Type mismatch First
+control to form: 13 Type mismatch Form1
+control to its type: 0  TextBox
+class to form: 13 Type mismatch Form1
+array: 0  First
+array wrong: 0  -

@@ -58,6 +58,23 @@ bugs, both now fixed:
   other synthesized-default type already had its own case there. Fixed
   by adding one.
 
+### The check at run time
+
+Interpreted and compiled programs check the class of an object that comes from
+a `Variant`, an `Object` or a variable of another class, wherever it goes into
+something declared as a class or form of the project: a variable, parameter,
+field of a class or record, array element, Function or Property result, or the
+variable of a `For Each`. An object that is not of that class and does not
+implement it is error 13, and the target keeps what it held (a `WithEvents`
+variable still hears the old object). `Nothing` always fits.
+
+A `ByRef` argument whose variable is declared with another class (or `As
+Object`) goes to the procedure as a copy, checked on the way in; what the
+procedure leaves there goes back, checked against the class of the variable.
+
+A whole array in a Variant assigned to an array of a class is not checked, as
+in Visual Basic 6.
+
 ## Diagnostics
 
 `WFC0106` reports a non-object argument for an object/class-typed
@@ -103,6 +120,9 @@ for any Sub/Function/Property. It does not add:
 - `TC-MP0002-class-typed-parameter-cli` verifies a class-typed parameter
   read and a ByRef `Set`-reassignment (with both `Class_Terminate` calls)
   through `wfc --class ... --eval`.
+- Corpus `288-object-class-check`, interpreted and compiled
+  (`TC-MP0010-corpus-288-object-class-check-native`): the output of the same
+  program built with Visual Basic 6.
 
 ## Reference
 

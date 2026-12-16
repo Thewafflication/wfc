@@ -832,6 +832,23 @@ bool Interpreter::com_to_class(Value& value, const std::string& class_name,
            raise_runtime(13, vb_error_description(13), offset);
 }
 
+bool Interpreter::object_fits(const Value& value,
+                              const std::string& declared_class_name) const {
+    const auto* const held = std::get_if<ObjectInstance>(&value);
+    return held == nullptr || declared_class_name.empty() ||
+           (class_satisfies(held->data->class_name, declared_class_name) &&
+            native_type_matches(declared_class_name, *held->data));
+}
+
+bool Interpreter::object_to_class(Value& value,
+                                  const std::string& declared_class_name,
+                                  const std::size_t offset) {
+    unwrap_user_control(value, declared_class_name);
+    return (object_fits(value, declared_class_name) ||
+            raise_runtime(13, vb_error_description(13), offset)) &&
+           com_to_class(value, declared_class_name, offset);
+}
+
 bool Interpreter::assign_object_reference(
     Value& target, const std::string& declared_class_name, Value source,
     const std::size_t offset) {
@@ -841,12 +858,7 @@ bool Interpreter::assign_object_reference(
         set_error("WFC0106", "Set requires an object reference", offset);
         return false;
     }
-    if (!declared_class_name.empty() &&
-        std::holds_alternative<ObjectInstance>(source) &&
-        (!class_satisfies(std::get<ObjectInstance>(source).data->class_name,
-                          declared_class_name) ||
-         !native_type_matches(declared_class_name,
-                              *std::get<ObjectInstance>(source).data))) {
+    if (!object_fits(source, declared_class_name)) {
         set_error("WFC0137",
                   "Set source does not match the target's declared class",
                   offset);
@@ -966,6 +978,14 @@ bool Interpreter::parse_member_set_assignment(
                                           member_offset);
     }
     const auto field_iterator = instance.fields.variables.find(*member_name);
+    skip_horizontal_whitespace();
+    if (field_iterator != instance.fields.variables.end() && !at_end() &&
+        current() == '(' && is_udt_class(instance.class_name) &&
+        std::holds_alternative<ArrayValue>(field_iterator->second)) {
+        // `Set record.Items(i) = object`.
+        return parse_set_element(std::get<ArrayValue>(field_iterator->second),
+                                 member_offset);
+    }
     if (field_iterator == instance.fields.variables.end() ||
         (!instance.fields.object_variables.contains(*member_name) &&
          !instance.fields.variant_variables.contains(*member_name))) {
@@ -1015,6 +1035,63 @@ bool Interpreter::parse_member_set_assignment(
     return assign_field_reference(instance, *member_name,
                                   field_iterator->second, declared_class_name,
                                   std::move(*value), member_offset);
+}
+
+// `(index [, index...]) = object` after `Set` and the name of an array.
+bool Interpreter::parse_set_element(ArrayValue& array,
+                                    const std::size_t identifier_offset) {
+    const bool record_elements =
+        !array.elements.empty() &&
+        std::holds_alternative<ObjectInstance>(array.elements.front());
+    if (!array.is_object_element && !array.is_variant_element &&
+        !record_elements) {
+        set_error("WFC0109", "Set requires an Object or Variant target",
+                  identifier_offset);
+        return false;
+    }
+    advance();  // consume '('
+    const auto dimension_count = subscript_dimension_count(array);
+    auto indices = parse_index_list(dimension_count);
+    if (!indices.has_value()) {
+        return false;
+    }
+    skip_horizontal_whitespace();
+    if (!at_end() && current() == '.') {
+        // `Set list(i).field = expression`: the member of the element.
+        Value base{Nothing{}};
+        if (execute_) {
+            const auto element_offset = array_flat_offset(array, *indices);
+            if (!element_offset.has_value()) {
+                return raise_runtime(9, "Subscript out of range",
+                                     identifier_offset);
+            }
+            base = array.elements[*element_offset];
+        }
+        advance();
+        return parse_member_set_assignment(base, identifier_offset);
+    }
+    if (!consume('=')) {
+        set_error("WFC0014", "expected assignment operator", offset_);
+        return false;
+    }
+    skip_horizontal_whitespace();
+    auto value = parse_expression();
+    if (!value.has_value()) {
+        return false;
+    }
+    if (!execute_) {
+        return true;
+    }
+    const auto flat_offset = array_flat_offset(array, *indices);
+    if (!flat_offset.has_value()) {
+        return false;
+    }
+    if (array.is_variant_element && !set_takes(*value, identifier_offset)) {
+        return false;
+    }
+    return assign_object_reference(array.elements[*flat_offset],
+                                   array.element_class_name, std::move(*value),
+                                   identifier_offset);
 }
 
 bool Interpreter::parse_set_statement() {
@@ -1144,59 +1221,8 @@ bool Interpreter::parse_set_statement() {
     // `Set name = expression`.
     if (type_character == '\0' && !at_end() && current() == '(' &&
         std::holds_alternative<ArrayValue>(*variable.value)) {
-        auto& array = std::get<ArrayValue>(*variable.value);
-        const bool record_elements =
-            !array.elements.empty() &&
-            std::holds_alternative<ObjectInstance>(array.elements.front());
-        if (!array.is_object_element && !array.is_variant_element &&
-            !record_elements) {
-            set_error("WFC0109", "Set requires an Object or Variant target",
-                      identifier_offset);
-            return false;
-        }
-        advance();  // consume '('
-        const auto dimension_count = subscript_dimension_count(array);
-        auto indices = parse_index_list(dimension_count);
-        if (!indices.has_value()) {
-            return false;
-        }
-        skip_horizontal_whitespace();
-        if (!at_end() && current() == '.') {
-            // `Set list(i).field = expression`: the member of the element.
-            Value base{Nothing{}};
-            if (execute_) {
-                const auto element_offset = array_flat_offset(array, *indices);
-                if (!element_offset.has_value()) {
-                    return raise_runtime(9, "Subscript out of range",
-                                         identifier_offset);
-                }
-                base = array.elements[*element_offset];
-            }
-            advance();
-            return parse_member_set_assignment(base, identifier_offset);
-        }
-        if (!consume('=')) {
-            set_error("WFC0014", "expected assignment operator", offset_);
-            return false;
-        }
-        skip_horizontal_whitespace();
-        auto value = parse_expression();
-        if (!value.has_value()) {
-            return false;
-        }
-        if (!execute_) {
-            return true;
-        }
-        const auto flat_offset = array_flat_offset(array, *indices);
-        if (!flat_offset.has_value()) {
-            return false;
-        }
-        if (array.is_variant_element && !set_takes(*value, identifier_offset)) {
-            return false;
-        }
-        return assign_object_reference(array.elements[*flat_offset],
-                                       array.element_class_name,
-                                       std::move(*value), identifier_offset);
+        return parse_set_element(std::get<ArrayValue>(*variable.value),
+                                 identifier_offset);
     }
     offset_ = after_identifier_offset;
 
@@ -1262,6 +1288,14 @@ bool Interpreter::assign_field_reference(InstanceData& owner,
         return assign_object_reference(slot, declared_class_name,
                                        std::move(source), offset);
     }
+    unwrap_user_control(source, declared_class_name);
+    if ((!std::holds_alternative<Nothing>(source) &&
+         !std::holds_alternative<ObjectInstance>(source)) ||
+        !object_fits(source, declared_class_name)) {
+        // The error; the variable still hears the object it holds.
+        return assign_object_reference(slot, declared_class_name,
+                                       std::move(source), offset);
+    }
     if (!com_to_class(source, declared_class_name, offset)) {
         return false;
     }
@@ -1275,7 +1309,6 @@ bool Interpreter::assign_field_reference(InstanceData& owner,
         }
     };
     unsubscribe();
-    unwrap_user_control(source, declared_class_name);
     const std::shared_ptr<InstanceData> new_data =
         std::holds_alternative<ObjectInstance>(source)
             ? std::get<ObjectInstance>(source).data

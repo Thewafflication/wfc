@@ -305,6 +305,8 @@ void print_zone() {
             return "For loop not initialized";
         case 94:
             return "Invalid use of Null";
+        case 424:
+            return "Object required";
         case 429:
             return "ActiveX component can't create object";
         case 438:
@@ -1864,6 +1866,12 @@ std::int32_t object_is(const RtObject* a, const RtObject* b) {
 std::int32_t object_is_class(const RtObject* object,
                              const RtString* record_literal) {
     return object_is_a(object, record_literal) ? -1 : 0;
+}
+
+void object_fits(const RtObject* object, const RtString* record_literal) {
+    if (object != nullptr && !object_is_a(object, record_literal)) {
+        raise_error(13);
+    }
 }
 
 std::int32_t object_is_null(const RtObject* object) {
@@ -3857,6 +3865,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&thunk_rest),
         address_of(&records_to_variant),
         address_of(&records_from_variant),
+        address_of(&object_fits),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;
