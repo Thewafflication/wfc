@@ -6,7 +6,7 @@ Begin VB.Form HelloForm
    ClientTop       =   360
    ClientWidth     =   3000
    Begin VB.Timer tmrQuit
-      Interval        =   400
+      Interval        =   3000
       Left            =   0
       Top             =   0
    End
@@ -17,6 +17,8 @@ Option Explicit
 Private Declare Function IsWindowVisible Lib "user32" (ByVal hwnd As Long) As Long
 
 ' Records whether the window was on the screen, then ends the program.
+' It stays open for three seconds, so that a test sees the editor's run mode on
+' a busy machine.
 Private Sub tmrQuit_Timer()
     Dim f As Integer
     tmrQuit.Enabled = False

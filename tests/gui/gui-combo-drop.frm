@@ -57,6 +57,7 @@ Private Declare Function GetWindowThreadProcessId Lib "user32" (ByVal hWnd As Lo
 Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
 Private stage As Long
 Private problems As String
+Private tries As Long
 
 ' Rows the open list of this program shows in full, -1 for no open list.
 Private Function OpenRows() As Long
@@ -75,12 +76,23 @@ Private Function OpenRows() As Long
     Loop
 End Function
 
-Private Sub Check(c As ComboBox, ByVal wanted As Long)
+' Checks the open list of c and closes it. A list closes by itself when another
+' program is activated: then it is opened again, ten times at most, and the
+' result is False.
+Private Function Check(c As ComboBox, ByVal wanted As Long) As Boolean
     Dim rows As Long
     rows = OpenRows()
+    If rows = -1 And tries < 10 Then
+        tries = tries + 1
+        SendMessage c.hWnd, &H14F, 0, 0
+        SendMessage c.hWnd, &H14F, 1, 0
+        Exit Function
+    End If
     SendMessage c.hWnd, &H14F, 0, 0
     If rows <> wanted Then problems = problems & " " & c.Name & " " & rows & " rows, not " & wanted & ";"
-End Sub
+    tries = 0
+    Check = True
+End Function
 
 Private Sub Form_Load()
     Dim k As Long
@@ -97,20 +109,20 @@ Private Sub Form_Load()
 End Sub
 
 Private Sub tmr_Timer()
-    stage = stage + 1
     Select Case stage
-    Case 1
+    Case 0
         SendMessage Combo1.hWnd, &H14F, 1, 0
-    Case 2
-        Check Combo1, 8
+    Case 1
+        If Not Check(Combo1, 8) Then Exit Sub
         SendMessage Combo2.hWnd, &H14F, 1, 0
-    Case 3
-        Check Combo2, 3
+    Case 2
+        If Not Check(Combo2, 3) Then Exit Sub
         SendMessage Combo3.hWnd, &H14F, 1, 0
-    Case 4
-        Check Combo3, 20
+    Case 3
+        If Not Check(Combo3, 20) Then Exit Sub
         If problems = "" Then Finish "ok" Else Finish "failed:" & problems
     End Select
+    stage = stage + 1
 End Sub
 
 ' Shows the result in the caption, which the UI script reads; with a
