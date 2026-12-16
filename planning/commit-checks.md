@@ -56,10 +56,11 @@ each tool's version before use and fail when it is missing or different
 | PSScriptAnalyzer | 1.25.0 | PowerShell Gallery |
 | Doxygen | 1.18.0 | Not yet used by a check (documentation gap) |
 
-Windows asks about its firewall the first time the Winsock tests run from a new
-checkout, and the question takes the foreground from the GUI tests. To let the
-gate run unattended, add the exceptions once, and again after adding a
-worktree (it asks for elevation; `-WhatIf` shows the rules, `-Remove` takes
+The tests of a new checkout listen on loopback only, so Windows does not ask
+about its firewall. With `tests/vb6games` checked out it does: CaptureKing
+listens on every address, and the question takes the foreground from the GUI
+tests. To let the gate run unattended there, add the exceptions once per such
+checkout (it asks for elevation; `-WhatIf` shows the rules, `-Remove` takes
 them away):
 
 ```powershell

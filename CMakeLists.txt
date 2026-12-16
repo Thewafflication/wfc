@@ -3203,7 +3203,7 @@ Print v.x & q.x]=]
     )
     set_tests_properties(
       TC-ADR0013-debugger-${case_test}
-      PROPERTIES LABELS "integration;debugger"
+      PROPERTIES LABELS "integration;debugger" TIMEOUT 120
     )
   endforeach()
 
@@ -3231,7 +3231,7 @@ Print v.x & q.x]=]
     )
     set_tests_properties(
       TC-ADR0013-dap-${case_name}
-      PROPERTIES LABELS "integration;debugger"
+      PROPERTIES LABELS "integration;debugger" TIMEOUT 120
     )
   endforeach()
 
@@ -3298,6 +3298,12 @@ Print v.x & q.x]=]
       )
     endif()
   endforeach()
+  # Listens on loopback only: a listener on every address makes Windows ask
+  # about its firewall the first time each checkout runs the case.
+  set_tests_properties(
+    TC-MP0002-corpus-196-ocx-winsock-dialog
+    PROPERTIES ENVIRONMENT "WFC_LAN_ADDRESS=127.0.0.1"
+  )
   # Both runs read and remove the same temporary file.
   set_tests_properties(
     TC-MP0002-corpus-271-async-read

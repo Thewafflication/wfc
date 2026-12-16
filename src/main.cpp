@@ -1287,6 +1287,10 @@ int debug_adapter(const char* const program_name) {
     // The protocol keeps its own stream on stdout, so a native program's
     // Print can be redirected into output events.
     static std::ostream protocol(std::cout.rdbuf());
+    // The reader thread must not touch std::cout: a tied std::cin flushes it
+    // before each read, and when the native run redirects std::cout during that
+    // flush, the lock of stdout is never released and the session hangs.
+    std::cin.tie(nullptr);
     static wfc::debugger::DapConnection connection(std::cin, protocol);
     connection.start();
     auto launch = wfc::debugger::dap_handshake(connection);
