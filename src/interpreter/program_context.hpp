@@ -7,11 +7,32 @@
 // API.
 #pragma once
 
+#include <memory>
 #include <string>
 
 namespace wfc::detail {
 
 struct NativeHooks;
+struct InstanceData;
+
+// The COM server of an ActiveX DLL (ADR-0015), as the COM client of the
+// runtime sees it: its objects cross to other programs and come back.
+class ComBridge {
+public:
+    ComBridge() = default;
+    ComBridge(const ComBridge&) = delete;
+    ComBridge& operator=(const ComBridge&) = delete;
+    // The IDispatch of an object of the program's own code (a new
+    // reference), or null when other programs cannot use it.
+    [[nodiscard]] virtual void* export_object(InstanceData& object) = 0;
+    // The program's own object behind an IUnknown, or null when it is
+    // another program's.
+    [[nodiscard]] virtual std::shared_ptr<InstanceData> import_object(
+        void* unknown) = 0;
+
+protected:
+    ~ComBridge() = default;
+};
 
 struct ProgramContext {
     ProgramContext() = default;
@@ -28,6 +49,11 @@ struct ProgramContext {
     std::string name = "Project1";
     // An ActiveX DLL: it lives in a process that is not its own.
     bool library = false;
+    ComBridge* bridge = nullptr;
+    // The table of the COM objects the program holds. It belongs to the
+    // program, not to the thread: what a thread keeps is gone before a DLL
+    // hears that it is unloaded.
+    std::shared_ptr<void> com_wrappers;
 
 protected:
     ~ProgramContext() = default;

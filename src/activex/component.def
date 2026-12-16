@@ -1,0 +1,7 @@
+; What every ActiveX DLL exports (ADR-0015).
+EXPORTS
+    DllCanUnloadNow PRIVATE
+    DllGetClassObject PRIVATE
+    DllInstall PRIVATE
+    DllRegisterServer PRIVATE
+    DllUnregisterServer PRIVATE

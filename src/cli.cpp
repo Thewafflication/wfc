@@ -66,6 +66,7 @@ constexpr Option kOptions[] = {
     {"--target", 1},
     {"--runtime", 1},
     {"--bundle", 0},
+    {"--manifest", 0},
     {"--serve", 0},
     {"--server", 0},
     {"--server-timeout", 1},
@@ -254,6 +255,10 @@ void print_help() {
            "  --bundle             with --link dynamic: copy the runtime "
            "libraries\n"
            "                       next to the program\n"
+           "  --manifest           of an ActiveX DLL: write "
+           "NAME.assembly.manifest, for\n"
+           "                       programs that use it without "
+           "registration\n"
            "  --target win2000     a console program of x86 machine code that "
            "runs on\n"
            "                       Windows 2000 and later (small runtime, "
@@ -314,11 +319,18 @@ void print_command_help(const std::string& command) {
                      "[--gui|--fullscreen|--console] "
                      "[--native] [--link static|dynamic]\n          "
                      "[--bundle] [--target x86|x64|arm64|win2000|host]\n"
-                     "          [--runtime <dir>]\n\n"
+                     "          [--runtime <dir>] [--manifest]\n\n"
                      "A project with forms shows them in windows (--gui: a "
                      "Windows program with no\nconsole, as VB6 makes them) "
                      "unless --console asks for the headless console\n"
                      "program.\n\n"
+                     "A project of Type=OleDll makes an ActiveX DLL "
+                     "(-o Name.dll) for any COM client:\nits public classes "
+                     "keep their ids from build to build, and regsvr32 "
+                     "registers it\n(regsvr32 /n /i:user Name.dll for one "
+                     "user). --manifest also writes\n"
+                     "Name.assembly.manifest, with which a program uses it "
+                     "without registration.\n\n"
                      "Writes a program of the architecture of this wfc, or "
                      "of the one --target\nnames (x86, x64 or arm64; or "
                      "WfcTarget=x86 in the .vbp). A program for\nanother "

@@ -91,6 +91,9 @@ std::string serialize_image(const NativeImage& image) {
     put64(out, image.bytes.size());
     out.append(reinterpret_cast<const char*>(image.bytes.data()),
                image.bytes.size());
+    // What was added later follows the code: an earlier runtime does not
+    // read it, and a later one finds it missing in an earlier program.
+    put64(out, image.finish);
     return out;
 }
 
@@ -135,6 +138,10 @@ bool deserialize_image(const std::string_view text, NativeImage& image) {
     std::uint64_t size = 0;
     if (!reader.u64(size) || !reader.bytes(size, loaded.bytes)) {
         return false;
+    }
+    std::uint64_t finish = 0;
+    if (reader.u64(finish)) {
+        loaded.finish = static_cast<std::size_t>(finish);
     }
     image = std::move(loaded);
     return true;

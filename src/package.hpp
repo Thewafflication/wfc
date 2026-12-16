@@ -21,11 +21,14 @@ namespace wfc::package {
 // `extra` are further files the program carries (name, content); an option
 // that starts with `@` names such a file and is replaced by its path when the
 // program starts.
+// With `type_library` the image and the output are ActiveX DLLs (ADR-0015),
+// and it becomes the DLL's type library resource.
 [[nodiscard]] bool build(
     const std::filesystem::path& image, const std::filesystem::path& project,
     const std::filesystem::path& output,
     const std::vector<std::string>& options, std::string& problem,
-    const std::vector<std::pair<std::string, std::string>>& extra = {});
+    const std::vector<std::pair<std::string, std::string>>& extra = {},
+    const std::string& type_library = {});
 
 // When `image` carries a payload, extracts it below the temporary directory and
 // returns the command line to run (the project file followed by the stored

@@ -6070,6 +6070,15 @@ struct FormSupport {
         if (self.is_form && member == "show") {
             const bool modal = !arguments.empty() && !arguments[0].omitted &&
                                whole_value(arguments[0].value).value_or(0) != 0;
+            if (!modal && current_program().library) {
+                // Its messages would depend on the program that loaded it.
+                failure = NativeFailure{
+                    406,
+                    "Non-modal forms cannot be displayed in this host "
+                    "application from an ActiveX DLL, ActiveX Control, or "
+                    "Property Page."};
+                return true;
+            }
             if (form == nullptr || !show(in, *form, in.offset_) ||
                 (modal && !run_modal(in, *form))) {
                 failure = reported();

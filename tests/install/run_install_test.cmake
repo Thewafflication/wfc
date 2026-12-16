@@ -12,6 +12,7 @@ foreach(
   name
   wfc.exe
   wfcl.exe
+  wfccom.dll
   wfcrt.dll
   msvbvm60.dll
   mscomctl.ocx
@@ -86,6 +87,7 @@ foreach(
   file
   bin/wfc.exe
   bin/wfcl.exe
+  bin/wfccom.dll
   bin/wfc-prompt.cmd
   install.json
   Install-Wfc.ps1

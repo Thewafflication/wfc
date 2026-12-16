@@ -146,8 +146,20 @@ void collect_enum_names(const std::string& source,
 
 // The source of the `App` class with the project's own values.
 [[nodiscard]] std::string app_source_for(
-    const std::map<std::string, std::string>& properties) {
+    const std::map<std::string, std::string>& properties, const bool library) {
     std::string source(wfc::detail::kAppSource);
+    if (library) {
+        // vbSModeAutomation; an ActiveX DLL shows no modeless forms.
+        for (const std::string_view property :
+             {"StartMode = 0", "NonModalAllowed = True"}) {
+            const auto at = source.find(property);
+            if (at != std::string::npos) {
+                source.replace(at, property.size(),
+                               property[0] == 'S' ? "StartMode = 1"
+                                                  : "NonModalAllowed = False");
+            }
+        }
+    }
     for (const auto& [property, value] : properties) {
         if (property == "path" && value.empty()) {
             continue;
@@ -235,8 +247,28 @@ void collect_enum_names(const std::string& source,
 [[nodiscard]] std::string thunk_source(
     const Module& module,
     const std::map<std::string, std::pair<std::string, std::size_t>>&
-        default_members) {
+        default_members,
+    const bool library) {
     std::string out = "Option Explicit\n";
+    if (library) {
+        // The names that only the class itself may use: other programs must
+        // not see them (`NativeLibrary::members`).
+        std::string names = " ";
+        for (const auto& procedure : module.procedures) {
+            if (!procedure.is_public &&
+                procedure.name.rfind("wfcthunk_", 0) != 0) {
+                names += procedure.name + " ";
+            }
+        }
+        out += "Public Function WfcThunk_get_wfcprivate() As Variant\n";
+        while (!names.empty()) {
+            const auto part = names.substr(0, 400U);
+            names.erase(0, part.size());
+            out += "WfcThunk_get_wfcprivate = WfcThunk_get_wfcprivate & \"" +
+                   part + "\"\n";
+        }
+        out += "End Function\n";
+    }
     // Public fields are members too.
     for (const auto& field : module.globals) {
         if (!field.is_public || field.is_array || field.name == "wfchost") {
@@ -284,6 +316,11 @@ void collect_enum_names(const std::string& source,
                "() As Variant\nDim wfcp0 As " + type + "\n" + set +
                "wfcp0 = WfcArg(0)\n" + set + "Me." + field.name +
                " = wfcp0\nEnd Function\n";
+        if (library && type == "Variant") {
+            out += "Public Function WfcThunk_set_" + field.name +
+                   "() As Variant\nSet Me." + field.name +
+                   " = WfcArg(0)\nEnd Function\n";
+        }
     }
     {
         // The default member, for `Print obj` and `obj(i)` of the runtime.
@@ -364,6 +401,9 @@ void collect_enum_names(const std::string& source,
             : procedure.property == PropertyKind::let ? "let"
             : procedure.property == PropertyKind::set ? "set"
                                                       : "call";
+        // An ActiveX DLL offers members with arrays and ParamArray too.
+        const bool has_rest = library && !procedure.parameters.empty() &&
+                              procedure.parameters.back().is_param_array;
         std::vector<std::string> types;
         std::vector<bool> objects;
         bool usable = procedure.return_type != VbType::record;
@@ -371,11 +411,12 @@ void collect_enum_names(const std::string& source,
         for (const auto& parameter : procedure.parameters) {
             std::string text;
             bool is_object = false;
-            usable = usable && !parameter.is_array &&
+            usable = usable && (!parameter.is_array || library) &&
                      thunk_type(parameter, text, is_object);
             types.push_back(text);
-            objects.push_back(is_object);
-            if (!parameter.is_optional) {
+            objects.push_back(is_object && !parameter.is_array);
+            if (!parameter.is_optional &&
+                !(has_rest && parameter.is_param_array)) {
                 ++required;
             }
         }
@@ -383,11 +424,14 @@ void collect_enum_names(const std::string& source,
             continue;
         }
         const std::string name = "WfcThunk_" + kind + "_" + procedure.name;
-        const std::size_t total = procedure.parameters.size();
+        const std::size_t total =
+            procedure.parameters.size() - (has_rest ? 1U : 0U);
         out += "Public Function " + name + "() As Variant\n";
         out += "Dim wfcn As Long\n";
         for (std::size_t i = 0; i < total; ++i) {
-            out += "Dim wfcp" + std::to_string(i) + " As " + types[i] + "\n";
+            out += "Dim wfcp" + std::to_string(i) +
+                   (procedure.parameters[i].is_array ? "()" : "") + " As " +
+                   types[i] + "\n";
         }
         out += "wfcn = WfcArgCount()\n";
         for (std::size_t i = 0; i < total; ++i) {
@@ -401,6 +445,10 @@ void collect_enum_names(const std::string& source,
             for (std::size_t i = 0; i < shown; ++i) {
                 list += (i > 0 ? ", " : "") + std::string("wfcp") +
                         std::to_string(i);
+            }
+            if (has_rest && given == total) {
+                list += (shown > 0 ? ", " : "") + std::string("WfcRest(") +
+                        std::to_string(total) + ")";
             }
             const std::string target =
                 "Me." + procedure.spelling + "(" + list + ")";
@@ -432,7 +480,7 @@ void collect_enum_names(const std::string& source,
                 "Case Is < " + std::to_string(required) + "\nErr.Raise 450\n";
         }
         out += "Case Else\n";
-        const bool indexable = !is_let &&
+        const bool indexable = !is_let && !has_rest &&
                                (procedure.is_function ||
                                 procedure.property == PropertyKind::get) &&
                                (procedure.return_type == VbType::object ||
@@ -536,8 +584,8 @@ CompileResult compile_project(const std::string_view raw_source,
             singletons.push_back({"screen", "wfcscreen"});
         }
         if (!defined("wfcapp") && mentions_object(text, "app")) {
-            all.push_back(
-                ClassSource{"WfcApp", app_source_for(info.app_properties)});
+            all.push_back(ClassSource{
+                "WfcApp", app_source_for(info.app_properties, info.library)});
             singletons.push_back({"app", "wfcapp"});
         }
         if (!defined("wfcclipboard") && mentions_object(text, "clipboard")) {
@@ -688,7 +736,8 @@ CompileResult compile_project(const std::string_view raw_source,
             class_options.name = lower_case(all[i].name);
             class_options.display_name = all[i].name;
             auto thunks = parse_module(
-                thunk_source(class_modules[i], default_members), class_options);
+                thunk_source(class_modules[i], default_members, info.library),
+                class_options);
             if (!thunks.error.empty()) {
                 result.error =
                     "class " + all[i].name + " (thunks): " + thunks.error;
@@ -696,6 +745,12 @@ CompileResult compile_project(const std::string_view raw_source,
                 return result;
             }
             for (auto& procedure : thunks.module.procedures) {
+                if (info.library) {
+                    // wfcthunk_get_total: "cart.get:total"
+                    std::string key = procedure.name.substr(9);
+                    key[key.find('_')] = ':';
+                    result.callable.insert(class_modules[i].name + "." + key);
+                }
                 class_modules[i].procedures.push_back(std::move(procedure));
             }
         }
@@ -786,6 +841,7 @@ CompileResult compile_project(const std::string_view raw_source,
         }
     }
     lower_options.startup_form = info.startup_form;
+    lower_options.library = info.library;
     auto lowered = lower_module(parsed.module, class_pointers, lower_options);
     if (!lowered.error.empty()) {
         result.error = lowered.error;
@@ -817,6 +873,15 @@ CompileResult compile_project(const std::string_view raw_source,
         return result;
     }
     result.image = std::move(generated.image);
+    if (info.library) {
+        result.constants = std::move(lowered.constants);
+        for (const auto& name : options.enum_names) {
+            result.constants["enum " + name] = 0;
+        }
+        for (const auto& item : classes) {
+            result.class_texts.push_back(item.source);
+        }
+    }
     return result;
 }
 

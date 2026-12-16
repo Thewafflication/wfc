@@ -54,6 +54,21 @@ bool running_under_wine() {
     return wine;
 }
 
+// The program or DLL this code is in: an ActiveX DLL and the program that uses
+// it may both carry WFC's runtime, each with window classes of its own.
+HINSTANCE own_module() {
+    static const HINSTANCE module = [] {
+        HMODULE found = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&running_under_wine),
+                           &found);
+        return found;
+    }();
+    return module;
+}
+
+constexpr wchar_t kInputClass[] = L"WfcInputBox";
 constexpr wchar_t kFormClass[] = L"WfcForm";
 constexpr wchar_t kPictureClass[] = L"WfcPicture";
 constexpr wchar_t kIdProperty[] = L"WfcId";
@@ -1028,7 +1043,7 @@ struct Win32Support {
             window_class.cbSize = sizeof(window_class);
             window_class.style = CS_HREDRAW | CS_VREDRAW;
             window_class.lpfnWndProc = form_proc;
-            window_class.hInstance = GetModuleHandleW(nullptr);
+            window_class.hInstance = own_module();
             window_class.hCursor =
                 LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
             window_class.hbrBackground = reinterpret_cast<HBRUSH>(
@@ -1089,6 +1104,13 @@ Win32Host::Win32Host() {
                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                             DEFAULT_QUALITY, DEFAULT_PITCH | FF_SWISS,
                             L"MS Shell Dlg");
+    }
+}
+
+void unregister_window_classes() {
+    for (const wchar_t* const name :
+         {kFormClass, kPictureClass, kFlatBarClass, kCloseClass, kInputClass}) {
+        UnregisterClassW(name, own_module());
     }
 }
 
@@ -1157,7 +1179,7 @@ WindowId Win32Host::create_window(const std::string& kind,
     if (const auto* parent_entry = find(parent)) {
         parent_handle = parent_entry->hwnd;
     }
-    const HINSTANCE instance = GetModuleHandleW(nullptr);
+    const HINSTANCE instance = own_module();
     const auto id_value =
         reinterpret_cast<HMENU>(static_cast<UINT_PTR>(entry->id));
     const auto make_child = [&](const wchar_t* class_name, DWORD style,
@@ -2045,7 +2067,7 @@ void Win32Host::set_fit(const double reference_width,
     WNDCLASSEXW window_class{};
     window_class.cbSize = sizeof(window_class);
     window_class.lpfnWndProc = FitSupport::close_proc;
-    window_class.hInstance = GetModuleHandleW(nullptr);
+    window_class.hInstance = own_module();
     window_class.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32649));
     window_class.lpszClassName = kCloseClass;
     RegisterClassExW(&window_class);
@@ -2053,8 +2075,7 @@ void Win32Host::set_fit(const double reference_width,
     close_button_ = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED,
         kCloseClass, L"Close", WS_POPUP, screen_x_ + screen_width_ - side,
-        screen_y_, side, side, nullptr, nullptr, GetModuleHandleW(nullptr),
-        this);
+        screen_y_, side, side, nullptr, nullptr, own_module(), this);
     if (close_button_ != nullptr) {
         SetLayeredWindowAttributes(close_button_, 0, 170, LWA_ALPHA);
         ShowWindow(close_button_, SW_SHOWNOACTIVATE);
@@ -2237,9 +2258,9 @@ void Win32Host::set_form_frame(const WindowId window, const FormFrame& frame) {
         extended |= WS_EX_APPWINDOW;
     } else {
         if (taskbar_owner_ == nullptr) {
-            taskbar_owner_ = CreateWindowExW(
-                0, L"STATIC", L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
-                GetModuleHandleW(nullptr), nullptr);
+            taskbar_owner_ =
+                CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 0, 0,
+                                nullptr, nullptr, own_module(), nullptr);
         }
         owner = taskbar_owner_;
     }
@@ -2380,7 +2401,7 @@ bool Win32Host::make_tooltip() {
                                    WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
                                    CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
                                    CW_USEDEFAULT, nullptr, nullptr,
-                                   GetModuleHandleW(nullptr), nullptr);
+                                   own_module(), nullptr);
     }
     return tooltip_ != nullptr;
 }
@@ -3180,11 +3201,11 @@ std::optional<std::string> Win32Host::input_box(const WindowId owner,
         WNDCLASSEXW window_class{};
         window_class.cbSize = sizeof(window_class);
         window_class.lpfnWndProc = input_proc;
-        window_class.hInstance = GetModuleHandleW(nullptr);
+        window_class.hInstance = own_module();
         window_class.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
         window_class.hbrBackground =
             reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_BTNFACE + 1));
-        window_class.lpszClassName = L"WfcInputBox";
+        window_class.lpszClassName = kInputClass;
         return RegisterClassExW(&window_class) != 0;
     }();
     if (!registered) {
@@ -3196,15 +3217,15 @@ std::optional<std::string> Win32Host::input_box(const WindowId owner,
     dialog.initial = widen(initial);
     const auto* entry = find(owner);
     HWND parent = entry != nullptr ? entry->hwnd : nullptr;
-    const HINSTANCE instance = GetModuleHandleW(nullptr);
+    const HINSTANCE instance = own_module();
     const int width = 420;
     const int height = 190;
     const int x = (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
     const int y = (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
     HWND window = CreateWindowExW(
-        WS_EX_DLGMODALFRAME | WS_EX_TOPMOST, L"WfcInputBox",
-        widen(title).c_str(), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, width,
-        height, parent, nullptr, instance, &dialog);
+        WS_EX_DLGMODALFRAME | WS_EX_TOPMOST, kInputClass, widen(title).c_str(),
+        WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, width, height, parent,
+        nullptr, instance, &dialog);
     if (window == nullptr) {
         supported = false;
         return std::nullopt;

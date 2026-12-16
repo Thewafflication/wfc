@@ -15,6 +15,9 @@ struct LowerResult final {
     ir::Program program;
     std::string error;  // empty on success
     Position error_at;
+    // The whole-number constants and enum members by lower-case name
+    // (`name`, `enum.member`, and `class:name` for those of a class).
+    std::map<std::string, std::int64_t> constants;
 };
 
 // Resolves names and types of a parsed module and lowers it to IR. Constructs
@@ -36,6 +39,9 @@ struct LowerOptions final {
     // ... and of those with `Option Explicit`.
     std::vector<std::pair<std::size_t, std::size_t>> explicit_lines;
     std::string startup_form;
+    // An ActiveX DLL (ADR-0015): Sub Main is optional, no forms are run, and
+    // the module-level variables live until the DLL is unloaded.
+    bool library{};
 };
 
 [[nodiscard]] LowerResult lower_module(

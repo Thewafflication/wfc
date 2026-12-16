@@ -5,6 +5,7 @@
 #include "interpreter.hpp"
 #include "library_constants.hpp"
 #include "pds_screen.hpp"
+#include "program_context.hpp"
 
 namespace wfc::detail {
 
@@ -1344,7 +1345,7 @@ bool Interpreter::raise_runtime(const Integer number,
     err_erl_ = erl_;
     err_description_ = description;
     err_source_ =
-        project_name_.empty() ? std::string{"Project1"} : project_name_;
+        project_name_.empty() ? current_program().name : project_name_;
     err_help_file_.clear();
     err_help_context_ = 0;
     set_error("WFC0300", description, offset);

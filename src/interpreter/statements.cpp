@@ -4,6 +4,7 @@
 
 #include "interpreter.hpp"
 #include "pds_screen.hpp"
+#include "program_context.hpp"
 #include "wfc/brun71/using.hpp"
 
 namespace wfc::detail {
@@ -782,7 +783,7 @@ std::optional<bool> Interpreter::parse_error_handling_statement(
                 err_help_context_ = raised_help_context;
                 err_source_ = !source_text.empty()    ? source_text
                               : !kept_source.empty()  ? kept_source
-                              : project_name_.empty() ? std::string{"Project1"}
+                              : project_name_.empty() ? current_program().name
                                                       : project_name_;
                 if (has_description) {
                     err_description_ = description;

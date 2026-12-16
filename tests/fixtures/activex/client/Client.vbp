@@ -1,0 +1,6 @@
+Type=Exe
+Reference=*\G{9BE02471-4589-58DE-AD47-F5A5E71CA33F}#1.0#0#Shop.dll#Shop test library
+Module=MainMod; Main.bas
+Class=Watcher; Watcher.cls
+Startup="Sub Main"
+Name="Client"

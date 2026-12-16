@@ -1,0 +1,5 @@
+Type=OleDll
+Class=Leaks; Leaks.cls
+Class=Inner; Inner.cls
+Startup="(None)"
+Name="Leaky"

@@ -17,3 +17,4 @@ evidence/reference/*/capture/** -text
 *.png binary
 *.pdf binary
 *.ico binary
+*.tlb binary

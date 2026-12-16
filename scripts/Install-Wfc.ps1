@@ -11,8 +11,8 @@ C:\wfc\users\<name>) is removed first.
 
 Layout below the root:
 
-  bin\                     wfc.exe, wfcl.exe, vb6proj.exe, vb6projw.exe,
-                           wfceditor.exe,
+  bin\                     wfc.exe, wfcl.exe, wfccom.dll, vb6proj.exe,
+                           vb6projw.exe, wfceditor.exe,
                            wfc-prompt.cmd of this
                            machine's architecture; bin\<arch>\ for another
                            architecture installed beside it
@@ -33,7 +33,7 @@ stays with it and gets the editor in its "Open with" menu.
 
 .PARAMETER Source
 The folder of the package: one folder per architecture (x64, x86, arm64)
-holding wfc.exe, wfcl.exe, wfcrt.dll, msvbvm60.dll and optionally
+holding wfc.exe, wfcl.exe, wfccom.dll, wfcrt.dll, msvbvm60.dll and optionally
 mscomctl.ocx, comdlg32.ocx and mswinsck.ocx.
 
 .PARAMETER Scope
@@ -330,7 +330,10 @@ foreach ($architecture in $architectures) {
         Copy-Item -LiteralPath (Join-Path $from $name) -Destination $archBin `
             -Force
     }
-    foreach ($name in 'vb6proj.exe', 'vb6projw.exe', 'wfceditor.exe') {
+    # wfccom.dll becomes the DLLs that programs of other makers load; packages
+    # before it do not have it.
+    foreach ($name in 'wfccom.dll', 'vb6proj.exe', 'vb6projw.exe',
+        'wfceditor.exe') {
         $file = Join-Path $from $name
         if (Test-Path -LiteralPath $file -PathType Leaf) {
             Copy-Item -LiteralPath $file -Destination $archBin -Force

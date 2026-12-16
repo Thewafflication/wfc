@@ -46,7 +46,8 @@
 Only Variant types in the type library (no typed parameters, `Enum`s or
 `Type`s), no `IDispatchEx`, no `Instancing` variants other than creatable
 multi-use, no automatic reference-based termination of `Class_Terminate`, and
-no in-process DLL servers (MP-0007). Per-user `LocalServer32` auto-start is
+no in-process DLL servers from the interpreter (`wfc build` makes them,
+`REQ-0323`). Per-user `LocalServer32` auto-start is
 not exercised by the tests: on the development machine COM refused to start
 per-user servers, so the process test starts the server itself.
 

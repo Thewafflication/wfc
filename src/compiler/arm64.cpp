@@ -145,6 +145,10 @@ public:
         result.image.table_count = static_cast<std::size_t>(ir::Service::count);
         result.image.entry =
             function_starts[static_cast<std::size_t>(program_.entry)];
+        if (program_.finish >= 0) {
+            result.image.finish =
+                function_starts[static_cast<std::size_t>(program_.finish)];
+        }
         result.image.error_flag = flag_offset_;
         result.image.bytes = std::move(image_);
         result.image.functions = std::move(debug_functions);

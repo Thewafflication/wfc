@@ -1,0 +1,127 @@
+--- classes
+idle 00000000
+unknown class 80040111
+Item 80040111
+Faulty 00000000
+  create 800A0141 Init: bad init (help 1000321)
+Cart 00000000
+  create 00000000
+  in use 00000001
+Log: 8:Main1;Cart.Init;
+--- members
+Add: 3:1
+Add: 3:2
+Add: 3:3
+default: 5:12
+Total: Empty
+Total: 5:12.5
+Total: fails 80020005
+Owner: Empty
+Owner: 8:Me
+Count: Empty
+Count: 3:7
+Extra: Empty
+Tag: 3:5
+Extra: Empty
+Tag: an object
+Extra: Empty
+Cell: 3:5
+Cell: Empty
+Total: 5:8
+Sum: 5:0
+Sum: 5:6.5
+Options: 8:0,,True,dd,True,0,True
+Options: 8:1,,True,z,True,0,True
+Compare: 3:0
+Compare: 3:1
+Names: array of 8 (0 to 1)
+Where: 8:<folder>|Shop|Shop|1
+Add: fails 8002000E
+Secret: no such member, 80020006
+Priv: no such member, 80020006
+IShape_Area: no such member, 80020006
+--- ByRef
+Bump: Empty
+  2 q! 8:5? 5 -1 11 30000
+Arr: 3:2
+  99
+--- errors
+Fail: raises 800A03E8 MySource: My text (my.hlp 77)
+Fail: raises 800A0009 MySource: My text (my.hlp 77)
+Fail: raises 80040201 MySource: My text (my.hlp 77)
+Fail: raises 800A0005 MySource: My text (my.hlp 77)
+Fail: raises 800A0005 MySource: My text (my.hlp 77)
+Div: raises 800A000B Shop: Division by zero ( 1000011)
+Quiet: Empty
+Same: raises 800A005B Shop: Object variable or With block variable not set ( 1000091)
+--- objects
+MakeItem: an object
+Name: 8:same
+Same: 11:-1
+Friend1: Empty
+Friend1: an object
+Name: 8:same
+Friend1: Empty
+Log: 8:Main1;Cart.Init;Item.Term;
+Inner: an object
+Hello: 3:4
+Value: Empty
+Value: 3:9
+Secret: no such member, 80020006
+  says what it is: 80004002
+List: an object
+Count: 3:2
+Item: 8:two
+NewEnum: an object
+  2:5
+  2:6
+  heard 8:hello
+Tell: 8:yes
+  heard 8:no
+Tell: raises 80040123 Client: not now ( 1000440)
+  references 1
+--- events
+advise 00000000
+  event 1 8:e (False)
+Add: 3:8
+  event 1 8:f (False)
+Add: 3:-1
+unadvise 00000000
+again 80040200
+Add: 3:9
+  references 1
+another interface 80004002
+class Cart
+--- vtable
+_Cart 00000000
+Count 00000000 Empty
+Count 00000000 3:41
+Add 00000000 3:42
+Total 00000000 Empty
+Total 00000000 5:3.25
+Owner 00000000 8:Me
+ByteFn 00000000 4:7.5
+Extra 00000000 Empty
+Div 800A000B Shop: Division by zero (help 1000011)
+Fail 800A03E8 MySource: My text (help 77)
+_IShape 00000000
+Area: 5:4
+Sides: 3:4
+Add: no such member, 80020006
+Area 00000000 5:8
+one object
+--- windows
+Ask: 8:This window closes itself.
+Loose: raises 800A0196 Shop: Non-modal forms cannot be displayed in this host application from an ActiveX DLL, ActiveX Control, or Property Page. ( 1000406)
+--- the end
+released, 0 left
+Log: 8:Main1;Cart.Init;Item.Term;Hidden.Term;Cart.Init;Cart.Term;
+Hold: Empty
+held, references 2
+idle 00000000
+unloaded
+let go, references 1
+again 00000000
+  create 00000000
+Log: 8:Main1;Cart.Init;
+done

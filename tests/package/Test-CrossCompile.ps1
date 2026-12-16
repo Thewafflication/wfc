@@ -172,7 +172,7 @@ foreach ($architecture in 'x86', 'x64', 'arm64') {
 $runtime = Join-Path $Work 'runtime'
 $otherFolder = Join-Path $runtime $other
 New-Item -ItemType Directory -Force -Path $otherFolder | Out-Null
-foreach ($name in 'wfc.exe', 'wfcl.exe', 'wfcrt.dll') {
+foreach ($name in 'wfc.exe', 'wfcl.exe', 'wfcrt.dll', 'wfccom.dll') {
     Copy-Item -LiteralPath (Join-Path $bin $name) -Destination $otherFolder
     Set-FileMachine (Join-Path $otherFolder $name) $machines[$other]
 }
@@ -204,6 +204,20 @@ if ($result.Code -ne 0) {
     if (-not (Test-Path -LiteralPath $library) -or
         (Get-FileMachine $library) -ne $machines[$other]) {
         Fail "--bundle did not copy the $other wfcrt.dll"
+    }
+}
+
+# An ActiveX DLL (ADR-0015), linked both ways.
+$shop = Join-Path $PSScriptRoot '..\fixtures\activex\shop\Shop.vbp'
+foreach ($link in 'static', 'dynamic') {
+    $dll = Join-Path $Work "dll-$link\Shop.dll"
+    New-Item -ItemType Directory -Force -Path (Split-Path $dll) | Out-Null
+    $result = Invoke-Wfc @('build', $shop, '-o', $dll, '--target', $other,
+        '--runtime', $runtime, '--link', $link) $nowhere
+    if ($result.Code -ne 0) {
+        Fail "$link DLL for $other ($($result.Code)): $($result.Err)"
+    } elseif ((Get-FileMachine $dll) -ne $machines[$other]) {
+        Fail "the $link DLL is not $other"
     }
 }
 

@@ -16,7 +16,7 @@ runtime for x86, x64 and ARM64, and the demonstration programs built from the
 
 | Package | Contents | Notes |
 | --- | --- | --- |
-| `wfc-<arch>-<version>.zip` (`x86`, `x64`, `arm64`) | An `<arch>` directory with `wfc.exe`, `wfcl.exe`, `wfcrt.dll` and `wfcvbrun.dll`; `LICENSE`; `README.MD`; the compatibility record; the install scripts | One package per architecture (`arch=<arch>`), license `GPL-3.0-or-later` |
+| `wfc-<arch>-<version>.zip` (`x86`, `x64`, `arm64`) | An `<arch>` directory with `wfc.exe`, `wfcl.exe`, `wfccom.dll`, `wfcrt.dll` and `wfcvbrun.dll`; `LICENSE`; `README.MD`; the compatibility record; the install scripts | One package per architecture (`arch=<arch>`), license `GPL-3.0-or-later` |
 | `wfc-linux-any-<version>.zip` | An `x64` and an `arm64` directory with the Winelib build (`wfc.exe.so` and its launcher); `LICENSE`; `README.MD`; `LINUX.txt` | Built on the Linux runners with winegcc; WPM only unpacks it on Windows |
 
 The corpus games (`wfc-games-any`) and the VBRUN library (`wfc-vbrun-any`) are built, signed and released by their own repositories, `Thewafflication/vb6games` and `Thewafflication/wfc-vbrun`. After the package job, a separate `verify` job on a clean runner checks `SHA256SUMS`, `index.json` and every signature (`scripts/Test-WpmRelease.ps1`), so the release needs no local verification.

@@ -236,6 +236,29 @@ libraries are linked statically unless CMake is configured with
 `msvbvm60.dll` and as the static library `wfcvbrun_static.lib`. The game
 packages carry every game both ways (`<game>-x64.exe`, `<game>-x64-dynamic.exe`).
 
+**ActiveX DLLs.** A project with `Type=OleDll` builds as a COM DLL, as in
+Visual Basic 6, that any COM client (VB6, VBA, C++, C#, scripts, WFC programs)
+can use:
+
+```
+wfc build Shop.vbp -o Shop.dll
+regsvr32 Shop.dll                   for every user (needs administrator rights)
+regsvr32 /n /i:user Shop.dll        for this user only; /u removes either
+```
+
+After that `CreateObject("Shop.Cart")` makes an object, and the DLL itself is
+the type library to reference for early binding and events. The host must have
+the DLL's architecture, so a DLL for VB6 itself needs `--target x86`.
+`--manifest` writes `Shop.assembly.manifest` too, for use without
+registration. `--link dynamic` makes a small DLL that loads `wfcrt.dll`
+(`--bundle` copies it beside the DLL). Class ids stay the same from build to
+build, and `CompatibleMode=2` with `CompatibleEXE32=` in the `.vbp` keeps those
+of an earlier DLL, also one made by VB6, or says which member broke the
+compatibility. Not supported, and refused with the reason: `End`, user-defined
+types in public members, ActiveX controls. Forms must be shown modally, and
+all objects of a DLL live in one thread. See
+[REQ-0323](requirements/language/req-0323-activex-dll.md).
+
 **Cross-compiling.** `wfc build <project.vbp> -o app.exe --target
 x86|x64|arm64` writes a program for that architecture, whichever one wfc runs
 on (an x64 wfc writes x86 and ARM64 programs; an x86 or ARM64 wfc writes x64

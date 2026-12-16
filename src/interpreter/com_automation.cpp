@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "interpreter.hpp"
+#include "program_context.hpp"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -21,6 +22,8 @@
 #include <ocidl.h>
 #include <oleauto.h>
 #include <olectl.h>
+
+#include "com_values.hpp"
 #endif
 
 namespace wfc::detail {
@@ -169,6 +172,9 @@ struct ComApartment {
 };
 
 void ensure_apartment() {
+    if (current_program().library) {
+        return;  // the thread is the one of the program that uses the DLL
+    }
     thread_local const ComApartment apartment;
     static_cast<void>(apartment);
 }
@@ -206,12 +212,16 @@ void ensure_apartment() {
     return static_cast<IDispatch*>(object.dispatch);
 }
 
-// Live wrappers by the server object's IUnknown identity.
-[[nodiscard]] std::unordered_map<void*, std::weak_ptr<InstanceData>>&
-wrapper_registry() {
-    thread_local std::unordered_map<void*, std::weak_ptr<InstanceData>>
-        registry;
-    return registry;
+// Live wrappers by the server object's IUnknown identity, for each program:
+// the events of an object go to the program that holds the wrapper.
+using WrapperRegistry = std::unordered_map<void*, std::weak_ptr<InstanceData>>;
+
+[[nodiscard]] const std::shared_ptr<void>& wrapper_registry() {
+    auto& wrappers = current_program().com_wrappers;
+    if (wrappers == nullptr) {
+        wrappers = std::make_shared<WrapperRegistry>();
+    }
+    return wrappers;
 }
 
 // Wraps `dispatch` (AddRef'd here) as an interpreter object value; the same
@@ -220,6 +230,11 @@ wrapper_registry() {
     if (dispatch == nullptr) {
         return Value{Nothing{}};
     }
+    if (auto* const bridge = current_program().bridge; bridge != nullptr) {
+        if (auto own = bridge->import_object(dispatch)) {
+            return Value{ObjectInstance{std::move(own)}};
+        }
+    }
     void* identity = nullptr;
     IUnknown* unknown = nullptr;
     if (SUCCEEDED(dispatch->QueryInterface(
@@ -227,7 +242,8 @@ wrapper_registry() {
         identity = unknown;
         unknown->Release();
     }
-    auto& registry = wrapper_registry();
+    const auto wrappers = wrapper_registry();
+    auto& registry = *static_cast<WrapperRegistry*>(wrappers.get());
     if (identity != nullptr) {
         const auto found = registry.find(identity);
         if (found != registry.end()) {
@@ -241,6 +257,7 @@ wrapper_registry() {
     data->class_name = "wfccom";
     data->com = std::make_shared<ComObject>(dispatch);
     data->com->identity = identity;
+    data->com->wrappers = wrappers;
     if (identity != nullptr) {
         registry[identity] = data;
     }
@@ -497,8 +514,20 @@ wrapper_registry() {
         return true;
     }
     if (const auto* object = std::get_if<ObjectInstance>(&value)) {
-        if (object->data == nullptr || object->data->com == nullptr) {
+        if (object->data == nullptr) {
             return false;
+        }
+        if (object->data->com == nullptr) {
+            auto* const bridge = current_program().bridge;
+            void* const made = bridge != nullptr
+                                   ? bridge->export_object(*object->data)
+                                   : nullptr;
+            if (made == nullptr) {
+                return false;
+            }
+            out.vt = VT_DISPATCH;
+            out.pdispVal = static_cast<IDispatch*>(made);
+            return true;
         }
         auto* const dispatch = dispatch_of(*object->data->com);
         dispatch->AddRef();
@@ -576,6 +605,18 @@ wrapper_registry() {
     return false;
 }
 
+}  // namespace
+
+Value value_of_variant(const VARIANT& variant) {
+    return variant_to_value(variant);
+}
+
+bool variant_of_value(const Value& value, VARIANT& out) {
+    return value_to_variant(value, out);
+}
+
+namespace {
+
 struct ComFailure {
     Integer number{};
     std::string description;
@@ -624,7 +665,11 @@ struct ComFailure {
             const HRESULT code = exception.scode != 0
                                      ? exception.scode
                                      : static_cast<HRESULT>(exception.wCode);
-            failure.number = static_cast<Integer>(code);
+            // 0x800A0000 plus a number of Visual Basic's: that number.
+            failure.number = static_cast<Integer>(
+                (static_cast<std::uint32_t>(code) & 0xFFFF0000U) == 0x800A0000U
+                    ? code & 0xFFFF
+                    : code);
             failure.description = narrow(exception.bstrDescription);
             failure.source = narrow(exception.bstrSource);
             failure.help_file = narrow(exception.bstrHelpFile);
@@ -655,8 +700,8 @@ struct ComEventSinkBase : IDispatch {
 }  // namespace
 
 ComObject::~ComObject() {
-    if (identity != nullptr) {
-        auto& registry = wrapper_registry();
+    if (identity != nullptr && wrappers != nullptr) {
+        auto& registry = *static_cast<WrapperRegistry*>(wrappers.get());
         const auto found = registry.find(identity);
         if (found != registry.end() && found->second.expired()) {
             registry.erase(found);
@@ -1721,7 +1766,8 @@ public:
         : interpreter_(interpreter),
           source_(std::move(source)),
           iid_(source_iid),
-          events_(events) {
+          events_(events),
+          program_(g_program) {
         if (events_ != nullptr) {
             events_->AddRef();
         }
@@ -1769,6 +1815,7 @@ public:
             events_ == nullptr) {
             return S_OK;
         }
+        const ProgramScope scope(program_);
         // The event and its parameters.
         std::array<BSTR, 33> spelled{};
         UINT names = 0;
@@ -1852,6 +1899,7 @@ private:
     std::weak_ptr<InstanceData> source_;
     IID iid_;
     ITypeInfo* events_;
+    ProgramContext* program_;  // the one that listens
 };
 
 }  // namespace

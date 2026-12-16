@@ -382,8 +382,10 @@ void block(std::string& out, const std::wstring& key, const std::string& value,
 }
 
 // Writes the project's version information into the executable's resources
-// (RT_VERSION, English US). A project without version keys is left alone.
+// (RT_VERSION, English US). A project without version keys is left alone. An
+// ActiveX DLL always has some, and its type library.
 [[nodiscard]] bool stamp_version(const fs::path& exe, const fs::path& project,
+                                 const std::string& type_library,
                                  std::string& problem) {
     const auto values = project_values(project);
     const auto find = [&](const char* key) {
@@ -406,7 +408,7 @@ void block(std::string& out, const std::wstring& key, const std::string& value,
     }
     if (find("majorver").empty() && find("versioncompanyname").empty() &&
         find("versionproductname").empty() && find("title").empty() &&
-        icon.empty()) {
+        icon.empty() && type_library.empty()) {
         return true;
     }
     const std::uint32_t major = number("majorver");
@@ -473,7 +475,7 @@ void block(std::string& out, const std::wstring& key, const std::string& value,
     fixed.dwProductVersionLS = fixed.dwFileVersionLS;
     fixed.dwFileFlagsMask = 0x3FU;
     fixed.dwFileOS = VOS_NT_WINDOWS32;
-    fixed.dwFileType = VFT_APP;
+    fixed.dwFileType = type_library.empty() ? VFT_APP : VFT_DLL;
     std::string root;
     block(root, L"VS_VERSION_INFO",
           std::string(reinterpret_cast<const char*>(&fixed), sizeof(fixed)),
@@ -491,7 +493,12 @@ void block(std::string& out, const std::wstring& key, const std::string& value,
         UpdateResourceW(update, MAKEINTRESOURCEW(16), MAKEINTRESOURCEW(1),
                         language, root.data(), static_cast<DWORD>(root.size()));
     const bool iconed =
-        written == FALSE || icon.empty() || stamp_icon(update, icon, language);
+        (written == FALSE || icon.empty() ||
+         stamp_icon(update, icon, language)) &&
+        (type_library.empty() ||
+         UpdateResourceW(update, L"TYPELIB", MAKEINTRESOURCEW(1), language,
+                         const_cast<char*>(type_library.data()),
+                         static_cast<DWORD>(type_library.size())) != FALSE);
     if (EndUpdateResourceW(update, written && iconed ? FALSE : TRUE) == FALSE ||
         written == FALSE || !iconed) {
         problem = "cannot write version resources to " + exe.string();
@@ -503,7 +510,7 @@ void block(std::string& out, const std::wstring& key, const std::string& value,
 #else
 
 [[nodiscard]] bool stamp_version(const fs::path&, const fs::path&,
-                                 std::string&) {
+                                 const std::string&, std::string&) {
     return true;
 }
 
@@ -554,7 +561,8 @@ fs::path running_image() {
 bool build(const fs::path& image, const fs::path& project,
            const fs::path& output, const std::vector<std::string>& options,
            std::string& problem,
-           const std::vector<std::pair<std::string, std::string>>& extra) {
+           const std::vector<std::pair<std::string, std::string>>& extra,
+           const std::string& type_library) {
     std::error_code error;
     if (!fs::is_regular_file(project, error)) {
         problem = "project file not found: " + project.string();
@@ -655,7 +663,7 @@ bool build(const fs::path& image, const fs::path& project,
         }
     }
     // The resources go in first: rewriting them would drop appended data.
-    if (!stamp_version(target, project, problem)) {
+    if (!stamp_version(target, project, type_library, problem)) {
         return false;
     }
     std::ofstream out(target, std::ios::binary | std::ios::app);

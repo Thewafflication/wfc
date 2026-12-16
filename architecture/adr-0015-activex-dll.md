@@ -2,8 +2,7 @@
 
 **Content type:** Architecture decision record
 
-**Status:** Accepted; in progress (the runtime is ready for it, `wfc build`
-still refuses a DLL project)
+**Status:** Accepted; implemented (`REQ-0323`)
 
 **Date:** 2026-12-16
 
@@ -51,8 +50,15 @@ when `Sub Main` and `Class_Terminate` run, and what it registers.
 - `End` is refused in a DLL project, and a form can only be shown modally
   (error 406), both as in VB6.
 - The host and the DLL must have the same architecture (`--target`).
+- The code of a program linked statically lives in a DLL of its own for the
+  debuggers (ADR-0013). Unloading the ActiveX DLL leaves it behind, since a DLL
+  must not free another while it goes; loaded again, the ActiveX DLL copies its
+  code to fresh memory instead.
+- Open: user-defined types in public members, several apartments, ActiveX
+  controls.
 
 ## References
 
 - [ADR-0004](adr-0004-automation-server.md)
+- [REQ-0323](../requirements/language/req-0323-activex-dll.md)
 - [ADR-0008](adr-0008-native-compilation-pipeline.md)

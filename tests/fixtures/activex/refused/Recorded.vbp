@@ -1,0 +1,4 @@
+Type=OleDll
+Class=Records; Records.cls
+Startup="(None)"
+Name="Recorded"

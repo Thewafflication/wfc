@@ -24,6 +24,10 @@ struct HBITMAP__;
 
 namespace wfc::ui {
 
+// The module with this code goes away (an ActiveX DLL): so do its window
+// classes.
+void unregister_window_classes();
+
 class Win32Host final : public UiHost {
 public:
     Win32Host();

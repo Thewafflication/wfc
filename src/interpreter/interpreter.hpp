@@ -425,6 +425,7 @@ struct ComObject {
     // The object's IUnknown identity: two wrappers of one server object share
     // one InstanceData, so `Is` compares equal.
     void* identity{};
+    std::shared_ptr<void> wrappers;  // the table of the program it is in
     // Event connection (IConnectionPoint, sink and advise cookie), made when
     // the object is assigned to a WithEvents field.
     void* connection_point{};

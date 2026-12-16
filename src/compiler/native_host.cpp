@@ -2,6 +2,7 @@
 
 #include "code_dll.hpp"
 #include "library.hpp"
+#include "native_library.hpp"
 
 #include "../interpreter/native_engine.hpp"
 #include "../interpreter/pds_screen.hpp"
@@ -152,6 +153,8 @@ struct ProgramState final : wfc::detail::ProgramContext {
     // The shapes of the AddressOf routines, and the object they run on.
     std::unordered_map<std::string, std::string> callback_shapes;
     RtObject* callbacks = nullptr;
+    // An ActiveX DLL: the clients that listen to its objects.
+    NativeLibrary::EventHook event_hook;
 };
 
 // The program of the process itself; current until a DLL's code runs.
@@ -354,6 +357,9 @@ void stop_statement() {
     if (program().debug != nullptr) {
         program().debug->statement_break(false);
         return;
+    }
+    if (program().library) {
+        return;  // a DLL does not end the program that uses it
     }
     end_program();
 }
@@ -1265,10 +1271,10 @@ void error_assign(const std::int32_t field, const std::int32_t number,
     }
 }
 
-// Err.Raise number[, source[, description]]
+// Err.Raise number[, source[, description]]; 0 is no error to raise: 5.
 void error_raise(const std::int32_t number, const RtString* source,
                  const RtString* description) {
-    raise_error(number);
+    raise_error(number == 0 ? 5 : number);
     if (length_of(description) != 0) {
         program().error.description = std::string(view_of(description));
     }
@@ -1885,6 +1891,27 @@ void thunk_store(const std::int32_t i, RtVariant* value) {
     program().thunk->stored[at] = true;
 }
 
+// The arguments from the i-th on, as the array of a ParamArray.
+RtArray* thunk_rest(const std::int32_t from) {
+    const std::int32_t count = std::max(0, thunk_count() - from);
+    auto* array = static_cast<RtArray*>(std::calloc(
+        1, sizeof(RtArray) + static_cast<std::size_t>(count) * sizeof(double)));
+    if (array == nullptr) {
+        raise_error(7);
+        return nullptr;
+    }
+    array->kind = 4;
+    array->dims = 1;
+    array->size = 8;
+    array->count = count;
+    array->bounds[0] = RtBound{0, count - 1};
+    for (std::int32_t i = 0; i < count; ++i) {
+        *reinterpret_cast<RtVariant**>(data_of(array) + 8 * i) =
+            thunk_arg(from + i);
+    }
+    return array;
+}
+
 // The image offset of the thunk with this key ("call:name", "get:name", ...)
 // in a class record, or -1.
 [[nodiscard]] std::int32_t find_thunk(const ClassRecord* record,
@@ -2423,6 +2450,19 @@ void array_from_variant(RtArray** variable, const RtVariant* source,
     header.bounds[0] =
         RtBound{static_cast<std::int32_t>(held->lower_bound),
                 static_cast<std::int32_t>(held->lower_bound) + count - 1};
+    if (held->dimensions.size() > 1U) {
+        // Both keep the elements in row-major order.
+        if (held->dimensions.size() > 3U) {
+            raise_error(13);
+            return;
+        }
+        header.dims = static_cast<std::int32_t>(held->dimensions.size());
+        for (std::size_t d = 0; d < held->dimensions.size(); ++d) {
+            header.bounds[d] =
+                RtBound{static_cast<std::int32_t>(held->dimensions[d].first),
+                        static_cast<std::int32_t>(held->dimensions[d].second)};
+        }
+    }
     auto* array = static_cast<RtArray*>(std::calloc(
         1, sizeof(RtArray) + static_cast<std::size_t>(count) *
                                  static_cast<std::size_t>(header.size)));
@@ -2802,7 +2842,8 @@ void raise_event(RtObject* source, const RtString* name,
     const auto link = program().form_of.find(source);
     const auto form =
         link != program().form_of.end() ? link->second.lock() : nullptr;
-    if (found == program().event_sinks.end() && form == nullptr) {
+    if (found == program().event_sinks.end() && form == nullptr &&
+        !program().event_hook) {
         return;
     }
     const auto sinks = found != program().event_sinks.end()
@@ -2820,6 +2861,16 @@ void raise_event(RtObject* source, const RtString* name,
             std::memcpy(slots + 8 * i, &now, sizeof(now));
         }
     };
+    if (program().event_hook) {
+        LibraryFailure failure;
+        program().event_hook(source, std::string(view_of(name)), arguments,
+                             failure);
+        if (failure.number != 0) {
+            raise_error(failure.number);
+            program().error.description = failure.description;
+            return;
+        }
+    }
     if (form != nullptr) {
         wfc::detail::NativeError problem;
         if (!engine().raise_user_control_event(
@@ -2927,9 +2978,10 @@ void callback_store(const char type, const wfc::detail::Value& value,
     }
 }
 
-std::intptr_t run_compiled_callback(void* /*owner*/, const std::string& key,
+std::intptr_t run_compiled_callback(void* const owner, const std::string& key,
                                     const std::intptr_t* raw,
                                     const std::size_t count) {
+    const wfc::detail::ProgramScope scope(static_cast<ProgramState*>(owner));
     const auto found = program().callback_shapes.find(key);
     if (found == program().callback_shapes.end() ||
         (program().error.pending != nullptr && *program().error.pending != 0)) {
@@ -3304,9 +3356,14 @@ enum class StackLimit { half_of_rest, small_reserve };
     }
     // The code: in its own DLL (the image's bytes, with the exception and
     // debug directories that debuggers read), or copied to fresh memory.
+    // An ActiveX DLL that was unloaded leaves its code DLL behind, for a
+    // DLL must not free another while it goes; loaded again, it finds that
+    // one used, and takes fresh memory.
     void* memory = nullptr;
-    if (!code_dll.empty()) {
-        const std::wstring path = std::filesystem::path(code_dll).wstring();
+    const std::wstring path = std::filesystem::path(code_dll).wstring();
+    const bool in_dll =
+        !code_dll.empty() && GetModuleHandleW(path.c_str()) == nullptr;
+    if (in_dll) {
         HMODULE module = LoadLibraryExW(path.c_str(), nullptr,
                                         LOAD_WITH_ALTERED_SEARCH_PATH);
         if (module == nullptr) {
@@ -3475,6 +3532,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&callback_address),
         address_of(&variant_let),
         address_of(&variant_set),
+        address_of(&thunk_rest),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;
@@ -3490,7 +3548,7 @@ enum class StackLimit { half_of_rest, small_reserve };
     // walks and exceptions can pass through the program's frames.
     // (A DLL's own exception directory covers its code.)
     auto* const unwind =
-        image.unwind_count != 0U && code_dll.empty()
+        image.unwind_count != 0U && !in_dll
             ? reinterpret_cast<PRUNTIME_FUNCTION>(
                   static_cast<std::uint8_t*>(memory) + image.unwind_table)
             : nullptr;
@@ -3499,7 +3557,7 @@ enum class StackLimit { half_of_rest, small_reserve };
                             reinterpret_cast<DWORD64>(memory)) == FALSE) {
         // The program still runs; only unwinding through it is lost.
     }
-    unmap = [unwind, memory, owned = code_dll.empty()] {
+    unmap = [unwind, memory, owned = !in_dll] {
         if (unwind != nullptr) {
             RtlDeleteFunctionTable(unwind);
         }
@@ -3508,7 +3566,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         }
     };
 #else
-    unmap = [memory, owned = code_dll.empty()] {
+    unmap = [memory, owned = !in_dll] {
         if (owned) {
             VirtualFree(memory, 0, MEM_RELEASE);
         }
@@ -3618,6 +3676,235 @@ int run_native_image(const NativeImage& image, std::string& error,
     error = "native programs run on Windows only";
     return -1;
 #endif
+}
+
+// ----- The program of an ActiveX DLL (ADR-0015) ---------------------------
+
+struct NativeLibrary::State final {
+    ProgramState program;
+    std::size_t entry{};
+    std::size_t finish{};
+    bool started{};
+    LibraryFailure start_failure;
+    std::function<void()> unmap;
+};
+
+namespace {
+
+// The error the code left pending, taken away from it.
+[[nodiscard]] bool take_error(LibraryFailure& failure) {
+    auto& error = program().error;
+    if (error.pending == nullptr || *error.pending == 0) {
+        return false;
+    }
+    *error.pending = 0;
+    failure.number = error.number;
+    failure.description = error.description;
+    failure.source = error.source;
+    failure.help_file = error.help_file;
+    failure.help_context = error.help_context;
+    return true;
+}
+
+[[nodiscard]] RtObject* object_at(const LibraryObject object) {
+    return static_cast<RtObject*>(object);
+}
+
+}  // namespace
+
+NativeLibrary::NativeLibrary() : state_(std::make_unique<State>()) {}
+
+std::unique_ptr<NativeLibrary> NativeLibrary::load(
+    const NativeImage& image, const wfc::detail::EngineSetup& setup,
+    const std::string& code_dll, const std::string& name,
+    const std::string& file, std::string& error) {
+#ifdef _WIN32
+    std::unique_ptr<NativeLibrary> library(new NativeLibrary);
+    auto& state = *library->state_;
+    const wfc::detail::ProgramScope scope(&state.program);
+    state.program.library = true;
+    state.program.name = name;
+    state.program.image_path = file;
+    if (image.finish == 0U) {
+        error = "the image is not the one of an ActiveX DLL";
+        return nullptr;
+    }
+    if (!map_image(image, error, &setup, code_dll, StackLimit::small_reserve,
+                   state.unmap)) {
+        state.unmap = {};
+        return nullptr;
+    }
+    state.entry = image.entry;
+    state.finish = image.finish;
+    return library;
+#else
+    static_cast<void>(image);
+    static_cast<void>(setup);
+    static_cast<void>(code_dll);
+    static_cast<void>(name);
+    static_cast<void>(file);
+    error = "native programs run on Windows only";
+    return nullptr;
+#endif
+}
+
+NativeLibrary::~NativeLibrary() {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    if (!state_->unmap) {
+        return;
+    }
+    auto& state = state_->program;
+    state.event_hook = {};
+    if (state_->started) {
+        // The module-level variables go, and with them the objects that
+        // nothing else holds: their Class_Terminate still runs.
+        *state.error.pending = 0;
+        reinterpret_cast<EntryFunction>(state.image_base + state_->finish)();
+        *state.error.pending = 0;
+    }
+    object_release(std::exchange(state.callbacks, nullptr));
+    state.hooks = nullptr;
+    // Forms hold compiled objects: they end while the code still exists.
+    state.engine.reset();
+    wfc::detail::forget_callback_owner(&state);
+    state.error.pending = nullptr;
+    state_->unmap();
+}
+
+wfc::detail::ProgramContext& NativeLibrary::context() const {
+    return state_->program;
+}
+
+void NativeLibrary::on_event(EventHook hook) {
+    state_->program.event_hook = std::move(hook);
+}
+
+bool NativeLibrary::start(LibraryFailure& failure) {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    if (!state_->started) {
+        state_->started = true;
+        reinterpret_cast<EntryFunction>(state_->program.image_base +
+                                        state_->entry)();
+        static_cast<void>(take_error(state_->start_failure));
+    }
+    failure = state_->start_failure;
+    return failure.number == 0;
+}
+
+LibraryObject NativeLibrary::create(const std::string& class_name,
+                                    LibraryFailure& failure) {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    const auto record = state_->program.class_records.find(class_name);
+    const auto made = record != state_->program.class_records.end()
+                          ? find_thunk(record->second, "new:")
+                          : -1;
+    if (made < 0) {
+        failure.number = 429;
+        failure.description = standard_error_text(429);
+        failure.source = state_->program.name;
+        return nullptr;
+    }
+    auto* const object =
+        reinterpret_cast<RtObject* (*)()>(state_->program.image_base + made)();
+    if (take_error(failure)) {
+        object_release(object);
+        return nullptr;
+    }
+    return object;
+}
+
+void NativeLibrary::retain(const LibraryObject object) const {
+    object_addref(object_at(object));
+}
+
+void NativeLibrary::release(const LibraryObject object) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    object_release(object_at(object));
+}
+
+std::string NativeLibrary::class_of(const LibraryObject object) const {
+    return lower_text(class_name_of(object_at(object)->record));
+}
+
+std::vector<std::string> NativeLibrary::members(
+    const LibraryObject object) const {
+    std::vector<std::string> keys;
+    std::vector<LibraryArgument> none;
+    wfc::detail::Value listed;
+    LibraryFailure failure;
+    static_cast<void>(call(object, "get:wfcprivate", none, listed, failure));
+    const auto* const text = std::get_if<std::string>(&listed);
+    const std::string hidden = text != nullptr ? *text : std::string{};
+    const auto* const record = object_at(object)->record;
+    const char* at =
+        reinterpret_cast<const char*>(&record->handles[2 * record->count]) +
+        record->name_length;
+    std::int32_t count = 0;
+    std::memcpy(&count, at, sizeof(count));
+    at += sizeof(count);
+    for (std::int32_t i = 0; i < count; ++i) {
+        std::int32_t length = 0;
+        std::memcpy(&length, at, sizeof(length));
+        at += 8;
+        const std::string key(at, static_cast<std::size_t>(length));
+        const auto name = key.substr(key.find(':') + 1U);
+        if (name.rfind("wfc", 0) != 0 &&
+            hidden.find(" " + name + " ") == std::string::npos) {
+            keys.push_back(key);
+        }
+        at += length;
+    }
+    return keys;
+}
+
+bool NativeLibrary::call(const LibraryObject object, const std::string& key,
+                         std::vector<LibraryArgument>& arguments,
+                         wfc::detail::Value& result,
+                         LibraryFailure& failure) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    auto* const held = object_at(object);
+    const auto offset = find_thunk(held->record, key);
+    if (offset < 0) {
+        return false;
+    }
+    ThunkFrame frame;
+    for (const auto& argument : arguments) {
+        frame.arguments.push_back(argument.omitted ? variant_missing()
+                                                   : box(argument.value));
+    }
+    frame.stored.assign(frame.arguments.size(), false);
+    ThunkFrame* const saved = std::exchange(state_->program.thunk, &frame);
+    object_addref(held);
+    RtVariant* const returned = reinterpret_cast<RtVariant* (*)(RtObject*)>(
+        state_->program.image_base + offset)(held);
+    state_->program.thunk = saved;
+    if (!take_error(failure)) {
+        result = value_of(returned);
+        for (std::size_t i = 0; i < arguments.size(); ++i) {
+            if (frame.stored[i]) {
+                arguments[i].stored = true;
+                arguments[i].value = value_of(frame.arguments[i]);
+            }
+        }
+    }
+    variant_release(returned);
+    for (auto* const handle : frame.arguments) {
+        variant_release(handle);
+    }
+    object_release(held);
+    return true;
+}
+
+wfc::detail::Value NativeLibrary::wrap(const LibraryObject object) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    return wrap_object(object_at(object));
+}
+
+LibraryObject NativeLibrary::unwrap(const wfc::detail::Value& value) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    bool valid = false;
+    auto* const object = object_of(value, valid);
+    return valid ? object : nullptr;
 }
 
 }  // namespace wfc::compiler

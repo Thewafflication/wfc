@@ -70,6 +70,9 @@ struct NativeImage final {
     std::vector<std::uint8_t> bytes;
     std::size_t table_count{};
     std::size_t entry{};  // offset of the function that starts the program
+    // An ActiveX DLL: the offset of the function that releases its
+    // module-level variables before the code goes away (0: none).
+    std::size_t finish{};
     // Offset of the 32-bit pending-error flag. The pointer-sized stack limit
     // follows it eight bytes later: the lowest stack address a call may
     // reach, set by the loader (error 28 below it).

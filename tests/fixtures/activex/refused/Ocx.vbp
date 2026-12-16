@@ -1,0 +1,4 @@
+Type=Control
+Class=Plain; Plain.cls
+Startup="(None)"
+Name="Ocx"

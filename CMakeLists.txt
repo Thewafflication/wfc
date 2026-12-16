@@ -72,6 +72,23 @@ target_sources(
     src/compiler/compile.cpp
     src/compiler/compile.hpp
     src/compiler/ir.hpp
+    src/activex/com_support.hpp
+    src/activex/component_build.cpp
+    src/activex/component_build.hpp
+    src/activex/interface_model.cpp
+    src/activex/interface_model.hpp
+    src/activex/interfaces.cpp
+    src/activex/interfaces.hpp
+    src/activex/marshal.cpp
+    src/activex/marshal.hpp
+    src/activex/objects.cpp
+    src/activex/objects.hpp
+    src/activex/server.cpp
+    src/activex/server.hpp
+    src/activex/stubs.cpp
+    src/activex/stubs.hpp
+    src/activex/type_library.cpp
+    src/activex/type_library.hpp
     src/compiler/lexer.cpp
     src/compiler/lexer.hpp
     src/compiler/lower.cpp
@@ -79,6 +96,7 @@ target_sources(
     src/compiler/library.hpp
     src/compiler/native_host.cpp
     src/compiler/native_host.hpp
+    src/compiler/native_library.hpp
     src/compiler/image_io.cpp
     src/compiler/code_dll.cpp
     src/compiler/code_dll.hpp
@@ -114,6 +132,7 @@ target_sources(
     src/interpreter/callbacks.cpp
     src/interpreter/resources.cpp
     src/interpreter/com_automation.cpp
+    src/interpreter/com_values.hpp
     src/interpreter/format.cpp
     src/interpreter/format_picture.cpp
     src/interpreter/format_picture.hpp
@@ -213,6 +232,7 @@ if(WIN32)
     wfc:VFT_APP:WFC\ command\ line
     wfcl:VFT_APP:WFC\ launcher
     wfcrt:VFT_DLL:WFC\ runtime\ library
+    wfccom:VFT_DLL:WFC\ ActiveX\ DLL
   )
     string(REPLACE ":" ";" wfc_binary "${wfc_binary}")
     list(GET wfc_binary 0 WFC_LIB_NAME)
@@ -267,6 +287,10 @@ if(WIN32)
   add_library(
     wfc_runtime
     SHARED
+    src/activex/component.cpp
+    src/activex/component.def
+    src/activex/component_entry.hpp
+    src/activex/component_program.hpp
     src/main.cpp
     src/package.cpp
     src/package.hpp
@@ -286,7 +310,13 @@ if(WIN32)
   wfc_enable_strict_warnings(wfc_runtime)
   wsp_enable_hardening(wfc_runtime)
 
-  add_executable(wfcl src/launcher.cpp "${CMAKE_CURRENT_BINARY_DIR}/wfcl.rc")
+  add_executable(
+    wfcl
+    src/launcher.cpp
+    src/runtime_library.hpp
+    src/version_order.hpp
+    "${CMAKE_CURRENT_BINARY_DIR}/wfcl.rc"
+  )
   target_compile_features(wfcl PRIVATE cxx_std_20)
   target_include_directories(wfcl PRIVATE include)
   if(MSVC)
@@ -295,6 +325,24 @@ if(WIN32)
   add_dependencies(wfcl wfc_runtime)
   wfc_enable_strict_warnings(wfcl)
   wsp_enable_hardening(wfcl)
+
+  # What an ActiveX DLL linked dynamically is made from (ADR-0015).
+  add_library(
+    wfccom
+    SHARED
+    src/activex/component.def
+    src/activex/component_entry.hpp
+    src/activex/component_stub.cpp
+    src/runtime_library.hpp
+    src/version_order.hpp
+    "${CMAKE_CURRENT_BINARY_DIR}/wfccom.rc"
+  )
+  target_compile_features(wfccom PRIVATE cxx_std_20)
+  target_include_directories(wfccom PRIVATE include)
+  target_link_libraries(wfccom PRIVATE ole32 oleaut32)
+  add_dependencies(wfccom wfc_runtime)
+  wfc_enable_strict_warnings(wfccom)
+  wsp_enable_hardening(wfccom)
 endif()
 
 # Libraries of WFC, each with its own sources, tests, version and CMake.
@@ -3832,7 +3880,7 @@ Print v.x & q.x]=]
       TC-MP0010-built-app-path
       PROPERTIES LABELS "integration;mp-0010;package"
     )
-    add_dependencies(wfc wfc_runtime wfcl)
+    add_dependencies(wfc wfc_runtime wfcl wfccom)
 
     # `wfc build --pdb` writes the PDB of the program's code (ADR-0013).
     add_test(
@@ -3848,18 +3896,66 @@ Print v.x & q.x]=]
       PROPERTIES LABELS "integration;package;debugger"
     )
 
-    # An ActiveX DLL project is refused, not built as an EXE (ADR-0015).
-    add_test(
-      NAME TC-ADR0015-dll-refused
-      COMMAND wfc build Shapes.vbp -o "${CMAKE_CURRENT_BINARY_DIR}/refused.dll"
-      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/fixtures"
+    # An ActiveX DLL made by `wfc build`, used by a C++ program and by a
+    # program of WFC (ADR-0015, REQ-0323).
+    add_executable(wfc_dll_client tests/activex/dll_client.cpp)
+    target_compile_features(wfc_dll_client PRIVATE cxx_std_20)
+    target_link_libraries(wfc_dll_client PRIVATE ole32 oleaut32)
+    wfc_enable_strict_warnings(wfc_dll_client)
+    set(
+      dll_modes
+      static
+      dynamic
+      limits
+      manifest
+      compatible
+      registered
     )
-    set_tests_properties(
-      TC-ADR0015-dll-refused
-      PROPERTIES
-        LABELS "integration;package"
-        PASS_REGULAR_EXPRESSION "is an ActiveX DLL project"
+    foreach(mode IN LISTS dll_modes)
+      add_test(
+        NAME TC-REQ0323-dll-${mode}
+        COMMAND
+          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+          "-DCLIENT=$<TARGET_FILE:wfc_dll_client>" "-DMODE=${mode}"
+          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/activex-${mode}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/activex/run_dll_test.cmake"
+      )
+      set_tests_properties(
+        TC-REQ0323-dll-${mode}
+        PROPERTIES LABELS "integration;package;activex" TIMEOUT 600
+      )
+    endforeach()
+
+    # What cannot be in a DLL is an error that names it.
+    set(
+      dll_refused
+      "Leaky|uses the private class 'Inner'"
+      "Recorded|a user-defined type in the interface"
+      "Ending|End cannot be used in an ActiveX DLL"
+      "Private|needs a public class"
+      "Compatible|gone.dll, which does not exist"
+      "Ocx|is an ActiveX control project"
     )
+    foreach(item IN LISTS dll_refused)
+      string(REGEX REPLACE "[|].*" "" project "${item}")
+      string(REGEX REPLACE "^[^|]*[|]" "" message "${item}")
+      string(TOLOWER "${project}" name)
+      set(refused_dll "${CMAKE_CURRENT_BINARY_DIR}/refused-${name}.dll")
+      add_test(
+        NAME TC-REQ0323-refused-${name}
+        COMMAND
+          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+          "-DARGS=build;${project}.vbp;-o;${refused_dll}" "-DCODE=any-failure"
+          "-DERR_MATCHES=${message}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_cli_case.cmake"
+        WORKING_DIRECTORY
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/activex/refused"
+      )
+      set_tests_properties(
+        TC-REQ0323-refused-${name}
+        PROPERTIES LABELS "integration;package;activex"
+      )
+    endforeach()
 
     # `wfc build --target x86|x64|arm64` writes a program for another
     # architecture: a copy of that architecture's runtime with its machine

@@ -12,7 +12,8 @@ Two stages (see planning/MP-0008-release-plan.md):
   (default)  Assembles from out/package-input:
                wfc-<arch>-<version>.zip    for each of -Architectures (x86,
                                            x64, arm64): wfc.exe, wfcl.exe,
-                                           wfcw2k.exe, wfcrt.dll and the
+                                           wfccom.dll, wfcw2k.exe,
+                                           wfcrt.dll and the
                                            VB6 project tools in an
                                            <arch> folder, the icons of the
                                            Visual Basic file types, the VS Code
@@ -80,15 +81,16 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $toolFiles = @(
-    'wfc.exe', 'wfcl.exe', 'wfcw2k.exe', 'wfcrt.dll', 'msvbvm60.dll',
+    'wfc.exe', 'wfcl.exe', 'wfccom.dll', 'wfcw2k.exe', 'wfcrt.dll',
+    'msvbvm60.dll',
     'mscomctl.ocx', 'mscomct2.ocx', 'comdlg32.ocx', 'mswinsck.ocx',
     'gauge32.ocx'
 )
 
 # What a wfc package carries; the library DLLs come in their own packages.
 $requiredPackageFiles = @(
-    'wfc.exe', 'wfcl.exe', 'wfcrt.dll', 'vb6proj.exe', 'vb6projw.exe',
-    'wfceditor.exe'
+    'wfc.exe', 'wfcl.exe', 'wfccom.dll', 'wfcrt.dll', 'vb6proj.exe',
+    'vb6projw.exe', 'wfceditor.exe'
 )
 $libraries = 'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck', 'gauge32'
 

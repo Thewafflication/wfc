@@ -277,7 +277,10 @@ enum class Service : int {
     // The value of `Set` (value, error number for what is no object) -> new
     // handle.
     variant_set = 128,
-    count = 129,
+    // The arguments of a thunk from the i-th on, as the array a ParamArray
+    // takes: (i) -> new array handle (ActiveX DLLs, ADR-0015).
+    thunk_rest = 129,
+    count = 130,
 };
 
 struct Instruction final {
@@ -451,6 +454,9 @@ struct Program final {
     std::vector<Global> globals;
     std::vector<std::string> strings;
     int entry{-1};  // the function that starts the program
+    // An ActiveX DLL: the function that releases its module-level variables
+    // before its code goes away.
+    int finish{-1};
     // ADR-0013: the user-defined types and module-level variables.
     std::vector<DebugRecord> debug_records;
     std::vector<DebugGlobal> debug_globals;

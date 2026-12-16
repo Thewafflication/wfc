@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,15 @@ struct CompileResult final {
     NativeImage image;
     std::string error;  // empty on success
     Position error_at;
+    // Of an ActiveX DLL: the constants of `LowerResult`, and `enum name` for
+    // every enumeration.
+    std::map<std::string, std::int64_t> constants;
+    // ... and the classes as the compiler read them, after conditional
+    // compilation.
+    std::vector<std::string> class_texts;
+    // ... and the members that can be called from outside: "class.get:name"
+    // (or call:, let:, set:), in lower case.
+    std::set<std::string> callable;
 };
 
 // Whether this machine's architecture has a back end yet.
@@ -43,6 +53,7 @@ struct ProjectInfo final {
     std::string startup_form;
     // Constants of the type libraries the project refers to (name, value).
     std::vector<std::pair<std::string, std::string>> library_constants;
+    bool library{};  // an ActiveX DLL (ADR-0015)
 };
 
 // Parses, checks, lowers and generates code for a standard module and the

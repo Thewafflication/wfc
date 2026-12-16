@@ -23,6 +23,8 @@
 #include <sstream>
 #include <string_view>
 #include <vector>
+#include "activex/component_build.hpp"
+#include "activex/component_program.hpp"
 #include "cli.hpp"
 #include "com_server.hpp"
 #include "compiler/code_dll.hpp"
@@ -271,6 +273,11 @@ struct PreparedNative final {
     std::string code_dll;
     // With quiet_compile: "file:line:column: message" of the compile error.
     std::string compile_error;
+    // An ActiveX DLL (ADR-0015), compiled or (`in_host`) loaded into the
+    // process of another program, whose folder stays as it is.
+    bool library{false};
+    bool in_host{false};
+    wfc::compiler::CompileResult compiled;
 };
 
 // Loads the project and makes everything a native run needs: the compiled
@@ -332,7 +339,7 @@ int prepare_native(const int argument_count, const char* const arguments[],
     }
     // A built program stays in the folder it was started in.
     if (!files.empty() && files.front().extension() == ".vbp" &&
-        wfc::program_image().empty()) {
+        wfc::program_image().empty() && !prepared.in_host) {
         std::error_code ignored;
         std::filesystem::current_path(files.front().parent_path(), ignored);
     }
@@ -429,6 +436,7 @@ int prepare_native(const int argument_count, const char* const arguments[],
             }
         }
     }
+    info.library = prepared.library;
     info.startup_form = lower(project.startup_form);
     {
         std::string everything = source;
@@ -458,11 +466,11 @@ int prepare_native(const int argument_count, const char* const arguments[],
     options.startup_form = project.startup_form;
     options.ui_script =
         ui_script_override.empty() ? project.ui_script : ui_script_override;
-    if (project.text_ui && options.ui_mode.empty()) {
+    if (project.text_ui && !prepared.library && options.ui_mode.empty()) {
         options.ui_mode = "text";
     }
     if (const auto forced = environment_text("WFC_FULLSCREEN");
-        !forced.empty() && forced != "0") {
+        !prepared.library && !forced.empty() && forced != "0") {
         options.ui_mode = "win32";
         fit_screen = true;
     }
@@ -497,8 +505,9 @@ int prepare_native(const int argument_count, const char* const arguments[],
         }
         return 0;
     }
-    const auto compiled =
+    prepared.compiled =
         wfc::compiler::compile_project(source, classes, architecture, info);
+    const auto& compiled = prepared.compiled;
     if (!compiled.error.empty() && prepared.quiet_compile) {
         // The caller may still say why the program is not compiled.
         std::string message = compiled.error;
@@ -583,9 +592,24 @@ int run_native(const int argument_count, const char* const arguments[],
 std::string project_setting(const std::filesystem::path& project,
                             std::string_view key);
 
+// The type library of a compiled ActiveX DLL project (ADR-0015); empty with
+// `problem` when its public classes cannot have one.
+std::string type_library_of(const std::filesystem::path& file,
+                            const PreparedNative& prepared,
+                            std::string& problem) {
+    return wfc::activex::component_type_library(
+        {prepared.project, file, project_setting(file, "Description"),
+         project_setting(file, "CompatibleMode"),
+         project_setting(file, "CompatibleEXE32"), prepared.compiled.constants,
+         prepared.compiled.class_texts, prepared.compiled.callable,
+         prepared.image.architecture != wfc::compiler::Architecture::x86},
+        problem);
+}
+
 // `wfc check <project>`: compiles without running.
 int check_project(const int argument_count, const char* const arguments[]) {
     auto prepared = std::make_unique<PreparedNative>();
+    std::filesystem::path component;  // of an ActiveX DLL
     // The architecture the project's `WfcTarget=` names (--target wins).
     for (int i = 2; i < argument_count; ++i) {
         const std::filesystem::path file = arguments[i];
@@ -595,8 +619,20 @@ int check_project(const int argument_count, const char* const arguments[]) {
                 project_setting(file, "WfcTarget"), architecture)) {
             prepared->target = architecture;
         }
+        if (file.extension() == ".vbp" &&
+            lower(project_setting(file, "Type")) == "oledll") {
+            prepared->library = true;
+            component = std::filesystem::absolute(file);
+        }
     }
     const int failure = prepare_native(argument_count, arguments, 2, *prepared);
+    if (failure == 0 && prepared->library) {
+        std::string problem;
+        if (type_library_of(component, *prepared, problem).empty()) {
+            std::cerr << "wfc: error: " << problem << '\n';
+            return 3;
+        }
+    }
     if (failure == 0) {
         std::cout << "ok\n";
     }
@@ -664,7 +700,8 @@ int build_package(const int argument_count, const char* const arguments[]) {
     bool dynamic = false;
     bool bundle = false;
     bool console_only = false;
-    bool pdb = false;  // --pdb: a PDB beside the program (ADR-0013)
+    bool manifest = false;  // --manifest: of an ActiveX DLL (ADR-0015)
+    bool pdb = false;       // --pdb: a PDB beside the program (ADR-0013)
     // --target: win2000 (the small runtime, or an error), host (the runtime of
     // this wfc), x86, x64 or arm64 (the full runtime of that architecture:
     // cross-compiling), or by default the small runtime when it can be used.
@@ -704,6 +741,8 @@ int build_package(const int argument_count, const char* const arguments[]) {
             console_only = true;
         } else if (argument == "--pdb") {
             pdb = true;
+        } else if (argument == "--manifest") {
+            manifest = true;
         } else if (argument == "--native") {
             native = true;
         } else if (argument == "--interpret") {
@@ -736,16 +775,29 @@ int build_package(const int argument_count, const char* const arguments[]) {
     // Compiling changes the directory to the project's: keep the paths valid.
     project = std::filesystem::absolute(project);
     output = std::filesystem::absolute(output);
-    // A component is not a program: say so instead of writing an EXE.
-    if (const auto type = lower(project_setting(project, "Type"));
-        type == "oledll" || type == "control") {
-        std::cerr << "wfc: error: " << project.filename().string() << " is an "
-                  << (type == "control" ? "ActiveX control" : "ActiveX DLL")
-                  << " project (Type="
-                  << (type == "control" ? "Control" : "OleDll")
-                  << "), which wfc build cannot make yet\n";
+    const auto type = lower(project_setting(project, "Type"));
+    if (type == "control") {
+        std::cerr << "wfc: error: " << project.filename().string()
+                  << " is an ActiveX control project (Type=Control), which wfc "
+                     "build cannot make yet\n";
         return 3;
     }
+    // An ActiveX DLL (ADR-0015): always machine code.
+    const bool component = type == "oledll";
+    if (component && (interpret || target == Target::win2000 ||
+                      std::find(options.begin(), options.end(),
+                                "--fullscreen") != options.end())) {
+        std::cerr << "wfc: error: an ActiveX DLL (Type=OleDll) is machine "
+                     "code that other programs load; it cannot be combined "
+                     "with --interpret, --fullscreen or --target win2000\n";
+        return 2;
+    }
+    if (manifest && !component) {
+        std::cerr << "wfc: error: --manifest is for ActiveX DLL projects "
+                     "(Type=OleDll)\n";
+        return 2;
+    }
+    native = native || component;
     // The project may name its architecture (`WfcTarget=x86`); --target wins.
     if (target == Target::automatic) {
         if (const auto value = project_setting(project, "WfcTarget");
@@ -770,10 +822,12 @@ int build_package(const int argument_count, const char* const arguments[]) {
     // writes the Windows subsystem even for a project of one module), so a
     // project that has forms shows them in windows without being asked:
     // --console keeps the old headless, console program.
-    if (!console_only && options.empty() && project_has_forms(project)) {
+    if (!console_only && options.empty() &&
+        (component || project_has_forms(project))) {
         options.emplace_back("--gui");
     }
     std::string problem;
+    std::string type_library;  // of an ActiveX DLL
     std::vector<std::pair<std::string, std::string>> extra;
     // Windows 2000 and later: x86 machine code with the small runtime, written
     // in C (wfcw2k.exe), which needs no C++ runtime. Console programs only. It
@@ -784,7 +838,7 @@ int build_package(const int argument_count, const char* const arguments[]) {
     const bool strict = target == Target::win2000;
     const bool compatible =
         !interpret && !dynamic && !bundle && options.empty();
-    const bool preferred = target == Target::automatic &&
+    const bool preferred = target == Target::automatic && !component &&
                            environment_text("WFC_TARGET") == "win2000";
     if (strict && !compatible) {
         std::cerr << "wfc: error: --target win2000 makes a console "
@@ -864,6 +918,7 @@ int build_package(const int argument_count, const char* const arguments[]) {
         const char* compile_arguments[] = {"wfc", project_text.c_str()};
         auto prepared = std::make_unique<PreparedNative>();
         prepared->quiet_compile = !native;
+        prepared->library = component;
         if (cross) {
             prepared->target = architecture;
         }
@@ -873,6 +928,13 @@ int build_package(const int argument_count, const char* const arguments[]) {
         std::filesystem::current_path(directory, ignored);
         if (!prepared->project.ok || (failure != 0 && native)) {
             return failure;
+        }
+        if (component) {
+            type_library = type_library_of(project, *prepared, problem);
+            if (type_library.empty()) {
+                std::cerr << "wfc: error: " << problem << '\n';
+                return 3;
+            }
         }
         native = failure == 0;
         if (!native && !prepared->compile_error.empty()) {
@@ -920,8 +982,23 @@ int build_package(const int argument_count, const char* const arguments[]) {
     // Static: the program is a copy of this wfc. Dynamic: a copy of the small
     // launcher, which loads the runtime library when it starts. For another
     // architecture: a copy of that architecture's wfc or launcher.
+    // An ActiveX DLL is a copy of the runtime library (static), or of the
+    // small wfccom.dll, which loads it (dynamic).
     auto image = wfc::package::running_image();
-    if (dynamic) {
+    if (component) {
+        image = target_file(dynamic ? "wfccom.dll" : "wfcrt.dll");
+        if (image.empty() || (dynamic && target_file("wfcrt.dll").empty())) {
+            std::cerr << "wfc: error: an ActiveX DLL for " << architecture_text
+                      << " needs the " << architecture_text << " wfcrt.dll"
+                      << (dynamic ? " and wfccom.dll" : "")
+                      << " beside wfc.exe, in the installation"
+                      << (cross ? " (bin\\" + std::string(architecture_text) +
+                                      ") or in --runtime <dir>"
+                                : "")
+                      << '\n';
+            return 1;
+        }
+    } else if (dynamic) {
         image = target_file("wfcl.exe");
         if (image.empty() || target_file("wfcrt.dll").empty()) {
             if (cross) {
@@ -975,20 +1052,39 @@ int build_package(const int argument_count, const char* const arguments[]) {
         }
         return true;
     };
-    if (cross && (!check_runtime(image) ||
-                  (dynamic && !check_runtime(target_file("wfcrt.dll"))))) {
+    if ((cross || component) &&
+        (!check_runtime(image) ||
+         (dynamic && !check_runtime(target_file("wfcrt.dll"))))) {
         return 1;
     }
-    if (!wfc::package::build(image, project, output, options, problem, extra)) {
+    if (!wfc::package::build(image, project, output, options, problem, extra,
+                             type_library)) {
         std::cerr << problem << '\n';
         return 1;
+    }
+    if (manifest) {
+        const auto text = wfc::activex::component_manifest(
+            output, architecture_text, problem);
+        // Named like the assembly: `Shop.assembly.manifest` beside Shop.dll.
+        auto file = output;
+        file.replace_extension(".assembly.manifest");
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.close();
+        if (text.empty() || !out.good()) {
+            std::cerr << "wfc: error: "
+                      << (problem.empty() ? "cannot write " + file.string()
+                                          : problem)
+                      << '\n';
+            return 1;
+        }
     }
     // The libraries the program needs beside it: with --bundle the runtime of
     // a dynamic program, and always the control libraries its runtime loads
     // as DLLs (a static program is a copy of this wfc, or for another
     // architecture of that architecture's wfc, whose imports say).
     std::vector<std::string> imported;
-    if (cross && !dynamic) {
+    if ((cross || component) && !dynamic) {
         imported = wfc::pe::read(image).imports;
     }
     std::vector<const char*> bundled;
@@ -997,9 +1093,10 @@ int build_package(const int argument_count, const char* const arguments[]) {
     }
     for (const char* const dll :
          {"mscomctl.ocx", "mscomct2.ocx", "comdlg32.ocx", "mswinsck.ocx"}) {
-        const bool loaded = cross ? std::find(imported.begin(), imported.end(),
-                                              dll) != imported.end()
-                                  : wfc::cli::library_is_loaded(dll);
+        const bool loaded = cross || component
+                                ? std::find(imported.begin(), imported.end(),
+                                            dll) != imported.end()
+                                : wfc::cli::library_is_loaded(dll);
         if ((dynamic && bundle) || loaded) {
             bundled.push_back(dll);
         }
@@ -1241,6 +1338,35 @@ int run_command(const int argument_count, const char* const arguments[]) {
 }  // namespace
 
 #ifdef WFC_RUNTIME_DLL
+// The program of an ActiveX DLL, for the process that uses the DLL.
+std::unique_ptr<wfc::compiler::NativeLibrary> wfc::activex::load_component(
+    const std::wstring& file, std::string& problem) {
+    const std::filesystem::path dll(file);
+    const auto command = wfc::package::unpack(dll, problem);
+    if (!problem.empty()) {
+        return nullptr;
+    }
+    if (!command.has_value()) {
+        problem = dll.string() + " carries no program";
+        return nullptr;
+    }
+    std::vector<const char*> arguments{"wfc"};
+    for (const auto& item : *command) {
+        arguments.push_back(item.c_str());
+    }
+    PreparedNative prepared;
+    prepared.library = true;
+    prepared.in_host = true;
+    if (prepare_native(static_cast<int>(arguments.size()), arguments.data(), 1,
+                       prepared) != 0) {
+        problem = "the program in " + dll.string() + " cannot be read";
+        return nullptr;
+    }
+    return wfc::compiler::NativeLibrary::load(
+        prepared.image, prepared.setup, prepared.code_dll,
+        prepared.project.project_name, dll.string(), problem);
+}
+
 // The runtime library (wfcrt.dll) of programs linked dynamically: the
 // launcher checks the version, then calls the entry point.
 extern "C" __declspec(dllexport) const char* wfc_runtime_version() {

@@ -474,7 +474,7 @@ public:
         const auto main = signatures_.find("main");
         const bool has_main =
             main != signatures_.end() && !main->second.is_function;
-        if (!has_main && !options_.has_forms) {
+        if (!has_main && !options_.has_forms && !options_.library) {
             fail("the project has no Sub Main", Position{1, 1});
         }
         record_debug_types();
@@ -482,12 +482,37 @@ public:
             program_.entry = main->second.index;
         }
         if (!global_arrays_.empty() || !global_objects_.empty() ||
-            options_.has_forms || !has_main || module_.option_base != 0 ||
-            module_.option_compare_text ||
+            options_.has_forms || options_.library || !has_main ||
+            module_.option_base != 0 || module_.option_compare_text ||
             !options_.text_compare_lines.empty()) {
             make_start_function(has_main ? main->second.index : -1);
         }
+        if (options_.library) {
+            make_finish_function();
+        }
         return std::move(program_);
+    }
+
+    // The whole-number constants of the program, for the type library of an
+    // ActiveX DLL (default values and enum members).
+    [[nodiscard]] std::map<std::string, std::int64_t> whole_constants() {
+        std::map<std::string, std::int64_t> result;
+        const auto add = [&result](const std::map<std::string, Value>& from,
+                                   const std::string& prefix) {
+            for (const auto& [name, value] : from) {
+                if (is_integral(value.type) &&
+                    value.operand.kind == OperandKind::immediate) {
+                    result[prefix + name] = value.operand.value;
+                }
+            }
+        };
+        add(constants_, {});
+        for (const auto& info : classes_) {
+            local_constants_.clear();
+            declare_constants(info.module->constants, local_constants_);
+            add(local_constants_, info.name + ":");
+        }
+        return result;
     }
 
 private:
@@ -534,20 +559,76 @@ private:
                                 options_.startup_form == "sub main")) {
             builder.call({}, main_index, {}, false);
         }
-        if (options_.has_forms) {
-            builder.runtime(Service::run_forms, {});
-        }
-        // The module-level objects end with the program.
-        for (const auto& object : global_objects_) {
-            const auto handle =
-                builder.new_temp();  // handles go through a slot
-            builder.move_wide(handle, object);
-            builder.runtime(Service::object_release, {handle});
+        if (!options_.library) {
+            if (options_.has_forms) {
+                builder.runtime(Service::run_forms, {});
+            }
+            // The module-level objects end with the program.
+            for (const auto& object : global_objects_) {
+                const auto handle =
+                    builder.new_temp();  // handles go through a slot
+                builder.move_wide(handle, object);
+                builder.runtime(Service::object_release, {handle});
+            }
         }
         builder.place(finish);
         builder.ret();
         builder_ = nullptr;
         program_.entry = static_cast<int>(program_.functions.size()) - 1;
+    }
+
+    // `__finish` of an ActiveX DLL: the module-level variables give back what
+    // they hold before the code goes away (objects first: the Terminate of a
+    // class may still use the rest). Each is empty before its value goes.
+    void make_finish_function() {
+        ir::Function function;
+        function.name = "__finish";
+        program_.functions.push_back(std::move(function));
+        FunctionBuilder builder(program_.functions.back());
+        builder_ = &builder;
+        const auto release = [&](const Operand& place, const Service service) {
+            const auto handle = builder.new_temp();
+            builder.move_wide(handle, place);
+            builder.move_wide(place, ir::immediate(0));
+            builder.runtime(service, {handle});
+            // An error in Class_Terminate ends with it.
+            builder.runtime(Service::error_acknowledge, {});
+        };
+        for (const bool objects : {true, false}) {
+            for (const auto& variable : library_globals_) {
+                const bool is_object =
+                    variable.type == VbType::object && !variable.is_array;
+                if (is_object != objects) {
+                    continue;
+                }
+                if (is_object) {
+                    release(variable.operand, Service::object_release);
+                } else if (variable.is_array) {
+                    release(variable.operand, Service::array_release);
+                } else if (variable.type == VbType::variant) {
+                    release(variable.operand, Service::variant_release);
+                } else if (variable.type == VbType::string) {
+                    release(variable.operand, Service::string_release);
+                } else if (variable.type == VbType::record) {
+                    const auto base = struct_pointer(variable);
+                    for (const auto offset :
+                         udts_[static_cast<std::size_t>(variable.udt)]
+                             .string_offsets) {
+                        const auto field = pointer_plus(
+                            base, offset & ~(kVariantMark | kArrayMark));
+                        release(ir::indirect(field.value),
+                                (offset & kVariantMark) != 0
+                                    ? Service::variant_release
+                                : (offset & kArrayMark) != 0
+                                    ? Service::array_release
+                                    : Service::string_release);
+                    }
+                }
+            }
+        }
+        builder.ret();
+        builder_ = nullptr;
+        program_.finish = static_cast<int>(program_.functions.size()) - 1;
     }
 
     // ----- User-defined types ----------------------------------------------
@@ -915,6 +996,7 @@ private:
             if (declaration.type == VbType::object) {
                 global_objects_.push_back(variable.operand);
             }
+            library_globals_.push_back(variable);
             for (std::int64_t i = 0; i < slots; ++i) {
                 program_.globals.push_back(ir::Global{declaration.name});
             }
@@ -4364,6 +4446,12 @@ private:
             return;
         }
         if (statement.text == "end") {
+            if (options_.library) {
+                fail(
+                    "End cannot be used in an ActiveX DLL: it would end the "
+                    "program that uses it",
+                    statement.at);
+            }
             builder_->runtime(Service::end_program, {});
             return;
         }
@@ -4420,7 +4508,16 @@ private:
                                    const std::vector<ExprPtr>& arguments,
                                    const Position at, const bool want_value,
                                    const char suffix = '\0') {
-        if (const Signature* own = own_member(name)) {
+        const Signature* own = own_member(name);
+        if (own == nullptr && current_class_ >= 0 && result_variable_ &&
+            name == current_->name && !arguments.empty() &&
+            !result_variable_->is_array) {
+            // `Deep = Deep(n + 1)`: with arguments the name of the function
+            // calls it again; alone it is the variable of its result.
+            own = member_signature(
+                classes_[static_cast<std::size_t>(current_class_)], name);
+        }
+        if (own != nullptr) {
             if (want_value && !own->is_function) {
                 fail("'" + name + "' is a Sub and has no value", at);
             }
@@ -4991,6 +5088,19 @@ private:
                 std::vector<const Expr*> rest;
                 for (std::size_t k = i; k < arguments.size(); ++k) {
                     rest.push_back(arguments[k]);
+                }
+                if (options_.library && rest.size() == 1U &&
+                    rest[0] != nullptr && rest[0]->kind == ExprKind::call &&
+                    rest[0]->text == "wfcrest") {
+                    // A thunk: the rest of the arguments of the caller.
+                    const auto index =
+                        to_long(lower_expression(*rest[0]->operands[0]), at);
+                    const auto made = builder_->new_temp();
+                    builder_->runtime(Service::thunk_rest, {index.operand},
+                                      made, true);
+                    pending_.push_back(Owned{made, Service::array_release});
+                    passed.push_back(address_of(made));
+                    continue;
                 }
                 passed.push_back(rest_array(rest, at));
                 continue;
@@ -8188,8 +8298,9 @@ private:
     std::vector<Loop> loops_;
     std::vector<Owned> owned_slots_;  // handles released when a procedure ends
     std::vector<GlobalArray> global_arrays_;
-    std::vector<Operand> global_objects_;   // module-level objects
-    std::vector<WithTarget> with_targets_;  // the enclosing With blocks
+    std::vector<Operand> global_objects_;    // module-level objects
+    std::vector<Variable> library_globals_;  // all module-level variables
+    std::vector<WithTarget> with_targets_;   // the enclosing With blocks
     std::vector<UdtInfo> udts_;
     std::map<std::string, int> udt_index_;
     std::vector<OwnedRecord> owned_records_;
@@ -8237,6 +8348,9 @@ LowerResult lower_module(const Module& module,
     Lowerer lowerer(module, classes, options);
     try {
         result.program = lowerer.run();
+        if (options.library) {
+            result.constants = lowerer.whole_constants();
+        }
     } catch (const LowerFailure& failure) {
         result.error = lowerer.where() + failure.message;
         result.error_at = failure.at;

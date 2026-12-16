@@ -1,0 +1,6 @@
+Type=OleDll
+Class=Plain; Plain.cls
+Startup="(None)"
+Name="Compatible"
+CompatibleMode="2"
+CompatibleEXE32="gone.dll"
