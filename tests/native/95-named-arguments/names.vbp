@@ -1,0 +1,7 @@
+Type=Exe
+Module=MainMod; Main.bas
+Class=IFace; IFace.cls
+Class=Thing; Thing.cls
+Startup="Sub Main"
+ExeName32="Names.exe"
+Name="Names"

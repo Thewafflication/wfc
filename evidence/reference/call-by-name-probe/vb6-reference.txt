@@ -1,0 +1,118 @@
+0: String:y/1.5/False/3
+1: String:y/3/False/4
+2: String:y/3/False/4
+3: String:z/1.5/False/4
+4: err 448 Named argument not found [P]
+5: err 448 Named argument not found [P]
+6: err 450 Wrong number of arguments or invalid property assignment [P]
+7: err 438 Object doesn't support this property or method [P]
+8: String:2v?
+9: String:2v?
+10: String:1:2:
+11: String:3:4:1,2=q
+12: String:3:4:1,2=q
+13: String:3:4:1,2=q
+14: err 448 Named argument not found [P]
+15: String:it
+16: String:it
+17: err 448 Named argument not found [P]
+18: err 450 Wrong number of arguments or invalid property assignment [P]
+19: String:q
+20: String:q
+21: String:y/1.5/True
+22: String:y/2/False/3
+23: err 450 Wrong number of arguments or invalid property assignment [P]
+24: err 450 Wrong number of arguments or invalid property assignment [P]
+25: err 450 Wrong number of arguments or invalid property assignment [P]
+26: String:let 3
+27: String:let 3
+28: String:let 5
+29: String:set C
+30: err 438 Object doesn't support this property or method [P]
+31: err 450 Wrong number of arguments or invalid property assignment [P]
+32: String:set Integer
+33: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+34: Long:7
+35: err 450 Wrong number of arguments or invalid property assignment [P]
+36: Long:0
+37: err 438 Object doesn't support this property or method [P]
+38: Long:5
+39: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+40: String:obj Dictionary
+41: err 91 Object variable or With block variable not set [P]
+42: String:obj Nothing
+43: String:3:4:1,2=z
+44: String:2v?
+45: String:1v
+46: err 438 Object doesn't support this property or method [P]
+47: err 438 Object doesn't support this property or method [P]
+48: err 438 Object doesn't support this property or method [P]
+49: err 1000 Application-defined or object-defined error [P]
+50: err 446 Object doesn't support named arguments [P]
+51: err 438 Object doesn't support this property or method [P]
+52: err 438 Object doesn't support this property or method [P]
+53: String:y/1.5/False/3
+54: err 449 Argument not optional [P]
+55: err 5 Invalid procedure call or argument [P]
+56: String:it
+57: String:it
+58: String:obj C
+59: err 438 Object doesn't support this property or method [P]
+60: String:s
+61: Long:0
+62: err 438 Object doesn't support this property or method [P]
+63: Boolean:False
+64: err 438 Object doesn't support this property or method [P]
+65: err 438 Object doesn't support this property or method [P]
+66: err 450 Wrong number of arguments or invalid property assignment [P]
+67: Long:1
+68: err 457 This key is already associated with an element of this collection [P]
+69: err 9 Subscript out of range [P]
+70: String:k
+71: Empty:
+72: err 1000 Txt [Src]
+73: err 1000 Txt [Src]
+74: err 1000 Application-defined or object-defined error [P]
+75: String:stmt
+76: Long:1
+77: String:y/1.5/False/3
+78: String:y/1.5/False/3
+79: Boolean:False
+80: err 32811 Application-defined or object-defined error [P]
+81: err 32811 Application-defined or object-defined error [P]
+82: Empty:
+83: Boolean:False
+84: err 438 Object doesn't support this property or method [P]
+85: err 438 Object doesn't support this property or method [P]
+86: err 450 Wrong number of arguments or invalid property assignment [P]
+87: err 438 Object doesn't support this property or method [P]
+88: err 13 Type mismatch [P]
+89: Long:0
+90: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+91: err 438 Object doesn't support this property or method [P]
+92: err 446 Object doesn't support named arguments [P]
+93: err 438 Object doesn't support this property or method [P]
+94: err 450 Wrong number of arguments or invalid property assignment [P]
+95: Long:1
+96: String:txt
+97: String:a\b
+98: err 53 File not found [P]
+99: err 53 File not found [P]
+100: err 5 Invalid procedure call or argument [P]
+101: err 440 Automation error [P]
+102: err 440 Automation error [P]
+103: err 429 ActiveX component can't create object [P]
+104: err 5 Invalid procedure call or argument [P]
+105: err 5 Invalid procedure call or argument [P]
+106: String:y/2/False/1
+107: String:25?
+108: String:25?
+109: err 449 Argument not optional [P]
+110: err 449 Argument not optional [P]
+111: err 450 Wrong number of arguments or invalid property assignment [P]
+112: err 448 Named argument not found [P]
+113: err 448 Named argument not found [P]
+114: err 448 Named argument not found [P]
+115: err 438 Object doesn't support this property or method [P]
+116: String:obj Dictionary
+117: err 13 Type mismatch [P]

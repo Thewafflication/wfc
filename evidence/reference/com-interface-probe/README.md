@@ -20,6 +20,5 @@ WFC (2026-12-16) differs from the recording in these lines only:
 - `chain var area`, `chain var hello`: a class of WFC that returns a `Variant`
   holding an interface of itself hands out its default interface (the side of
   the DLL).
-- `callbyname area`: `CallByName` does not reach the members of COM objects.
 - `s kept after 13`: the source of the error is the name of the project.
 - `s=5`, `s=empty`: compiled code gives error 424 the general description.

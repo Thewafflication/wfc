@@ -436,9 +436,24 @@ void collect_enum_names(const std::string& source,
         }
         out += "wfcn = WfcArgCount()\n";
         for (std::size_t i = 0; i < total; ++i) {
-            out += "If wfcn > " + std::to_string(i) + " Then " +
-                   (objects[i] ? "Set " : "") + "wfcp" + std::to_string(i) +
-                   " = WfcArg(" + std::to_string(i) + ")\n";
+            const auto& parameter = procedure.parameters[i];
+            const std::string index = std::to_string(i);
+            const std::string target =
+                (objects[i] ? "Set wfcp" : "wfcp") + index + " = ";
+            if (parameter.is_optional && !parameter.is_array &&
+                (parameter.default_value || types[i] != "Variant")) {
+                // One that is left out before others gets its default; without
+                // one it stays the empty value of its type (also a record).
+                out += "If wfcn > " + index + " Then\nIf Not WfcOmitted(" +
+                       index + ") Then\n" + target + "WfcArg(" + index + ")\n";
+                if (parameter.default_value) {
+                    out += "Else\n" + target + "WfcDefault(" + index + ")\n";
+                }
+                out += "End If\nEnd If\n";
+                continue;
+            }
+            out += "If wfcn > " + index + " Then " + target + "WfcArg(" +
+                   index + ")\n";
         }
         const auto call_with = [&](const std::size_t given) {
             std::string list;

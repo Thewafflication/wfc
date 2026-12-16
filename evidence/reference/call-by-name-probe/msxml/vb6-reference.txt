@@ -1,0 +1,27 @@
+0: err 448 Named argument not found [P]
+1: err 448 Named argument not found [P]
+2: err 448 Named argument not found [P]
+3: err 448 Named argument not found [P]
+4: Boolean:True
+5: Boolean:True
+6: Boolean:True
+7: err 438 Object doesn't support this property or method [P]
+8: Boolean:False
+9: err 438 Object doesn't support this property or method [P]
+10: err 450 Wrong number of arguments or invalid property assignment [P]
+11: err 438 Object doesn't support this property or method [P]
+12: err 450 Wrong number of arguments or invalid property assignment [P]
+13: err 450 Wrong number of arguments or invalid property assignment [P]
+14: err 446 Object doesn't support named arguments [P]
+15: err 13 Type mismatch [P]
+16: String:a
+17: err 440 Automation error [P]
+18: err 440 Automation error [P]
+19: String:<z/>
+
+20: String:<z/>
+
+21: String:<a n="1"/>
+
+22: Long:2
+23: String:Windows_NT

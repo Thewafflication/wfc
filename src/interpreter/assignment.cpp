@@ -7,6 +7,21 @@
 
 namespace wfc::detail {
 
+namespace {
+
+// The value of a Property Let or Set is its last argument: behind named
+// arguments it goes to the last parameter.
+void push_assigned_value(std::vector<CallArgument>& arguments, Value value) {
+    CallArgument assigned{std::move(value), nullptr};
+    if (std::any_of(arguments.begin(), arguments.end(),
+                    [](const CallArgument& a) { return !a.name.empty(); })) {
+        assigned.name = kAssignedValueName;
+    }
+    arguments.push_back(std::move(assigned));
+}
+
+}  // namespace
+
 std::optional<bool> Interpreter::parse_mid_statement(
     const std::size_t statement_offset) {
     const auto start = offset_;
@@ -498,7 +513,7 @@ bool Interpreter::parse_assignment(std::string identifier,
                 if (!value.has_value()) {
                     return false;
                 }
-                arguments.push_back(CallArgument{std::move(*value), nullptr});
+                push_assigned_value(arguments, std::move(*value));
                 return invoke_definition(letter->second, identifier,
                                          std::move(arguments),
                                          identifier_offset, source_, nullptr)
@@ -879,7 +894,7 @@ bool Interpreter::invoke_property_let_or_set(
               : resolve_default_value(*value, property_offset))) {
         return false;
     }
-    arguments.push_back(CallArgument{std::move(*value), nullptr});
+    push_assigned_value(arguments, std::move(*value));
     auto result =
         invoke_definition(definition, property_name, std::move(arguments),
                           property_offset, class_def.source, &instance);
@@ -1080,7 +1095,7 @@ bool Interpreter::parse_set_statement() {
                 if (!value.has_value()) {
                     return false;
                 }
-                arguments.push_back(CallArgument{std::move(*value), nullptr});
+                push_assigned_value(arguments, std::move(*value));
                 return invoke_definition(setter->second, *identifier,
                                          std::move(arguments),
                                          identifier_offset, source_, nullptr)

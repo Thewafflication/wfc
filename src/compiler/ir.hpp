@@ -220,7 +220,8 @@ enum class Service : int {
     // are Variant variables).
     engine_statement = 91,
     // Objects of the engine (forms, controls) reached by name, late bound.
-    host_global = 92,         // (name literal) -> new handle
+    host_global = 92,  // (name literal) -> new handle
+    // The name carries the names of the arguments: "add(,qty)".
     variant_member_get = 93,  // (object, name literal, count, block) -> handle
     variant_member_put = 94,  // (object, name, count, block, value, is Set)
     variant_is = 95,          // (a, b) -> -1 when they are the same object
@@ -311,6 +312,10 @@ struct Instruction final {
 // A field or element that holds a counted handle, as the class records and
 // the descriptors of record arrays name it.
 enum class HandleKind : int { string = 0, variant = 1, object = 2, array = 3 };
+
+// The member name that makes `variant_member_get` a CallByName: the arguments
+// are the name, the call type and those of the member.
+inline constexpr const char* kCallByNameMark = "\002callbyname";
 
 // The offset of the fields behind the header of an object.
 inline constexpr int kObjectHeader = 24;

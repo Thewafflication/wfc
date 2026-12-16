@@ -482,13 +482,22 @@ struct NativeSupport {
         return result;
     }
 
-    // The arguments of the next member call that were left out (bit i).
-    static inline std::uint32_t omitted_ = 0;
+    // How the next member call gives its arguments: the ones left out (bit i)
+    // and the names of the others.
+    struct ArgumentShape final {
+        std::uint32_t omitted{};
+        std::vector<std::string> names;
+        [[nodiscard]] bool plain() const {
+            return omitted == 0 && names.empty();
+        }
+    };
+    static inline ArgumentShape shape_;
 
     // `name(wfcarg1, wfcarg2, ...)`: the member and its arguments as source.
     static std::string member_text(const std::string& name,
                                    const std::size_t count,
-                                   const std::size_t first) {
+                                   const std::size_t first,
+                                   const ArgumentShape& shape) {
         std::string text = name;
         if (count > 0) {
             text += '(';
@@ -496,13 +505,15 @@ struct NativeSupport {
                 if (i > 0) {
                     text += ", ";
                 }
-                if ((omitted_ >> i & 1U) == 0) {
+                if (i >= 32U || (shape.omitted >> i & 1U) == 0) {
+                    if (i < shape.names.size() && !shape.names[i].empty()) {
+                        text += shape.names[i] + ":=";
+                    }
                     text += "wfcarg" + std::to_string(first + i);
                 }
             }
             text += ')';
         }
-        omitted_ = 0;
         return text;
     }
 
@@ -592,6 +603,7 @@ struct NativeSupport {
                                            const std::string& name,
                                            std::vector<Value>& arguments,
                                            NativeError& error) {
+        const ArgumentShape shape = std::exchange(shape_, {});
         if (!std::holds_alternative<ObjectInstance>(object)) {
             fail(in,
                  std::holds_alternative<Nothing>(object) ||
@@ -601,7 +613,7 @@ struct NativeSupport {
                  error);
             return std::nullopt;
         }
-        if (omitted_ == 0) {
+        if (shape.plain()) {
             if (const auto direct =
                     intrinsic_get(in, object, name, arguments, error)) {
                 return direct->found ? std::optional<Value>(direct->value)
@@ -610,7 +622,7 @@ struct NativeSupport {
         }
         static std::unordered_set<std::string> texts;
         const std::string& text =
-            *texts.insert(member_text(name, arguments.size(), 1)).first;
+            *texts.insert(member_text(name, arguments.size(), 1, shape)).first;
         if (trace_enabled()) {
             std::fprintf(stderr, "[engine member] %s\n", text.c_str());
         }
@@ -645,6 +657,7 @@ struct NativeSupport {
                            const std::vector<Value>& arguments,
                            const Value& value, const bool is_set,
                            NativeError& error) {
+        const ArgumentShape shape = std::exchange(shape_, {});
         if (!std::holds_alternative<ObjectInstance>(object) &&
             trace_enabled()) {
             std::fprintf(stderr, "[engine put] %s on a %s", name.c_str(),
@@ -660,7 +673,7 @@ struct NativeSupport {
                  error);
             return false;
         }
-        if (omitted_ == 0 && !is_set && arguments.empty() &&
+        if (shape.plain() && !is_set && arguments.empty() &&
             !std::holds_alternative<ObjectInstance>(value)) {
             if (const auto done = intrinsic_put(in, object, name, value, error);
                 done.has_value()) {
@@ -671,7 +684,7 @@ struct NativeSupport {
         bound.insert(bound.end(), arguments.begin(), arguments.end());
         const std::string text =
             std::string(is_set ? "Set " : "") + "wfcarg0." +
-            member_text(name, arguments.size(), 2) + " = wfcarg1";
+            member_text(name, arguments.size(), 2, shape) + " = wfcarg1";
         // Both are Variants: the statement assigns what they hold.
         return run_statement(in, text, bound, 0x3U, error);
     }
@@ -977,6 +990,18 @@ struct NativeSupport {
         in.rnd_state_ = in.reseed_from_number(in.rnd_state_, seed);
     }
 
+    static std::optional<Value> call_by_name(
+        Interpreter& in, std::vector<CallArgument>& arguments,
+        NativeError& error) {
+        in.execute_ = true;
+        in.offset_ = 0;
+        auto result = in.call_by_name(arguments, 0U);
+        if (!result.has_value()) {
+            take_error(in, error);
+        }
+        return result;
+    }
+
     static std::optional<Value> call_function(
         Interpreter& in, const std::string_view name,
         const std::vector<Value>& arguments, NativeError& error) {
@@ -1212,8 +1237,14 @@ std::optional<Value> NativeEngine::global(const std::string& name,
     return NativeSupport::global(*interpreter_, name, error);
 }
 
-void NativeEngine::omit_arguments(const std::uint32_t mask) {
-    NativeSupport::omitted_ = mask;
+void NativeEngine::omit_arguments(const std::uint32_t mask,
+                                  std::vector<std::string> names) {
+    NativeSupport::shape_ = {mask, std::move(names)};
+}
+
+std::optional<Value> NativeEngine::call_by_name(
+    std::vector<CallArgument>& arguments, NativeError& error) {
+    return NativeSupport::call_by_name(*interpreter_, arguments, error);
 }
 
 std::optional<Value> NativeEngine::member_get(const Value& object,

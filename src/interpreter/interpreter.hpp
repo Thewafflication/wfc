@@ -505,6 +505,9 @@ struct InstanceData : std::enable_shared_from_this<InstanceData> {
 // behaves as ByVal even for a ByRef parameter, since there is no
 // caller-visible variable for the mutation to reach -- the same outcome a
 // real VB6 compiler produces via a discarded temporary.
+// The name of the value of a Property Let or Set behind named arguments.
+inline constexpr const char* kAssignedValueName = "=";
+
 struct CallArgument {
     Value value;
     Value* byref_target{};
@@ -2074,6 +2077,10 @@ private:
                                       const std::string& name,
                                       std::vector<CallArgument>& arguments,
                                       const Value& value, std::size_t offset);
+    // `CallByName` on a COM object: `kind` is the call type.
+    [[nodiscard]] std::optional<Value> com_call_by_name(
+        InstanceData& instance, const std::string& member, int kind,
+        std::vector<CallArgument>& arguments, std::size_t offset);
     // "{CLSID}" of a ProgID (or of text already in that form), else empty.
     [[nodiscard]] std::string com_progid_to_clsid(const std::string& progid);
     // Wraps an IUnknown (a control a site created) as an object value and
@@ -2286,6 +2293,17 @@ private:
     [[nodiscard]] std::optional<Value> evaluate_misc_function(
         const std::string_view name, std::vector<Value>& arguments,
         const std::size_t offset);
+
+    // The parameters of the interface member that the method `member`
+    // ("ishape_area") of the object's class implements, or null.
+    [[nodiscard]] const std::vector<ProcedureParameter>* interface_parameters(
+        const std::string& member, std::size_t count,
+        const InstanceData* instance) const;
+
+    // CallByName(object, name, call type, arguments...) -- REQ-0263. The
+    // arguments go to the member as the call has them, by reference too.
+    [[nodiscard]] std::optional<Value> call_by_name(
+        std::vector<CallArgument>& arguments, std::size_t offset);
 
     [[nodiscard]] static bool is_date_function_name(
         const std::string_view name);

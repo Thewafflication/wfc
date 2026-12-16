@@ -35,7 +35,8 @@ On Windows a program can create and drive real COM Automation objects through
 - A server error raises the VB error with its number, `Source` and
   `Description` (and help file and context); `DISP_E_MEMBERNOTFOUND` is 438,
   `DISP_E_TYPEMISMATCH` 13, `DISP_E_BADPARAMCOUNT` 450,
-  `DISP_E_PARAMNOTOPTIONAL` 449.
+  `DISP_E_PARAMNOTOPTIONAL` 449, `DISP_E_NONAMEDARGS` 446,
+  `DISP_E_NOTACOLLECTION` 451; a name that the member does not know is 448.
 - **Events.** Assigning a COM object to a `WithEvents` field connects the
   object's default outgoing interface (found through `IProvideClassInfo`); the
   `field_Event` handlers run when the server raises the event. ByRef event

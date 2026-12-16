@@ -541,7 +541,10 @@ std::optional<Value> Interpreter::invoke_definition(
     const auto& parameters = definition.parameters;
     if (std::any_of(arguments.begin(), arguments.end(),
                     [](const CallArgument& a) { return !a.name.empty(); })) {
-        // Bind `name:=value` arguments to their parameter positions.
+        // Bind `name:=value` arguments to their parameter positions. A call
+        // through an interface uses the names of the interface.
+        const auto* const named =
+            interface_parameters(binding_name, parameters.size(), instance);
         std::vector<CallArgument> ordered;
         std::size_t positional = 0;
         while (positional < arguments.size() &&
@@ -559,14 +562,19 @@ std::optional<Value> Interpreter::invoke_definition(
                 return std::nullopt;
             }
             std::size_t slot = parameters.size();
+            if (arguments[i].name == kAssignedValueName && slot > 0U) {
+                --slot;
+            }
             for (std::size_t k = 0; k < parameters.size(); ++k) {
+                const auto& known =
+                    named != nullptr ? (*named)[k].name : parameters[k].name;
                 if (!parameters[k].is_param_array &&
-                    parameters[k].name == arguments[i].name) {
+                    known == arguments[i].name) {
                     slot = k;
                     break;
                 }
             }
-            if (slot == parameters.size()) {
+            if (slot >= parameters.size()) {
                 static_cast<void>(raise_runtime(448, "Named argument not found",
                                                 identifier_offset));
                 return std::nullopt;
@@ -575,13 +583,22 @@ std::optional<Value> Interpreter::invoke_definition(
                 ordered.push_back(CallArgument{Value{Empty{}}, nullptr, true});
             }
             if (!ordered[slot].omitted) {
-                set_error("WFC0072", "argument specified more than once",
-                          identifier_offset);
+                static_cast<void>(raise_runtime(448, "Named argument not found",
+                                                identifier_offset));
                 return std::nullopt;
             }
             ordered[slot] = std::move(arguments[i]);
             ordered[slot].name.clear();
             ordered[slot].omitted = false;
+        }
+        // A parameter before them that gets nothing has to be Optional.
+        for (std::size_t i = positional; i < ordered.size(); ++i) {
+            if (ordered[i].omitted && !parameters[i].is_optional &&
+                !parameters[i].is_param_array) {
+                static_cast<void>(raise_runtime(450, vb_error_description(450),
+                                                identifier_offset));
+                return std::nullopt;
+            }
         }
         arguments = std::move(ordered);
     }
@@ -1380,6 +1397,36 @@ std::optional<Value> Interpreter::call_class_method(
     return invoke_definition(method_iterator->second, member_name,
                              std::move(*arguments), member_offset,
                              class_def.source, &instance);
+}
+
+const std::vector<ProcedureParameter>* Interpreter::interface_parameters(
+    const std::string& member, const std::size_t count,
+    const InstanceData* const instance) const {
+    if (instance == nullptr) {
+        return nullptr;
+    }
+    const auto own = class_definitions_.find(instance->class_name);
+    if (own == class_definitions_.end()) {
+        return nullptr;
+    }
+    for (const auto& implemented : own->second.implements) {
+        const auto face = class_definitions_.find(implemented);
+        if (face == class_definitions_.end() ||
+            member.rfind(implemented + "_", 0) != 0) {
+            continue;
+        }
+        const std::string name = member.substr(implemented.size() + 1U);
+        for (const auto* table :
+             {&face->second.methods, &face->second.property_get,
+              &face->second.property_let, &face->second.property_set}) {
+            const auto found = table->find(name);
+            if (found != table->end() &&
+                found->second.parameters.size() == count) {
+                return &found->second.parameters;
+            }
+        }
+    }
+    return nullptr;
 }
 
 std::optional<std::string> Interpreter::take_bang_key() {

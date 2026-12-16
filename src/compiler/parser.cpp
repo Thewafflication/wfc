@@ -1777,8 +1777,7 @@ private:
             int depth = 0;
             while (true) {
                 const Token& token = ahead(i);
-                if (token.kind == TokenKind::end_of_statement ||
-                    token.kind == TokenKind::end_of_file) {
+                if (ends_statement(i) || token.kind == TokenKind::end_of_file) {
                     return std::size_t{0};
                 }
                 if (token.kind == TokenKind::symbol && token.text == "(") {
@@ -1831,6 +1830,15 @@ private:
         return nullptr;
     }
 
+    // Whether the token ends the statement: the `:` of `name:=value` does not.
+    [[nodiscard]] bool ends_statement(const std::size_t i) const {
+        const Token& token = ahead(i);
+        const Token& next = ahead(i + 1);
+        return token.kind == TokenKind::end_of_statement &&
+               !(token.text == ":" && next.kind == TokenKind::symbol &&
+                 next.text == "=" && next.column == token.column + 1U);
+    }
+
     // Whether `name ( ... ) =` starts here: an assignment to an element.
     [[nodiscard]] bool is_element_assignment() const {
         if (!(ahead(1).kind == TokenKind::symbol && ahead(1).text == "(")) {
@@ -1839,8 +1847,7 @@ private:
         int depth = 0;
         for (std::size_t i = 1;; ++i) {
             const Token& token = ahead(i);
-            if (token.kind == TokenKind::end_of_statement ||
-                token.kind == TokenKind::end_of_file) {
+            if (ends_statement(i) || token.kind == TokenKind::end_of_file) {
                 return false;
             }
             if (token.kind == TokenKind::symbol && token.text == "(") {
@@ -1870,8 +1877,7 @@ private:
             int depth = 0;
             while (true) {
                 const Token& token = ahead(i);
-                if (token.kind == TokenKind::end_of_statement ||
-                    token.kind == TokenKind::end_of_file) {
+                if (ends_statement(i) || token.kind == TokenKind::end_of_file) {
                     return false;
                 }
                 if (token.kind == TokenKind::symbol && token.text == "(") {
@@ -1902,7 +1908,7 @@ private:
                 int depth = 0;
                 while (true) {
                     const Token& inner = ahead(i);
-                    if (inner.kind == TokenKind::end_of_statement ||
+                    if (ends_statement(i) ||
                         inner.kind == TokenKind::end_of_file) {
                         return false;
                     }
@@ -1953,7 +1959,7 @@ private:
             advance();
             expect_symbol("(");
             do {
-                result->items.push_back(expression());
+                result->items.push_back(argument());
             } while (accept_symbol(","));
             expect_symbol(")");
             expect_symbol("=");
@@ -2022,8 +2028,7 @@ private:
             int depth = 0;
             while (true) {
                 const Token& token = ahead(i);
-                if (token.kind == TokenKind::end_of_statement ||
-                    token.kind == TokenKind::end_of_file) {
+                if (ends_statement(i) || token.kind == TokenKind::end_of_file) {
                     return false;
                 }
                 if (token.kind == TokenKind::symbol && token.text == "(") {
@@ -2081,8 +2086,7 @@ private:
         int depth = 0;
         for (std::size_t i = 0;; ++i) {
             const Token& token = ahead(i);
-            if (token.kind == TokenKind::end_of_statement ||
-                token.kind == TokenKind::end_of_file) {
+            if (ends_statement(i) || token.kind == TokenKind::end_of_file) {
                 return false;
             }
             if (token.kind == TokenKind::symbol && token.text == "(") {

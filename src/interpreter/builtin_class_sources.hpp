@@ -1049,15 +1049,15 @@ Open path For Append As #fnum
 End Select
 isOpen = True
 End Sub
-Public Sub Write(ByVal s As String)
-Print #fnum, s;
+Public Sub Write(ByVal Text As String)
+Print #fnum, Text;
 End Sub
-Public Sub WriteLine(Optional ByVal s As String = "")
-Print #fnum, s
+Public Sub WriteLine(Optional ByVal Text As String = "")
+Print #fnum, Text
 End Sub
-Public Sub WriteBlankLines(ByVal n As Long)
+Public Sub WriteBlankLines(ByVal Lines As Long)
 Dim i As Long
-For i = 1 To n
+For i = 1 To Lines
 Print #fnum, ""
 Next i
 End Sub
@@ -1076,8 +1076,8 @@ first = False
 mLine = mLine + 1
 Loop
 End Function
-Public Function Read(ByVal n As Long) As String
-Read = Input$(n, #fnum)
+Public Function Read(ByVal Characters As Long) As String
+Read = Input$(Characters, #fnum)
 End Function
 Public Sub SkipLine()
 Dim t As String
@@ -1131,12 +1131,13 @@ End Property
 Public Property Get DateLastAccessed() As Date
 DateLastAccessed = FileDateTime(mPath)
 End Property
-Public Sub Copy(ByVal dst As String, Optional ByVal overwrite As Boolean = True)
-FileCopy mPath, dst
+Public Sub Copy(ByVal Destination As String,)VB"
+    R"VB( Optional ByVal OverWriteFiles As Boolean = True)
+FileCopy mPath, Destination
 End Sub
-Public Sub Move(ByVal dst As String)
-Name mPath As dst
-mPath = dst
+Public Sub Move(ByVal Destination As String)
+Name mPath As Destination
+mPath = Destination
 End Sub
 )VB";
 
@@ -1204,16 +1205,16 @@ End Sub
 )VB";
 
 inline constexpr std::string_view kFileSystemObjectSource =
-    R"VB(Public Function FileExists(ByVal path As String) As Boolean
+    R"VB(Public Function FileExists(ByVal FileSpec As String) As Boolean
 On Error Resume Next
 Err.Clear
-FileExists = ((GetAttr(path) And 16) = 0)
+FileExists = ((GetAttr(FileSpec) And 16) = 0)
 If Err.Number <> 0 Then FileExists = False
 End Function
-Public Function FolderExists(ByVal path As String) As Boolean
+Public Function FolderExists(ByVal FolderSpec As String) As Boolean
 On Error Resume Next
 Err.Clear
-FolderExists = ((GetAttr(path) And 16) <> 0)
+FolderExists = ((GetAttr(FolderSpec) And 16) <> 0)
 If Err.Number <> 0 Then FolderExists = False
 End Function
 Private Function LastSep(ByVal path As String) As Long
@@ -1241,13 +1242,13 @@ i = LastSep(path)
 If i > 1 Then GetParentFolderName = Left$(path, i - 1) Else)VB"
     R"VB( GetParentFolderName = ""
 End Function
-Public Function BuildPath(ByVal a As String, ByVal b As String) As String
-If a = "" Then
-BuildPath = b
-ElseIf Right$(a, 1) = "\" Or Right$(a, 1) = "/" Then
-BuildPath = a & b
+Public Function BuildPath(ByVal Path As String, ByVal Name As String) As String
+If Path = "" Then
+BuildPath = Name
+ElseIf Right$(Path, 1) = "\" Or Right$(Path, 1) = "/" Then
+BuildPath = Path & Name
 Else
-BuildPath = a & "\" & b
+BuildPath = Path & "\" & Name
 End If
 End Function
 Public Function GetAbsolutePathName(ByVal path As String) As String
@@ -1261,40 +1262,42 @@ End Function
 Public Function GetTempName() As String
 GetTempName = "rad" & Hex$(Int(Rnd * 65535)) & ".tmp"
 End Function
-Public Function CreateTextFile(ByVal path As String, Optional ByVal)VB"
+Public Function CreateTextFile(ByVal FileName As String, Optional ByVal)VB"
     R"VB( overwrite As Boolean = True) As Object
 Dim t As New WfcTextStream
-If Not overwrite And FileExists(path) Then Err.Raise 58,)VB"
+If Not overwrite And FileExists(FileName) Then Err.Raise 58,)VB"
     R"VB( "FileSystemObject", "File already exists"
-t.Init path, 2
+t.Init FileName, 2
 Set CreateTextFile = t
 End Function
-Public Function OpenTextFile(ByVal path As String, Optional ByVal mode As)VB"
-    R"VB( Long = 1, Optional ByVal create As Boolean = False) As Object
+Public Function OpenTextFile(ByVal FileName As String,)VB"
+    R"VB( Optional ByVal IOMode As Long = 1,)VB"
+    R"VB( Optional ByVal create As Boolean = False) As Object
 Dim t As New WfcTextStream
-If mode = 1 And Not FileExists(path) Then Err.Raise 53, "FileSystemObject",)VB"
-    R"VB( "File not found"
-t.Init path, mode
+If IOMode = 1 And Not FileExists(FileName) Then Err.Raise 53,)VB"
+    R"VB( "FileSystemObject", "File not found"
+t.Init FileName, IOMode
 Set OpenTextFile = t
 End Function
-Public Function GetFile(ByVal path As String) As Object
+Public Function GetFile(ByVal FilePath As String) As Object
 Dim f As New WfcFile
-If Not FileExists(path) Then Err.Raise 53, "FileSystemObject", "File not)VB"
+If Not FileExists(FilePath) Then Err.Raise 53, "FileSystemObject", "File not)VB"
     R"VB( found"
-f.Init path
+f.Init FilePath
 Set GetFile = f
 End Function
-Public Sub DeleteFile(ByVal path As String)
-Kill path
+Public Sub DeleteFile(ByVal FileSpec As String)
+Kill FileSpec
 End Sub
-Public Sub CopyFile(ByVal src As String, ByVal dst As String, Optional)VB"
-    R"VB( ByVal overwrite As Boolean = True)
-If Not overwrite And FileExists(dst) Then Err.Raise 58, "FileSystemObject",)VB"
-    R"VB( "File already exists"
-FileCopy src, dst
+Public Sub CopyFile(ByVal Source As String,)VB"
+    R"VB( ByVal Destination As String,)VB"
+    R"VB( Optional ByVal OverWriteFiles As Boolean = True)
+If Not OverWriteFiles And FileExists(Destination) Then Err.Raise 58,)VB"
+    R"VB( "FileSystemObject", "File already exists"
+FileCopy Source, Destination
 End Sub
-Public Sub MoveFile(ByVal src As String, ByVal dst As String)
-Name src As dst
+Public Sub MoveFile(ByVal Source As String, ByVal Destination As String)
+Name Source As Destination
 End Sub
 Public Function CreateFolder(ByVal path As String) As Object
 Dim f As New WfcFolder
@@ -1302,16 +1305,16 @@ MkDir path
 f.Init path
 Set CreateFolder = f
 End Function
-Public Function GetFolder(ByVal path As String) As Object
+Public Function GetFolder(ByVal FolderPath As String) As Object
 Dim f As New WfcFolder
-If Not FolderExists(path) Then Err.Raise 76, "FileSystemObject", "Path not)VB"
-    R"VB( found"
-f.Init path
+If Not FolderExists(FolderPath) Then Err.Raise 76, "FileSystemObject",)VB"
+    R"VB( "Path not found"
+f.Init FolderPath
 Set GetFolder = f
 End Function
-Public Function GetSpecialFolder(ByVal which As Long) As Object
+Public Function GetSpecialFolder(ByVal SpecialFolder As Long) As Object
 Dim f As New WfcFolder, p As String
-Select Case which
+Select Case SpecialFolder
 Case 0
 p = Environ$("SystemRoot")
 Case 1
@@ -1325,43 +1328,44 @@ End Function
 Public Function GetDriveName(ByVal path As String) As String
 If Mid$(path, 2, 1) = ":" Then GetDriveName = Left$(path, 2)
 End Function
-Public Sub DeleteFolder(ByVal path As String, Optional ByVal force As)VB"
+Public Sub DeleteFolder(ByVal FolderSpec As String, Optional ByVal force As)VB"
     R"VB( Boolean = False)
 Dim f As Object, x As Object
-Set f = GetFolder(path)
+Set f = GetFolder(FolderSpec)
 For Each x In f.Files
 Kill x.Path
 Next x
 For Each x In f.SubFolders
 DeleteFolder x.Path
 Next x
-RmDir path
+RmDir FolderSpec
 End Sub
 )VB";
 
 // VBScript.RegExp, written in VB over two native helpers (WfcRegexMatches /
 // WfcRegexReplace, std::regex ECMAScript flavor).
-inline constexpr std::string_view kRegExpSource = R"VB(Public Pattern As String
+inline constexpr std::string_view kRegExpSource =
+    R"VB(Public Pattern As String
 Public Global As Boolean
 Public IgnoreCase As Boolean
 Public MultiLine As Boolean
-Public Function Test(ByVal text As String) As Boolean
+Public Function Test(ByVal sourceString As String) As Boolean
 Dim m As Variant
-m = WfcRegexMatches(Pattern, text, IgnoreCase, MultiLine, False)
+m = WfcRegexMatches(Pattern, sourceString, IgnoreCase, MultiLine, False)
 Test = UBound(m) >= 0
 End Function
-Public Function Execute(ByVal text As String) As Object
+Public Function Execute(ByVal sourceString As String) As Object
 Dim raw As Variant, i As Long, mc As New WfcMatchCollection
-raw = WfcRegexMatches(Pattern, text, IgnoreCase, MultiLine, Global)
+raw = WfcRegexMatches(Pattern, sourceString, IgnoreCase, MultiLine, Global)
 For i = 0 To UBound(raw)
 mc.AddRaw raw(i)
 Next i
 Set Execute = mc
 End Function
-Public Function Replace(ByVal text As String, ByVal replacement As String))VB"
-                                                  R"VB( As String
-Replace = WfcRegexReplace(Pattern, text, replacement, IgnoreCase,)VB"
-                                                  R"VB( MultiLine, Global)
+Public Function Replace(ByVal sourceString As String,)VB"
+    R"VB( ByVal replaceVar As String) As String
+Replace = WfcRegexReplace(Pattern, sourceString, replaceVar, IgnoreCase,)VB"
+    R"VB( MultiLine, Global)
 End Function
 )VB";
 
@@ -1609,11 +1613,16 @@ End Property
 Public Property Get WfcEngine() As String
 WfcEngine = "SQLite " & WfcAdo(8, h)
 End Property
-Public Sub Open(Optional cs As String = "", Optional u As String = "",)VB"
-    R"VB( Optional p As String = "", Optional o As Long = -1)
+Public Sub Open(Optional ByVal ConnectionString As String = "",)VB"
+    R"VB( Optional UserID As String = "",)VB"
+    R"VB( Optional Password As String = "", Optional Options As Long = -1)
 If h <> 0 Then Err.Raise 3705, , "Operation is not allowed when the)VB"
     R"VB( object is open."
-If cs <> "" Then ConnectionString = cs
+If ConnectionString = "" Then
+ConnectionString = Me.ConnectionString
+Else
+Me.ConnectionString = ConnectionString
+End If
 h = WfcAdo(1, 0, ConnectionString)
 End Sub
 Public Sub Close()

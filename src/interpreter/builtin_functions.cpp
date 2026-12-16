@@ -244,6 +244,15 @@ std::optional<Value> Interpreter::parse_function_call_impl(
         return Value{held != nullptr && held->code == kMissingArgument};
     }
 
+    if (identifier == "callbyname" && preset_arguments_ == nullptr) {
+        // The arguments after the call type go to the member by reference.
+        auto call = parse_call_argument_list();
+        if (!call.has_value()) {
+            return std::nullopt;
+        }
+        return call_by_name(*call, identifier_offset);
+    }
+
     // A missing `(` is a parenthesis-free, zero-argument call (REQ-0213)
     // -- e.g. `Print Rnd` -- reachable only through
     // parse_primary_base's bare-identifier intrinsic-function fallback,

@@ -36,6 +36,76 @@ Public Sub Main()
     Next
     Print
     Interfaces e
+    Names
+    ByName
+End Sub
+' Arguments given by name in late-bound calls.
+Private Sub Names()
+    Dim c As Object, n As Long, s As String
+    Print "Names"
+    Set c = CreateObject("Shop.Cart")
+    Print c.Add(Qty:=2, Name:="n"); c.Total
+    Print c.Add("p", Qty:=2, Price:=10); c.Total
+    Print c.Add("o", , Qty:=3); c.Total
+    Print c.Options(1, g:=c, d:="D"); c.Options(c:=False)
+    c.Cell(Col:="x", Row:=3) = 4
+    Print c.Total; c.Cell(Col:="x", Row:=6)
+    n = 1: s = "q"
+    c.Bump C:=5, D:=1, B:=True, I:=2, V:=3, S:=s, N:=n
+    Print n; s
+    On Error Resume Next
+    Print c.Add("x", Nope:=1)
+    Print Err.Number; Err.Description
+    Err.Clear
+    c.Cell(1, Nope:=2) = 3
+    Print Err.Number
+    Err.Clear
+    Print c.Nope(Qty:=1)
+    Print Err.Number
+End Sub
+' CallByName: the call type is exact, arguments go by reference, and an error
+' has only its number.
+Private Sub ByName()
+    Dim c As Shop.Cart, o As Object, n As Long, s As String, i As Shop.IShape
+    Print "CallByName"
+    Set c = New Shop.Cart
+    Print CallByName(c, "Add", vbMethod, "a", 2, 3); CallByName(c, "total", vbGet)
+    Print CallByName(c, "Add", vbMethod, "a", , 2); c.Total
+    CallByName c, "Total", vbLet, 7
+    Print c.Total
+    CallByName c, "Cell", vbLet, 2, "x", 3
+    Print c.Total; CallByName(c, "Cell", vbGet, 4, "x")
+    CallByName c, "Extra", vbLet, "text"
+    Print CallByName(c, "Extra", vbGet)
+    CallByName c, "Friend1", vbSet, c.MakeItem("it")
+    Set o = CallByName(c, "Friend1", vbGet)
+    Print o.Name
+    n = 1: s = "q"
+    CallByName c, "Bump", vbMethod, n, s, 3, 2, True, 1, 5
+    Print n; s
+    CallByName c, "Bump", vbMethod, (n), (s), 3, 2, True, 1, 5
+    Print n; s
+    Set i = c
+    Print CallByName(i, "Area", vbMethod, 3)
+    On Error Resume Next
+    Print CallByName(i, "Add", vbMethod, "a")
+    Print Err.Number; Err.Description
+    Err.Clear
+    Print CallByName(c, "Nope", vbMethod)
+    Print Err.Number; Err.Description
+    Err.Clear
+    CallByName c, "Total", vbLet
+    Print Err.Number; Err.Description
+    Err.Clear
+    CallByName c, "Fail", vbMethod, 1000
+    Print Err.Number; Err.Description
+    Err.Clear
+    CallByName c, "Nest", vbMethod, 0
+    Print Err.Number; Err.Description
+    Err.Clear
+    Set o = Nothing
+    CallByName o, "Add", vbMethod
+    Print Err.Number; Err.Description
 End Sub
 ' The second interface of Cart: a variable As IShape holds that one.
 Private Sub Interfaces(ByVal c As Shop.Cart)

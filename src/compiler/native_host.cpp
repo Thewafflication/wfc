@@ -1958,14 +1958,107 @@ RtArray* thunk_rest(const std::int32_t from) {
     return text;
 }
 
-// Calls a thunk of the object with the arguments the shared runtime has.
-void call_thunk(RtObject* object, const std::int32_t offset,
-                std::vector<wfc::detail::CallArgument>& arguments,
+RtVariant* variant_missing();
+
+// The parameters of the member with this key, as the record lists them behind
+// its members ("name", "price?" for an Optional one).
+[[nodiscard]] std::vector<std::string> parameters_of(const ClassRecord* record,
+                                                     const std::string& key) {
+    const char* at =
+        reinterpret_cast<const char*>(&record->handles[2 * record->count]) +
+        record->name_length;
+    const auto read = [&at] {
+        std::int32_t value = 0;
+        std::memcpy(&value, at, sizeof(value));
+        at += sizeof(value);
+        return value;
+    };
+    for (std::int32_t i = read(); i > 0; --i) {
+        const std::int32_t length = read();
+        at += sizeof(std::int32_t) + length;
+    }
+    std::vector<std::string> names;
+    const std::string start = key + "(";
+    for (std::int32_t i = read(); i > 0; --i) {
+        const auto length = static_cast<std::size_t>(read());
+        const std::string_view shape(at, length);
+        at += length;
+        if (shape.rfind(start, 0) != 0) {
+            continue;
+        }
+        std::string name;
+        for (const char c : shape.substr(start.size())) {
+            if (c == ',' || c == ')') {
+                names.push_back(std::exchange(name, {}));
+            } else {
+                name += c;
+            }
+        }
+        break;
+    }
+    return names;
+}
+
+// Puts arguments given by name in the order of the parameters.
+[[nodiscard]] std::int32_t order_arguments(
+    const std::vector<std::string>& parameters,
+    const std::vector<wfc::detail::CallArgument>& arguments,
+    std::vector<wfc::detail::CallArgument>& ordered) {
+    std::vector<bool> given;
+    for (const auto& argument : arguments) {
+        std::size_t at = ordered.size();
+        if (!argument.name.empty()) {
+            at = 0;
+            while (at < parameters.size() && parameters[at] != argument.name &&
+                   parameters[at] != argument.name + "?") {
+                ++at;
+            }
+            if (at == parameters.size() || (at < given.size() && given[at])) {
+                return 448;
+            }
+        }
+        while (ordered.size() <= at) {
+            ordered.push_back(wfc::detail::CallArgument{
+                wfc::detail::Value{wfc::detail::Empty{}}, nullptr, true, {}});
+            given.push_back(false);
+        }
+        ordered[at] = argument;
+        ordered[at].name.clear();
+        given[at] = true;
+    }
+    for (std::size_t i = 0; i < given.size() && i < parameters.size(); ++i) {
+        if (!given[i] && parameters[i].back() != '?') {
+            return 450;
+        }
+    }
+    return 0;
+}
+
+// Calls a thunk of the object with the arguments the shared runtime has; the
+// key is the one the thunk was found with.
+void call_thunk(RtObject* object, const std::string& key,
+                const std::int32_t offset,
+                std::vector<wfc::detail::CallArgument>& given,
                 const wfc::detail::Value* assigned, wfc::detail::Value& result,
                 wfc::detail::NativeFailure& failure) {
+    std::vector<wfc::detail::CallArgument> ordered;
+    const bool named = std::any_of(
+        given.begin(), given.end(),
+        [](const auto& argument) { return !argument.name.empty(); });
+    if (named) {
+        const auto problem =
+            order_arguments(parameters_of(object->record, key), given, ordered);
+        if (problem != 0) {
+            failure.number = problem;
+            failure.description = standard_error_text(problem);
+            return;
+        }
+    }
+    const auto& arguments = named ? ordered : given;
     ThunkFrame frame;
     for (const auto& argument : arguments) {
-        frame.arguments.push_back(box(argument.value));
+        frame.arguments.push_back(argument.omitted ? variant_missing()
+                                                   : box(argument.value));
     }
     if (assigned != nullptr) {
         frame.arguments.push_back(box(*assigned));
@@ -2017,8 +2110,8 @@ void call_thunk(RtObject* object, const std::int32_t offset,
                 const auto offset = find_thunk(object->record, kind + name);
                 if (offset >= 0) {
                     result = wfc::detail::Value{wfc::detail::Empty{}};
-                    call_thunk(object, offset, arguments, nullptr, result,
-                               failure);
+                    call_thunk(object, kind + name, offset, arguments, nullptr,
+                               result, failure);
                     return true;
                 }
             }
@@ -2032,8 +2125,8 @@ void call_thunk(RtObject* object, const std::int32_t offset,
                 const auto offset = find_thunk(object->record, kind + name);
                 if (offset >= 0) {
                     wfc::detail::Value ignored;
-                    call_thunk(object, offset, arguments, assigned, ignored,
-                               failure);
+                    call_thunk(object, kind + name, offset, arguments, assigned,
+                               ignored, failure);
                     return true;
                 }
             }
@@ -2068,8 +2161,8 @@ public:
                 find_thunk(object_->record, kind + lower_text(name));
             if (offset >= 0) {
                 result = wfc::detail::Value{wfc::detail::Empty{}};
-                call_thunk(object_, offset, arguments, nullptr, result,
-                           failure);
+                call_thunk(object_, kind + lower_text(name), offset, arguments,
+                           nullptr, result, failure);
                 return true;
             }
         }
@@ -2108,8 +2201,8 @@ public:
                 find_thunk(object_->record, kind + lower_text(name));
             if (offset >= 0) {
                 wfc::detail::Value ignored;
-                call_thunk(object_, offset, arguments, &value, ignored,
-                           failure);
+                call_thunk(object_, kind + lower_text(name), offset, arguments,
+                           &value, ignored, failure);
                 return true;
             }
         }
@@ -2143,7 +2236,7 @@ public:
         std::vector<wfc::detail::CallArgument> none;
         wfc::detail::Value listed{wfc::detail::Empty{}};
         wfc::detail::NativeFailure failure;
-        call_thunk(object_, offset, none, nullptr, listed, failure);
+        call_thunk(object_, {}, offset, none, nullptr, listed, failure);
         if (failure.number != 0) {
             return false;
         }
@@ -2165,7 +2258,7 @@ private:
         }
         std::vector<wfc::detail::CallArgument> none;
         host = wfc::detail::Value{wfc::detail::Empty{}};
-        call_thunk(object_, offset, none, nullptr, host, failure);
+        call_thunk(object_, {}, offset, none, nullptr, host, failure);
         return true;
     }
 
@@ -2206,7 +2299,7 @@ public:
                 {}});
             wfc::detail::Value ignored;
             wfc::detail::NativeFailure failure;
-            call_thunk(object, link, arguments, nullptr, ignored, failure);
+            call_thunk(object, {}, link, arguments, nullptr, ignored, failure);
         }
         program().form_of[object] = form;
         form->compiled = std::shared_ptr<void>(object, [](void* held) {
@@ -2242,7 +2335,8 @@ public:
                 find_thunk(object->record, kind + lower_text(name));
             if (offset >= 0) {
                 result = wfc::detail::Value{wfc::detail::Empty{}};
-                call_thunk(object, offset, arguments, nullptr, result, failure);
+                call_thunk(object, kind + lower_text(name), offset, arguments,
+                           nullptr, result, failure);
                 return true;
             }
         }
@@ -2262,7 +2356,8 @@ public:
                 find_thunk(object->record, kind + lower_text(name));
             if (offset >= 0) {
                 wfc::detail::Value ignored;
-                call_thunk(object, offset, arguments, &value, ignored, failure);
+                call_thunk(object, kind + lower_text(name), offset, arguments,
+                           &value, ignored, failure);
                 return true;
             }
         }
@@ -3251,30 +3346,70 @@ std::int32_t callback_address(const RtString* name, const RtString* shape) {
     return static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(entry));
 }
 
+// The member of a late-bound call and the names of its arguments: the text
+// the compiler made, "add(,qty)" for `x.Add 1, Qty:=2`.
+struct MemberCall final {
+    std::string name;
+    std::vector<std::string> names;  // empty when no argument has one
+    std::uint32_t omitted{};
+
+    MemberCall(const RtString* text, const std::int32_t count,
+               const char* block)
+        : name(view_of(text)), omitted(omitted_in(count, block)) {
+        const auto open = name.find('(');
+        if (open == std::string::npos) {
+            return;
+        }
+        std::string one;
+        for (std::size_t i = open + 1U; i < name.size(); ++i) {
+            if (name[i] == ',' || name[i] == ')') {
+                names.push_back(std::exchange(one, {}));
+            } else {
+                one += name[i];
+            }
+        }
+        name.erase(open);
+    }
+
+    // The values as the arguments of the call; changes go back to them.
+    [[nodiscard]] std::vector<wfc::detail::CallArgument> arguments(
+        std::vector<wfc::detail::Value>& values) const {
+        std::vector<wfc::detail::CallArgument> call;
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            call.push_back(wfc::detail::CallArgument{
+                values[i], &values[i], i < 32U && (omitted >> i & 1U) != 0,
+                false, i < names.size() ? names[i] : std::string{}});
+        }
+        return call;
+    }
+};
+
 RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
                               const std::int32_t count, const char* block) {
     wfc::detail::NativeError problem;
     auto arguments = block_values(count, block);
+    const MemberCall member(name, count, block);
     std::optional<wfc::detail::Value> result;
     bool valid = false;
-    if (RtObject* compiled = object_of(value_of(object), valid);
-        valid && compiled != nullptr) {
+    if (member.name == ir::kCallByNameMark) {
+        auto call = member.arguments(arguments);
+        call.insert(call.begin(),
+                    wfc::detail::CallArgument{value_of(object), nullptr});
+        result = engine().call_by_name(call, problem);
+    } else if (RtObject* compiled = object_of(value_of(object), valid);
+               valid && compiled != nullptr) {
         // An object of compiled code: its members are called directly.
-        std::vector<wfc::detail::CallArgument> call;
-        for (auto& argument : arguments) {
-            call.push_back(
-                wfc::detail::CallArgument{argument, &argument, false, {}});
-        }
+        auto call = member.arguments(arguments);
         wfc::detail::Value value{wfc::detail::Empty{}};
         wfc::detail::NativeFailure failure;
-        const std::string names(view_of(name));
-        const bool found = call_member_by_name(compiled, names, false, nullptr,
-                                               call, value, failure);
+        const bool found = call_member_by_name(compiled, member.name, false,
+                                               nullptr, call, value, failure);
         if (!found) {
             // A form of compiled code: the rest is the form of the engine.
-            wfc::detail::NativeEngine::omit_arguments(omitted_in(count, block));
-            result = engine().member_get(value_of(object), lower_text(names),
-                                         arguments, problem);
+            wfc::detail::NativeEngine::omit_arguments(member.omitted,
+                                                      member.names);
+            result = engine().member_get(
+                value_of(object), lower_text(member.name), arguments, problem);
         } else if (failure.number != 0) {
             problem.number = static_cast<int>(failure.number);
             problem.description = failure.description;
@@ -3282,9 +3417,9 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
             result = std::move(value);
         }
     } else {
-        wfc::detail::NativeEngine::omit_arguments(omitted_in(count, block));
-        result = engine().member_get(
-            value_of(object), std::string(view_of(name)), arguments, problem);
+        wfc::detail::NativeEngine::omit_arguments(member.omitted, member.names);
+        result = engine().member_get(value_of(object), member.name, arguments,
+                                     problem);
     }
     if (!result.has_value()) {
         raise_engine_error(problem);
@@ -3307,23 +3442,20 @@ void variant_member_put(const RtVariant* object, const RtString* name,
                         const RtVariant* value, const std::int32_t is_set) {
     wfc::detail::NativeError problem;
     auto arguments = block_values(count, block);
+    const MemberCall member(name, count, block);
     bool valid = false;
     if (RtObject* compiled = object_of(value_of(object), valid);
         valid && compiled != nullptr) {
-        std::vector<wfc::detail::CallArgument> call;
-        for (auto& argument : arguments) {
-            call.push_back(
-                wfc::detail::CallArgument{argument, &argument, false, {}});
-        }
+        auto call = member.arguments(arguments);
         wfc::detail::Value ignored;
         wfc::detail::NativeFailure failure;
-        const std::string names(view_of(name));
         const wfc::detail::Value assigned = value_of(value);
-        const bool found = call_member_by_name(compiled, names, true, &assigned,
-                                               call, ignored, failure);
+        const bool found = call_member_by_name(
+            compiled, member.name, true, &assigned, call, ignored, failure);
         if (!found) {
-            wfc::detail::NativeEngine::omit_arguments(omitted_in(count, block));
-            if (!engine().member_put(value_of(object), lower_text(names),
+            wfc::detail::NativeEngine::omit_arguments(member.omitted,
+                                                      member.names);
+            if (!engine().member_put(value_of(object), lower_text(member.name),
                                      arguments, assigned, is_set != 0,
                                      problem)) {
                 raise_engine_error(problem);
@@ -3334,10 +3466,9 @@ void variant_member_put(const RtVariant* object, const RtString* name,
         }
         return;
     }
-    wfc::detail::NativeEngine::omit_arguments(omitted_in(count, block));
-    if (!engine().member_put(value_of(object), std::string(view_of(name)),
-                             arguments, value_of(value), is_set != 0,
-                             problem)) {
+    wfc::detail::NativeEngine::omit_arguments(member.omitted, member.names);
+    if (!engine().member_put(value_of(object), member.name, arguments,
+                             value_of(value), is_set != 0, problem)) {
         raise_engine_error(problem);
     }
 }
@@ -3389,7 +3520,7 @@ void run_forms() {
                 std::vector<wfc::detail::CallArgument> none;
                 wfc::detail::Value host{wfc::detail::Empty{}};
                 wfc::detail::NativeFailure failure;
-                call_thunk(compiled->object(), offset, none, nullptr, host,
+                call_thunk(compiled->object(), {}, offset, none, nullptr, host,
                            failure);
                 return host;
             }

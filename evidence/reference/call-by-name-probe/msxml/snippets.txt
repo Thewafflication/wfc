@@ -1,0 +1,24 @@
+R = d.loadXML(bstrXML:="<a><b/></a>")
+R = d.loadXML(nope:="<a/>")
+d.loadXML "<a/>": R = d.createNode(namespaceURI:="", Type:=1, Name:="q").nodeName
+R = d.createNode(1, Name:="q", namespaceURI:="").nodeName
+R = CallByName(d, "loadXML", VbMethod, "<a/>")
+R = CallByName(d, "loadxml", VbGet, "<a/>")
+R = CallByName(d, "async", VbGet)
+R = CallByName(d, "async", VbMethod)
+CallByName d, "async", VbLet, False: R = d.async
+CallByName d, "async", VbSet, False: R = d.async
+CallByName d, "readyState", VbLet, 3
+CallByName d, "nope", VbGet
+R = CallByName(d, "loadXML", VbMethod)
+R = CallByName(d, "loadXML", VbMethod, 1, 2)
+R = CallByName(d, "async", VbLet)
+CallByName d, "async", VbLet, "zz"
+d.loadXML "<a/>": Set R = CallByName(d, "documentElement", VbGet): R = R.nodeName
+R = CallByName(d, "selectSingleNode", VbMethod, "///")
+R = CallByName(d, "createElement", VbMethod, "<")
+Set x = CreateObject("MSXML2.DOMDocument.6.0"): x.loadXML "<z/>": CallByName d, "documentElement", VbSet, x.documentElement: R = d.xml
+Set x = CreateObject("MSXML2.DOMDocument.6.0"): x.loadXML "<z/>": CallByName d, "documentElement", VbLet, x.documentElement: R = d.xml
+d.loadXML "<a/>": CallByName d.documentElement, "setAttribute", VbMethod, "n", n: R = d.xml
+Set d = CreateObject("ADODB.Stream"): CallByName d, "Type", VbLet, 2: R = CallByName(d, "Type", VbGet)
+Set d = CreateObject("WScript.Shell"): R = CallByName(d, "ExpandEnvironmentStrings", VbMethod, "%OS%")

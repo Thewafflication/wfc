@@ -243,7 +243,7 @@ elseif(MODE STREQUAL "registered")
     message(FATAL_ERROR "exit code ${result}\n${output}\n${errors}")
   endif()
   expect_file(wfc_client)
-  # The interpreter uses the interfaces of the objects as compiled code does.
+  # The interpreter calls the objects as compiled code does.
   if(NOT interpreter_result EQUAL 0)
     message(
       FATAL_ERROR
@@ -251,8 +251,8 @@ elseif(MODE STREQUAL "registered")
     )
   endif()
   string(REPLACE "\r\n" "\n" interpreted "${interpreted}")
-  string(REGEX REPLACE "^.*\nIShape\n" "" expected "${output}")
-  string(REGEX REPLACE "^.*\nIShape\n" "" output "${interpreted}")
+  set(expected "${output}")
+  set(output "${interpreted}")
   expect(interpreted "${expected}")
 else()
   message(FATAL_ERROR "unknown mode ${MODE}")

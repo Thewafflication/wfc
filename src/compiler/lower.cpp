@@ -1534,6 +1534,38 @@ private:
             put(-1);
             blob += member.key;
         }
+        // The parameters of the members, for arguments given by name:
+        // "call:add(name,price?,qty?)" (`?` marks an Optional one, `*` a
+        // ParamArray, which no name reaches).
+        std::vector<std::string> shapes;
+        for (const auto& procedure : info.module->procedures) {
+            if (procedure.name.rfind(prefix, 0) == 0 ||
+                procedure.parameters.empty()) {
+                continue;
+            }
+            const std::string kind =
+                procedure.property == PropertyKind::get   ? "get"
+                : procedure.property == PropertyKind::let ? "let"
+                : procedure.property == PropertyKind::set ? "set"
+                                                          : "call";
+            if (!info.methods.contains(prefix + kind + "_" + procedure.name)) {
+                continue;
+            }
+            std::string shape = kind + ":" + procedure.name;
+            char separator = '(';
+            for (const auto& parameter : procedure.parameters) {
+                shape += separator;
+                separator = ',';
+                shape += parameter.is_param_array ? "*" : parameter.name;
+                shape += parameter.is_optional ? "?" : "";
+            }
+            shapes.push_back(shape + ")");
+        }
+        put(static_cast<std::int32_t>(shapes.size()));
+        for (const auto& shape : shapes) {
+            put(static_cast<std::int32_t>(shape.size()));
+            blob += shape;
+        }
         program_.classes[c].members = std::move(members);
     }
 
@@ -4869,7 +4901,8 @@ private:
                 return Value{builder_->new_temp(), VbType::none};
             }
             if (name == "wfcargcount" || name == "wfcarg" ||
-                name == "wfcstorearg") {
+                name == "wfcstorearg" || name == "wfcomitted" ||
+                name == "wfcdefault") {
                 return lower_thunk_intrinsic(name, arguments, at);
             }
             if (name == "len" && arguments.size() == 1U && arguments[0] &&
@@ -4899,6 +4932,19 @@ private:
             }
             if (is_special_builtin(name) && !any_omitted) {
                 return lower_special_builtin(name, arguments, at);
+            }
+            if (name == "callbyname" && arguments.size() >= 3U) {
+                // The runtime finds the member; the arguments after the call
+                // type go to it by reference.
+                std::vector<const Expr*> list;
+                for (std::size_t i = 1; i < arguments.size(); ++i) {
+                    list.push_back(arguments[i].get());
+                }
+                if (!arguments[0]) {
+                    fail("Argument not optional", at);
+                }
+                return late_get(lower_expression(*arguments[0]),
+                                ir::kCallByNameMark, list, at);
             }
             if (is_library_function(name)) {
                 // `Date$` and `Left$` are other functions than `Date`, `Left`.
@@ -5193,7 +5239,8 @@ private:
     }
 
     // WfcArgCount(), WfcArg(i) and WfcStoreArg i, value: how a thunk reaches
-    // the arguments of the call that the shared runtime made.
+    // the arguments of the call that the shared runtime made. WfcOmitted(i)
+    // says one was left out, WfcDefault(i) is what the member gets then.
     [[nodiscard]] Value lower_thunk_intrinsic(
         const std::string& name, const std::vector<ExprPtr>& arguments,
         const Position at) {
@@ -5215,6 +5262,33 @@ private:
             builder_->runtime(Service::thunk_arg, {index.operand},
                               result.operand, true);
             return result;
+        }
+        if (name == "wfcomitted") {
+            const auto handle = new_owned_variant();
+            builder_->runtime(Service::thunk_arg, {index.operand}, handle,
+                              true);
+            Value result;
+            result.type = VbType::boolean;
+            result.operand = builder_->new_temp();
+            builder_->runtime(Service::variant_is_missing, {handle},
+                              result.operand);
+            return result;
+        }
+        if (name == "wfcdefault") {
+            // "wfcthunk_call_add": the parameter of Add.
+            const auto key = current_->name.substr(9);
+            const auto split = key.find('_');
+            const auto kind = key.substr(0, split);
+            const auto& info =
+                classes_[static_cast<std::size_t>(current_class_)];
+            const auto& table = kind == "get"   ? info.getters
+                                : kind == "let" ? info.letters
+                                : kind == "set" ? info.setters
+                                                : info.methods;
+            const auto& target = table.at(key.substr(split + 1U));
+            return omitted_value(target.parameters.at(static_cast<std::size_t>(
+                                     arguments[0]->number)),
+                                 at);
         }
         if (arguments.size() < 2U || !arguments[1]) {
             fail("WfcStoreArg needs a value", at);
@@ -5267,6 +5341,20 @@ private:
                                                const std::string& name) const {
         return classes_[static_cast<std::size_t>(base.cls)].name + "_" + name +
                "|" + name;
+    }
+
+    // The arguments of a call through an interface: their names are those of
+    // the interface, not of the class behind it.
+    [[nodiscard]] static std::vector<const Expr*> interface_arguments(
+        const Signature* signature, const std::vector<const Expr*>& arguments,
+        bool& by_name) {
+        if (signature != nullptr) {
+            if (auto ordered = in_parameter_order(*signature, arguments)) {
+                by_name = false;  // each is in its place now
+                return std::move(*ordered);
+            }
+        }
+        return arguments;  // the runtime reports the name
     }
 
     // The class of a type library a type name stands for, or nothing.
@@ -5366,6 +5454,22 @@ private:
             return emit_call_ordered(signature, name, arguments, me, trailing,
                                      at);
         }
+        const auto ordered = in_parameter_order(signature, arguments);
+        if (!ordered.has_value()) {
+            builder_->runtime(
+                Service::error_raise,
+                {ir::immediate(448), ir::immediate(0), ir::immediate(0)});
+            return Value{builder_->new_temp(), signature.return_type,
+                         signature.return_cls};
+        }
+        return emit_call_ordered(signature, name, *ordered, me, trailing, at);
+    }
+
+    // The arguments in the order of the parameters, null for one that is left
+    // out; nothing when one has a name that no parameter has.
+    [[nodiscard]] static std::optional<std::vector<const Expr*>>
+    in_parameter_order(const Signature& signature,
+                       const std::vector<const Expr*>& arguments) {
         std::vector<const Expr*> ordered;
         for (const auto* argument : arguments) {
             if (argument == nullptr || argument->arg_name.empty()) {
@@ -5380,18 +5484,14 @@ private:
             }
             if (index == signature.parameters.size() ||
                 signature.parameters[index].is_param_array) {
-                builder_->runtime(
-                    Service::error_raise,
-                    {ir::immediate(448), ir::immediate(0), ir::immediate(0)});
-                return Value{builder_->new_temp(), signature.return_type,
-                             signature.return_cls};
+                return std::nullopt;
             }
             if (ordered.size() <= index) {
                 ordered.resize(index + 1U, nullptr);
             }
             ordered[index] = argument;
         }
-        return emit_call_ordered(signature, name, ordered, me, trailing, at);
+        return ordered;
     }
 
     [[nodiscard]] Value emit_call_ordered(
@@ -6529,10 +6629,30 @@ private:
         }
     }
 
+    // The member of a late-bound call with the names of its arguments, as
+    // the services read it: "add(,qty)" for `x.Add 1, Qty:=2`.
+    [[nodiscard]] static std::string with_argument_names(
+        const std::string& name, const std::vector<const Expr*>& arguments) {
+        if (std::none_of(
+                arguments.begin(), arguments.end(), [](const Expr* argument) {
+                    return argument != nullptr && !argument->arg_name.empty();
+                })) {
+            return name;
+        }
+        std::string text = name;
+        char separator = '(';
+        for (const Expr* argument : arguments) {
+            text += separator;
+            separator = ',';
+            text += argument != nullptr ? argument->arg_name : std::string{};
+        }
+        return text + ")";
+    }
+
     // `object.name(arguments)` read or called, found by name.
     [[nodiscard]] Value late_get(const Value& base, const std::string& name,
                                  const std::vector<const Expr*>& arguments,
-                                 const Position at) {
+                                 const Position at, const bool by_name = true) {
         const auto object = held_receiver(to_variant(base, at), arguments);
         const auto boxed = box_arguments(arguments, at);
         std::vector<Operand> slots;
@@ -6542,7 +6662,9 @@ private:
         result.operand = new_owned_variant();
         builder_->runtime(
             Service::variant_member_get,
-            {object.operand, name_literal(name),
+            {object.operand,
+             name_literal(by_name ? with_argument_names(name, arguments)
+                                  : name),
              ir::immediate(static_cast<std::int64_t>(boxed.size())), block},
             result.operand, true);
         write_back_arguments(slots, arguments, at);
@@ -6552,14 +6674,17 @@ private:
     // `object.name(arguments) = value` (Let) or `Set object.name = value`.
     void late_put(const Value& base, const std::string& name,
                   const std::vector<const Expr*>& arguments, const Value& value,
-                  const bool is_set, const Position at) {
+                  const bool is_set, const Position at,
+                  const bool by_name = true) {
         const auto object = held_receiver(to_variant(base, at), arguments);
         const auto boxed = box_arguments(arguments, at);
         const Operand block = argument_block(boxed);
         const auto assigned = to_variant(value, at);
         builder_->runtime(
             Service::variant_member_put,
-            {object.operand, name_literal(name),
+            {object.operand,
+             name_literal(by_name ? with_argument_names(name, arguments)
+                                  : name),
              ir::immediate(static_cast<std::int64_t>(boxed.size())), block,
              assigned.operand, ir::immediate(is_set ? 1 : 0)});
     }
@@ -7023,7 +7148,12 @@ private:
             return late_get(base, name, arguments, at);
         }
         if (by_interface(base)) {
-            return late_get(base, interface_member(base, name), arguments, at);
+            const auto& face = classes_[static_cast<std::size_t>(base.cls)];
+            bool by_name = true;
+            const auto ordered = interface_arguments(
+                member_signature(face, name), arguments, by_name);
+            return late_get(base, interface_member(base, name), ordered, at,
+                            by_name);
         }
         const auto& info = class_of_value(base, at);
         builder_->runtime(Service::object_check, {base.operand});
@@ -7182,8 +7312,14 @@ private:
             return;
         }
         if (by_interface(base)) {
-            late_put(base, interface_member(base, target.text), arguments,
-                     value, false, statement.at);
+            const auto& face = classes_[static_cast<std::size_t>(base.cls)];
+            const auto found = face.letters.find(target.text);
+            bool by_name = true;
+            const auto ordered = interface_arguments(
+                found != face.letters.end() ? &found->second : nullptr,
+                arguments, by_name);
+            late_put(base, interface_member(base, target.text), ordered, value,
+                     false, statement.at, by_name);
             return;
         }
         const auto& info = class_of_value(base, statement.at);
@@ -7260,11 +7396,21 @@ private:
                     for (std::size_t i = 1; i < target.operands.size(); ++i) {
                         arguments.push_back(target.operands[i].get());
                     }
+                    bool by_name = true;
+                    if (by_interface(base)) {
+                        const auto& face =
+                            classes_[static_cast<std::size_t>(base.cls)];
+                        const auto found = face.setters.find(target.text);
+                        arguments = interface_arguments(
+                            found != face.setters.end() ? &found->second
+                                                        : nullptr,
+                            arguments, by_name);
+                    }
                     late_put(base,
                              by_interface(base)
                                  ? interface_member(base, target.text)
                                  : target.text,
-                             arguments, value, true, statement.at);
+                             arguments, value, true, statement.at, by_name);
                     return;
                 }
                 const auto& info = class_of_value(base, statement.at);

@@ -1,0 +1,7 @@
+Type=Exe
+Module=M; M.bas
+Class=C; C.cls
+Startup="Sub Main"
+ExeName32="P.exe"
+Name="P"
+CompilationType=0

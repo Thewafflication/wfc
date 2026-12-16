@@ -15,8 +15,9 @@ void Interpreter::skip_to_statement_end() noexcept {
         const char c = current();
         if (c == '"') {
             in_string = !in_string;
-        } else if (!in_string && (c == ':' || c == '\r' || c == '\n')) {
-            return;
+        } else if (!in_string &&
+                   ((c == ':' && peek(1) != '=') || c == '\r' || c == '\n')) {
+            return;  // not the colon of `name:=value`
         } else if (!in_string && c == '\'') {
             skip_comment();
             return;
@@ -1010,27 +1011,10 @@ bool Interpreter::parse_statement_core() {
         const auto before_call = offset_;
         if (consume_keyword("callbyname")) {
             skip_horizontal_whitespace();
-            const bool parenthesized = !at_end() && current() == '(';
-            if (parenthesized) {
-                advance();
-            }
-            std::vector<Value> values;
-            skip_horizontal_whitespace();
-            while (!at_statement_end() &&
-                   !(parenthesized && current() == ')')) {
-                auto value = parse_expression();
-                if (!value.has_value()) {
-                    return false;
-                }
-                values.push_back(std::move(*value));
-                skip_horizontal_whitespace();
-                if (!consume(',')) {
-                    break;
-                }
-                skip_horizontal_whitespace();
-            }
-            if (parenthesized && !consume(')')) {
-                set_error("WFC0005", "expected closing parenthesis", offset_);
+            bare_call_arguments_ = at_end() || current() != '(';
+            auto call = parse_call_argument_list();
+            bare_call_arguments_ = false;
+            if (!call.has_value()) {
                 return false;
             }
             skip_horizontal_whitespace();
@@ -1040,9 +1024,7 @@ bool Interpreter::parse_statement_core() {
                 set_error("WFC0010", "expected statement", statement_offset);
                 return false;
             }
-            return evaluate_misc_function("callbyname", values,
-                                          statement_offset)
-                .has_value();
+            return call_by_name(*call, statement_offset).has_value();
         }
     }
     if (consume_keyword("msgbox") || consume_keyword("appactivate") ||

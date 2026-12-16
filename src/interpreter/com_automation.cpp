@@ -89,6 +89,15 @@ std::string Interpreter::com_progid_to_clsid(const std::string&) {
     return {};
 }
 
+std::optional<Value> Interpreter::com_call_by_name(InstanceData&,
+                                                   const std::string&, int,
+                                                   std::vector<CallArgument>&,
+                                                   const std::size_t offset) {
+    static_cast<void>(raise_runtime(
+        438, "Object doesn't support this property or method", offset));
+    return std::nullopt;
+}
+
 bool wfc_registry_write(const std::string&, const std::string&,
                         const std::string&, const std::string&) {
     return false;
@@ -771,6 +780,16 @@ struct ComFailure {
             failure.number = 449;
             failure.description = "Argument not optional";
             break;
+        case DISP_E_NONAMEDARGS:
+            failure.number = 446;
+            failure.description = "Object doesn't support named arguments";
+            break;
+        case DISP_E_NOTACOLLECTION:
+            failure.number = 451;
+            failure.description =
+                "Property let procedure not defined and property get "
+                "procedure did not return an object";
+            break;
         case DISP_E_BADVARTYPE:
             failure.number = 458;
             failure.description =
@@ -1003,6 +1022,14 @@ struct InvokeOutcome {
     std::vector<DISPID> named_ids;
     if (!member.empty()) {
         if (!ids_for(object, member, arguments, ids, status)) {
+            HRESULT alone = S_OK;
+            if (status == DISP_E_UNKNOWNNAME && ids.size() > 1U &&
+                ids_for(object, member, {}, ids, alone)) {
+                // The member is there: one of the arguments is not.
+                outcome.failure.number = 448;
+                outcome.failure.description = "Named argument not found";
+                return outcome;
+            }
             outcome.failure = failure_for(
                 status == DISP_E_UNKNOWNNAME ? DISP_E_MEMBERNOTFOUND : status,
                 EXCEPINFO{}, 0);
@@ -1099,17 +1126,15 @@ struct InvokeOutcome {
     DISPPARAMS params{};
     params.cArgs = static_cast<UINT>(slot);
     params.rgvarg = slot == 0U ? nullptr : storage.data();
-    DISPID put_id = DISPID_PROPERTYPUT;
     std::vector<DISPID> all_named;
+    if (is_put) {
+        all_named.push_back(DISPID_PROPERTYPUT);  // the value has this name
+    }
     // Named arguments occupy the first `named.size()` array slots.
     for (std::size_t k = named.size(); k-- > 0U;) {
         all_named.push_back(named_ids[k]);
     }
     if (is_put) {
-        // For a put, the value is the last array slot only when there are no
-        // named arguments; the property-put DISPID names it.
-        params.cNamedArgs = 1;
-        params.rgdispidNamedArgs = &put_id;
         // IDispatch requires the named (value) argument first in the array.
         // Rotate: move the final slot (the value) to the front.
         std::rotate(storage.begin(), storage.begin() + (slot - 1U),
@@ -1119,7 +1144,8 @@ struct InvokeOutcome {
         std::rotate(reference_copies.begin(),
                     reference_copies.begin() + (slot - 1U),
                     reference_copies.begin() + slot);
-    } else if (!all_named.empty()) {
+    }
+    if (!all_named.empty()) {
         params.cNamedArgs = static_cast<UINT>(all_named.size());
         params.rgdispidNamedArgs = all_named.data();
     }
@@ -1443,6 +1469,48 @@ std::optional<Value> Interpreter::com_get_member_with(
     }
     if (com_event_failed_) {
         com_event_failed_ = false;  // an event handler failed during the call
+        return std::nullopt;
+    }
+    return std::move(outcome.result);
+}
+
+// CallByName on a COM object: the call type is the kind of the call as it is
+// (a method is not found as a property), and the last argument of a Let or Set
+// is the value. Of the error only the number is kept.
+std::optional<Value> Interpreter::com_call_by_name(
+    InstanceData& instance, const std::string& member, const int kind,
+    std::vector<CallArgument>& arguments, const std::size_t offset) {
+    const auto flags = static_cast<WORD>(kind);
+    const bool puts =
+        (flags & (DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF)) != 0;
+    InvokeOutcome outcome;
+    if (puts && arguments.empty()) {
+        std::vector<DISPID> ids;
+        HRESULT status = S_OK;
+        ensure_apartment();
+        outcome.failure =
+            failure_for(ids_for(*instance.com, member, arguments, ids, status)
+                            ? DISP_E_NONAMEDARGS
+                            : status,
+                        EXCEPINFO{}, 0);
+    } else if (puts) {
+        const Value assigned = std::move(arguments.back().value);
+        arguments.pop_back();
+        outcome = invoke_member(instance, member, flags, arguments, &assigned);
+    } else {
+        outcome = invoke_member(instance, member, flags, arguments, nullptr);
+    }
+    if (!outcome.ok) {
+        // An HRESULT that is no error of Visual Basic's is an Automation
+        // error.
+        const Integer number =
+            outcome.failure.number < 0 ? 440 : outcome.failure.number;
+        static_cast<void>(
+            raise_runtime(number, vb_error_description(number), offset));
+        return std::nullopt;
+    }
+    if (com_event_failed_) {
+        com_event_failed_ = false;
         return std::nullopt;
     }
     return std::move(outcome.result);

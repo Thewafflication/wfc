@@ -28,5 +28,11 @@ intentionally not provided.
 `CallByName(obj, name, callType, args...)` (function or statement) dispatches
 `vbMethod` (1), `vbGet` (2), `vbLet` (4) and `vbSet` (8) against a class
 instance's methods, properties and fields; an unknown member is error 438 and
-`Nothing` is error 91. Dispatch is by the member's declared name, honouring no
-`Private` restriction.
+`Nothing` is error 5. Dispatch is by the member's declared name, honouring no
+`Private` restriction. Variables after the call type are passed by reference.
+
+On a COM object the call type is exact (a property is not found as a method),
+a Let or Set without a value is error 446, and an error the member raises keeps
+its number only: the text is Visual Basic's, and a number that is none of its
+own is error 440. Measured: `evidence/reference/call-by-name-probe`; verified by
+`TC-REQ0323-dll-registered` and `TC-MP0009-native-95-named-arguments`.

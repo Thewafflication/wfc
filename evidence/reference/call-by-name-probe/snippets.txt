@@ -1,0 +1,118 @@
+R = o.Add("y", Qty:=3)
+R = o.Add("y", Price:=3, Qty:=4)
+R = o.Add("y", Qty:=4, Price:=3)
+R = o.Add(Qty:=4, Name:="z")
+R = o.Add("y", Nope:=4)
+R = o.Add("y", Name:="z")
+R = o.Add(Qty:=4)
+R = o.Nope(Qty:=4)
+o.Bump V:=v, N:=n: R = n & v
+o.Bump n, V:=v: R = n & v
+R = o.Cell(Col:=2, Row:=1)
+o.Cell(1, 2) = "q": R = o.Cell(3, 4)
+o.Cell(Col:=2, Row:=1) = "q": R = o.Cell(3, 4)
+o.Cell(1, Col:=2) = "q": R = o.Cell(3, 4)
+o.Cell(1, Nope:=2) = "q": R = o.Cell(3, 4)
+d.Add Item:="it", Key:="k": R = d("k")
+d.Add "k", Item:="it": R = d("k")
+d.Add "k", Nope:="it": R = d("k")
+d.Add "k", Key:="it": R = d("k")
+d.Item(Key:="k") = "q": R = d("k")
+d.Item("k") = "q": R = d.Item(Key:="k")
+R = CallByName(o, "Add", VbMethod, "y")
+R = CallByName(o, "add", VbMethod, "y", 2, 3)
+R = CallByName(o, "Add", VbGet, "y")
+R = CallByName(o, "Add", VbLet, "y")
+R = CallByName(o, "P", VbMethod)
+o.P = 3: R = CallByName(o, "P", VbGet)
+o.P = 3: R = CallByName(o, "P", VbMethod Or VbGet)
+CallByName o, "P", VbLet, 5: R = o.P
+CallByName o, "P", VbSet, o: R = o.P
+CallByName o, "P", VbLet, o: R = o.P
+CallByName o, "P", VbLet, d: R = o.P
+CallByName o, "P", VbSet, 5: R = o.P
+CallByName o, "RO", VbLet, 5: R = o.RO
+R = CallByName(o, "RO", VbGet)
+R = CallByName(o, "RO", VbMethod)
+R = CallByName(o, "Fld", VbGet)
+R = CallByName(o, "Fld", VbMethod)
+CallByName o, "Fld", VbLet, 5: R = o.Fld
+CallByName o, "Fld", VbSet, 5: R = o.Fld
+CallByName o, "Obj", VbSet, d: Set R = o.Obj
+CallByName o, "Obj", VbLet, d: Set R = o.Obj
+Set R = CallByName(o, "Obj", VbGet)
+CallByName o, "Cell", VbLet, 1, 2, "z": R = CallByName(o, "Cell", VbGet, 3, 4)
+CallByName o, "Bump", VbMethod, n, v: R = n & v
+CallByName o, "Bump", VbMethod, (n), (v): R = n & v
+R = CallByName(o, "Nope", VbMethod)
+R = CallByName(o, "Nope", VbGet)
+CallByName o, "Nope", VbLet, 1
+R = CallByName(o, "Fail", VbMethod)
+R = CallByName(o, "P", VbLet)
+R = CallByName(o, "P", 0)
+R = CallByName(o, "P", 16)
+R = CallByName(o, "Add", VbMethod, "y", , 3)
+R = CallByName(o, "Add", VbMethod)
+R = CallByName(Nothing, "Add", VbMethod)
+CallByName d, "Add", VbMethod, "k", "it": R = d("k")
+CallByName d, "Item", VbLet, "k", "it": R = CallByName(d, "Item", VbGet, "k")
+CallByName d, "Item", VbSet, "k", o: Set R = CallByName(d, "Item", VbGet, "k")
+CallByName d, "Item", VbLet, "k", o: Set R = CallByName(d, "Item", VbGet, "k")
+CallByName d, "Item", VbSet, "k", "s": R = CallByName(d, "Item", VbGet, "k")
+R = CallByName(d, "Count", VbGet)
+R = CallByName(d, "Count", VbMethod)
+R = CallByName(d, "Exists", VbMethod, "k")
+R = CallByName(d, "Exists", VbGet, "k")
+R = CallByName(d, "Nope", VbMethod)
+CallByName d, "Count", VbLet, 3
+CallByName d, "CompareMode", VbLet, 1: R = d.CompareMode
+d.Add "k", 1: CallByName d, "Add", VbMethod, "k", 2
+R = CallByName(d, "Keys", VbMethod)(0)
+d.Add "k", 1: v = CallByName(d, "Keys", VbMethod): R = v(0)
+R = CallByName(d, "", VbGet, "k")
+R = o.Fail
+o.Fail
+R = CallByName(o, "Fail", VbMethod): R = 1
+CallByName o, "Add", VbMethod, "y": R = "stmt"
+Set x = d: CallByName x, "Add", VbMethod, "k", n: R = d("k")
+R = o.Add("y", , Qty:=3)
+R = o.Add("y", , 3)
+R = d.Exists(Key:="q")
+R = d.Remove("zz")
+R = CallByName(d, "Remove", VbMethod, "zz")
+R = CallByName(d, "Item", VbMethod Or VbGet, "zz")
+R = CallByName(d, "Exists", VbMethod Or VbGet, "zz")
+CallByName d, "Item", VbLet Or VbSet, "k", "s": R = d("k")
+CallByName d, "Item", VbLet Or VbSet, "k", o: Set R = d("k")
+R = CallByName(d, "Item", VbGet)
+R = CallByName(d, 5, VbGet)
+CallByName d, "CompareMode", VbLet, "x"
+R = CallByName(d, "Count", "2")
+R = CallByName(d, "Count", VbGet, 1)
+R = CallByName(d, "CompareMode", VbSet, 1)
+R = CallByName(d, "Count", VbLet)
+R = CallByName(d, "Add", VbLet, 1)
+R = CallByName(d, "Add", VbMethod, 1)
+v = 1: CallByName d, "Add", VbMethod, v, n: n = 9: R = d(1)
+Set x = CreateObject("Scripting.FileSystemObject"): R = CallByName(x, "GetExtensionName", VbMethod, "a.txt")
+Set x = CreateObject("Scripting.FileSystemObject"): R = x.BuildPath(Name:="b", Path:="a")
+Set x = CreateObject("Scripting.FileSystemObject"): R = CallByName(x, "GetFile", VbMethod, "nofile.txt")
+Set x = CreateObject("Scripting.FileSystemObject"): R = x.GetFile(FilePath:="nofile.txt")
+o.Fld = 5: R = CallByName(o, "Fail", VbMethod)
+o.Fld = vbObjectError + 5: R = CallByName(o, "Fail", VbMethod)
+o.Fld = &H80004005: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 429: R = CallByName(o, "Fail", VbMethod)
+Set o = Nothing: R = CallByName(o, "Fail", VbMethod)
+Set v = Nothing: R = CallByName(v, "Fail", VbMethod)
+R = CallByName(o, "Add", VbMethod, "y", 2, n)
+v = 5: CallByName o, "Bump", VbMethod, n, v: R = n & v
+v = 5: o.Bump n, v: R = n & v
+R = o.Add(, 3)
+R = o.Add(, Qty:=3)
+o.Cell(1, 2, 3) = "q": R = o.Cell(3, 4)
+R = o.P(Nope:=1)
+R = d.Count(Nope:=1)
+R = d.Exists(Nope:=1)
+d.Nope(Key:=1) = 3
+Set d("k") = o: Set d.Item(Key:="k") = d: Set R = d("k")
+R = CallByName(o, "P", "x")

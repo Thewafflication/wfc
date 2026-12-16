@@ -20,6 +20,7 @@
 namespace wfc::detail {
 
 class Interpreter;
+struct CallArgument;
 
 // A run-time error the engine reports: the Visual Basic number and text.
 // The constants (enumeration members, module constants) that the project's type
@@ -55,8 +56,10 @@ public:
     NativeEngine(const NativeEngine&) = delete;
     NativeEngine& operator=(const NativeEngine&) = delete;
 
-    // The arguments of the next member call that are left out (bit i set).
-    static void omit_arguments(std::uint32_t mask);
+    // The arguments of the next member call that are left out (bit i set)
+    // and the names they are given by ("" for none; may be shorter).
+    static void omit_arguments(std::uint32_t mask,
+                               std::vector<std::string> names = {});
 
     // `left op right` for + - * / \ mod & ^ = <> < > <= >= and or xor eqv imp.
     // nullopt means an error (filled in).
@@ -91,6 +94,9 @@ public:
     [[nodiscard]] std::optional<Value> call_function(
         std::string_view name, const std::vector<Value>& arguments,
         NativeError& error);
+    // `CallByName(object, name, call type, arguments...)`.
+    [[nodiscard]] std::optional<Value> call_by_name(
+        std::vector<CallArgument>& arguments, NativeError& error);
     // Runs one statement of the interpreter with values for wfcarg0, wfcarg1,
     // ...; the variables come back in `values`. False means an error.
     [[nodiscard]] bool run_statement(const std::string& text,
