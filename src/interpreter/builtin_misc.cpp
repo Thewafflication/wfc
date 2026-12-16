@@ -956,11 +956,15 @@ std::optional<Value> Interpreter::evaluate_misc_function(
     if (name == "wfcprogram") {
         // For the built-in App class: the folder of a built program, without
         // a trailing backslash except at the root of a drive; empty when wfc
-        // runs a project.
-        if (!arity(0, 0)) {
+        // runs a project. WfcProgram(1) is the name of its file without the
+        // extension.
+        if (!arity(0, 1)) {
             return std::nullopt;
         }
         const std::filesystem::path image(program_image());
+        if (!arguments.empty()) {
+            return Value{image.stem().string()};
+        }
         return Value{image.parent_path().string()};
     }
     if (name == "wfcsys" || name == "wfcsysfont") {

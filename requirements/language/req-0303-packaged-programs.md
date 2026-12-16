@@ -30,7 +30,8 @@
   so `app.exe --exit-after 3000 --screenshots dir` works; other arguments are
   ignored.
 - **Where it is.** `App.Path` is the folder of the executable, as in VB6, with
-  no trailing backslash except at the root of a drive. The extracted copies are
+  no trailing backslash except at the root of a drive, and `App.EXEName` is
+  the name of its file without the extension. The extracted copies are
   not there: a data file the program opens through `App.Path` ships beside the
   executable. The program starts in the current directory it was given
   (`CurDir`), not in the folder of the executable or of the copies.

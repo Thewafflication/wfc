@@ -855,7 +855,8 @@ mTitle = v
 mTitleSet = True
 End Property
 Public Property Get EXEName() As String
-EXEName = "Project1"
+EXEName = WfcProgram(1)
+If Len(WfcProgram(1)) = 0 Then EXEName = "Project1"
 End Property
 Public Property Get PrevInstance() As Boolean
 PrevInstance = False
