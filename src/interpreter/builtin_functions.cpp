@@ -1862,6 +1862,11 @@ std::optional<Value> Interpreter::parse_function_call_impl(
         // Verified VB6 fact: VarType(Nothing) = 9 (vbObject). A live
         // instance is also vbObject: VarType never encodes which class,
         // only that the value is an object reference.
+        // A record is vbUserDefinedType.
+        if (const auto* record = std::get_if<ObjectInstance>(&arguments[0]);
+            record != nullptr && is_udt_class(record->data->class_name)) {
+            return Value{Integer{36}};
+        }
         if (is_object_reference(arguments[0])) {
             return Value{Integer{9}};
         }
@@ -1873,7 +1878,9 @@ std::optional<Value> Interpreter::parse_function_call_impl(
                 return Value{Integer{12 + 8192}};  // vbVariant Or vbArray
             }
             if (array->is_object_element) {
-                return Value{Integer{9 + 8192}};  // vbObject Or vbArray
+                // vbObject (a record: vbUserDefinedType) Or vbArray
+                const bool records = is_udt_class(array->element_class_name);
+                return Value{Integer{(records ? 36 : 9) + 8192}};
             }
             return Value{Integer{element_vartype_code(array_element_default(
                                      array->element_type_index)) +

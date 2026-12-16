@@ -6,6 +6,7 @@ Class=Tools; Tools.cls
 Class=Hidden; Hidden.cls
 Class=IShape; IShape.cls
 Class=Faulty; Faulty.cls
+Class=Ledger; Ledger.cls
 Form=Sheet.frm
 Module=Module1; Module1.bas
 Startup="Sub Main"

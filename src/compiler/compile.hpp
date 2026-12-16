@@ -15,8 +15,8 @@ struct CompileResult final {
     NativeImage image;
     std::string error;  // empty on success
     Position error_at;
-    // Of an ActiveX DLL: the constants of `LowerResult`, and `enum name` for
-    // every enumeration.
+    // Of an ActiveX DLL: the constants of `LowerResult`, `enum name` for
+    // every enumeration and `type name` for the types of standard modules.
     std::map<std::string, std::int64_t> constants;
     // ... and the classes as the compiler read them, after conditional
     // compilation.

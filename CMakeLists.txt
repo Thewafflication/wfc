@@ -3956,7 +3956,12 @@ Print v.x & q.x]=]
     set(
       dll_refused
       "Leaky|uses the private class 'Inner'"
-      "Recorded|a user-defined type in the interface"
+      "RecordVariable|cannot be a public variable of a class"
+      "RecordByVal|a record parameter must be passed ByRef"
+      "RecordOptional|a user-defined type cannot be Optional"
+      "RecordModule|of a standard module"
+      "RecordPrivate|uses the private type 'Note'"
+      "RecordFixed|cannot have a fixed-length String"
       "Ending|End cannot be used in an ActiveX DLL"
       "Private|needs a public class"
       "Compatible|gone.dll, which does not exist"

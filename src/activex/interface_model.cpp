@@ -86,7 +86,8 @@ struct Names final {
     std::map<std::string, std::string> public_classes;   // lower -> as written
     std::map<std::string, std::string> private_classes;  // also the forms
     std::map<std::string, std::string> enums;            // of public classes
-    std::set<std::string> types;                         // the Types
+    std::map<std::string, std::string> records;          // the same of Types
+    std::map<std::string, std::set<std::string>> private_types;  // by class
 };
 
 class Reader final {
@@ -102,11 +103,11 @@ public:
         }
     }
 
-    void read(ClassInfo& info, std::vector<EnumInfo>& enums) {
+    void read(ClassInfo& info, LibraryInfo& library) {
         attributes_ = read_attributes(text_.raw);
         std::vector<MemberInfo> variables;
         while (!at_end() && error_.text.empty()) {
-            statement(info, variables, enums);
+            statement(info, variables, library);
             next_statement();
         }
         info.members.insert(info.members.begin(), variables.begin(),
@@ -293,11 +294,26 @@ private:
                 found != names_.enums.end()) {
                 return TypeRef{Kind::project_enum, found->second, false};
             }
-            if (names_.types.contains(name)) {
-                fail("a public member of a public class uses the type '" +
-                     spelled +
-                     "'; a user-defined type in the interface of an ActiveX "
-                     "DLL is not supported yet");
+            const auto own = names_.private_types.find(lower(text_.name));
+            if (own != names_.private_types.end() &&
+                own->second.contains(name)) {
+                fail(
+                    "a public member or type of a public class uses the "
+                    "private type '" +
+                    spelled + "'; make it public");
+                return {};
+            }
+            if (const auto found = names_.records.find(name);
+                found != names_.records.end()) {
+                return TypeRef{Kind::project_record, found->second, false};
+            }
+            if (constants_.contains("type " + name)) {
+                fail(
+                    "a public member or type of a public class uses the "
+                    "type '" +
+                    spelled +
+                    "' of a standard module; only a public type of a public "
+                    "class can be used there");
                 return {};
             }
         }
@@ -392,6 +408,13 @@ private:
             }
             item.type = type.value_or(implied(item.name));
             item.type.is_array = is_array;
+            if (item.type.kind == Kind::project_record && !is_array &&
+                (item.by_value || item.is_optional)) {
+                fail("the parameter '" + item.name +
+                     "': a user-defined type cannot be " +
+                     (item.by_value ? "passed ByVal" : "Optional"));
+                return list;
+            }
             if (take_symbol("=")) {
                 item.default_value = constant_value();
                 if (!item.default_value || !(symbol(",") || symbol(")"))) {
@@ -420,7 +443,7 @@ private:
     }
 
     void statement(ClassInfo& info, std::vector<MemberInfo>& variables,
-                   std::vector<EnumInfo>& enums) {
+                   LibraryInfo& library) {
         if (current().kind != TokenKind::identifier) {
             return;
         }
@@ -459,8 +482,13 @@ private:
             info.implements.push_back(std::move(name));
             return;
         }
-        if (word("declare") || word("const") || word("option") ||
-            word("attribute")) {
+        if (take("option")) {
+            if (take("base")) {
+                option_base_ = static_cast<std::int32_t>(current().number);
+            }
+            return;
+        }
+        if (word("declare") || word("const") || word("attribute")) {
             return;
         }
         if (take("event")) {
@@ -471,11 +499,15 @@ private:
             return;
         }
         if (take("enum")) {
-            enumeration(shown, enums);
+            enumeration(shown, library.enums);
             return;
         }
         if (take("type")) {
-            skip_to_end("type");
+            if (shown) {
+                record(library.records);
+            } else {
+                skip_to_end("type");
+            }
             return;
         }
         for (const char* const kind : {"sub", "function", "property"}) {
@@ -514,6 +546,76 @@ private:
         }
     }
 
+    // `Public Type ... End Type`.
+    void record(std::vector<RecordInfo>& records) {
+        RecordInfo item;
+        item.name = current().spelling;
+        next_statement();
+        while (!at_end() && error_.text.empty() &&
+               !(word("end") && tokens_[at_ + 1U].text == "type")) {
+            if (current().kind == TokenKind::identifier) {
+                item.fields.push_back(field_of_record());
+            }
+            next_statement();
+        }
+        records.push_back(std::move(item));
+    }
+
+    [[nodiscard]] FieldInfo field_of_record() {
+        FieldInfo field;
+        std::optional<TypeRef> type;
+        field.name = declared_name(type);
+        bool is_array = false;
+        if (take_symbol("(")) {
+            is_array = symbol(")");
+            if (!is_array) {
+                const auto first = bound();
+                const bool ranged = take("to");
+                const auto last = ranged ? bound() : first;
+                if (!first || !last) {
+                    return field;
+                }
+                field.bounds = {ranged ? *first : option_base_, *last};
+            }
+            if (!take_symbol(")")) {
+                fail("'" + field.name +
+                     "': an array in a type has one dimension here");
+                return field;
+            }
+        }
+        if (take("as")) {
+            if (word("new")) {
+                fail("'" + field.name +
+                     "': a field of a type cannot be declared As New");
+                return field;
+            }
+            type = named_type();
+            if (symbol("*")) {
+                fail("'" + field.name +
+                     "': a public type of a class cannot have a fixed-length "
+                     "String");
+                return field;
+            }
+        }
+        field.type = type.value_or(implied(field.name));
+        field.type.is_array = is_array;
+        return field;
+    }
+
+    // A bound of an array in a type: a whole number known now.
+    [[nodiscard]] std::optional<std::int32_t> bound() {
+        const auto value = constant_value();
+        const auto* const number =
+            value ? std::get_if<double>(&*value) : nullptr;
+        if (number == nullptr || !(symbol(")") || symbol(",") || word("to"))) {
+            fail(
+                "the bounds of an array in a public type must be whole "
+                "numbers or constants");
+            return std::nullopt;
+        }
+        return static_cast<std::int32_t>(*number);
+    }
+
     void procedure(const std::string& kind, const bool shown, MemberInfo member,
                    ClassInfo& info) {
         if (kind == "property") {
@@ -528,6 +630,12 @@ private:
         std::optional<TypeRef> result;
         member.name = declared_name(result);
         member.parameters = parameters();
+        if (member.kind == MemberKind::set && !member.parameters.empty() &&
+            member.parameters.back().type.kind == Kind::project_record) {
+            fail("Property Set '" + member.name +
+                 "' needs an object, not a user-defined type");
+            return;
+        }
         if (take("as")) {
             result = named_type();
         }
@@ -565,6 +673,12 @@ private:
                 }
             }
             get.result = type.value_or(implied(get.name));
+            if (get.result->kind == Kind::project_record) {
+                fail("'" + get.name +
+                     "': a user-defined type cannot be a public variable of "
+                     "a class; use a Property Get and a Property Let");
+                return;
+            }
             MemberInfo put = get;
             ParameterInfo value;
             value.type = *get.result;
@@ -604,14 +718,16 @@ private:
     std::string library_;
     Attributes attributes_;
     std::vector<DefaultType> defaults_;
+    std::int32_t option_base_{};
     std::vector<Token> tokens_;
     std::size_t at_{};
 };
 
 constexpr long kNewEnumId = -4;
 
-// The names of the Enums and Types a class declares publicly.
-void collect(const ClassText& text, const bool is_public, Names& names) {
+// The names of the Enums and Types a class declares.
+void collect(const ClassText& text, const bool is_public, Names& names,
+             ModelError& error) {
     const auto lexed = compiler::tokenize(text.source, 2000);
     for (std::size_t i = 0; i + 1U < lexed.tokens.size(); ++i) {
         const auto& token = lexed.tokens[i];
@@ -625,13 +741,58 @@ void collect(const ClassText& text, const bool is_public, Names& names) {
             continue;
         }
         if (token.text == "type") {
-            names.types.insert(lexed.tokens[i + 1U].text);
+            const auto& type = lexed.tokens[i + 1U];
+            std::string problem;
+            if (i > 0U && lexed.tokens[i - 1U].text == "private") {
+                names.private_types[lower(text.name)].insert(type.text);
+            } else if (!is_public) {
+                problem =
+                    "a class that is not public, or a form, cannot declare the "
+                    "public type '" +
+                    type.spelling + "'; make the type private";
+            } else if (!names.records.emplace(type.text, type.spelling)
+                            .second) {
+                problem = "two public classes declare the public type '" +
+                          type.spelling + "'";
+            }
+            if (!problem.empty() && error.text.empty()) {
+                error = ModelError{problem, text.file, type.line};
+            }
         } else if (token.text == "enum" && is_public &&
                    !(i > 0U && lexed.tokens[i - 1U].text == "private")) {
             names.enums.emplace(lexed.tokens[i + 1U].text,
                                 lexed.tokens[i + 1U].spelling);
         }
     }
+}
+
+// Each record after the records that lie in it.
+[[nodiscard]] std::vector<RecordInfo> in_order(std::vector<RecordInfo> records,
+                                               ModelError& error) {
+    std::vector<RecordInfo> sorted;
+    while (!records.empty()) {
+        const auto ready = std::find_if(
+            records.begin(), records.end(), [&](const RecordInfo& item) {
+                return std::none_of(
+                    item.fields.begin(), item.fields.end(),
+                    [&](const FieldInfo& field) {
+                        return field.type.kind == Kind::project_record &&
+                               std::any_of(records.begin(), records.end(),
+                                           [&](const RecordInfo& other) {
+                                               return lower(other.name) ==
+                                                      lower(field.type.name);
+                                           });
+                    });
+            });
+        if (ready == records.end()) {
+            error.text =
+                "the type '" + records.front().name + "' contains itself";
+            break;
+        }
+        sorted.push_back(std::move(*ready));
+        records.erase(ready);
+    }
+    return sorted;
 }
 
 }  // namespace
@@ -651,10 +812,13 @@ LibraryInfo read_library(const std::string& name,
         const bool is_public = !item.is_form && attributes.flag("vb_exposed");
         (is_public ? names.public_classes : names.private_classes)
             .emplace(lower(item.name), item.name);
-        collect(item, is_public, names);
+        collect(item, is_public, names, error);
         if (is_public) {
             exposed.emplace_back(&item, std::move(attributes));
         }
+    }
+    if (!error.text.empty()) {
+        return library;
     }
     for (const auto& [item, attributes] : exposed) {
         ClassInfo info;
@@ -666,7 +830,7 @@ LibraryInfo read_library(const std::string& name,
             info.description = text->second;
         }
         Reader reader(*item, names, constants, error);
-        reader.read(info, library.enums);
+        reader.read(info, library);
         if (!error.text.empty()) {
             return library;
         }
@@ -679,6 +843,7 @@ LibraryInfo read_library(const std::string& name,
         }
         library.classes.push_back(std::move(info));
     }
+    library.records = in_order(std::move(library.records), error);
     if (library.classes.empty()) {
         error.text =
             "an ActiveX DLL needs a public class (an Instancing other than "

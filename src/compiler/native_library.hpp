@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -83,6 +84,12 @@ public:
     // (null for anything else).
     [[nodiscard]] wfc::detail::Value wrap(LibraryObject object) const;
     [[nodiscard]] LibraryObject unwrap(const wfc::detail::Value& value) const;
+    // A new record of a user-defined type, and the type (in lower case) of
+    // the record, or of the records of the array, that a value is.
+    [[nodiscard]] std::optional<wfc::detail::Value> new_record(
+        const std::string& type) const;
+    [[nodiscard]] std::string record_type(
+        const wfc::detail::Value& value) const;
 
 private:
     struct State;

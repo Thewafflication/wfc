@@ -77,9 +77,16 @@ struct ClassShape final {
     InterfaceShape events;
 };
 
+// A record and what a client relies on: its fields and their types.
+struct RecordShape final {
+    GUID id{};
+    std::string text;
+};
+
 struct LibraryShape final {
     GUID id{};
-    std::map<std::string, ClassShape> classes;  // by lower-case name
+    std::map<std::string, ClassShape> classes;   // by lower-case name
+    std::map<std::string, RecordShape> records;  // the same
 };
 
 [[nodiscard]] GUID library_of(ITypeInfo* const info) {
@@ -95,6 +102,8 @@ struct LibraryShape final {
     return id;
 }
 
+[[nodiscard]] std::string record_text(ITypeInfo* record);
+
 [[nodiscard]] std::string type_text(ITypeInfo* const info,
                                     const TYPEDESC& type) {
     if (type.vt == VT_PTR) {
@@ -107,6 +116,15 @@ struct LibraryShape final {
     }
     if (type.vt == VT_SAFEARRAY) {
         return "array(" + type_text(info, *type.lptdesc) + ")";
+    }
+    if (type.vt == VT_CARRAY) {
+        const ARRAYDESC& array = *type.lpadesc;
+        std::string text = type_text(info, array.tdescElem);
+        for (USHORT d = 0; d < array.cDims; ++d) {
+            text += "[" + std::to_string(array.rgbounds[d].lLbound) + ":" +
+                    std::to_string(array.rgbounds[d].cElements) + "]";
+        }
+        return text;
     }
     if (type.vt == VT_DISPATCH) {
         return "object";
@@ -124,7 +142,23 @@ struct LibraryShape final {
                : attributes->guid == IID_IUnknown ? "unknown"
                                                   : "foreign";
     }
-    return lower(name_of(target.get()));
+    // Who uses a record relies on what is in it.
+    return lower(name_of(target.get())) + record_text(target.get());
+}
+
+// The fields of a record; empty for any other type.
+std::string record_text(ITypeInfo* const record) {
+    const TypeAttributes attributes(record);
+    if (attributes->typekind != TKIND_RECORD) {
+        return {};
+    }
+    std::string text = "{";
+    for (UINT i = 0; i < attributes->cVars; ++i) {
+        const VariableDescription field(record, i);
+        text += lower(name_of(record, field->memid)) + ' ' +
+                type_text(record, field->elemdescVar.tdesc) + ';';
+    }
+    return text + "}";
 }
 
 [[nodiscard]] InterfaceShape describe(ITypeInfo* const declared) {
@@ -192,6 +226,11 @@ struct LibraryShape final {
             continue;
         }
         const TypeAttributes type(info.get());
+        if (type->typekind == TKIND_RECORD) {
+            shape.records.emplace(
+                lower(name_of(info.get())),
+                RecordShape{type->guid, record_text(info.get())});
+        }
         if (type->typekind != TKIND_COCLASS) {
             continue;
         }
@@ -291,9 +330,10 @@ void plan_slots(ClassPlan& plan, const InterfaceShape* const earlier) {
 
 class Writer final {
 public:
+    // `records` are the ids of the records by their names in lower case.
     Writer(const LibraryInfo& library, const std::vector<ClassPlan>& plans,
-           const GUID& id)
-        : library_(library), plans_(plans), id_(id) {}
+           const GUID& id, const std::map<std::string, GUID>& records)
+        : library_(library), plans_(plans), id_(id), record_ids_(records) {}
     ~Writer() {
         for (auto& item : defaults_) {
             VariantClear(&item.varDefaultValue);
@@ -304,6 +344,7 @@ public:
 
     [[nodiscard]] bool write(const std::filesystem::path& path,
                              const bool is_64_bit) {
+        is_64_bit_ = is_64_bit;
         ComPointer<ITypeLib> ole;
         if (failed(LoadRegTypeLib(kOleLibrary, 2, 0, 0, ole.put())) ||
             failed(ole->GetTypeInfoOfGuid(IID_IDispatch, dispatch_.put()))) {
@@ -320,8 +361,8 @@ public:
         creator_->SetGuid(id_);
         creator_->SetVersion(1, 0);
         creator_->SetLcid(0);
-        return enums() && declare() && interfaces() && coclasses() &&
-               !failed(creator_->SaveAllChanges());
+        return enums() && declare() && records() && interfaces() &&
+               coclasses() && !failed(creator_->SaveAllChanges());
     }
 
     // Why `write` failed.
@@ -421,6 +462,55 @@ private:
         return true;
     }
 
+    // The public types: a record each, its fields where Visual Basic has
+    // them (an alignment of at most 4 bytes in a 32-bit process).
+    [[nodiscard]] bool records() {
+        for (const auto& item : library_.records) {
+            at_ = item.name;
+            ComPointer<ICreateTypeInfo2> made;
+            const auto id = record_ids_.find(lower(item.name));
+            if (!make(item.name, TKIND_RECORD,
+                      id != record_ids_.end()
+                          ? id->second
+                          : guid_from(library_.name + ".type." + item.name),
+                      0, made) ||
+                failed(made->SetAlignment(is_64_bit_ ? 8 : 4))) {
+                return false;
+            }
+            UINT index = 0;
+            for (const auto& field : item.fields) {
+                VARDESC description{};
+                description.memid = 0x40000000 + static_cast<MEMBERID>(index);
+                description.varkind = VAR_PERINSTANCE;
+                if (!type_of(made.get(), field.type,
+                             description.elemdescVar.tdesc)) {
+                    return false;
+                }
+                if (field.bounds) {
+                    auto& array = arrays_.emplace_back();
+                    array.tdescElem = description.elemdescVar.tdesc;
+                    array.cDims = 1;
+                    array.rgbounds[0].lLbound = field.bounds->first;
+                    array.rgbounds[0].cElements = static_cast<ULONG>(
+                        field.bounds->second - field.bounds->first + 1);
+                    description.elemdescVar.tdesc = TYPEDESC{};
+                    description.elemdescVar.tdesc.vt = VT_CARRAY;
+                    description.elemdescVar.tdesc.lpadesc = &array;
+                }
+                if (failed(made->AddVarDesc(index, &description)) ||
+                    failed(made->SetVarName(index, text(field.name)))) {
+                    return false;
+                }
+                ++index;
+            }
+            if (failed(made->LayOut())) {
+                return false;
+            }
+            types_.emplace(lower(item.name), as_info(made.get()));
+        }
+        return true;
+    }
+
     [[nodiscard]] bool reference_to(ICreateTypeInfo2* const in,
                                     const std::string& name, HREFTYPE& type) {
         const auto found = types_.find(lower(name));
@@ -469,7 +559,8 @@ private:
     [[nodiscard]] bool type_of(ICreateTypeInfo2* const in,
                                const TypeRef& wanted, TYPEDESC& type) {
         type = TYPEDESC{};
-        if (wanted.kind == Kind::project_enum) {
+        if (wanted.kind == Kind::project_enum ||
+            wanted.kind == Kind::project_record) {
             type.vt = VT_USERDEFINED;
             if (!reference_to(in, wanted.name, type.hreftype)) {
                 return false;
@@ -703,8 +794,11 @@ private:
     const LibraryInfo& library_;
     const std::vector<ClassPlan>& plans_;
     GUID id_;
+    const std::map<std::string, GUID>& record_ids_;
+    bool is_64_bit_{};
     std::deque<std::wstring> texts_;
     std::deque<TYPEDESC> parts_;
+    std::deque<ARRAYDESC> arrays_;
     std::deque<PARAMDESCEX> defaults_;
     ComPointer<ITypeInfo> dispatch_;
     ComPointer<ICreateTypeLib2> creator_;
@@ -785,6 +879,35 @@ struct TemporaryFile final {
     return true;
 }
 
+// The ids of the records: those of the earlier build while they look the
+// same, new ones otherwise.
+[[nodiscard]] bool settle_records(const LibraryInfo& library,
+                                  const LibraryShape& now,
+                                  const LibraryShape* const old,
+                                  const bool binary,
+                                  std::map<std::string, GUID>& ids,
+                                  std::string& problem) {
+    for (const auto& [name, record] : now.records) {
+        ids[name] =
+            guid_from(library.name + ".type." + name + "\n" + record.text);
+    }
+    if (old == nullptr) {
+        return true;
+    }
+    for (const auto& [name, record] : old->records) {
+        const auto found = now.records.find(name);
+        if (found != now.records.end() && found->second.text == record.text) {
+            ids[name] = record.id;
+        } else if (binary) {
+            problem = "the type '" + name +
+                      "' is gone or has changed, which breaks the binary "
+                      "compatibility the project asks for with ";
+            return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 std::string write_type_library(const LibraryInfo& library,
@@ -840,8 +963,9 @@ std::string write_type_library(const LibraryInfo& library,
     // which the first writing shows.
     const TemporaryFile draft;
     std::optional<LibraryShape> shape;
+    std::map<std::string, GUID> records;
     {
-        Writer writer(library, plans, id);
+        Writer writer(library, plans, id, records);
         if (writer.write(draft.path, request.is_64_bit)) {
             shape = read_shape(draft.path);
         }
@@ -849,6 +973,12 @@ std::string write_type_library(const LibraryInfo& library,
             problem = writer.failure();
             return {};
         }
+    }
+    // The types first: a member that uses one has changed with it.
+    if (!settle_records(library, *shape, earlier ? &*earlier : nullptr, binary,
+                        records, problem)) {
+        problem += request.reference;
+        return {};
     }
     for (auto& plan : plans) {
         const std::string key = lower(plan.info->name);
@@ -864,7 +994,7 @@ std::string write_type_library(const LibraryInfo& library,
     }
     const TemporaryFile finished;
     std::string bytes;
-    Writer writer(library, plans, id);
+    Writer writer(library, plans, id, records);
     if (writer.write(finished.path, request.is_64_bit)) {
         std::ifstream stream(finished.path, std::ios::binary);
         bytes.assign(std::istreambuf_iterator<char>(stream),

@@ -1,0 +1,4 @@
+Type=OleDll
+Class=RecordFixed; RecordFixed.cls
+Startup="(None)"
+Name="RecordFixeds"

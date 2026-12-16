@@ -8,7 +8,10 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
+
+#include "vb_value.hpp"
 
 namespace wfc::detail {
 
@@ -29,6 +32,17 @@ public:
     // another program's.
     [[nodiscard]] virtual std::shared_ptr<InstanceData> import_object(
         void* unknown) = 0;
+    // A new record of a public type (its name in lower case).
+    [[nodiscard]] virtual std::optional<Value> new_record(
+        const std::string& type) = 0;
+    // Writes a record, or an array of them, into the empty VARIANT `variant`;
+    // false when the value is none, or of a type that is not public.
+    [[nodiscard]] virtual bool export_record(const Value& value,
+                                             void* variant) = 0;
+    // The record or the array of records that a VARIANT holds; nothing when
+    // its type is not one of the program's.
+    [[nodiscard]] virtual std::optional<Value> import_record(
+        const void* variant) = 0;
 
 protected:
     ~ComBridge() = default;

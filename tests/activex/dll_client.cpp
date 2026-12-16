@@ -48,6 +48,8 @@ void line(const std::string& text) {
     std::fflush(stdout);
 }
 
+std::string show_record(void* record, IRecordInfo* info);
+
 // What a VARIANT holds: its type and its text.
 std::string show(const VARIANT& value) {
     if ((value.vt & VT_ARRAY) != 0) {
@@ -63,6 +65,9 @@ std::string show(const VARIANT& value) {
     }
     if (value.vt == VT_EMPTY) {
         return "Empty";
+    }
+    if ((value.vt & VT_TYPEMASK) == VT_RECORD) {
+        return show_record(value.pvRecord, value.pRecInfo);
     }
     VARIANT text;
     VariantInit(&text);
@@ -665,6 +670,361 @@ void check_vtable(const Component& shop, IDispatch* const cart) {
     shape_type->Release();
 }
 
+// ----- Records ------------------------------------------------------------
+
+// The records of the class Ledger as a C++ program declares them.
+#pragma warning(push)
+#pragma warning(disable : 4121)  // the alignment is what is wanted here
+#ifdef _WIN64
+#pragma pack(push, 8)
+#else
+#pragma pack(push, 4)  // what Visual Basic's libraries ask for
+#endif
+struct Pair final {
+    long a;
+    BSTR b;
+};
+struct Page final {
+    BYTE y;
+    short i;
+    long l;
+    float s;
+    double d;
+    CY c;
+    DATE w;
+    BSTR t;
+    VARIANT_BOOL q;
+    VARIANT v;
+    IDispatch* o;
+    IDispatch* k;
+    long m;
+    Pair p;
+    short n[3];
+    SAFEARRAY* z;
+    SAFEARRAY* r;
+    Pair x[2];
+    BYTE u;
+};
+#pragma pack(pop)
+#pragma warning(pop)
+
+// What a record holds, field by field, as its description says.
+std::string show_record(void* const record, IRecordInfo* const info) {
+    if (info == nullptr) {
+        return "a record without a description";
+    }
+    BSTR name = nullptr;
+    info->GetName(&name);
+    std::string text = narrow(name) + "{";
+    SysFreeString(name);
+    if (record == nullptr) {
+        return text + "null}";
+    }
+    ULONG count = 0;
+    info->GetFieldNames(&count, nullptr);
+    std::vector<BSTR> names(count);
+    info->GetFieldNames(&count, names.data());
+    for (ULONG i = 0; i < count; ++i) {
+        VARIANT value;
+        VariantInit(&value);
+        const HRESULT got = info->GetField(record, names[i], &value);
+        text += (i > 0 ? " " : "") + narrow(names[i]) + "=";
+        text += FAILED(got) ? "fails " + hex(got) : show(value);
+        VariantClear(&value);
+        SysFreeString(names[i]);
+    }
+    return text + "}";
+}
+
+struct Records final {
+    IRecordInfo* pair{};
+    IRecordInfo* page{};
+    explicit Records(const Component& shop) {
+        GUID id{};
+        if (ITypeInfo* const info = shop.type(L"Pair", id)) {
+            line("Pair " + hex(GetRecordInfoFromTypeInfo(info, &pair)));
+            info->Release();
+        }
+        if (ITypeInfo* const info = shop.type(L"Page", id)) {
+            line("Page " + hex(GetRecordInfoFromTypeInfo(info, &page)));
+            info->Release();
+        }
+    }
+    ~Records() {
+        pair->Release();
+        page->Release();
+    }
+    Records(const Records&) = delete;
+    Records& operator=(const Records&) = delete;
+
+    static VARIANT at(IRecordInfo* const info, void* const record,
+                      const bool by_reference) {
+        VARIANT value;
+        value.vt =
+            static_cast<VARTYPE>(VT_RECORD | (by_reference ? VT_BYREF : 0));
+        value.pvRecord = record;
+        value.pRecInfo = info;
+        info->AddRef();
+        return value;
+    }
+    // `pair` by reference, and a copy of it by value.
+    [[nodiscard]] VARIANT of(Pair& record) const {
+        return at(pair, &record, true);
+    }
+    [[nodiscard]] VARIANT copy(Pair& record) const {
+        void* made = nullptr;
+        pair->RecordCreateCopy(&record, &made);
+        return at(pair, made, false);
+    }
+};
+
+std::string show(const Pair& record) {
+    return std::to_string(record.a) + ":" + narrow(record.b);
+}
+
+std::string show_pairs(SAFEARRAY* const list) {
+    if (list == nullptr) {
+        return "no array";
+    }
+    LONG low = 0;
+    LONG high = -1;
+    SafeArrayGetLBound(list, 1, &low);
+    SafeArrayGetUBound(list, 1, &high);
+    std::string text = std::to_string(low) + " to " + std::to_string(high);
+    Pair* items = nullptr;
+    SafeArrayAccessData(list, reinterpret_cast<void**>(&items));
+    for (LONG i = low; i <= high; ++i) {
+        text += " " + show(items[i - low]);
+    }
+    SafeArrayUnaccessData(list);
+    return text;
+}
+
+void check_records_late(const Records& types, IDispatch* const ledger) {
+    line("--- records");
+    call(ledger, L"Make", kCall, {of_long(3), of_text(L"three")});
+    Pair p{5, SysAllocString(L"five")};
+    Pair q{6, SysAllocString(L"six")};
+    call(ledger, L"Sum", kCall, {types.of(p)});
+    line("  " + show(p));
+    call(ledger, L"Sum", kCall, {types.copy(p)});
+    line("  " + show(p));
+    call(ledger, L"Swap", kCall, {types.of(p), types.of(q)});
+    line("  " + show(p) + " " + show(q));
+    call(ledger, L"Swap", kCall, {types.of(p), types.of(p)});
+    line("  " + show(p));
+    call(ledger, L"Place", kLet, {types.of(p)});
+    line("  " + show(p));
+    call(ledger, L"Place", kLet, {types.copy(q)});
+    call(ledger, L"Place", kGet);
+    call(ledger, L"Spot", kLet, {of_long(10), types.of(q)});
+    call(ledger, L"Spot", kGet, {of_long(4)});
+    call(ledger, L"Place", kGet);
+    call(ledger, L"Fails", kCall, {types.copy(p)});
+    call(ledger, L"Sum", kCall, {of_long(1)});
+    call(ledger, L"Sum", kCall, {left_out()});
+    call(ledger, L"Sum", kCall);
+    call(ledger, L"Sum", kCall, {of_object(nullptr)});
+    Page wrong{};
+    call(ledger, L"Sum", kCall, {Records::at(types.page, &wrong, true)});
+
+    line("--- records in Variants");
+    call(ledger, L"Boxed", kCall, {of_long(8)});
+    call(ledger, L"BoxedList", kCall);
+    call(ledger, L"What", kCall, {types.of(p)});
+    call(ledger, L"What", kCall, {types.copy(p)});
+    VARIANT held = types.copy(p);
+    call(ledger, L"Peek", kCall, {reference(VT_VARIANT, &held)});
+    line("  " + show(held));
+    call(ledger, L"Open1", kCall, {types.copy(p)});
+    call(ledger, L"Open1", kCall, {types.of(p)});
+    call(ledger, L"Open1", kCall, {of_long(1)});
+    call(ledger, L"Open1", kCall, {Records::at(types.page, &wrong, true)});
+    call(ledger, L"Any1", kLet, {types.of(p)});
+    p.a = -1;
+    call(ledger, L"Any1", kGet);
+    call(ledger, L"Any1", kLet, {of_long(0)});
+    VariantClear(&held);
+
+    line("--- arrays of records");
+    SAFEARRAYBOUND bound{3, 1};
+    SAFEARRAY* list = SafeArrayCreateEx(VT_RECORD, 1, &bound, types.pair);
+    Pair* items = nullptr;
+    SafeArrayAccessData(list, reinterpret_cast<void**>(&items));
+    for (long i = 0; i < 3; ++i) {
+        items[i] = Pair{10 * i, SysAllocString(L"item")};
+    }
+    SafeArrayUnaccessData(list);
+    const auto whole = [&list] {
+        return reference(static_cast<VARTYPE>(VT_ARRAY | VT_RECORD), &list);
+    };
+    call(ledger, L"What", kCall, {whole()});
+    call(ledger, L"Total", kCall, {whole()});
+    line("  " + show_pairs(list));
+    call(ledger, L"Grow", kCall, {whole()});
+    line("  " + show_pairs(list));
+    SafeArrayDestroy(list);
+    list = nullptr;
+    call(ledger, L"Total", kCall, {whole()});
+    call(ledger, L"Reset", kCall, {whole()});
+    line("  " + show_pairs(list));
+    SafeArrayDestroy(list);
+    VARIANT made;
+    if (SUCCEEDED(call(ledger, L"List", kCall, {of_long(3)}, &made))) {
+        line("  " + show_pairs(made.parray));
+        VariantClear(&made);
+    }
+
+    line("--- a page");
+    VARIANT full;
+    if (SUCCEEDED(call(ledger, L"Full", kCall, {}, &full))) {
+        auto* const page = static_cast<Page*>(full.pvRecord);
+        ULONG size = 0;
+        types.page->GetSize(&size);
+        line(size == sizeof(Page) ? "  as declared" : "  another layout");
+        line("  " + std::to_string(page->y) + " " + std::to_string(page->i) +
+             " " + std::to_string(page->l) + " " + std::to_string(page->s) +
+             " " + std::to_string(page->d) + " " +
+             std::to_string(static_cast<long>(page->c.int64)) + " " +
+             std::to_string(page->w) + " " + narrow(page->t) + " " +
+             std::to_string(page->q) + " " + show(page->v) + " " +
+             (page->o == nullptr ? "Nothing" : "an object") + " " +
+             (page->k == ledger ? "the ledger" : "another object") + " " +
+             std::to_string(page->m) + " " + show(page->p) + " " +
+             std::to_string(page->n[0]) + std::to_string(page->n[1]) + " " +
+             show(page->x[1]) + " " + std::to_string(page->u));
+        LONG high = -1;
+        SafeArrayGetUBound(page->z, 1, &high);
+        line("  to " + std::to_string(high) + ", " + show_pairs(page->r));
+        call(ledger, L"Describe", kCall, {Records::at(types.page, page, true)});
+        line("  " + std::to_string(page->n[2]) + " " + show(page->p));
+        VariantClear(&full);
+    }
+    call(ledger, L"Describe", kCall, {Records::at(types.page, &wrong, true)});
+    types.page->RecordClear(&wrong);
+    types.pair->RecordClear(&p);
+    types.pair->RecordClear(&q);
+}
+
+// Listens to the events of a Ledger, which bring records.
+struct RecordSink final : ClientObject {
+    STDMETHODIMP Invoke(const DISPID id, REFIID, LCID, WORD,
+                        DISPPARAMS* const given, VARIANT*, EXCEPINFO*,
+                        UINT*) override {
+        for (UINT i = given->cArgs; i-- > 0U;) {
+            VARIANT& argument = given->rgvarg[i];
+            line("  event " + std::to_string(id) + " type " +
+                 std::to_string(argument.vt) + " " +
+                 (argument.vt == (VT_BYREF | VT_ARRAY | VT_RECORD)
+                      ? show_pairs(*argument.pparray)
+                      : show(argument)));
+            if (argument.vt == (VT_BYREF | VT_RECORD)) {
+                static_cast<Pair*>(argument.pvRecord)->a += 40;
+            } else if (argument.vt == (VT_BYREF | VT_ARRAY | VT_RECORD)) {
+                Pair* items = nullptr;
+                SafeArrayAccessData(*argument.pparray,
+                                    reinterpret_cast<void**>(&items));
+                items[1].a += 500;
+                SafeArrayUnaccessData(*argument.pparray);
+            }
+        }
+        return S_OK;
+    }
+};
+
+void check_record_events(const Component& shop, IDispatch* const ledger) {
+    line("--- records in events");
+    IConnectionPointContainer* container = nullptr;
+    IConnectionPoint* point = nullptr;
+    RecordSink sink;
+    sink.events = shop.id(L"__Ledger");
+    ledger->QueryInterface(IID_IConnectionPointContainer,
+                           reinterpret_cast<void**>(&container));
+    if (container == nullptr ||
+        FAILED(container->FindConnectionPoint(sink.events, &point))) {
+        line("no events");
+        return;
+    }
+    DWORD cookie = 0;
+    point->Advise(&sink, &cookie);
+    call(ledger, L"Fire", kCall);
+    call(ledger, L"Place", kGet);
+    point->Unadvise(cookie);
+    point->Release();
+    container->Release();
+}
+
+// A pointer to a record, as the vtable takes it.
+VARIANT pointer_to(void* const record) {
+    return reference(VT_UI1, static_cast<BYTE*>(record));
+}
+
+void check_records_early(const Component& shop, const Records& types,
+                         IDispatch* const ledger) {
+    line("--- records through the vtable");
+    GUID id{};
+    ITypeInfo* const type = shop.type(L"_Ledger", id);
+    IUnknown* early = nullptr;
+    ledger->QueryInterface(id, reinterpret_cast<void**>(&early));
+    if (early == nullptr) {
+        return;
+    }
+    Pair p{};
+    call_vtable(early, type, L"Make", INVOKE_FUNC,
+                {of_long(1), of_text(L"one"), pointer_to(&p)}, VT_EMPTY);
+    line("  " + show(p));
+    call_vtable(early, type, L"Sum", INVOKE_FUNC, {pointer_to(&p)}, VT_I4);
+    line("  " + show(p));
+    call_vtable(early, type, L"Place", INVOKE_PROPERTYPUT, {pointer_to(&p)},
+                VT_EMPTY);
+    line("  " + show(p));
+    Pair q{};
+    call_vtable(early, type, L"Place", INVOKE_PROPERTYGET, {pointer_to(&q)},
+                VT_EMPTY);
+    line("  " + show(q));
+    call_vtable(early, type, L"Swap", INVOKE_FUNC,
+                {pointer_to(&p), pointer_to(&q)}, VT_EMPTY);
+    line("  " + show(p) + " " + show(q));
+    types.pair->RecordClear(&q);
+    call_vtable(early, type, L"Fails", INVOKE_FUNC,
+                {pointer_to(&p), pointer_to(&q)}, VT_EMPTY);
+    SAFEARRAY* list = nullptr;
+    call_vtable(early, type, L"List", INVOKE_FUNC,
+                {of_long(2),
+                 reference(static_cast<VARTYPE>(VT_ARRAY | VT_RECORD), &list)},
+                VT_EMPTY);
+    line("  " + show_pairs(list));
+    call_vtable(early, type, L"Total", INVOKE_FUNC,
+                {reference(static_cast<VARTYPE>(VT_ARRAY | VT_RECORD), &list)},
+                VT_I4);
+    line("  " + show_pairs(list));
+    SafeArrayDestroy(list);
+    types.pair->RecordClear(&p);
+    types.pair->RecordClear(&q);
+    early->Release();
+    type->Release();
+}
+
+void check_records(const Component& shop) {
+    IClassFactory* factory = nullptr;
+    shop.factory(shop.id(L"Ledger"), &factory);
+    IDispatch* ledger = nullptr;
+    if (factory == nullptr ||
+        FAILED(factory->CreateInstance(nullptr, IID_IDispatch,
+                                       reinterpret_cast<void**>(&ledger)))) {
+        line("no Ledger");
+        return;
+    }
+    {
+        const Records types(shop);
+        check_records_late(types, ledger);
+        check_record_events(shop, ledger);
+        check_records_early(shop, types, ledger);
+    }
+    line("  ledger, " + std::to_string(ledger->Release()) + " left");
+    factory->Release();
+}
+
 void check_windows(IDispatch* const cart) {
     line("--- windows");
     call(cart, L"Ask", kCall);
@@ -708,6 +1068,7 @@ int check_everything(const std::wstring& file) {
         check_objects(cart);
         check_events(shop, cart);
         check_vtable(shop, cart);
+        check_records(shop);
         check_windows(cart);
         line("--- the end");
         IDispatch* second = nullptr;
@@ -849,11 +1210,42 @@ int from_another_thread(const std::wstring& file) {
 
 }  // namespace
 
+// The ids of the records in a type library.
+int list_records(const std::wstring& file) {
+    ITypeLib* library = nullptr;
+    if (FAILED(LoadTypeLibEx(file.c_str(), REGKIND_NONE, &library))) {
+        line("cannot read the type library");
+        return 1;
+    }
+    for (UINT i = 0; i < library->GetTypeInfoCount(); ++i) {
+        ITypeInfo* info = nullptr;
+        TYPEATTR* type = nullptr;
+        if (FAILED(library->GetTypeInfo(i, &info))) {
+            continue;
+        }
+        if (SUCCEEDED(info->GetTypeAttr(&type))) {
+            if (type->typekind == TKIND_RECORD) {
+                BSTR name = nullptr;
+                info->GetDocumentation(MEMBERID_NIL, &name, nullptr, nullptr,
+                                       nullptr);
+                OLECHAR id[40]{};
+                StringFromGUID2(type->guid, id, 40);
+                line(narrow(name) + " " + narrow(id));
+                SysFreeString(name);
+            }
+            info->ReleaseTypeAttr(type);
+        }
+        info->Release();
+    }
+    library->Release();
+    return 0;
+}
+
 int wmain(const int argument_count, const wchar_t* const arguments[]) {
     if (argument_count < 2) {
         line(
             "usage: dll_client [--manifest|--install|--uninstall|--thread|"
-            "--deep] <file>");
+            "--deep|--records] <file>");
         return 2;
     }
     const std::wstring mode = argument_count > 2 ? arguments[1] : L"";
@@ -863,6 +1255,7 @@ int wmain(const int argument_count, const wchar_t* const arguments[]) {
                        : mode == L"--install"   ? install(file, true)
                        : mode == L"--uninstall" ? install(file, false)
                        : mode == L"--deep"      ? endless_recursion(file)
+                       : mode == L"--records"   ? list_records(file)
                        : mode == L"--thread"    ? from_another_thread(file)
                                                 : check_everything(file);
     CoUninitialize();

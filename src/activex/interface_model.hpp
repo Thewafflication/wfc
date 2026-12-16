@@ -30,11 +30,12 @@ enum class Kind {
     unknown,  // `As IUnknown`
     project_class,
     project_enum,
+    project_record,
 };
 
 struct TypeRef final {
     Kind kind{Kind::variant};
-    std::string name;  // of a class or an enum, as declared
+    std::string name;  // of a class, an enum or a record, as declared
     bool is_array{};
 };
 
@@ -81,11 +82,26 @@ struct EnumInfo final {
     std::vector<std::pair<std::string, std::int32_t>> members;
 };
 
+// A field of a record. A dynamic array is `type.is_array`; one with bounds
+// lies in the record itself.
+struct FieldInfo final {
+    std::string name;
+    TypeRef type;
+    std::optional<std::pair<std::int32_t, std::int32_t>> bounds;
+};
+
+// A public user-defined type of a public class.
+struct RecordInfo final {
+    std::string name;
+    std::vector<FieldInfo> fields;
+};
+
 struct LibraryInfo final {
     std::string name;
     std::string description;
-    std::vector<ClassInfo> classes;  // the public ones
-    std::vector<EnumInfo> enums;     // of the public classes
+    std::vector<ClassInfo> classes;   // the public ones
+    std::vector<EnumInfo> enums;      // of the public classes
+    std::vector<RecordInfo> records;  // a record after those inside it
 };
 
 struct ClassText final {
@@ -104,7 +120,8 @@ struct ModelError final {
 };
 
 // Reads the public classes. `constants` holds the whole-number constants and
-// enum members of the program (lower case, and `enum.member`).
+// enum members of the program (lower case, and `enum.member`), and the names
+// `enum x` and `type x` of what the standard modules declare.
 [[nodiscard]] LibraryInfo read_library(
     const std::string& name, const std::string& description,
     const std::vector<ClassText>& classes,

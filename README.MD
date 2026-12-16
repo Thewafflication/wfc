@@ -254,9 +254,10 @@ registration. `--link dynamic` makes a small DLL that loads `wfcrt.dll`
 (`--bundle` copies it beside the DLL). Class ids stay the same from build to
 build, and `CompatibleMode=2` with `CompatibleEXE32=` in the `.vbp` keeps those
 of an earlier DLL, also one made by VB6, or says which member broke the
-compatibility. Not supported, and refused with the reason: `End`, user-defined
-types in public members, ActiveX controls. Forms must be shown modally, and
-all objects of a DLL live in one thread. See
+compatibility. The `Public Type`s of public classes are records of the type
+library and work in members, arrays, events and Variants. Not supported, and
+refused with the reason: `End` and ActiveX controls. Forms must be shown
+modally, and all objects of a DLL live in one thread. See
 [REQ-0323](requirements/language/req-0323-activex-dll.md).
 
 **Cross-compiling.** `wfc build <project.vbp> -o app.exe --target

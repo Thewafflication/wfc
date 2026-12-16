@@ -1,0 +1,5 @@
+Type=OleDll
+Class=RecordModule; RecordModule.cls
+Module=Outer; Outer.bas
+Startup="(None)"
+Name="RecordModules"

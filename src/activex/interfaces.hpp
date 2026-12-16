@@ -14,16 +14,37 @@
 
 namespace wfc::activex {
 
-// The type of a parameter or a result, as COM passes it.
+struct ComRecord;
+
+// The type of a parameter, a result or a field, as COM passes it.
 struct ComType final {
     VARTYPE type{VT_VARIANT};  // of the elements when it is an array
     bool is_array{};
     IID iid{};  // the interface of an object; IID_NULL for a plain one
+    const ComRecord* record{};  // of a VT_RECORD
 
     [[nodiscard]] std::size_t size() const;
     [[nodiscard]] bool is_float() const {
         return !is_array && (type == VT_R4 || type == VT_R8 || type == VT_DATE);
     }
+};
+
+// A field of a record. `count` elements lie in the record itself when it is
+// an array with bounds.
+struct ComField final {
+    std::string name;  // lower case
+    ComType type;
+    std::size_t offset{};
+    std::size_t count{};  // 0: no array, or a dynamic one
+};
+
+// A user-defined type of the library.
+struct ComRecord final {
+    std::string name;  // lower case, as the program knows it
+    GUID id{};
+    std::size_t size{};
+    ComPointer<IRecordInfo> info;
+    std::vector<ComField> fields;
 };
 
 struct ComParameter final {
@@ -86,6 +107,10 @@ public:
     [[nodiscard]] ITypeLib* type_library() const { return library_.get(); }
     [[nodiscard]] const ComClass* by_clsid(REFCLSID clsid) const;
     [[nodiscard]] const ComClass* by_name(const std::string& key) const;
+    [[nodiscard]] const ComRecord* record_by_name(const std::string& key) const;
+    [[nodiscard]] const ComRecord* record_by_id(REFGUID id) const;
+    // The record a type information describes; null for another library's.
+    [[nodiscard]] const ComRecord* record_of(ITypeInfo* info);
     [[nodiscard]] const std::vector<std::unique_ptr<ComClass>>& classes()
         const {
         return classes_;
@@ -99,6 +124,7 @@ private:
     ComPointer<ITypeLib> library_;
     std::vector<std::unique_ptr<ComClass>> classes_;
     std::vector<std::unique_ptr<ComInterface>> interfaces_;
+    std::vector<std::unique_ptr<ComRecord>> records_;
 };
 
 [[nodiscard]] std::string lower(std::string text);

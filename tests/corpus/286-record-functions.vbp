@@ -1,0 +1,5 @@
+Type=Exe
+Class=Keeper; 286-record-functions.cls
+Module=Main286; 286-record-functions.bas
+Startup="Sub Main"
+Name="RecordFunctions"

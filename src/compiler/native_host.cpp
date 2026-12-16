@@ -344,6 +344,10 @@ void raise_error(const std::int32_t number) {
     }
 }
 
+[[nodiscard]] bool error_pending() {
+    return program().error.pending != nullptr && *program().error.pending != 0;
+}
+
 void finish_output();
 
 [[noreturn]] void end_program() {
@@ -1575,7 +1579,17 @@ RtString* variant_type_name(const RtVariant* a) {
 }
 
 std::int32_t variant_var_type(const RtVariant* a) {
-    return wfc::detail::NativeEngine::var_type(value_of(a));
+    const auto& value = value_of(a);
+    if (const auto* const array =
+            std::get_if<wfc::detail::ArrayValue>(&value)) {
+        if (array->is_object_element &&
+            engine().is_record_type(array->element_class_name)) {
+            return 36 + 8192;  // vbUserDefinedType + vbArray
+        }
+    } else if (!engine().record_type(value).empty()) {
+        return 36;
+    }
+    return wfc::detail::NativeEngine::var_type(value);
 }
 
 std::int32_t variant_is_numeric(const RtVariant* a) {
@@ -2422,6 +2436,90 @@ RtVariant* host_new(const RtString* name) {
 
 void array_from_string(RtArray** variable, const RtString* text);
 
+// ----- Records -------------------------------------------------------------
+//
+// The descriptor of a record type (`record_descriptor` in lower.cpp): the
+// lower-case name, the size, the count and the offsets of the handles inside,
+// a count and for each field its name, its kind and its offset. The kinds are
+// 1 Integer, 2 Long, 3 Byte, 4 Boolean, 5 Single, 6 Double, 7 String,
+// 8 Variant, 9 a record, 10 an array in place and 11 a dynamic array.
+
+struct RecordShape;
+
+struct RecordField final {
+    std::string name;
+    std::int32_t kind{};
+    std::int32_t offset{};
+    std::int32_t lower{};                // 10: the first index,
+    std::int32_t count{};                // the number of elements,
+    std::int32_t element_size{};         // the size of one;
+    std::int32_t element{};              // 10, 11: the kind of an element
+    std::int32_t type{};                 // 11: the type code of a whole number
+    std::shared_ptr<RecordShape> shape;  // of a record, also in an array
+};
+
+struct RecordShape final {
+    std::string type;
+    std::int32_t size{};
+    const std::int32_t* handles{};  // a count, then the offsets
+    std::vector<RecordField> fields;
+};
+
+[[nodiscard]] RecordShape read_shape(const char*& at) {
+    RecordShape shape;
+    const auto read_int = [&at]() {
+        std::int32_t value = 0;
+        std::memcpy(&value, at, sizeof(value));
+        at += sizeof(value);
+        return value;
+    };
+    const auto read_text = [&]() {
+        const auto length = read_int();
+        std::string text(at, static_cast<std::size_t>(length));
+        at += (length + 3) / 4 * 4;
+        return text;
+    };
+    shape.type = read_text();
+    shape.size = read_int();
+    shape.handles = reinterpret_cast<const std::int32_t*>(at);
+    const auto handles = read_int();
+    at += 4 * handles;
+    const auto count = read_int();
+    for (std::int32_t i = 0; i < count; ++i) {
+        RecordField field;
+        field.name = read_text();
+        field.kind = read_int();
+        field.offset = read_int();
+        bool record = field.kind == 9;
+        if (field.kind == 10) {
+            field.lower = read_int();
+            field.count = read_int();
+            field.element_size = read_int();
+            field.element = read_int();
+            record = field.element == 9;
+        } else if (field.kind == 11) {
+            field.element = read_int();
+            field.type = read_int();
+            record = field.element == 3;
+        }
+        if (record) {
+            field.shape = std::make_shared<RecordShape>(read_shape(at));
+        }
+        shape.fields.push_back(std::move(field));
+    }
+    return shape;
+}
+
+[[nodiscard]] RecordShape shape_of(const RtString* descriptor) {
+    const char* at = descriptor->data;
+    return read_shape(at);
+}
+
+[[nodiscard]] bool read_record(const RecordShape& shape, char* record,
+                               const wfc::detail::Value& held);
+void fill_array(RtArray** variable, const wfc::detail::Value& source,
+                std::int32_t kind, const RecordShape* shape);
+
 // `words = Split(text)`: the array a Variant holds becomes the array of the
 // variable (element kind 0 whole numbers, 1 fractions, 2 Strings, 4 Variants;
 // 6 a Byte array, which also takes the bytes of a String).
@@ -2436,9 +2534,19 @@ void array_from_variant(RtArray** variable, const RtVariant* source,
             return;
         }
     }
-    const auto* held = std::get_if<wfc::detail::ArrayValue>(&value_of(source));
+    fill_array(variable, value_of(source), kind, nullptr);
+}
+
+void fill_array(RtArray** variable, const wfc::detail::Value& source,
+                const std::int32_t kind, const RecordShape* shape) {
+    const auto* held = std::get_if<wfc::detail::ArrayValue>(&source);
     if (held == nullptr) {
         raise_error(13);
+        return;
+    }
+    if (kind == 3 && !held->is_allocated) {
+        array_release(*variable);
+        *variable = nullptr;
         return;
     }
     const auto count = static_cast<std::int32_t>(held->elements.size());
@@ -2446,6 +2554,10 @@ void array_from_variant(RtArray** variable, const RtVariant* source,
     header.kind = kind;
     header.dims = 1;
     header.size = kind == 0 ? 4 : 8;
+    if (kind == 3) {
+        header.size = shape->size;
+        header.strings = shape->handles;
+    }
     header.count = count;
     header.bounds[0] =
         RtBound{static_cast<std::int32_t>(held->lower_bound),
@@ -2486,6 +2598,11 @@ void array_from_variant(RtArray** variable, const RtVariant* source,
             *reinterpret_cast<RtString**>(where) = make_string(*text);
         } else if (kind == 4) {
             *reinterpret_cast<RtVariant**>(where) = box(item);
+        } else if (kind == 3) {
+            if (!read_record(*shape, where, item)) {
+                array_release(array);
+                return;
+            }
         } else if (kind == 5) {
             bool valid = false;
             RtObject* object = object_of(item, valid);
@@ -2622,13 +2739,17 @@ RtString* string_from_array(const RtArray* array) {
     return make_string(text);
 }
 
+[[nodiscard]] std::optional<wfc::detail::Value> record_value(
+    const RecordShape& shape, const char* record);
+
 // `Join(words, " ")`, `v = a`: a one-dimensional array as the array a Variant
 // holds (element kinds as for array_from_variant).
-RtVariant* array_to_variant(const RtArray* array, const std::int32_t type) {
+[[nodiscard]] std::optional<wfc::detail::Value> array_value(
+    const RtArray* array, const std::int32_t type, const RecordShape* shape) {
     if (array == nullptr || array->dims < 1 || array->dims > 3 ||
-        array->kind == 3) {
+        (array->kind == 3) != (shape != nullptr)) {
         raise_error(13);
-        return nullptr;
+        return std::nullopt;
     }
     // An array of objects stays an array of objects.
     wfc::detail::ArrayValue held{};
@@ -2642,7 +2763,10 @@ RtVariant* array_to_variant(const RtArray* array, const std::int32_t type) {
     }
     // The element type, so the runtime sees a Byte array as one.
     held.is_variant_element = array->kind == 4;
-    held.is_object_element = array->kind == 5;
+    held.is_object_element = array->kind == 5 || array->kind == 3;
+    if (shape != nullptr) {
+        held.element_class_name = shape->type;
+    }
     held.element_type_index =
         array->kind == 4   ? wfc::detail::Value{wfc::detail::Empty{}}.index()
         : array->kind == 2 ? wfc::detail::Value{std::string{}}.index()
@@ -2662,6 +2786,12 @@ RtVariant* array_to_variant(const RtArray* array, const std::int32_t type) {
             const RtVariant* item;
             std::memcpy(&item, where, sizeof(item));
             held.elements.push_back(value_of(item));
+        } else if (array->kind == 3) {
+            auto item = record_value(*shape, where);
+            if (!item.has_value()) {
+                return std::nullopt;
+            }
+            held.elements.push_back(std::move(*item));
         } else if (array->kind == 5) {
             RtObject* item;
             std::memcpy(&item, where, sizeof(item));
@@ -2687,152 +2817,213 @@ RtVariant* array_to_variant(const RtArray* array, const std::int32_t type) {
             }
         }
     }
-    return box(wfc::detail::Value{std::move(held)});
+    return wfc::detail::Value{std::move(held)};
 }
 
-// ----- Records handed to routines of DLLs ----------------------------------
-//
-// The descriptor: the lower-case name of the type, a count and for each field
-// its name, its kind (1 Integer, 2 Long, 3 Byte, 4 Boolean, 5 Single,
-// 6 Double, 7 String) and its offset in the record.
+RtVariant* array_to_variant(const RtArray* array, const std::int32_t type) {
+    auto value = array_value(array, type, nullptr);
+    return value.has_value() ? box(std::move(*value)) : nullptr;
+}
 
-struct RecordField final {
-    std::string name;
-    std::int32_t kind;
-    std::int32_t offset;
-};
-
-struct RecordShape final {
-    std::string type;
-    std::vector<RecordField> fields;
-};
-
-[[nodiscard]] RecordShape shape_of(const RtString* descriptor) {
-    RecordShape shape;
-    const char* at = descriptor->data;
-    const auto read_int = [&at]() {
-        std::int32_t value = 0;
-        std::memcpy(&value, at, sizeof(value));
-        at += sizeof(value);
-        return value;
-    };
-    const auto read_text = [&]() {
-        const auto length = read_int();
-        std::string text(at, static_cast<std::size_t>(length));
-        at += length;
-        return text;
-    };
-    shape.type = read_text();
-    const auto count = read_int();
-    for (std::int32_t i = 0; i < count; ++i) {
-        RecordField field;
-        field.name = read_text();
-        field.kind = read_int();
-        field.offset = read_int();
-        shape.fields.push_back(std::move(field));
+// What a cell of a record holds (the kinds of `RecordField`); nothing for the
+// null handle of a Variant, which keeps the default of its type.
+[[nodiscard]] std::optional<wfc::detail::Value> cell_value(
+    const std::int32_t kind, const char* where) {
+    using wfc::detail::Value;
+    if (kind <= 4) {
+        std::int32_t number = 0;
+        std::memcpy(&number, where, sizeof(number));
+        return kind == 1   ? Value{static_cast<wfc::detail::Int16>(number)}
+               : kind == 2 ? Value{static_cast<wfc::detail::Integer>(number)}
+               : kind == 3 ? Value{static_cast<wfc::detail::Byte>(number)}
+                           : Value{number != 0};
     }
-    return shape;
+    if (kind <= 6) {
+        double number = 0;
+        std::memcpy(&number, where, sizeof(number));
+        return kind == 5 ? Value{static_cast<float>(number)} : Value{number};
+    }
+    if (kind == 8) {
+        const RtVariant* held = nullptr;
+        std::memcpy(&held, where, sizeof(held));
+        return held == nullptr ? std::nullopt
+                               : std::optional<Value>{value_of(held)};
+    }
+    const RtString* text = nullptr;
+    std::memcpy(&text, where, sizeof(text));
+    return Value{std::string(view_of(text))};
 }
 
-RtVariant* udt_to_engine(const RtString* descriptor, const char* record) {
-    const auto shape = shape_of(descriptor);
+void store_cell(const std::int32_t kind, char* where,
+                const wfc::detail::Value& value) {
+    wfc::detail::NativeError problem;
+    if (kind == 8) {
+        RtVariant** cell = reinterpret_cast<RtVariant**>(where);
+        RtVariant* made = box(value);
+        variant_release(*cell);
+        *cell = made;
+    } else if (kind == 7) {
+        RtString** cell = reinterpret_cast<RtString**>(where);
+        const auto text = engine().to_text(value, problem);
+        RtString* made = make_string(text.value_or(std::string{}));
+        release(*cell);
+        *cell = made;
+    } else if (kind == 5 || kind == 6) {
+        const double number = engine().to_double(value, problem).value_or(0.0);
+        std::memcpy(where, &number, sizeof(number));
+    } else {
+        const std::int32_t number =
+            engine().to_long(value, problem).value_or(0);
+        std::memcpy(where, &number, sizeof(number));
+    }
+}
+
+// The record of the engine that has the fields of a compiled one.
+std::optional<wfc::detail::Value> record_value(const RecordShape& shape,
+                                               const char* record) {
+    using wfc::detail::NativeEngine;
     wfc::detail::NativeError problem;
     auto made = engine().new_record(shape.type, problem);
     if (!made.has_value()) {
         raise_engine_error(problem);
-        return nullptr;
+        return std::nullopt;
     }
     for (const auto& field : shape.fields) {
         const char* where = record + field.offset;
-        wfc::detail::Value value{wfc::detail::Empty{}};
-        switch (field.kind) {
-            case 1: {
-                std::int32_t number = 0;
-                std::memcpy(&number, where, sizeof(number));
-                value =
-                    wfc::detail::Value{static_cast<wfc::detail::Int16>(number)};
-                break;
+        std::optional<wfc::detail::Value> value;
+        if (field.kind == 9) {
+            value = record_value(*field.shape, where);
+            if (!value.has_value()) {
+                return std::nullopt;
             }
-            case 2: {
-                std::int32_t number = 0;
-                std::memcpy(&number, where, sizeof(number));
-                value = wfc::detail::Value{
-                    static_cast<wfc::detail::Integer>(number)};
-                break;
+        } else if (field.kind == 10) {
+            // The array the type declares, with the elements of the record.
+            auto whole = NativeEngine::field(*made, field.name);
+            auto* array = std::get_if<wfc::detail::ArrayValue>(&whole);
+            if (array == nullptr) {
+                continue;
             }
-            case 3: {
-                std::int32_t number = 0;
-                std::memcpy(&number, where, sizeof(number));
-                value =
-                    wfc::detail::Value{static_cast<wfc::detail::Byte>(number)};
-                break;
-            }
-            case 4: {
-                std::int32_t number = 0;
-                std::memcpy(&number, where, sizeof(number));
-                value = wfc::detail::Value{number != 0};
-                break;
-            }
-            case 5:
-            case 6: {
-                double number = 0;
-                std::memcpy(&number, where, sizeof(number));
-                value = field.kind == 5
-                            ? wfc::detail::Value{static_cast<float>(number)}
-                            : wfc::detail::Value{number};
-                break;
-            }
-            case 8: {
-                const RtVariant* held = nullptr;
-                std::memcpy(&held, where, sizeof(held));
-                if (held == nullptr) {
-                    continue;  // the type's own default stays
+            array->elements.resize(static_cast<std::size_t>(field.count));
+            for (std::int32_t i = 0; i < field.count; ++i) {
+                const char* cell =
+                    where + static_cast<std::size_t>(i) *
+                                static_cast<std::size_t>(field.element_size);
+                auto item = field.element == 9
+                                ? record_value(*field.shape, cell)
+                                : cell_value(field.element, cell);
+                if (item.has_value()) {
+                    array->elements[static_cast<std::size_t>(i)] =
+                        std::move(*item);
+                } else if (field.element == 9) {
+                    return std::nullopt;
                 }
-                value = value_of(held);
-                break;
             }
-            default: {
-                const RtString* text = nullptr;
-                std::memcpy(&text, where, sizeof(text));
-                value = wfc::detail::Value{std::string(view_of(text))};
-                break;
+            value = std::move(whole);
+        } else if (field.kind == 11) {
+            const RtArray* array = nullptr;
+            std::memcpy(&array, where, sizeof(array));
+            if (array == nullptr) {
+                continue;  // not dimensioned yet
             }
+            value = array_value(array, field.type, field.shape.get());
+            if (!value.has_value()) {
+                return std::nullopt;
+            }
+            if (auto* whole = std::get_if<wfc::detail::ArrayValue>(&*value)) {
+                whole->is_dynamic = true;
+            }
+        } else {
+            value = cell_value(field.kind, where);
         }
-        wfc::detail::NativeEngine::set_field(*made, field.name,
-                                             std::move(value));
+        if (value.has_value()) {
+            NativeEngine::set_field(*made, field.name, std::move(*value));
+        }
     }
-    return box(std::move(*made));
+    return made;
+}
+
+// Gives a compiled record the fields of one of the engine. Anything but a
+// record of its type is error 13.
+bool read_record(const RecordShape& shape, char* record,
+                 const wfc::detail::Value& held) {
+    using wfc::detail::NativeEngine;
+    if (engine().record_type(held) != shape.type) {
+        raise_error(13);
+        return false;
+    }
+    for (const auto& field : shape.fields) {
+        char* where = record + field.offset;
+        const auto value = NativeEngine::field(held, field.name);
+        if (field.kind == 9) {
+            if (!read_record(*field.shape, where, value)) {
+                return false;
+            }
+        } else if (field.kind == 10) {
+            const auto* array = std::get_if<wfc::detail::ArrayValue>(&value);
+            for (std::int32_t i = 0;
+                 array != nullptr && i < field.count &&
+                 static_cast<std::size_t>(i) < array->elements.size();
+                 ++i) {
+                char* cell =
+                    where + static_cast<std::size_t>(i) *
+                                static_cast<std::size_t>(field.element_size);
+                const auto& item = array->elements[static_cast<std::size_t>(i)];
+                if (field.element != 9) {
+                    store_cell(field.element, cell, item);
+                } else if (!read_record(*field.shape, cell, item)) {
+                    return false;
+                }
+            }
+        } else if (field.kind == 11) {
+            RtArray** cell = reinterpret_cast<RtArray**>(where);
+            const auto* array = std::get_if<wfc::detail::ArrayValue>(&value);
+            if (array == nullptr || !array->is_allocated) {
+                array_release(*cell);
+                *cell = nullptr;
+                continue;
+            }
+            fill_array(cell, value, field.element, field.shape.get());
+            if (error_pending()) {
+                return false;
+            }
+        } else {
+            store_cell(field.kind, where, value);
+        }
+    }
+    return true;
+}
+
+RtVariant* udt_to_engine(const RtString* descriptor, const char* record) {
+    auto made = record_value(shape_of(descriptor), record);
+    return made.has_value() ? box(std::move(*made)) : nullptr;
 }
 
 void udt_from_engine(const RtString* descriptor, char* record,
                      const RtVariant* held) {
+    static_cast<void>(
+        read_record(shape_of(descriptor), record, value_of(held)));
+}
+
+// A whole array of records as the array a Variant holds, and back.
+RtVariant* records_to_variant(const RtArray* array,
+                              const RtString* descriptor) {
     const auto shape = shape_of(descriptor);
-    for (const auto& field : shape.fields) {
-        char* where = record + field.offset;
-        const auto value =
-            wfc::detail::NativeEngine::field(value_of(held), field.name);
-        wfc::detail::NativeError problem;
-        if (field.kind == 8) {
-            RtVariant** cell = reinterpret_cast<RtVariant**>(where);
-            RtVariant* made = box(value);
-            variant_release(*cell);
-            *cell = made;
-        } else if (field.kind == 7) {
-            RtString** cell = reinterpret_cast<RtString**>(where);
-            const auto text = engine().to_text(value, problem);
-            RtString* made = make_string(text.value_or(std::string{}));
-            release(*cell);
-            *cell = made;
-        } else if (field.kind == 5 || field.kind == 6) {
-            const double number =
-                engine().to_double(value, problem).value_or(0.0);
-            std::memcpy(where, &number, sizeof(number));
-        } else {
-            const std::int32_t number =
-                engine().to_long(value, problem).value_or(0);
-            std::memcpy(where, &number, sizeof(number));
-        }
+    if (array == nullptr) {
+        wfc::detail::ArrayValue none{};
+        none.is_dynamic = true;
+        none.is_allocated = false;
+        none.is_object_element = true;
+        none.element_class_name = shape.type;
+        return box(wfc::detail::Value{std::move(none)});
     }
+    auto value = array_value(array, 0, &shape);
+    return value.has_value() ? box(std::move(*value)) : nullptr;
+}
+
+void records_from_variant(RtArray** variable, const RtVariant* source,
+                          const RtString* descriptor) {
+    const auto shape = shape_of(descriptor);
+    fill_array(variable, value_of(source), 3, &shape);
 }
 
 // `RaiseEvent Name(args)`: every sink of the object runs its handler.
@@ -3533,6 +3724,8 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&variant_let),
         address_of(&variant_set),
         address_of(&thunk_rest),
+        address_of(&records_to_variant),
+        address_of(&records_from_variant),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;
@@ -3905,6 +4098,23 @@ LibraryObject NativeLibrary::unwrap(const wfc::detail::Value& value) const {
     bool valid = false;
     auto* const object = object_of(value, valid);
     return valid ? object : nullptr;
+}
+
+std::optional<wfc::detail::Value> NativeLibrary::new_record(
+    const std::string& type) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    wfc::detail::NativeError problem;
+    return engine().new_record(type, problem);
+}
+
+std::string NativeLibrary::record_type(const wfc::detail::Value& value) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    if (const auto* const array =
+            std::get_if<wfc::detail::ArrayValue>(&value)) {
+        return array->is_object_element ? array->element_class_name
+                                        : std::string{};
+    }
+    return engine().record_type(value);
 }
 
 }  // namespace wfc::compiler

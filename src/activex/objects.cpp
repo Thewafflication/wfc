@@ -470,8 +470,19 @@ class FittedArguments final {
 public:
     FittedArguments(const ComMember* const member, DISPPARAMS& given)
         : given_(given), fitted_(given) {
-        if (member == nullptr || member->takes_rest || !place(*member)) {
-            return;  // ITypeInfo::Invoke reports what is wrong
+        if (member == nullptr || member->takes_rest) {
+            return;
+        }
+        if (!place(*member)) {
+            // ITypeInfo::Invoke reports what is wrong, but for a record that
+            // is left out.
+            for (std::size_t i = 0; i < placed_.size(); ++i) {
+                if (placed_[i] == nullptr && given_.cArgs < placed_.size() &&
+                    is_record(member->parameters[i])) {
+                    problem_ = DISP_E_PARAMNOTOPTIONAL;
+                }
+            }
+            return;
         }
         const std::size_t count = member->parameters.size();
         arguments_.resize(count);
@@ -496,6 +507,8 @@ public:
     FittedArguments& operator=(const FittedArguments&) = delete;
 
     [[nodiscard]] DISPPARAMS* get() { return &fitted_; }
+    // Why the call cannot be made; S_OK when ITypeInfo::Invoke decides.
+    [[nodiscard]] HRESULT problem() const { return problem_; }
 
     // After the call: the caller's variables get the new values.
     void give_back() {
@@ -515,6 +528,10 @@ private:
         VARIANT value{};
         bool used{};
     };
+
+    [[nodiscard]] static bool is_record(const ComParameter& parameter) {
+        return parameter.type.type == VT_RECORD && !parameter.type.is_array;
+    }
 
     // Which argument belongs to which parameter; false when the call does not
     // fit the member.
@@ -550,6 +567,11 @@ private:
              VARIANT& argument) {
         const VARTYPE wanted = parameter.type.type;
         const bool plain = !parameter.type.is_array && wanted != VT_VARIANT;
+        if (placed_[i] != nullptr && is_record(parameter)) {
+            argument = *placed_[i];
+            fit_record(*parameter.type.record, i, argument);
+            return;
+        }
         if (placed_[i] == nullptr ||
             (placed_[i]->vt == VT_ERROR &&
              placed_[i]->scode == DISP_E_PARAMNOTFOUND)) {
@@ -585,6 +607,31 @@ private:
         point(parameter, value, argument);
     }
 
+    // A record goes by its address: the caller's own when it is ByRef, else
+    // that of a copy. Nothing but a record of the type will do.
+    void fit_record(const ComRecord& record, const std::size_t i,
+                    VARIANT& argument) {
+        if (argument.vt == (VT_BYREF | VT_RECORD)) {
+            if (argument.pRecInfo == nullptr ||
+                record.info->IsMatchingType(argument.pRecInfo) == FALSE) {
+                problem_ = DISP_E_TYPEMISMATCH;
+            }
+            return;
+        }
+        auto& value = kept_[i].value;
+        VariantInit(&value);
+        if (FAILED(VariantCopyInd(&value, &argument)) ||
+            value.vt != VT_RECORD || value.pRecInfo == nullptr ||
+            record.info->IsMatchingType(value.pRecInfo) == FALSE) {
+            VariantClear(&value);
+            problem_ = DISP_E_TYPEMISMATCH;
+            return;
+        }
+        kept_[i].used = true;
+        argument = value;
+        argument.vt = VT_BYREF | VT_RECORD;
+    }
+
     static void point(const ComParameter& parameter, VARIANT& value,
                       VARIANT& argument) {
         if (!parameter.by_address) {
@@ -601,6 +648,7 @@ private:
     std::vector<Kept> kept_;
     DISPID put_{DISPID_PROPERTYPUT};
     bool puts_{};
+    HRESULT problem_{S_OK};
     DISPPARAMS fitted_;
 };
 
@@ -622,10 +670,14 @@ HRESULT Object::invoke(Face& face, const DISPID id, const WORD flags,
         }
     }
     FittedArguments fitted(wanted, *arguments);
+    if (FAILED(fitted.problem())) {
+        return fitted.problem();
+    }
     SetErrorInfo(0, nullptr);
     const HRESULT done = face.type->info->Invoke(
         &face, id, flags, fitted.get(), result, exception, bad_argument);
     if (SUCCEEDED(done)) {
+        const ProgramScope scope(&server().program().context());
         fitted.give_back();
     }
     return done;
@@ -662,6 +714,16 @@ void Object::raise(const std::string& name, std::vector<Value>& arguments) {
             const VARTYPE type = static_cast<VARTYPE>(
                 parameter.type.type | (parameter.type.is_array ? VT_ARRAY : 0));
             const bool is_variant = type == VT_VARIANT;
+            if (type == VT_RECORD) {
+                good = good && SUCCEEDED(write_record(*parameter.type.record,
+                                                      arguments[i], value));
+                if (!good) {
+                    break;
+                }
+                argument = value;
+                argument.vt = VT_BYREF | VT_RECORD;
+                continue;
+            }
             good = good &&
                    SUCCEEDED(write_value(
                        parameter.type, arguments[i],
@@ -1149,6 +1211,49 @@ std::shared_ptr<wfc::detail::InstanceData> Server::import_object(
     const auto* const instance =
         std::get_if<wfc::detail::ObjectInstance>(&value);
     return instance != nullptr ? instance->data : nullptr;
+}
+
+std::optional<Value> Server::new_record(const std::string& type) {
+    return program_->new_record(type);
+}
+
+bool Server::export_record(const Value& value, void* const variant) {
+    const std::string name = program_->record_type(value);
+    const auto* const record =
+        name.empty() ? nullptr : library_->record_by_name(name);
+    return record != nullptr &&
+           SUCCEEDED(
+               write_record(*record, value, *static_cast<VARIANT*>(variant)));
+}
+
+std::optional<Value> Server::import_record(const void* const variant) {
+    const auto& from = *static_cast<const VARIANT*>(variant);
+    const bool is_array = (from.vt & VT_ARRAY) != 0;
+    SAFEARRAY* const array = !is_array                   ? nullptr
+                             : (from.vt & VT_BYREF) != 0 ? *from.pparray
+                                                         : from.parray;
+    ComPointer<IRecordInfo> of_array;
+    if (array != nullptr) {
+        static_cast<void>(SafeArrayGetRecordInfo(array, of_array.put()));
+    }
+    IRecordInfo* const info = is_array ? of_array.get() : from.pRecInfo;
+    GUID id{};
+    if (info == nullptr || FAILED(info->GetGuid(&id))) {
+        return std::nullopt;
+    }
+    const auto* const record = library_->record_by_id(id);
+    if (record == nullptr) {
+        return std::nullopt;
+    }
+    if (is_array) {
+        return read_records(*record, array);
+    }
+    ComType type;
+    type.type = VT_RECORD;
+    type.record = record;
+    bool omitted = false;
+    return from.pvRecord == nullptr ? std::optional<Value>{}
+                                    : read_value(type, from.pvRecord, omitted);
 }
 
 void Server::raise(const LibraryObject source, const std::string& name,

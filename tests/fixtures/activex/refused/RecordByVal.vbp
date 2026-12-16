@@ -1,0 +1,4 @@
+Type=OleDll
+Class=RecordByVal; RecordByVal.cls
+Startup="(None)"
+Name="RecordByVals"

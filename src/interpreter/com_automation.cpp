@@ -447,6 +447,12 @@ using WrapperRegistry =
 }
 
 [[nodiscard]] Value variant_to_value(const VARIANT& variant) {
+    if ((variant.vt & VT_TYPEMASK) == VT_RECORD) {
+        auto* const bridge = current_program().bridge;
+        auto record = bridge != nullptr ? bridge->import_record(&variant)
+                                        : std::optional<Value>{};
+        return record.value_or(Value{Empty{}});
+    }
     if ((variant.vt & VT_ARRAY) != 0) {
         SAFEARRAY* array =
             (variant.vt & VT_BYREF) != 0 ? *variant.pparray : variant.parray;
@@ -620,6 +626,9 @@ using WrapperRegistry =
         }
         if (object->data->com == nullptr) {
             auto* const bridge = current_program().bridge;
+            if (bridge != nullptr && bridge->export_record(value, &out)) {
+                return true;
+            }
             void* const made = bridge != nullptr
                                    ? bridge->export_object(*object->data)
                                    : nullptr;
@@ -642,6 +651,11 @@ using WrapperRegistry =
         return true;
     }
     if (const auto* array = std::get_if<ArrayValue>(&value)) {
+        if (auto* const bridge = current_program().bridge;
+            bridge != nullptr && array->is_object_element &&
+            bridge->export_record(value, &out)) {
+            return true;
+        }
         const std::size_t dimensions =
             array->dimensions.empty() ? 1U : array->dimensions.size();
         std::vector<SAFEARRAYBOUND> bounds(dimensions);

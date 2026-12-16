@@ -102,6 +102,30 @@ private:
     FUNCDESC* held_{};
 };
 
+class VariableDescription final {
+public:
+    VariableDescription(ITypeInfo* const info, const UINT index) : info_(info) {
+        if (FAILED(info_->GetVarDesc(index, &held_))) {
+            held_ = nullptr;
+        }
+    }
+    ~VariableDescription() {
+        if (held_ != nullptr) {
+            info_->ReleaseVarDesc(held_);
+        }
+    }
+    VariableDescription(const VariableDescription&) = delete;
+    VariableDescription& operator=(const VariableDescription&) = delete;
+    const VARDESC* operator->() const {
+        static const VARDESC nothing{};
+        return held_ != nullptr ? held_ : &nothing;
+    }
+
+private:
+    ITypeInfo* info_;
+    VARDESC* held_{};
+};
+
 [[nodiscard]] inline std::wstring widen(const std::string& text) {
     if (text.empty()) {
         return {};

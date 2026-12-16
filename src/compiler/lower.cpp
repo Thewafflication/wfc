@@ -286,6 +286,10 @@ public:
             case Service::variant_to_double:
             case Service::variant_to_string:
             case Service::variant_to_boolean:
+            case Service::udt_to_engine:
+            case Service::udt_from_engine:
+            case Service::records_to_variant:
+            case Service::records_from_variant:
             case Service::array_redim:
             case Service::array_element1:
             case Service::array_element2:
@@ -681,14 +685,21 @@ private:
                 if (field.type == VbType::variant) {
                     entry.coerce = coerce_kind(field.type_name);
                     entry.com_class = com_class_of(field.type_name);
+                } else if (field.type == VbType::object) {
+                    const int cls = class_of(field.type_name, field.at);
+                    if (field.is_array && field.dynamic) {
+                        entry.udt = cls;
+                    } else {
+                        // An object of a class is held as `As Object` is.
+                        entry.type = VbType::variant;
+                        entry.coerce = 'o';
+                    }
                 }
                 std::int64_t size = 4;
                 if (field.type == VbType::record) {
                     entry.udt = find_udt(field.type_name, field.at);
                     size = udts_[static_cast<std::size_t>(entry.udt)].size;
-                } else if (field.type == VbType::string ||
-                           field.type == VbType::variant ||
-                           is_float(field.type)) {
+                } else if (is_handle(entry.type) || is_float(entry.type)) {
                     size = 8;
                 }
                 entry.element_size = size;
@@ -727,9 +738,9 @@ private:
                 for (std::int64_t i = 0; i < entry.count && !entry.dynamic;
                      ++i) {
                     const std::int64_t at = offset + i * entry.element_size;
-                    if (field.type == VbType::string) {
+                    if (entry.type == VbType::string) {
                         info.string_offsets.push_back(at);
-                    } else if (field.type == VbType::variant) {
+                    } else if (entry.type == VbType::variant) {
                         // A Variant handle: marked among the Strings.
                         info.string_offsets.push_back(at | kVariantMark);
                     } else if (entry.udt >= 0) {
@@ -791,6 +802,10 @@ private:
     // The place an expression stands for: a variable, an array element or a
     // field of a record.
     [[nodiscard]] Variable lower_place(const Expr& expression) {
+        if (const int called = called_record(expression); called >= 0) {
+            return record_place(lower_expression(expression), called,
+                                expression.at);
+        }
         switch (expression.kind) {
             case ExprKind::name:
                 return find_variable(expression.text, expression.at);
@@ -907,6 +922,124 @@ private:
             default:
                 fail("this cannot be assigned to", expression.at);
         }
+    }
+
+    // The member of the program that a name, a call or `object.member` stands
+    // for when that is a Function or a Property Get: the type of its record
+    // (-1 when it gives no record, or is no call).
+    [[nodiscard]] int called_record(const Expr& expression) {
+        const Signature* signature = nullptr;
+        switch (expression.kind) {
+            case ExprKind::name:
+            case ExprKind::call: {
+                // `Deep(n + 1)` in Deep calls it; alone it is its result.
+                const bool again = expression.kind == ExprKind::call &&
+                                   !expression.operands.empty() &&
+                                   result_variable_ &&
+                                   expression.text == current_->name &&
+                                   !locals_.contains(expression.text);
+                if (has_variable(expression.text) && !again) {
+                    return -1;
+                }
+                if (again && current_class_ >= 0) {
+                    signature = member_signature(
+                        classes_[static_cast<std::size_t>(current_class_)],
+                        expression.text);
+                } else {
+                    signature = own_member(expression.text);
+                }
+                if (signature == nullptr) {
+                    const auto found = signatures_.find(expression.text);
+                    signature =
+                        found != signatures_.end() ? &found->second : nullptr;
+                }
+                break;
+            }
+            case ExprKind::member:
+            case ExprKind::member_call: {
+                int cls = -1;
+                if (!object_class_of(*expression.operands[0], cls) || cls < 0) {
+                    return -1;
+                }
+                const auto& info = classes_[static_cast<std::size_t>(cls)];
+                for (const auto& field : info.layout.fields) {
+                    if (field.name == expression.text) {
+                        return -1;
+                    }
+                }
+                signature = member_signature(info, expression.text);
+                break;
+            }
+            default:
+                break;
+        }
+        return signature != nullptr && signature->is_function &&
+                       signature->return_type == VbType::record
+                   ? signature->return_cls
+                   : -1;
+    }
+
+    // A record for the program's own use in consecutive slots: empty when the
+    // procedure starts, released when it ends.
+    [[nodiscard]] Variable new_record(const int udt) {
+        const auto& info = udts_[static_cast<std::size_t>(udt)];
+        Operand last;
+        for (std::int64_t i = 0; i < info.size / 8; ++i) {
+            last = builder_->new_temp();
+            late_zero_.push_back(last);
+        }
+        if (!info.string_offsets.empty()) {
+            owned_records_.push_back(OwnedRecord{last, udt});
+        }
+        return Variable{last, VbType::record, false, udt};
+    }
+
+    // Gives back what such a record holds and makes it empty.
+    void reset_record(const Variable& record) {
+        const auto& info = udts_[static_cast<std::size_t>(record.udt)];
+        release_record(OwnedRecord{record.operand, record.udt});
+        for (std::int64_t i = 0; i < info.size / 8; ++i) {
+            builder_->move_wide(ir::slot(record.operand.value - i),
+                                ir::immediate(0));
+        }
+    }
+
+    // The place of a record that an expression gave: the record itself, or
+    // one made from the Variant that holds one (error 13 for anything else).
+    [[nodiscard]] Variable record_place(const Value& value, const int udt,
+                                        const Position at) {
+        if (value.type == VbType::record) {
+            return Variable{value.operand.kind == OperandKind::slot
+                                ? ir::indirect(value.operand.value)
+                                : value.operand,
+                            VbType::record, false, value.cls};
+        }
+        if (value.type != VbType::variant || udt < 0) {
+            fail("a record can only be assigned a record of its own type", at);
+        }
+        const auto record = new_record(udt);
+        reset_record(record);
+        pending_records_.push_back(record);
+        const auto pointer = struct_pointer(record);
+        builder_->runtime(
+            Service::udt_from_engine,
+            {ir::literal(record_descriptor(udt)), pointer, value.operand});
+        return Variable{ir::indirect(pointer.value), VbType::record, false,
+                        udt};
+    }
+
+    // The record an expression gives; `udt` is the type that is needed.
+    [[nodiscard]] Variable record_source(const Expr& expression,
+                                         const int udt) {
+        if (place_type_of(expression) == VbType::record) {
+            return lower_place(expression);
+        }
+        return record_place(lower_expression(expression), udt, expression.at);
+    }
+
+    // The value a place of record type gives: the address of the record.
+    [[nodiscard]] Value record_value(const Variable& place) {
+        return Value{struct_pointer(place), VbType::record, place.udt};
     }
 
     // `destination = source` for records of one type.
@@ -1048,9 +1181,6 @@ private:
     [[nodiscard]] Signature declare_function(const Procedure& procedure,
                                              const std::string& name,
                                              const bool method) {
-        if (procedure.return_type == VbType::record) {
-            fail("a Function cannot return a record", procedure.at);
-        }
         Signature signature;
         for (const auto& parameter : procedure.parameters) {
             if (parameter.type == VbType::none) {
@@ -1062,11 +1192,12 @@ private:
                     fail("a record parameter must be passed ByRef",
                          procedure.at);
                 }
-                static_cast<void>(find_udt(parameter.type_name, procedure.at));
             }
             signature.parameter_cls.push_back(
                 parameter.type == VbType::object
                     ? class_of(parameter.type_name, procedure.at)
+                : parameter.type == VbType::record
+                    ? find_udt(parameter.type_name, procedure.at)
                     : -1);
         }
         signature.index = static_cast<int>(program_.functions.size());
@@ -1076,6 +1207,9 @@ private:
         if (procedure.return_type == VbType::object) {
             signature.return_cls =
                 class_of(procedure.return_type_name, procedure.at);
+        } else if (procedure.return_type == VbType::record) {
+            signature.return_cls =
+                find_udt(procedure.return_type_name, procedure.at);
         }
         ir::Function function;
         function.name = name;
@@ -1087,6 +1221,10 @@ private:
                 ir::Parameter{parameter.by_value,
                               !parameter.by_value || is_handle(parameter.type),
                               parameter.by_value && is_float(parameter.type)});
+        }
+        if (procedure.return_type == VbType::record) {
+            // The caller gives the (empty) record that takes the result.
+            function.parameters.push_back(ir::Parameter{true, true, false});
         }
         program_.functions.push_back(std::move(function));
         return signature;
@@ -1522,6 +1660,7 @@ private:
         owned_slots_.clear();
         owned_records_.clear();
         pending_.clear();
+        pending_records_.clear();
         holds_.clear();
         active_holds_.clear();
         free_holds_.clear();
@@ -1565,7 +1704,11 @@ private:
                     Owned{ir::slot(index), release_service(parameter.type)});
             }
         }
-        if (procedure.is_function) {
+        if (procedure.is_function && procedure.return_type == VbType::record) {
+            result_variable_ =
+                Variable{ir::indirect(function.slot_count++), VbType::record,
+                         false, signature.return_cls};
+        } else if (procedure.is_function) {
             const auto result = builder.new_temp();
             function.result_slot = static_cast<int>(result.value);
             function.result_wide = is_handle(procedure.return_type);
@@ -2467,6 +2610,13 @@ private:
             builder_->runtime(temp.release, {temp.slot});
         }
         pending_.clear();
+        for (const auto& record : pending_records_) {
+            if (!udts_[static_cast<std::size_t>(record.udt)]
+                     .string_offsets.empty()) {
+                reset_record(record);
+            }
+        }
+        pending_records_.clear();
         for (auto& hold : active_holds_) {
             for (const auto& slot : hold.slots) {
                 release_hold(Owned{slot, hold.release});
@@ -2886,6 +3036,24 @@ private:
                                         &value, statement.at));
             return;
         }
+        if (current_class_ >= 0 && !statement.target &&
+            !has_variable(statement.text)) {
+            const auto& letters =
+                classes_[static_cast<std::size_t>(current_class_)].letters;
+            if (const auto found = letters.find(statement.text);
+                found != letters.end()) {
+                // A Property Let of the class itself: `Place = value`.
+                const auto value = held_for_items(statement);
+                std::vector<const Expr*> arguments;
+                for (const auto& item : statement.items) {
+                    arguments.push_back(item.get());
+                }
+                static_cast<void>(emit_call(found->second, statement.text,
+                                            arguments, me_, &value,
+                                            statement.at));
+                return;
+            }
+        }
         auto target = find_variable(statement.text, statement.at);
         if (target.type == VbType::object && !target.is_array &&
             target.udt >= 0 && !statement.items.empty() &&
@@ -2948,27 +3116,6 @@ private:
             statement.expr->kind == ExprKind::name &&
             has_variable(statement.expr->text) &&
             find_variable(statement.expr->text, statement.at).is_array;
-        if (target.type == VbType::variant && !target.is_array &&
-            statement.items.empty() && statement.expr->kind == ExprKind::name &&
-            has_variable(statement.expr->text)) {
-            const auto original =
-                find_variable(statement.expr->text, statement.at);
-            if (original.type == VbType::record && !original.is_array) {
-                // `v = rec`: the runtime gets a value built from the record.
-                const auto descriptor =
-                    api_descriptor_of(original.udt, statement.at);
-                Value made;
-                made.type = VbType::variant;
-                made.operand = new_owned_variant();
-                builder_->runtime(
-                    Service::udt_to_engine,
-                    {ir::literal(descriptor), struct_pointer(original)},
-                    made.operand, true);
-                builder_->runtime(Service::variant_assign,
-                                  {address_of(target.operand), made.operand});
-                return;
-            }
-        }
         if (!target.is_array && target.type == VbType::string &&
             statement.items.empty() && source_is_array &&
             find_variable(statement.expr->text, statement.at).type ==
@@ -2986,46 +3133,12 @@ private:
             store_value(target, text, statement.at);
             return;
         }
-        if (target.is_array && statement.items.empty() && !source_is_array &&
-            target.type != VbType::record) {
-            // `words = Split(text)`: the array a Variant holds.
-            const auto source = lower_expression(*statement.expr);
-            if (source.type == VbType::string && target.type == VbType::byte) {
-                // `bytes = text`: the UTF-16 bytes of the text.
-                builder_->runtime(Service::array_from_string,
-                                  {address_of(target.operand), source.operand});
-                return;
-            }
-            if (source.type != VbType::variant) {
-                fail("an array can only be assigned an array", statement.at);
-            }
-            // A Byte array takes the bytes of a String the Variant holds
-            // (`bytes = StrConv(text, vbFromUnicode)`): element kind 6.
-            builder_->runtime(Service::array_from_variant,
-                              {address_of(target.operand), source.operand,
-                               ir::immediate(target.type == VbType::byte
-                                                 ? 6
-                                                 : element_kind(target.type))});
-            return;
-        }
         if (target.is_array && statement.items.empty()) {
-            // `copy = original`: the whole array.
-            if (statement.expr->kind != ExprKind::name) {
-                fail("an array can only be assigned an array", statement.at);
-            }
-            const auto original =
-                find_variable(statement.expr->text, statement.at);
-            if (!original.is_array || original.type != target.type) {
-                fail("the arrays are not of the same type", statement.at);
-            }
-            const auto handle = builder_->new_temp();
-            builder_->move_wide(handle, original.operand);
-            builder_->runtime(Service::array_assign,
-                              {address_of(target.operand), handle});
+            assign_array(target, *statement.expr, statement.at);
             return;
         }
         if (target.type == VbType::record) {
-            const auto source = lower_place(*statement.expr);
+            const auto source = record_source(*statement.expr, target.udt);
             if (!statement.items.empty()) {
                 if (!target.is_array) {
                     fail("'" + statement.text + "' is not an array",
@@ -3074,16 +3187,102 @@ private:
                 Variable{element_address(target, statement.items, statement.at),
                          target.type, false, target.udt};
             target.fixed = element_fixed;
-            if (target.type == VbType::record) {
-                copy_record(target, lower_place(*statement.expr), statement.at);
-                return;
-            }
         } else if (target.is_array) {
             fail("the array '" + statement.text + "' needs an index",
                  statement.at);
         }
         store_value(target, let_value(target, value, statement.at),
                     statement.at);
+    }
+
+    // Whether the expression names a whole array: a variable, or a dynamic
+    // array in a record (no code is generated).
+    [[nodiscard]] bool names_array(const Expr& expression) {
+        if (expression.kind == ExprKind::name) {
+            return has_variable(expression.text) &&
+                   find_variable(expression.text, expression.at).is_array;
+        }
+        int udt = -1;
+        if (expression.kind != ExprKind::member ||
+            !base_udt_of(*expression.operands[0], udt) || udt < 0) {
+            return false;
+        }
+        const auto& fields = udts_[static_cast<std::size_t>(udt)].fields;
+        return std::any_of(
+            fields.begin(), fields.end(), [&](const FieldInfo& field) {
+                return field.name == expression.text && field.dynamic;
+            });
+    }
+
+    // The elements of the array that the Variant `source` holds become those
+    // of the array at the address `where`. A Byte array takes the bytes of a
+    // String the Variant holds (`bytes = StrConv(text, vbFromUnicode)`):
+    // element kind 6.
+    void fill_array(const Operand& where, const Variable& target,
+                    const Operand& source, const bool from_text) {
+        if (target.type == VbType::record) {
+            builder_->runtime(
+                Service::records_from_variant,
+                {where, source, ir::literal(record_descriptor(target.udt))});
+            return;
+        }
+        builder_->runtime(
+            Service::array_from_variant,
+            {where, source,
+             ir::immediate(from_text && target.type == VbType::byte
+                               ? 6
+                               : element_kind(target.type))});
+    }
+
+    // A whole array as a value: the array a Variant holds.
+    [[nodiscard]] Value array_value(const Variable& array) {
+        const auto handle = builder_->new_temp();
+        builder_->move_wide(handle, array.operand);
+        Value whole;
+        whole.type = VbType::variant;
+        whole.operand = new_owned_variant();
+        if (array.type == VbType::record) {
+            builder_->runtime(
+                Service::records_to_variant,
+                {handle, ir::literal(record_descriptor(array.udt))},
+                whole.operand, true);
+        } else {
+            builder_->runtime(
+                Service::array_to_variant,
+                {handle, ir::immediate(array_type_code(array.type))},
+                whole.operand, true);
+        }
+        return whole;
+    }
+
+    // `target = expression` for a whole array.
+    void assign_array(const Variable& target, const Expr& expression,
+                      const Position at) {
+        if (names_array(expression)) {
+            // `copy = original`: the whole array.
+            const auto original = lower_place(expression);
+            if (original.type != target.type ||
+                (target.type == VbType::record && original.udt != target.udt)) {
+                fail("the arrays are not of the same type", at);
+            }
+            const auto handle = builder_->new_temp();
+            builder_->move_wide(handle, original.operand);
+            builder_->runtime(Service::array_assign,
+                              {address_of(target.operand), handle});
+            return;
+        }
+        // `words = Split(text)`: the array a Variant holds.
+        const auto source = lower_expression(expression);
+        if (source.type == VbType::string && target.type == VbType::byte) {
+            // `bytes = text`: the UTF-16 bytes of the text.
+            builder_->runtime(Service::array_from_string,
+                              {address_of(target.operand), source.operand});
+            return;
+        }
+        if (source.type != VbType::variant) {
+            fail("an array can only be assigned an array", at);
+        }
+        fill_array(address_of(target.operand), target, source.operand, true);
     }
 
     // `jag(2)(0) = x`, `v(1)(0) = x`: the array an element holds is changed
@@ -3187,11 +3386,18 @@ private:
                 return;
             }
         }
+        if (names_array(*statement.target)) {
+            assign_array(lower_place(*statement.target), *statement.expr,
+                         statement.at);
+            return;
+        }
         // The value is evaluated first: it may change what the place is.
         const auto probe = statement.expr.get();
         const auto destination_type = place_type_of(*statement.target);
         if (destination_type == VbType::record) {
-            const auto source = lower_place(*probe);
+            int udt = -1;
+            static_cast<void>(base_udt_of(*statement.target, udt));
+            const auto source = record_source(*probe, udt);
             const auto destination = lower_place(*statement.target);
             copy_record(destination, source, statement.at);
             return;
@@ -3275,6 +3481,9 @@ private:
 
     // The type of a place without generating code for it.
     [[nodiscard]] VbType place_type_of(const Expr& expression) {
+        if (called_record(expression) >= 0) {
+            return VbType::record;
+        }
         switch (expression.kind) {
             case ExprKind::name:
                 // Me, a constant or a function is not a place.
@@ -3288,6 +3497,10 @@ private:
             case ExprKind::member:
             case ExprKind::member_call: {
                 int udt = -1;
+                if (base_udt_of(expression, udt) && udt >= 0) {
+                    return VbType::record;
+                }
+                udt = -1;
                 const auto base = base_udt_of(*expression.operands[0], udt);
                 if (!base || udt < 0) {
                     return VbType::none;
@@ -3307,6 +3520,10 @@ private:
 
     // The record type a place of record type has (no code is generated).
     [[nodiscard]] bool base_udt_of(const Expr& expression, int& udt) {
+        if (const int called = called_record(expression); called >= 0) {
+            udt = called;
+            return true;
+        }
         switch (expression.kind) {
             case ExprKind::name: {
                 if (!has_variable(expression.text)) {
@@ -3332,6 +3549,22 @@ private:
             }
             case ExprKind::member:
             case ExprKind::member_call: {
+                int cls = -1;
+                if (expression.kind == ExprKind::member &&
+                    object_class_of(*expression.operands[0], cls)) {
+                    // A record in a field of an object.
+                    for (const auto& field :
+                         cls < 0 ? std::vector<FieldInfo>{}
+                                 : classes_[static_cast<std::size_t>(cls)]
+                                       .layout.fields) {
+                        if (field.name == expression.text &&
+                            field.type == VbType::record && !field.is_array) {
+                            udt = field.udt;
+                            return true;
+                        }
+                    }
+                    return false;
+                }
                 int outer = -1;
                 if (!base_udt_of(*expression.operands[0], outer) || outer < 0) {
                     return false;
@@ -3339,7 +3572,7 @@ private:
                 for (const auto& field :
                      udts_[static_cast<std::size_t>(outer)].fields) {
                     if (field.name == expression.text) {
-                        udt = field.udt;
+                        udt = field.type == VbType::record ? field.udt : -1;
                         return true;
                     }
                 }
@@ -3438,7 +3671,10 @@ private:
     }
 
     // A copy of a variable's value as it is now (a String keeps a reference).
-    [[nodiscard]] Value snapshot(const Value& value) {
+    [[nodiscard]] Value snapshot(const Value& given) {
+        const Value value = given.type == VbType::record
+                                ? to_variant(given, Position{})
+                                : given;
         const auto kind = value.operand.kind;
         const bool is_variable = kind == OperandKind::slot ||
                                  kind == OperandKind::global ||
@@ -3784,7 +4020,8 @@ private:
                                       const Position at) {
         const auto operand = element_address(array, indices, at);
         if (array.type == VbType::record) {
-            fail("a record cannot be used as a value here", at);
+            return record_value(
+                Variable{operand, VbType::record, false, array.udt});
         }
         if (is_handle(array.type)) {
             // A handle is read through a slot.
@@ -3892,47 +4129,55 @@ private:
     }
 
     // The argument of an array parameter: the address of the array variable.
+    // `cls` is the record type or class of its elements.
     [[nodiscard]] Operand array_argument(const Expr& argument,
-                                         const VbType type) {
+                                         const VbType type, const int cls) {
+        Variable elements;
+        elements.type = type;
+        elements.udt = cls;
+        const auto from_variant_to = [&](const Operand& held) {
+            const auto slot = builder_->new_temp();
+            builder_->move_wide(slot, ir::immediate(0));
+            pending_.push_back(Owned{slot, Service::array_release});
+            fill_array(address_of(slot), elements, held, false);
+            return slot;
+        };
+        if (argument.kind != ExprKind::name && names_array(argument)) {
+            const auto place = lower_place(argument);  // a field of a record
+            if (place.type != type ||
+                (type == VbType::record && place.udt != cls)) {
+                fail("'." + argument.text +
+                         "' is not an array of the type needed",
+                     argument.at);
+            }
+            return address_of(place.operand);
+        }
         // `F(bytes())` names the whole array, as `F(bytes)` does.
         const bool whole =
-            argument.kind == ExprKind::name ||
+            (argument.kind == ExprKind::name && has_variable(argument.text)) ||
             (argument.kind == ExprKind::call && argument.operands.empty() &&
              !argument.parenthesized && has_variable(argument.text) &&
              find_variable(argument.text, argument.at).is_array);
-        if (!whole && type != VbType::record) {
+        if (!whole) {
             // `Show inv.Items`: a Variant that holds an array (the result of
             // a call), copied into an array for the call.
             const auto held = lower_expression(argument);
             if (held.type == VbType::variant) {
-                const auto slot = builder_->new_temp();
-                builder_->move_wide(slot, ir::immediate(0));
-                pending_.push_back(Owned{slot, Service::array_release});
-                builder_->runtime(Service::array_from_variant,
-                                  {address_of(slot), held.operand,
-                                   ir::immediate(element_kind(type))});
-                return address_of(slot);
+                return address_of(from_variant_to(held.operand));
             }
-        }
-        if (!whole) {
             fail("an array argument must be the name of an array", argument.at);
         }
         const auto variable = find_variable(argument.text, argument.at);
-        if (!variable.is_array && variable.type == VbType::variant &&
-            type != VbType::record) {
+        if (!variable.is_array && variable.type == VbType::variant) {
             // A Variant that holds an array, passed as `a() As Variant`: the
             // elements go to an array for the call and back afterwards.
-            const auto slot = builder_->new_temp();
-            builder_->move_wide(slot, ir::immediate(0));
-            pending_.push_back(Owned{slot, Service::array_release});
             const auto held = lower_expression(argument);
-            builder_->runtime(Service::array_from_variant,
-                              {address_of(slot), held.operand,
-                               ir::immediate(element_kind(type))});
-            array_backs_.push_back(ArrayBack{slot, variable});
+            const auto slot = from_variant_to(held.operand);
+            array_backs_.push_back(ArrayBack{slot, variable, elements});
             return address_of(slot);
         }
-        if (!variable.is_array || variable.type != type) {
+        if (!variable.is_array || variable.type != type ||
+            (type == VbType::record && variable.udt != cls)) {
             fail("'" + argument.text + "' is not an array of the type needed",
                  argument.at);
         }
@@ -3943,6 +4188,7 @@ private:
     struct ArrayBack final {
         Operand slot;
         Variable variable;
+        Variable elements;  // their type
     };
     std::vector<ArrayBack> array_backs_;
     // The same for objects given with another interface.
@@ -4809,40 +5055,85 @@ private:
         return from_variant(result, declared.return_type, at);
     }
 
-    // How a record is handed over: its type name and the kind and offset of
-    // each field (see `shape_of` in the runtime).
+    // How a record is handed to a routine of a DLL or a file: as one the
+    // runtime has, but with neither arrays nor records inside.
     [[nodiscard]] int api_descriptor_of(const int udt, const Position at) {
-        const auto& info = udts_[static_cast<std::size_t>(udt)];
+        for (const auto& field : udts_[static_cast<std::size_t>(udt)].fields) {
+            if (field.is_array || field.type == VbType::record) {
+                fail(
+                    "a record with an array or a record inside cannot be "
+                    "handed to a routine of a DLL yet",
+                    at);
+            }
+        }
+        return record_descriptor(udt);
+    }
+
+    // How the runtime reads and writes a record (`shape_of` there): its type
+    // name, its size, the offsets of its handles (as `descriptor_of` has
+    // them) and each field with its name, kind and offset. The kinds are
+    // 1 Integer, 2 Long, 3 Byte, 4 Boolean, 5 Single, 6 Double, 7 String,
+    // 8 Variant, 9 a record (its shape follows), 10 an array in place (its
+    // first index, its length, the size and the kind of an element follow)
+    // and 11 a dynamic array (its element kind and type code follow).
+    [[nodiscard]] int record_descriptor(const int udt) {
+        if (const auto found = record_descriptors_.find(udt);
+            found != record_descriptors_.end()) {
+            return found->second;
+        }
         std::string blob;
+        write_shape(blob, udt);
+        program_.strings.push_back(std::move(blob));
+        const int index = static_cast<int>(program_.strings.size() - 1U);
+        record_descriptors_[udt] = index;
+        return index;
+    }
+
+    void write_shape(std::string& blob, const int udt) const {
+        const auto& info = udts_[static_cast<std::size_t>(udt)];
         const auto put = [&blob](const std::int32_t value) {
             blob.append(reinterpret_cast<const char*>(&value), sizeof(value));
         };
         const auto put_text = [&](const std::string& text) {
             put(static_cast<std::int32_t>(text.size()));
             blob += text;
+            blob.resize((blob.size() + 3U) / 4U * 4U, '\0');
+        };
+        const auto kind_of = [](const VbType type) {
+            return type == VbType::integer            ? 1
+                   : type == VbType::long_integer     ? 2
+                   : type == VbType::byte             ? 3
+                   : type == VbType::boolean          ? 4
+                   : type == VbType::single_precision ? 5
+                   : type == VbType::double_precision ? 6
+                   : type == VbType::variant          ? 8
+                   : type == VbType::record           ? 9
+                                                      : 7;
         };
         put_text(info.name);
+        put(static_cast<std::int32_t>(info.size));
+        put(static_cast<std::int32_t>(info.string_offsets.size()));
+        for (const auto offset : info.string_offsets) {
+            put(static_cast<std::int32_t>(offset));
+        }
         put(static_cast<std::int32_t>(info.fields.size()));
         for (const auto& field : info.fields) {
-            if (field.is_array || field.udt >= 0) {
-                fail(
-                    "a record with an array or a record inside cannot be "
-                    "handed to a routine of a DLL yet",
-                    at);
-            }
             put_text(field.name);
-            put(field.type == VbType::integer            ? 1
-                : field.type == VbType::long_integer     ? 2
-                : field.type == VbType::byte             ? 3
-                : field.type == VbType::boolean          ? 4
-                : field.type == VbType::single_precision ? 5
-                : field.type == VbType::double_precision ? 6
-                : field.type == VbType::variant          ? 8
-                                                         : 7);
+            put(field.dynamic ? 11 : field.is_array ? 10 : kind_of(field.type));
             put(static_cast<std::int32_t>(field.offset));
+            if (field.dynamic) {
+                put(element_kind(field.type));
+                put(array_type_code(field.type));
+            } else if (field.is_array) {
+                put(static_cast<std::int32_t>(field.lower));
+                put(static_cast<std::int32_t>(field.count));
+                put(static_cast<std::int32_t>(field.element_size));
+                put(kind_of(field.type));
+            }
+            if (field.type == VbType::record) {
+                write_shape(blob, field.udt);
+            }
         }
-        program_.strings.push_back(std::move(blob));
-        return static_cast<int>(program_.strings.size() - 1U);
     }
 
     // `AddressOf Proc` (REQ-0307): the runtime hands out a routine that runs
@@ -5168,14 +5459,15 @@ private:
                     parameter.by_value
                         ? pass_value(parameter, signature.parameter_cls[i],
                                      value, at)
-                        : reference_to_value(value, parameter.type, at));
+                        : reference_to_value(value, parameter.type, -1, at));
                 continue;
             }
             if (parameter.is_array) {
                 if (is_trailing) {
                     fail("an array cannot be passed here", at);
                 }
-                passed.push_back(array_argument(*arguments[i], parameter.type));
+                passed.push_back(array_argument(*arguments[i], parameter.type,
+                                                signature.parameter_cls[i]));
                 continue;
             }
             if (parameter.by_value && is_float(parameter.type)) {
@@ -5203,28 +5495,39 @@ private:
                 continue;
             }
             passed.push_back(
-                is_trailing ? reference_to_value(*trailing, parameter.type, at)
-                            : by_reference(*arguments[i], parameter.type));
+                is_trailing ? reference_to_value(*trailing, parameter.type,
+                                                 signature.parameter_cls[i], at)
+                            : by_reference(*arguments[i], parameter.type,
+                                           signature.parameter_cls[i]));
         }
         Value result;
         result.type = signature.return_type;
         result.cls = signature.return_cls;
-        const bool wide = is_handle(signature.return_type);
-        result.operand =
-            wide ? new_owned(signature.return_type) : builder_->new_temp();
-        builder_->call(result.operand, signature.index, std::move(passed), wide,
-                       double_args, is_float(signature.return_type));
+        if (signature.return_type == VbType::record) {
+            // The result goes into a record of the statement.
+            const auto record = new_record(signature.return_cls);
+            reset_record(record);
+            pending_records_.push_back(record);
+            result.operand = struct_pointer(record);
+            passed.push_back(result.operand);
+            builder_->call({}, signature.index, std::move(passed), false,
+                           double_args);
+        } else {
+            const bool wide = is_handle(signature.return_type);
+            result.operand =
+                wide ? new_owned(signature.return_type) : builder_->new_temp();
+            builder_->call(result.operand, signature.index, std::move(passed),
+                           wide, double_args, is_float(signature.return_type));
+        }
         for (std::size_t k = backs_before; k < array_backs_.size(); ++k) {
-            const auto handle = builder_->new_temp();
-            builder_->move_wide(handle, array_backs_[k].slot);
-            const auto whole = new_owned_variant();
-            builder_->runtime(
-                Service::array_to_variant,
-                {handle, ir::immediate(array_type_code(VbType::variant))},
-                whole, true);
-            builder_->runtime(
-                Service::variant_assign,
-                {address_of(array_backs_[k].variable.operand), whole});
+            Variable array = array_backs_[k].elements;
+            array.operand = array_backs_[k].slot;
+            if (array.type != VbType::record) {
+                array.type = VbType::variant;
+            }
+            builder_->runtime(Service::variant_assign,
+                              {address_of(array_backs_[k].variable.operand),
+                               array_value(array).operand});
         }
         array_backs_.resize(backs_before);
         for (std::size_t k = interfaces_before; k < interface_backs_.size();
@@ -5253,7 +5556,7 @@ private:
         if (argument == nullptr) {
             return reference_to_value(
                 with_interface(to_variant(*trailing, at), com_class),
-                VbType::variant, at);
+                VbType::variant, -1, at);
         }
         std::optional<Variable> place;
         const bool is_place = !argument->parenthesized &&
@@ -5327,8 +5630,18 @@ private:
     }
 
     // The address argument of a ByRef parameter.
-    [[nodiscard]] Operand by_reference(const Expr& argument,
-                                       const VbType type) {
+    [[nodiscard]] Operand by_reference(const Expr& argument, const VbType type,
+                                       const int cls) {
+        if (type == VbType::record) {
+            // The address is inside the object of a field: the object stays.
+            hold_field_owner_ = called_record(argument) < 0;
+            const auto place = record_source(argument, cls);
+            hold_field_owner_ = false;
+            if (place.type != type || place.is_array || place.udt != cls) {
+                fail("ByRef argument type mismatch", argument.at);
+            }
+            return struct_pointer(place);
+        }
         const bool is_element =
             argument.kind == ExprKind::call && find_array(argument.text);
         // Anything but a Variant place goes to a Variant parameter through a
@@ -5364,17 +5677,23 @@ private:
             }
         }
         if (!argument.parenthesized && !through_temporary && !member_is_value &&
-            (argument.kind == ExprKind::member || record_member || is_element ||
-             (type == VbType::record && argument.kind == ExprKind::name))) {
+            (argument.kind == ExprKind::member || record_member ||
+             is_element)) {
             // The address is inside the object of a field: the object stays.
             hold_field_owner_ = true;
             const auto place = lower_place(argument);
             hold_field_owner_ = false;
+            if (type == VbType::object && place.type == VbType::variant) {
+                // An object in a record is held in a Variant.
+                const auto copy = builder_->new_temp();
+                builder_->move_wide(copy, place.operand);
+                return reference_to_value(Value{copy, VbType::variant}, type,
+                                          cls, argument.at);
+            }
             if (place.type != type) {
                 fail("ByRef argument type mismatch", argument.at);
             }
-            return type == VbType::record ? struct_pointer(place)
-                                          : address_of(place.operand);
+            return address_of(place.operand);
         }
         if (!argument.parenthesized && !through_temporary &&
             argument.kind == ExprKind::name &&
@@ -5391,14 +5710,28 @@ private:
             return address_of(variable.operand);
         }
         // An expression is passed by reference through a temporary.
-        return reference_to_value(lower_expression(argument), type,
+        return reference_to_value(lower_expression(argument), type, -1,
                                   argument.at);
     }
 
     // The address of a temporary that holds `value`, for a ByRef parameter.
     [[nodiscard]] Operand reference_to_value(const Value& value,
-                                             const VbType type,
+                                             const VbType type, const int cls,
                                              const Position at) {
+        if (type == VbType::record) {
+            const auto place = record_place(value, cls, at);
+            if (place.udt != cls) {
+                fail("ByRef argument type mismatch", at);
+            }
+            if (in_thunk_) {
+                return struct_pointer(place);  // it comes back to the caller
+            }
+            const auto copy = new_record(cls);
+            reset_record(copy);
+            pending_records_.push_back(copy);
+            copy_record(copy, place, at);
+            return struct_pointer(copy);
+        }
         const auto temp = builder_->new_temp();
         if (type == VbType::object) {
             const auto object = value.type == VbType::variant
@@ -6174,8 +6507,19 @@ private:
             if (argument != nullptr && argument->kind == ExprKind::name &&
                 !argument->parenthesized && has_variable(argument->text)) {
                 const auto variable = find_variable(argument->text, at);
-                if (!variable.is_array && variable.type != VbType::record &&
-                    variable.type != VbType::object) {
+                const auto after = slots[slots.size() - 1 - i];
+                if (variable.type == VbType::record) {
+                    if (variable.is_array) {
+                        fill_array(address_of(variable.operand), variable,
+                                   after, false);
+                    } else {
+                        builder_->runtime(
+                            Service::udt_from_engine,
+                            {ir::literal(record_descriptor(variable.udt)),
+                             struct_pointer(variable), after});
+                    }
+                } else if (!variable.is_array &&
+                           variable.type != VbType::object) {
                     store_value(
                         variable,
                         Value{slots[slots.size() - 1 - i], VbType::variant},
@@ -6276,15 +6620,27 @@ private:
             builder_->runtime(Service::object_release, {slot});
             return;
         }
-        const auto place = lower_place(*statement.expr);
+        auto place = lower_place(*statement.expr);
         if (place.type != VbType::record || place.is_array) {
             fail("With needs an object or a record", statement.at);
+        }
+        const bool made = called_record(*statement.expr) >= 0;
+        Variable kept;
+        if (made) {
+            // The result of a call stays for the whole block.
+            kept = new_record(place.udt);
+            reset_record(kept);
+            copy_record(kept, place, statement.at);
+            place = kept;
         }
         const auto slot = builder_->new_temp();
         builder_->move_wide(slot, struct_pointer(place));
         with_targets_.push_back(WithTarget{false, slot, place.udt});
         lower_block(statement.body);
         with_targets_.pop_back();
+        if (made) {
+            reset_record(kept);
+        }
     }
 
     [[nodiscard]] static const Signature* member_signature(
@@ -6611,22 +6967,11 @@ private:
                 continue;
             }
             const auto place = field_place(base, field, expression.at);
-            if (place.is_array && place.type != VbType::record) {
-                // The whole array as a value: the array a Variant holds.
-                const auto handle = builder_->new_temp();
-                builder_->move_wide(handle, place.operand);
-                Value whole;
-                whole.type = VbType::variant;
-                whole.operand = new_owned_variant();
-                builder_->runtime(
-                    Service::array_to_variant,
-                    {handle, ir::immediate(array_type_code(place.type))},
-                    whole.operand, true);
-                return whole;
+            if (place.is_array) {
+                return array_value(place);
             }
-            if (place.type == VbType::record || place.is_array) {
-                fail("this field cannot be used as a value here",
-                     expression.at);
+            if (place.type == VbType::record) {
+                return record_value(place);
             }
             const int cls = place.type == VbType::object ? place.udt : -1;
             if (is_handle(place.type)) {
@@ -6694,8 +7039,7 @@ private:
                     continue;
                 }
                 const auto place = field_place(base, field, at);
-                if (place.is_array && !arguments.empty() &&
-                    place.type != VbType::record) {
+                if (place.is_array && !arguments.empty()) {
                     // `obj.Fixed(1)`: an element of an array field.
                     std::vector<ExprPtr> indexes;
                     for (const auto* argument : arguments) {
@@ -6854,6 +7198,12 @@ private:
             for (const auto& field : info.layout.fields) {
                 if (field.name == target.text) {
                     const auto place = field_place(base, field, statement.at);
+                    if (place.type == VbType::record && !place.is_array) {
+                        copy_record(
+                            place, record_place(value, place.udt, statement.at),
+                            statement.at);
+                        return;
+                    }
                     store_value(place, let_value(place, value, statement.at),
                                 statement.at);
                     return;
@@ -7097,6 +7447,13 @@ private:
             case VbType::object:
                 builder_->runtime(Service::variant_from_object, {value.operand},
                                   result.operand, true);
+                break;
+            case VbType::record:
+                // A value the runtime builds from the record.
+                builder_->runtime(
+                    Service::udt_to_engine,
+                    {ir::literal(record_descriptor(value.cls)), value.operand},
+                    result.operand, true);
                 break;
             default:
                 fail("this value cannot be stored in a Variant", at);
@@ -7471,8 +7828,7 @@ private:
             if (!list[i].value.has_value() && list[i].expr != nullptr &&
                 (list[i].mode == 'b' || list[i].mode == 'i') &&
                 place_type_of(*list[i].expr) == VbType::record &&
-                !(list[i].expr->kind == ExprKind::name &&
-                  find_variable(list[i].expr->text, at).is_array)) {
+                !names_array(*list[i].expr)) {
                 // A record: the runtime gets a value built from it, and a
                 // record that is read gets its fields back.
                 const auto place = lower_place(*list[i].expr);
@@ -7783,22 +8139,10 @@ private:
                 const auto variable =
                     find_variable(expression.text, expression.at);
                 if (variable.is_array) {
-                    if (variable.type == VbType::record) {
-                        fail("the array '" + expression.text +
-                                 "' needs an index",
-                             expression.at);
-                    }
-                    // The whole array as a value: the array a Variant holds.
-                    const auto handle = builder_->new_temp();
-                    builder_->move_wide(handle, variable.operand);
-                    Value whole;
-                    whole.type = VbType::variant;
-                    whole.operand = new_owned_variant();
-                    builder_->runtime(
-                        Service::array_to_variant,
-                        {handle, ir::immediate(array_type_code(variable.type))},
-                        whole.operand, true);
-                    return whole;
+                    return array_value(variable);
+                }
+                if (variable.type == VbType::record) {
+                    return record_value(variable);
                 }
                 if (variable.type == VbType::object && variable.auto_new) {
                     ensure_object(variable);
@@ -7920,9 +8264,11 @@ private:
                     return lower_object_member(expression);
                 }
                 const auto place = lower_place(expression);
+                if (place.is_array) {
+                    return array_value(place);
+                }
                 if (place.type == VbType::record) {
-                    fail("a record cannot be used as a value here",
-                         expression.at);
+                    return record_value(place);
                 }
                 if (is_handle(place.type)) {
                     const auto copy = builder_->new_temp();
@@ -7936,9 +8282,11 @@ private:
                     return lower_object_call(expression, true);
                 }
                 const auto place = lower_place(expression);
+                if (place.is_array) {
+                    return array_value(place);
+                }
                 if (place.type == VbType::record) {
-                    fail("a record cannot be used as a value here",
-                         expression.at);
+                    return record_value(place);
                 }
                 if (is_handle(place.type)) {
                     const auto copy = builder_->new_temp();
@@ -7954,11 +8302,9 @@ private:
                 if (target.late) {
                     return Value{target.operand, VbType::variant};
                 }
-                if (!target.object) {
-                    fail("a record cannot be used as a value here",
-                         expression.at);
-                }
-                return Value{target.operand, VbType::object, target.index};
+                return Value{target.operand,
+                             target.object ? VbType::object : VbType::record,
+                             target.index};
             }
             case ExprKind::unary:
                 return lower_unary(expression);
@@ -8428,8 +8774,10 @@ private:
     std::vector<UdtInfo> udts_;
     std::map<std::string, int> udt_index_;
     std::vector<OwnedRecord> owned_records_;
-    std::map<int, int> descriptors_;  // record type -> string blob index
-    std::vector<Owned> pending_;      // handle temporaries of a statement
+    std::map<int, int> record_descriptors_;  // by record type: the literal
+    std::map<int, int> descriptors_;         // record type -> string blob index
+    std::vector<Owned> pending_;  // handle temporaries of a statement
+    std::vector<Variable> pending_records_;  // and its records
     std::vector<Owned> holds_;        // every slot that can hold a handle
     std::vector<Hold> active_holds_;  // those the statement uses
     // Those no statement uses, by service and number of slots.

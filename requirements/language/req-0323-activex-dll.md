@@ -37,6 +37,15 @@ the DLL Visual Basic 6 makes of the project:
   the interface, and an `Object` or `Variant` that takes the reference keeps
   it, as in Visual Basic 6. `Is` compares the objects, whichever interfaces
   the variables hold, and `TypeOf` asks for the interface.
+- **User-defined types.** A `Public Type` of a public class is a record of
+  the type library, with an id of its own, and can be the type of a `ByRef`
+  parameter, a result, a property, an array of them and an argument of an
+  event. It crosses the vtable as a pointer to the record and `IDispatch` as
+  `VT_RECORD` with its `IRecordInfo`; a Variant of a public member holds it
+  the same way. A record of another type is `DISP_E_TYPEMISMATCH`. What Visual
+  Basic 6 refuses is refused here: a public variable of such a type, a `ByVal`
+  or `Optional` one, a private type or one of a standard module in a public
+  member, and a fixed-length string in a public type.
 - **Life.** `Sub Main` runs once, before the first object; `Class_Initialize`
   and `Class_Terminate` run with the object. `DllCanUnloadNow` says yes when
   no public object is left. Module-level objects end when the DLL is unloaded.
@@ -49,8 +58,9 @@ the DLL Visual Basic 6 makes of the project:
 - **Identity.** The ids are derived from the names and the interfaces, so a
   build of the same project has the same ones. `CompatibleMode=` 1 and 2 with
   `CompatibleEXE32=` take the ids, places and member ids of the named DLL (one
-  of Visual Basic 6 too); with 2, a member that is gone or changed is a
-  compile error that names it.
+  of Visual Basic 6 too), also those of the types whose fields are the same;
+  with 2, a member or a type that is gone or changed is a compile error that
+  names it.
 - **Registration.** `regsvr32 Shop.dll` registers the classes and the type
   library for the machine, `regsvr32 /n /i:user Shop.dll` for the user, and
   `/u` takes them back. `--manifest` writes `Shop.assembly.manifest`, with
@@ -70,7 +80,9 @@ interpreter is no fallback for a DLL.
   `RPC_E_WRONG_THREAD`. The classes are registered without a `ThreadingModel`
   (Visual Basic 6 writes `Apartment`), which makes COM pass them on.
   `ThreadingModel=`, `Unattended=` and `MaxNumberOfThreads=` have no effect.
-- A user-defined type in a public member is refused.
+- After an error in a member a `ByRef` argument of the caller keeps its old
+  value; Visual Basic 6 leaves what the member had written until then.
+- An array with more than one dimension inside a type is not compiled.
 - ActiveX controls (`Type=Control`) and ActiveX EXEs are not built as servers;
   a DLL is not built with Winelib.
 - `Sub Main` runs once for each load; Visual Basic 6 runs it again when all
@@ -83,8 +95,8 @@ interpreter is no fallback for a DLL.
 `TC-REQ0323-dll-static` and `-dynamic` (a C++ client; the output agrees with
 the one recorded with the DLL of Visual Basic 6), `-limits` (a second thread,
 endless recursion), `-manifest`, `-compatible` (the ids of Visual Basic 6's
-type library), `-registered` (a client compiled by WFC with a reference to the
-type library, `WithEvents`, `CreateObject` and the interface `IShape` of an
-object, registered for the user and removed; the part about the interface runs
-in the interpreter too), `TC-REQ0323-refused-*` (the errors), and `TC-MP0010-cross-compile`
-(DLLs for another architecture).
+type library, the types' too), `-registered` (a client compiled by WFC with a
+reference to the type library, `WithEvents`, `CreateObject` and the interface
+`IShape` of an object, registered for the user and removed; the part about the
+interface runs in the interpreter too), `TC-REQ0323-refused-*` (the errors),
+and `TC-MP0010-cross-compile` (DLLs for another architecture).

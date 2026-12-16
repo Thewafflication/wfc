@@ -163,13 +163,39 @@ wfc::debugger::Json g_dap_launch;
 #endif
 }
 
+// A line of a Type as the shared runtime reads it: the classes that only the
+// compiled program has are objects there.
+std::string with_objects(std::string line,
+                         const std::set<std::string>& compiled) {
+    const std::string text = lower(line);
+    auto at = text.find(" as ");
+    if (at == std::string::npos) {
+        return line;
+    }
+    at = text.find_first_not_of(" \t", at + 4U);
+    if (at == std::string::npos) {
+        return line;
+    }
+    const auto end = text.find_first_of(" \t\r':", at);
+    const std::string name = text.substr(at, end - at);
+    const auto dot = name.rfind('.');
+    if (compiled.contains(dot == std::string::npos ? name
+                                                   : name.substr(dot + 1U))) {
+        line.replace(at, name.size(), "Object");
+    }
+    return line;
+}
+
 // The `Type ... End Type` blocks of a source: the shared runtime builds the
-// records that are handed to the routines of DLLs.
-std::string types_of(const std::string& source) {
+// records that are handed to the routines of DLLs and to other programs. The
+// enumerations come too: a field can have one as its type.
+std::string types_of(const std::string& source,
+                     const std::set<std::string>& compiled) {
     std::string found;
     std::istringstream lines(source);
     std::string line;
     bool inside = false;
+    bool listing = false;  // in an Enum
     while (std::getline(lines, line)) {
         std::string text;
         for (const char c : line) {
@@ -186,11 +212,18 @@ std::string types_of(const std::string& source) {
                 break;
             }
         }
-        if (!inside && rest.substr(0, 5) == "type ") {
+        if (!inside && !listing && rest.substr(0, 5) == "type ") {
             inside = true;
         }
-        if (inside) {
+        if (!inside && rest.substr(0, 5) == "enum ") {
+            listing = true;
+        }
+        if (listing) {
             found += line + '\n';
+            listing = rest.substr(0, 8) != "end enum";
+        }
+        if (inside) {
+            found += with_objects(line, compiled) + '\n';
             if (rest.substr(0, 8) == "end type") {
                 inside = false;
             }
@@ -481,10 +514,17 @@ int prepare_native(const int argument_count, const char* const arguments[],
     options.fit_height = project.largest_form_height;
     options.fit_screen_size = environment_text("WFC_SCREEN");
     setup.options = options;
-    setup.program =
-        types_of(project.module_source) + declares_of(project.module_source);
+    std::set<std::string> own_classes;
+    for (const auto& name : project.class_names) {
+        own_classes.insert(lower(name));
+    }
+    for (const auto& item : setup.classes) {
+        own_classes.erase(lower(item.name));
+    }
+    setup.program = types_of(project.module_source, own_classes) +
+                    declares_of(project.module_source);
     for (const auto& text : project.class_sources) {
-        setup.program += types_of(text) + declares_of(text);
+        setup.program += types_of(text, own_classes) + declares_of(text);
     }
     setup.scan_text = project.module_source;
     for (const auto& text : project.class_sources) {

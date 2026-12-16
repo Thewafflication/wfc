@@ -110,6 +110,87 @@ Sides: 3:4
 Add: no such member, 80020006
 Area 00000000 5:8
 one object
+Pair 00000000
+Page 00000000
+--- records
+Make: Pair{A=3:3 B=8:three}
+Sum: 3:9
+  6:five+
+Sum: 3:11
+  6:five+
+Swap: Empty
+  6:six 6:five+
+Swap: Empty
+  6:six
+Place: Empty
+  77:six
+Place: Empty
+Place: Pair{A=3:6 B=8:five+}
+Spot: Empty
+Spot: Pair{A=3:4 B=8:five+}
+Place: Pair{A=3:16 B=8:five+}
+Fails: raises 800A03E8 Source: Text (my.hlp 78)
+Sum: fails 80020005
+Sum: fails 80020005
+Sum: fails 8002000F
+Sum: fails 80020005
+Sum: fails 80020005
+--- records in Variants
+Boxed: Pair{A=3:8 B=8:boxed}
+BoxedList: array of 36 (1 to 2)
+What: 8:Pair 36
+What: 8:Pair 36
+Peek: 8:77:six
+  Pair{A=3:78 B=8:six}
+Open1: 8:77:six
+Open1: 8:77:six
+Open1: raises 800A000D Shop: Type mismatch ( 1000013)
+Open1: raises 800A000D Shop: Type mismatch ( 1000013)
+Any1: Empty
+Any1: Pair{A=3:77 B=8:six}
+Any1: Empty
+--- arrays of records
+What: 8:Pair() 8228
+Total: 3:30
+  1 to 3 0:t1 10:t2 20:t3
+Grow: Empty
+  1 to 5 0:t1 10:t2 20:t3 0: 55:
+Total: raises 800A0009 Shop: Subscript out of range ( 1000009)
+Reset: Empty
+  0 to 1 0: 1:new
+List: array of 36 (1 to 3)
+  1 to 3 1:#1 2:#2 3:#3
+--- a page
+Full: Page{Small=17:200 Short=2:-5 Whole=3:70000 Real1=4:1.5 Real2=5:2.25 Money=6:3.5 Day=7:1/9/1900 12:00:00 PM Words=8:text Truth=11:-1 Any2=8:var Thing=Nothing Book=an object Feel=3:5 One=Pair{A=3:9 B=8:nine} Three=array of 2 (1 to 3) Open2=array of 3 (0 to 2) Pairs=array of 36 (1 to 2) Two=array of 36 (0 to 1) Last=17:7}
+  as declared
+  200 -5 70000 1.500000 2.250000 35000 10.500000 text -1 8:var Nothing the ledger 5 9:nine 02 31: 7
+  to 2, 1 to 2 1:#1 2:#2
+Describe: 8:200,-5,70000,1.5,2.25,3.5,10.5,text,True,var,True,False,5,9,nine,2,31,7,11,#2
+  3 10:ten
+Describe: 8:0,0,0,0,0,0,0,,False,,True,True,0,0,,0,0,0
+--- records in events
+  event 1 type 16420 Pair{A=3:1 B=8:one}
+  event 1 type 3 3:2
+  event 2 type 24612 0 to 1 0: 4:
+Fire: Empty
+Place: Pair{A=3:545 B=8:one}
+--- records through the vtable
+Make 00000000 Empty
+  1:one
+Sum 00000000 3:4
+  2:one+
+Place 00000000 Empty
+  77:one+
+Place 00000000 Empty
+  2:one+
+Swap 00000000 Empty
+  2:one+ 77:one+
+Fails 800A03E8 Source: Text (help 78)
+List 00000000 Empty
+  1 to 2 1:#1 2:#2
+Total 00000000 3:3
+  1 to 2 1:t1 2:t2
+  ledger, 0 left
 --- windows
 Ask: 8:This window closes itself.
 Loose: raises 800A0196 Shop: Non-modal forms cannot be displayed in this host application from an ActiveX DLL, ActiveX Control, or Property Page. ( 1000406)

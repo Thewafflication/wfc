@@ -62,6 +62,12 @@ public:
         wfc::detail::InstanceData& object) override;
     [[nodiscard]] std::shared_ptr<wfc::detail::InstanceData> import_object(
         void* unknown) override;
+    [[nodiscard]] std::optional<wfc::detail::Value> new_record(
+        const std::string& type) override;
+    [[nodiscard]] bool export_record(const wfc::detail::Value& value,
+                                     void* variant) override;
+    [[nodiscard]] std::optional<wfc::detail::Value> import_record(
+        const void* variant) override;
 
 private:
     void raise(wfc::compiler::LibraryObject source, const std::string& name,

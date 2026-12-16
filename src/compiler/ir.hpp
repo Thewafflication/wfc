@@ -280,7 +280,11 @@ enum class Service : int {
     // The arguments of a thunk from the i-th on, as the array a ParamArray
     // takes: (i) -> new array handle (ActiveX DLLs, ADR-0015).
     thunk_rest = 129,
-    count = 130,
+    // An array of records as the array a Variant holds (handle, descriptor)
+    // -> new handle, and back (variable address, value, descriptor).
+    records_to_variant = 130,
+    records_from_variant = 131,
+    count = 132,
 };
 
 struct Instruction final {

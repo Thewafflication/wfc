@@ -138,12 +138,36 @@ elseif(MODE STREQUAL "compatible")
     "${dll}"
   )
   file(READ "${WORK}/Shop.assembly.manifest" manifest)
-  if(NOT manifest MATCHES "F4621228-8D3A-4552-9415-DC61CC0A4319")
+  if(NOT manifest MATCHES "8EC528AB-1671-4F15-A22D-ECA307A485C3")
     message(FATAL_ERROR "the class id of Cart was not kept:\n${manifest}")
   endif()
   run(client 0 "${CLIENT}" "${dll}")
   expect_file(dll_client)
-  # A member that is gone breaks the compatibility.
+  run(records 0 "${CLIENT}" --records "${dll}")
+  string(
+    CONCAT expected
+    "Pair {A802EF09-63FB-4F28-A463-7D5DDC8848D0}\n"
+    "Page {67245208-52A2-44D5-8B25-2D874B60689A}\n"
+  )
+  expect(records "${expected}")
+  # A type with another field breaks the compatibility.
+  file(READ "${WORK}/shop/Ledger.cls" original)
+  string(REPLACE "    Last As Byte" "    Last As Long" text "${original}")
+  file(WRITE "${WORK}/shop/Ledger.cls" "${text}")
+  run(
+    retype
+    1
+    "${WFC}"
+    build
+    "${project}"
+    -o
+    "${WORK}/Broken.dll"
+  )
+  if(NOT errors MATCHES "the type 'page' is gone or has changed")
+    message(FATAL_ERROR "not the expected error:\n${errors}")
+  endif()
+  file(WRITE "${WORK}/shop/Ledger.cls" "${original}")
+  # So does a member that is gone.
   file(READ "${WORK}/shop/Cart.cls" text)
   string(REPLACE "Public Sub Quiet" "Public Sub Silent" text "${text}")
   file(WRITE "${WORK}/shop/Cart.cls" "${text}")

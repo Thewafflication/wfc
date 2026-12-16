@@ -18,6 +18,15 @@ namespace wfc::activex {
                                   const wfc::detail::Value& value, void* at,
                                   bool replace);
 
+// The records of `array`, or an array that is not dimensioned for none.
+[[nodiscard]] wfc::detail::Value read_records(const ComRecord& record,
+                                              SAFEARRAY* array);
+
+// The value (a record, or an array of them) in an empty VARIANT.
+[[nodiscard]] HRESULT write_record(const ComRecord& record,
+                                   const wfc::detail::Value& value,
+                                   VARIANT& into);
+
 // The same for the variable a VARIANT refers to (VT_BYREF).
 [[nodiscard]] HRESULT write_through(const VARIANT& reference,
                                     const wfc::detail::Value& value);

@@ -14,8 +14,8 @@ namespace wfc::activex {
 namespace {
 
 // The type of a parameter; `by_address` when it is a pointer to the value.
-[[nodiscard]] ComType read_type(ITypeInfo* const info, const TYPEDESC& type,
-                                bool& by_address) {
+[[nodiscard]] ComType read_type(ComLibrary& library, ITypeInfo* const info,
+                                const TYPEDESC& type, bool& by_address) {
     ComType result;
     if (type.vt == VT_USERDEFINED) {
         ComPointer<ITypeInfo> target;
@@ -26,7 +26,11 @@ namespace {
         if (attributes->typekind == TKIND_ENUM) {
             result.type = VT_I4;
         } else if (attributes->typekind == TKIND_ALIAS) {
-            return read_type(target.get(), attributes->tdescAlias, by_address);
+            return read_type(library, target.get(), attributes->tdescAlias,
+                             by_address);
+        } else if (attributes->typekind == TKIND_RECORD) {
+            result.type = VT_RECORD;
+            result.record = library.record_of(target.get());
         } else {
             result.type = VT_DISPATCH;
             result.iid = attributes->guid;
@@ -35,7 +39,7 @@ namespace {
     }
     if (type.vt == VT_PTR) {
         bool inner = false;
-        result = read_type(info, *type.lptdesc, inner);
+        result = read_type(library, info, *type.lptdesc, inner);
         // A pointer to an interface is the object itself.
         by_address = type.lptdesc->vt != VT_USERDEFINED ||
                      result.type != VT_DISPATCH || inner;
@@ -43,7 +47,7 @@ namespace {
     }
     if (type.vt == VT_SAFEARRAY) {
         bool inner = false;
-        result = read_type(info, *type.lptdesc, inner);
+        result = read_type(library, info, *type.lptdesc, inner);
         result.is_array = true;
         return result;
     }
@@ -51,7 +55,7 @@ namespace {
     return result;
 }
 
-[[nodiscard]] ComMember read_member(ITypeInfo* const info,
+[[nodiscard]] ComMember read_member(ComLibrary& library, ITypeInfo* const info,
                                     const FUNCDESC& function) {
     ComMember member;
     member.name = lower(name_of(info, function.memid));
@@ -62,7 +66,8 @@ namespace {
         const ELEMDESC& element = function.lprgelemdescParam[i];
         const USHORT flags = element.paramdesc.wParamFlags;
         ComParameter parameter;
-        parameter.type = read_type(info, element.tdesc, parameter.by_address);
+        parameter.type =
+            read_type(library, info, element.tdesc, parameter.by_address);
         if ((flags & PARAMFLAG_FRETVAL) != 0) {
             member.has_result = true;
             member.result = parameter.type;
@@ -90,6 +95,8 @@ std::size_t ComType::size() const {
         return sizeof(void*);
     }
     switch (type) {
+        case VT_RECORD:
+            return record != nullptr ? record->size : 0U;
         case VT_R8:
         case VT_CY:
         case VT_DATE:
@@ -174,7 +181,8 @@ const ComInterface* ComLibrary::interface_of(
         const int slot =
             function->oVft / cell - static_cast<int>(vtable_head.size());
         if (slot >= 0) {
-            slots.emplace(slot, read_member(vtable.get(), *function.get()));
+            slots.emplace(slot,
+                          read_member(*this, vtable.get(), *function.get()));
         }
     }
     std::vector<std::uint32_t> bytes;
@@ -211,6 +219,10 @@ std::unique_ptr<ComLibrary> ComLibrary::read(
             return nullptr;
         }
         const TypeAttributes attributes(info.get());
+        if (attributes->typekind == TKIND_RECORD &&
+            result->record_of(info.get()) == nullptr) {
+            return nullptr;
+        }
         if (attributes->typekind != TKIND_COCLASS) {
             continue;
         }
@@ -235,7 +247,7 @@ std::unique_ptr<ComLibrary> ComLibrary::read(
                     const FunctionDescription function(part.get(), e);
                     if (function->memid > 0 && function->memid < 0x10000) {
                         item->events.push_back(
-                            read_member(part.get(), *function.get()));
+                            read_member(*result, part.get(), *function.get()));
                     }
                 }
                 item->events_info = part;
@@ -259,6 +271,56 @@ std::unique_ptr<ComLibrary> ComLibrary::read(
         result->classes_.push_back(std::move(item));
     }
     return result;
+}
+
+const ComRecord* ComLibrary::record_of(ITypeInfo* const info) {
+    const TypeAttributes attributes(info);
+    if (const auto* const known = record_by_id(attributes->guid)) {
+        return known;
+    }
+    auto made = std::make_unique<ComRecord>();
+    made->name = lower(name_of(info));
+    made->id = attributes->guid;
+    made->size = attributes->cbSizeInstance;
+    if (FAILED(GetRecordInfoFromTypeInfo(info, made->info.put()))) {
+        return nullptr;
+    }
+    for (UINT i = 0; i < attributes->cVars; ++i) {
+        const VariableDescription variable(info, i);
+        const TYPEDESC* type = &variable->elemdescVar.tdesc;
+        ComField field;
+        field.name = lower(name_of(info, variable->memid));
+        field.offset = variable->oInst;
+        if (type->vt == VT_CARRAY) {
+            field.count = 1U;
+            for (USHORT d = 0; d < type->lpadesc->cDims; ++d) {
+                field.count *= type->lpadesc->rgbounds[d].cElements;
+            }
+            type = &type->lpadesc->tdescElem;
+        }
+        bool by_address = false;
+        field.type = read_type(*this, info, *type, by_address);
+        made->fields.push_back(std::move(field));
+    }
+    return records_.emplace_back(std::move(made)).get();
+}
+
+const ComRecord* ComLibrary::record_by_name(const std::string& key) const {
+    for (const auto& item : records_) {
+        if (item->name == key) {
+            return item.get();
+        }
+    }
+    return nullptr;
+}
+
+const ComRecord* ComLibrary::record_by_id(REFGUID id) const {
+    for (const auto& item : records_) {
+        if (item->id == id) {
+            return item.get();
+        }
+    }
+    return nullptr;
 }
 
 const ComClass* ComLibrary::by_clsid(REFCLSID clsid) const {

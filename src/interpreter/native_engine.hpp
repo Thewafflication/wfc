@@ -116,6 +116,10 @@ public:
     [[nodiscard]] std::optional<Value> new_record(const std::string& name,
                                                   NativeError& error);
     static void set_field(Value& record, const std::string& field, Value value);
+    // The type (lower case) of a record; empty for any other value.
+    [[nodiscard]] std::string record_type(const Value& value) const;
+    // Whether a name (lower case) is that of a user-defined type.
+    [[nodiscard]] bool is_record_type(const std::string& name) const;
     [[nodiscard]] static Value field(const Value& record,
                                      const std::string& name);
     // A new instance of a form of the project.

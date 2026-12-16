@@ -900,7 +900,23 @@ struct NativeSupport {
     }
 
     static bool let_value(Interpreter& in, Value& value) {
+        if (!record_type(in, value).empty()) {
+            value = in.copy_if_udt(std::move(value));  // a copy of the record
+            return true;
+        }
         return in.let_value(value, 0U);
+    }
+
+    static std::string record_type(const Interpreter& in, const Value& value) {
+        const auto* instance = std::get_if<ObjectInstance>(&value);
+        return instance != nullptr && instance->data != nullptr &&
+                       in.is_udt_class(instance->data->class_name)
+                   ? instance->data->class_name
+                   : std::string{};
+    }
+
+    static bool is_record_type(const Interpreter& in, const std::string& name) {
+        return in.is_udt_class(name);
     }
 
     static void fetch_error(Interpreter& in, NativeError& error) {
@@ -1230,6 +1246,14 @@ void NativeEngine::set_field(Value& record, const std::string& field,
         }
         instance->data->fields.variables[key] = std::move(value);
     }
+}
+
+std::string NativeEngine::record_type(const Value& value) const {
+    return NativeSupport::record_type(*interpreter_, value);
+}
+
+bool NativeEngine::is_record_type(const std::string& name) const {
+    return NativeSupport::is_record_type(*interpreter_, name);
 }
 
 Value NativeEngine::field(const Value& record, const std::string& name) {

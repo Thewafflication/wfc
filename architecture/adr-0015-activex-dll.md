@@ -39,6 +39,10 @@ when `Sub Main` and `Class_Terminate` run, and what it registers.
    Calls through the vtable reach one dispatcher through a small machine-code
    stub per slot; `IDispatch::Invoke` is `ITypeInfo::Invoke` on the same
    vtable, as in VB6.
+   A `Public Type` is a `TKIND_RECORD`, laid out by `ICreateTypeInfo` with
+   VB6's alignment (4 bytes on x86, 8 on x64 and ARM64). The program keeps its
+   own layout of a record, so each call copies the fields, by the offsets in
+   the type library, and copies `ByRef` ones back.
 5. **One thread.** The runtime of a program belongs to one thread, so the
    classes are registered without a `ThreadingModel` (VB6 writes
    `Apartment`): COM then creates every object in the host's main apartment.
@@ -54,8 +58,7 @@ when `Sub Main` and `Class_Terminate` run, and what it registers.
   debuggers (ADR-0013). Unloading the ActiveX DLL leaves it behind, since a DLL
   must not free another while it goes; loaded again, the ActiveX DLL copies its
   code to fresh memory instead.
-- Open: user-defined types in public members, several apartments, ActiveX
-  controls.
+- Open: several apartments, ActiveX controls.
 
 ## References
 

@@ -235,7 +235,8 @@ void collect_enum_names(const std::string& source,
             is_object = true;
             return !text.empty();
         case VbType::record:
-            return false;
+            text = parameter.type_name;
+            return !text.empty();
     }
     return false;
 }
@@ -406,7 +407,7 @@ void collect_enum_names(const std::string& source,
                               procedure.parameters.back().is_param_array;
         std::vector<std::string> types;
         std::vector<bool> objects;
-        bool usable = procedure.return_type != VbType::record;
+        bool usable = true;
         std::size_t required = 0;
         for (const auto& parameter : procedure.parameters) {
             std::string text;
@@ -878,6 +879,11 @@ CompileResult compile_project(const std::string_view raw_source,
         result.constants = std::move(lowered.constants);
         for (const auto& name : options.enum_names) {
             result.constants["enum " + name] = 0;
+        }
+        std::set<std::string> types;
+        collect_names(std::string(source), "type", types);
+        for (const auto& name : types) {
+            result.constants["type " + name] = 0;
         }
         for (const auto& item : classes) {
             result.class_texts.push_back(item.source);
