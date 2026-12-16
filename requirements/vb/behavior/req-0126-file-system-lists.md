@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** corpus 170 (drive, directory and file lists, `Pattern`, events); corpus 262 (`262-filelist-attributes`: the attribute filters, its `.debug` measured from a VB6-compiled run of the same form); `TC-MP0002-control-probe-5-interpret` (the DriveListBox, DirListBox and FileListBox lines).
+**References:** corpus 170 (drive, directory and file lists, `Pattern`, events); corpus 262 (`262-filelist-attributes`: the attribute filters, its `.debug` measured from a VB6-compiled run of the same form); `TC-MP0002-control-probe-5-interpret` (the DriveListBox, DirListBox and FileListBox lines); `TC-MP0010-control-probe-6-interpret` and `-native` (`ListCount`, `ListIndex`, `List` and `TopIndex` of a DirListBox: -1 is the folder, lower numbers its parents).
 
 Use a controlled filesystem fixture and available drive types; test relative, absolute, root, UNC, missing, inaccessible, long, ANSI, and mixed-case paths; multiple patterns and attributes; refresh after mutation; selection/events; and explicit three-control synchronization.
 

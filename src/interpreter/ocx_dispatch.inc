@@ -52,12 +52,23 @@ bool ocx_put(Interpreter& in, ControlObject& self, const std::string& member,
         failure = NativeFailure{383, "Property is read-only"};
         return true;
     }
+    if (self.class_key == "commondialog" && member == "fontname") {
+        // The name of a font Windows does not have changes nothing.
+        Value converted = value;
+        if (coerce_property(in, converted, "String", failure)) {
+            const auto units = to_utf16_units(std::get<std::string>(converted));
+            if (wfc::comdlg32::font_name_accepted(
+                    std::wstring(units.begin(), units.end()))) {
+                self.values["fontname"] = converted;
+            }
+        }
+        return true;
+    }
     if (self.class_key == "commondialog" &&
         (member == "action" || member == "_action")) {
-        static const char* const kActions[] = {"",          "showopen",
-                                               "showsave",  "showcolor",
-                                               "showfont",  "showprinter",
-                                               "showhelp"};
+        static const char* const kActions[] = {
+            "",         "showopen",    "showsave", "showcolor",
+            "showfont", "showprinter", "showhelp"};
         const long action = static_cast<long>(as_double(value));
         if (action < 1 || action > 6) {
             failure = NativeFailure{380, "Invalid property value"};

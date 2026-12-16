@@ -19,6 +19,7 @@
 
 #include <set>
 #include <wfc/comdlg32/dialogs.hpp>
+#include <wfc/comdlg32/fonts.hpp>
 #include <wfc/mscomctl/images.hpp>
 #include <wfc/mscomctl/items.hpp>
 #include <wfc/mscomctl/labeledit.hpp>

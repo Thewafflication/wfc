@@ -3682,6 +3682,32 @@ Print v.x & q.x]=]
     )
   endif()
 
+  # Controls that hold something, with real windows (MP-0010 WP-10).
+  set(
+    control6_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/control-probe-6"
+  )
+  foreach(control_mode IN ITEMS interpret native)
+    add_test(
+      NAME TC-MP0010-control-probe-6-${control_mode}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>" "-DSOURCE=${control6_dir}"
+        "-DREFERENCE=${control6_dir}/capture/control-probe.txt"
+        "-DKNOWN=${control6_dir}/known-differences.txt"
+        "-DWORK=${CMAKE_BINARY_DIR}/control-probe-6-${control_mode}"
+        "-DPROJECT=ControlProbe6.vbp" "-DOUTPUT=control-probe.txt"
+        "-DMODE=${control_mode}" -DGUI=ON -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
+    )
+    set_tests_properties(
+      TC-MP0010-control-probe-6-${control_mode}
+      PROPERTIES
+        RESOURCE_LOCK desktop
+        LABELS "integration;windows;mp-0010;control"
+        TIMEOUT 120
+    )
+  endforeach()
+
   # The command line (MP-0010): help, mistakes, check, libraries.
   include(tests/cli/AddCliTest.cmake)
   set(cli_fixtures "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

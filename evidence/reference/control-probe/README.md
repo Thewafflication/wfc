@@ -28,10 +28,20 @@ therefore run again after each hang with the probe skipped.
 
 ## Where WFC differs
 
-`known-differences.txt` lists the 27 labels that WFC still answers
-differently; `TC-MP0002-control-probe-interpret` checks every other line.
+`known-differences.txt` lists the eight `= hang` labels (`ShowTips` and
+`HotTracking`); `TC-MP0002-control-probe-interpret` checks every other line.
+The hang was the message box of a run-time error: `../control-probe-6` measured
+it as error 383, which WFC raises.
 
-- `ShowTips` and `HotTracking` hang the exe of VB6 (the `= hang` lines), WFC
-  answers them.
-- `ImageCombo` SelStart, SelLength and SelText follow the text of the combo;
-  `ListView` SortKey and SortOrder are limited by the column headers.
+The same holds for the probes of the other libraries, whose references are in
+`../control-probe-2` (MSCOMCT2.OCX), `../control-probe-3` (COMDLG32.OCX) and
+`../control-probe-4` (MSWINSCK.OCX, no differences). Their remaining labels
+need no change in WFC:
+
+- `= hang` lines that probe 6 answers with an error WFC raises: `Orientation`
+  of UpDown, `Center` and `BackStyle` of Animation (382), `MaxSelCount` of
+  MonthView (380 or 35784), `FileTitle` and `hDC` of CommonDialog (383);
+- `Day`, `Month`, `Week`, `Year` and `DayOfWeek` of a new MonthView, which are
+  those of the day of the run;
+- `hDC` of a CommonDialog that has shown no Print dialog: VB6 answers a value
+  that means nothing, WFC 0.

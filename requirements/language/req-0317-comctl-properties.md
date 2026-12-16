@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Implemented (the differences listed in the probe README remain)
+**Status:** Implemented
 
 **Milestone:** MP-0010 — Distribution, Libraries and Command Line
 
@@ -29,7 +29,19 @@ measured; the rules are:
   `ControlDefault` outside the range are 380. A Slider refuses `SelLength` other
   than 0 while `SelectRange` is False.
 
+- What depends on the content of a control was measured on filled controls
+  (`evidence/reference/control-probe-6`): `SortKey` is 0 or the index of an
+  existing column header, the selection of an ImageCombo stays inside its text
+  and `SelStart` cannot pass its end. `ShowTips` of TabStrip, Toolbar and
+  StatusBar and `HotTracking` of TabStrip are error 383 at run time.
+- The same holds for MSCOMCT2.OCX and COMDLG32.OCX: `Orientation` of UpDown and
+  `Center` and `BackStyle` of Animation are error 382; `MaxSelCount` is error
+  380 below 1 and 35784 without `MultiSelect`; `CommonDialog.FontName` ignores
+  a font that is not installed.
+
 ## Verification
 
 `TC-MP0002-control-probe-interpret` runs the probe under WFC and compares it
-with `vb6-reference.txt`, but for the labels in `known-differences.txt`.
+with `vb6-reference.txt`, but for the labels in `known-differences.txt` (lines that VB6 answered with a
+message box; probe 6 has their answer). `TC-MP0010-control-probe-6-interpret`
+and `-native` compare every line of probe 6 with real windows.
