@@ -32,7 +32,20 @@ std::string& command_line_text() {
     static std::string text;
     return text;
 }
+
+std::string& program_image_text() {
+    static std::string text;
+    return text;
+}
 }  // namespace
+
+void set_program_image(std::string path) {
+    program_image_text() = std::move(path);
+}
+
+const std::string& program_image() {
+    return program_image_text();
+}
 
 void set_program_command_line(std::string text) {
     command_line_text() = std::move(text);
@@ -420,6 +433,7 @@ bool Interpreter::is_misc_function_name(const std::string_view name) {
                                                        "wfcactive",
                                                        "loadpicture",
                                                        "wfcsys",
+                                                       "wfcprogram",
                                                        "wfcsysfont",
 #if defined(_WIN32) && !defined(__WINE__)
                                                        "wfcclipboardtext",
@@ -938,6 +952,16 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         }
         return form_active(
             static_cast<int>(whole_value(arguments[0]).value_or(0)));
+    }
+    if (name == "wfcprogram") {
+        // For the built-in App class: the folder of a built program, without
+        // a trailing backslash except at the root of a drive; empty when wfc
+        // runs a project.
+        if (!arity(0, 0)) {
+            return std::nullopt;
+        }
+        const std::filesystem::path image(program_image());
+        return Value{image.parent_path().string()};
     }
     if (name == "wfcsys" || name == "wfcsysfont") {
         // Screen metrics for the built-in Screen class; WfcSys(100, pointer)

@@ -143,4 +143,9 @@ void set_program_command_line(std::string text);
 // does for a compiled program.
 void use_process_command_line();
 
+// The executable of a built program, which App.Path names the folder of;
+// empty when wfc itself runs a project.
+void set_program_image(std::string path);
+[[nodiscard]] const std::string& program_image();
+
 }  // namespace wfc

@@ -3820,6 +3820,18 @@ Print v.x & q.x]=]
       TC-MP0010-link-dynamic
       PROPERTIES LABELS "integration;mp-0010;package"
     )
+    add_test(
+      NAME TC-MP0010-built-app-path
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DPROJECT=${cli_fixtures}/native-app-path/AppPath.vbp"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/built-app-path" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_app_path_test.cmake"
+    )
+    set_tests_properties(
+      TC-MP0010-built-app-path
+      PROPERTIES LABELS "integration;mp-0010;package"
+    )
     add_dependencies(wfc wfc_runtime wfcl)
 
     # `wfc build --pdb` writes the PDB of the program's code (ADR-0013).
@@ -3944,18 +3956,6 @@ Print v.x & q.x]=]
   endif()
 
   if(WIN32)
-    add_test(
-      NAME TC-MP0008-package-app-path
-      COMMAND
-        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-        "-DPROJECT=${package_tests}/../fixtures/native-app-path/AppPath.vbp"
-        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/package-app-path" -P
-        "${package_tests}/run_app_path_test.cmake"
-    )
-    set_tests_properties(
-      TC-MP0008-package-app-path
-      PROPERTIES LABELS "integration;mp-0008;package"
-    )
     add_test(
       NAME TC-MP0008-package-fullscreen
       COMMAND

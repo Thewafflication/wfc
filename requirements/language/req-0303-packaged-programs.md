@@ -29,6 +29,10 @@
   with `--`, each with the values that follow it) are added to the stored ones,
   so `app.exe --exit-after 3000 --screenshots dir` works; other arguments are
   ignored.
+- **Where it is.** `App.Path` is the folder of the executable, as in VB6, with
+  no trailing backslash except at the root of a drive. The extracted copies are
+  not there: a data file the program opens through `App.Path` ships beside the
+  executable.
 - **Errors.** A damaged payload or an extraction failure is reported on stderr
   and exits with status 2; a path in the payload that is absolute or contains
   `..` is rejected.
@@ -42,4 +46,6 @@ included. A signed `wfc` loses its signature on the output.
 ## Verification
 
 `TC-MP0007-package-*`: a packaged corpus project prints what the plain run
-prints, including `Debug.Print` output.
+prints, including `Debug.Print` output. `TC-MP0010-built-app-path`: native and
+interpreted programs, linked statically and dynamically, run from another
+folder.

@@ -20,7 +20,8 @@
 - **Display.** A form or picture box draws its `Picture` at the origin at
   natural size when shown or assigned, and after `Cls`. A picture box with
   `AutoSize` resizes to its picture (plus a border when it has one).
-- **`App.Path`** is the project's folder when a `.vbp` is run.
+- **`App.Path`** is the project's folder when a `.vbp` is run, and the folder of
+  the executable in a built program (`REQ-0303`).
 - `As StdPicture`, `As Picture` and `As IPictureDisp` are accepted types.
 
 - **Lightweight controls.** `Image` (natural size, or stretched to its box with

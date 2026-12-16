@@ -409,8 +409,7 @@ int prepare_native(const int argument_count, const char* const arguments[],
                                                      project.class_sources[i]});
     }
     info.app_properties = project.app_properties;
-    // App.Path is where the program runs, not the folder it was built from:
-    // a packaged program starts in the folder that holds its files.
+    // App.Path is where the program runs, not the folder it was built from.
     info.app_properties["path"].clear();
     {
         // The modules: `Attribute VB_Name = "Helpers"`.
@@ -1252,6 +1251,7 @@ int main(const int argument_count, const char* const arguments[]) {
         }
         // Command$ is the program's own command line, as in VB6.
         wfc::use_process_command_line();
+        wfc::set_program_image(wfc::package::running_image().string());
         std::vector<const char*> forwarded{arguments[0]};
         for (const auto& item : *command) {
             forwarded.push_back(item.c_str());

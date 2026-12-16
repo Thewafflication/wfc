@@ -838,7 +838,8 @@ End Function
 
 inline constexpr std::string_view kAppSource =
     R"VB(Public Property Get Path() As String
-Path = CurDir$
+Path = WfcProgram()
+If Len(WfcProgram()) = 0 Then Path = CurDir$
 End Property
 Private mTitle As String
 Private mTitleSet As Boolean
