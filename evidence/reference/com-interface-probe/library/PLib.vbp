@@ -1,0 +1,9 @@
+Type=OleDll
+Class=IShape; IShape.cls
+Class=Cart; Cart.cls
+Class=Other; Other.cls
+Class=Ball; Ball.cls
+Startup="(None)"
+ExeName32="PLib.dll"
+Name="PLib"
+MajorVer=1

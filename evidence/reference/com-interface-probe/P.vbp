@@ -1,0 +1,6 @@
+Type=Exe
+Reference=*\G{593B0D1B-7002-5065-BF6A-71F2CFA76090}#1.0#0#PLib.dll#PLib
+Module=M; M.bas
+Startup="Sub Main"
+ExeName32="P.exe"
+Name="P"

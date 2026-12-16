@@ -1,0 +1,75 @@
+s.Area: 6
+s.Sides: 7
+o=s area: 6
+o=s hello: err 438 Object doesn't support this property or method
+v=s area: 6
+v=s hello: err 438 Object doesn't support this property or method
+v=s vartype: 9
+v=s o=v area: 6
+v=s o=v hello: err 438 Object doesn't support this property or method
+v=s s2=v: 6
+v=c s2=v: 6
+v=s v2=v area: 6
+c2=s: cart1
+byval obj area: 6
+byval obj hello: err 438 Object doesn't support this property or method
+byval var area: 6
+byval var hello: err 438 Object doesn't support this property or method
+byref var area: 6
+byval shape from cart: 6
+byval shape from other: err 13 Type mismatch
+byval shape from var other: err 13 Type mismatch
+byval shape nothing: True
+byref shape from cart: 6cart1
+byref shape changes: 2cart0False
+byref shape to ball: err 13 Type mismatch
+byref shape to ball after: 13cart1
+byref shape from obj: err 438 Object doesn't support this property or method
+byref shape from obj changes: err 438 Object doesn't support this property or method
+byref shape to none: nTrue
+s is c: TrueTrue
+v is c: TrueTrue
+o is s: True
+s is other: False
+typename: Cart
+typename v: Cart
+typeof s is cart: True
+typeof s is ishape: True
+typeof c is ishape: True
+typeof x is ishape: False
+s=x obj: err 13 Type mismatch
+s=x var: err 13 Type mismatch
+s kept after 13: 13Type mismatchp2
+c=ball: err 13 Type mismatch
+s=5: err 424 Object required
+s=empty: err 424 Object required
+chain typed: 6
+chain late area: 6
+chain late hello: err 438 Object doesn't support this property or method
+chain var area: 6
+chain var hello: err 438 Object doesn't support this property or method
+late o=late: 6
+late o=late hello: err 438 Object doesn't support this property or method
+typed o=typed: err 438 Object doesn't support this property or method
+coll area: 6
+coll hello: err 438 Object doesn't support this property or method
+coll s=: 6
+for each s: 6
+for each s bad: err 13 Type mismatch
+for each v: err 438 Object doesn't support this property or method
+array: 6
+array hello: err 438 Object doesn't support this property or method
+array elem: 6
+array elem bad: err 13 Type mismatch
+callbyname area: 6
+callbyname hello: err 438 Object doesn't support this property or method
+with: 6
+with o: err 438 Object doesn't support this property or method
+udt: 6
+func ret: 6
+func ret bad: err 13 Type mismatch
+func ret var: 6
+func ret obj: err 438 Object doesn't support this property or method
+iif: 6
+objptr: False
+print s: err 438 Object doesn't support this property or method

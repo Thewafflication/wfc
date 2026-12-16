@@ -3418,6 +3418,13 @@ bool Interpreter::parse_for_each_statement() {
         Value element_value = source->elements[index];
         if (variable.scope->object_variables.contains(*identifier) &&
             is_object_reference(element_value)) {
+            const auto declared =
+                variable.scope->object_class_names.find(*identifier);
+            if (declared != variable.scope->object_class_names.end() &&
+                !com_to_class(element_value, declared->second,
+                              variable_offset)) {
+                return false;
+            }
             *variable.value = std::move(element_value);
             return true;
         }

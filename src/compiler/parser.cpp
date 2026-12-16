@@ -2592,6 +2592,12 @@ private:
             }
             result->text = current().text;
             advance();
+            // `TypeOf x Is Library.Class`: the library only qualifies.
+            while (is_symbol(".") && ahead(1).kind == TokenKind::identifier) {
+                advance();
+                result->text = current().text;
+                advance();
+            }
             return result;
         }
         if (token.kind == TokenKind::identifier && token.text == "new") {

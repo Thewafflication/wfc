@@ -445,6 +445,8 @@ int prepare_native(const int argument_count, const char* const arguments[],
         }
         info.library_constants = wfc::detail::type_library_constants(
             project.type_libraries, everything);
+        info.library_classes = wfc::detail::type_library_classes(
+            project.type_libraries, everything);
     }
     info.text_compare_lines = project.option_compare_text_lines;
     for (const auto& [begin_at, end_at] : project.option_explicit_ranges) {

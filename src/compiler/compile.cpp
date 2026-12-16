@@ -802,6 +802,7 @@ CompileResult compile_project(const std::string_view raw_source,
         class_pointers.push_back(&module);
     }
     LowerOptions lower_options;
+    lower_options.library_classes = info.library_classes;
     lower_options.has_form_member = [](const std::string_view name) {
         static const ui::ControlClass* form = ui::find_control_class("Form");
         return form && ui::find_member(*form, name, '*');

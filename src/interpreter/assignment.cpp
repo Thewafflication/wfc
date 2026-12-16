@@ -179,6 +179,12 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
         fixed != variable.scope->fixed_string_lengths.end()) {
         result.fixed = fixed->second;
     }
+    const auto declared_class = [](const Scope& scope, const std::string& key) {
+        const auto found = scope.object_class_names.find(key);
+        return found != scope.object_class_names.end() ? found->second
+                                                       : std::string{};
+    };
+    result.class_name = declared_class(*variable.scope, *name);
     while (true) {
         skip_horizontal_whitespace();
         if (at_end()) {
@@ -210,6 +216,7 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                 result.ptr = &array.elements[*flat_offset];
                 result.fixed = 0;
                 result.variant = false;
+                result.class_name = array.element_class_name;
             } else {
                 result.ptr = nullptr;
             }
@@ -246,6 +253,8 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
             // The field goes with its object, which what runs before the
             // target is written to can let go of.
             hold_object(*result.ptr);
+            result.class_name =
+                declared_class(instance->data->fields, *field_name);
             result.ptr = &field->second;
             const auto fixed =
                 instance->data->fields.fixed_string_lengths.find(*field_name);
@@ -802,6 +811,12 @@ bool Interpreter::set_takes(const Value& value, const std::size_t offset) {
            raise_runtime(13, vb_error_description(13), offset);
 }
 
+bool Interpreter::com_to_class(Value& value, const std::string& class_name,
+                               const std::size_t offset) {
+    return !execute_ || com_cast(value, class_name) ||
+           raise_runtime(13, vb_error_description(13), offset);
+}
+
 bool Interpreter::assign_object_reference(
     Value& target, const std::string& declared_class_name, Value source,
     const std::size_t offset) {
@@ -823,7 +838,8 @@ bool Interpreter::assign_object_reference(
         return false;
     }
     if (execute_) {
-        if (!terminate_if_last_reference(target)) {
+        if (!com_to_class(source, declared_class_name, offset) ||
+            !terminate_if_last_reference(target)) {
             return false;
         }
         target = std::move(source);
@@ -1230,6 +1246,9 @@ bool Interpreter::assign_field_reference(InstanceData& owner,
     if (!with_events || !execute_) {
         return assign_object_reference(slot, declared_class_name,
                                        std::move(source), offset);
+    }
+    if (!com_to_class(source, declared_class_name, offset)) {
+        return false;
     }
     const auto unsubscribe = [&]() {
         if (const auto* old_instance = std::get_if<ObjectInstance>(&slot)) {

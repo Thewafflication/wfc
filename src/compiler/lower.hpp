@@ -39,6 +39,9 @@ struct LowerOptions final {
     // ... and of those with `Option Explicit`.
     std::vector<std::pair<std::size_t, std::size_t>> explicit_lines;
     std::string startup_form;
+    // The classes and interfaces of the project's type libraries: `Set` to a
+    // variable of one asks the object for its interface.
+    std::set<std::string> library_classes;
     // An ActiveX DLL (ADR-0015): Sub Main is optional, no forms are run, and
     // the module-level variables live until the DLL is unloaded.
     bool library{};

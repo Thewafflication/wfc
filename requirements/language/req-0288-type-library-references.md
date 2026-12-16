@@ -16,8 +16,13 @@ the identifiers a program mentions:
   unqualified clash.
 - `Dim x As Lib.Class`, `Dim x As New Lib.Class` and `Set x = New Lib.Class`
   create the coclass through COM (`REQ-0286`). An interface name can be used as
-  a variable type but not created with `New` (error 429). Assigning any COM
-  object to a variable of an imported class is accepted.
+  a variable type but not created with `New` (error 429).
+- `Set` to a variable, parameter, element or field of an imported class asks
+  the object for the interface behind the type (of a coclass, the default
+  one): error 13 when it lacks it. Member calls go to that interface, through
+  its own `IDispatch` or its type information. The reference keeps it in an
+  `Object` or a `Variant`; `Is` compares the objects and `TypeOf` asks for the
+  interface (measured: `evidence/reference/com-interface-probe`).
 - The members of its enumerations and module constants are global constants
   (`NODE_ELEMENT`, `adOpenStatic`), except where a built-in constant already has
   the name.
@@ -36,4 +41,5 @@ still late-bound).
 ## Verification
 
 `TC-MP0002-corpus-147-typelib-binding` (the Microsoft XML 6.0 and Windows
-Script Host libraries).
+Script Host libraries), `TC-REQ0323-dll-registered` (a second interface of an
+object of an ActiveX DLL, compiled and interpreted).

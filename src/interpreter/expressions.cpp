@@ -667,7 +667,13 @@ std::optional<Value> Interpreter::parse_comparison() {
                           operator_offset);
                 return std::nullopt;
             }
-            left = Value{*left == *right};
+            // Two references to a COM object may hold different interfaces
+            // of it.
+            const auto* first = std::get_if<ObjectInstance>(&*left);
+            const auto* second = std::get_if<ObjectInstance>(&*right);
+            left = Value{first != nullptr && second != nullptr
+                             ? same_object(*first, *second)
+                             : *left == *right};
             continue;
         }
         if (consume_keyword("like")) {
@@ -1381,7 +1387,8 @@ std::optional<Value> Interpreter::parse_primary_base() {
             }
             return Value{
                 *class_name == "object" ||
-                class_satisfies(instance->data->class_name, *class_name)};
+                (class_satisfies(instance->data->class_name, *class_name) &&
+                 com_has_interface(*instance->data, *class_name))};
         }
         if (consume_keyword("erl")) {
             // Inside a handler Erl stays at the line the error occurred on.

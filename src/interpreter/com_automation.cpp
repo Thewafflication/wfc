@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <cstring>
 #include <map>
 #include <utility>
 
@@ -140,8 +141,22 @@ bool Interpreter::com_let_value(Value&, std::size_t) {
 
 void Interpreter::register_type_libraries() {}
 
+bool Interpreter::com_cast(Value&, const std::string&) const {
+    return true;
+}
+
+bool Interpreter::com_has_interface(const InstanceData&,
+                                    const std::string&) const {
+    return true;
+}
+
 std::vector<std::pair<std::string, std::string>> type_library_constants(
     const std::vector<std::string>&, const std::string&) {
+    return {};
+}
+
+std::set<std::string> type_library_classes(const std::vector<std::string>&,
+                                           const std::string&) {
     return {};
 }
 
@@ -212,9 +227,11 @@ void ensure_apartment() {
     return static_cast<IDispatch*>(object.dispatch);
 }
 
-// Live wrappers by the server object's IUnknown identity, for each program:
-// the events of an object go to the program that holds the wrapper.
-using WrapperRegistry = std::unordered_map<void*, std::weak_ptr<InstanceData>>;
+// Live wrappers by the server object's IUnknown identity and the interface
+// (none: the default one), for each program: the events of an object go to the
+// program that holds the wrapper.
+using WrapperRegistry =
+    std::map<std::pair<void*, ComInterfaceId>, std::weak_ptr<InstanceData>>;
 
 [[nodiscard]] const std::shared_ptr<void>& wrapper_registry() {
     auto& wrappers = current_program().com_wrappers;
@@ -224,8 +241,78 @@ using WrapperRegistry = std::unordered_map<void*, std::weak_ptr<InstanceData>>;
     return wrappers;
 }
 
-// Wraps `dispatch` (AddRef'd here) as an interpreter object value; the same
-// server object always yields the same wrapper while one is alive.
+[[nodiscard]] ComInterfaceId interface_id_of(const GUID& guid) {
+    ComInterfaceId id{};
+    static_assert(sizeof(guid) == sizeof(id));
+    std::memcpy(id.data(), &guid, sizeof(guid));
+    return id;
+}
+
+[[nodiscard]] GUID guid_of_interface(const ComInterfaceId& id) {
+    GUID guid{};
+    std::memcpy(&guid, id.data(), sizeof(guid));
+    return guid;
+}
+
+// The interface an `IDispatch` stands for, as its type information says (all
+// zero when it says nothing).
+[[nodiscard]] ComInterfaceId dispatch_interface(IDispatch* const dispatch) {
+    ComInterfaceId id{};
+    ITypeInfo* info = nullptr;
+    if (FAILED(dispatch->GetTypeInfo(0, LOCALE_USER_DEFAULT, &info)) ||
+        info == nullptr) {
+        return id;
+    }
+    TYPEATTR* attributes = nullptr;
+    if (SUCCEEDED(info->GetTypeAttr(&attributes)) && attributes != nullptr) {
+        id = interface_id_of(attributes->guid);
+        info->ReleaseTypeAttr(attributes);
+    }
+    info->Release();
+    return id;
+}
+
+[[nodiscard]] std::shared_ptr<InstanceData> live_wrapper(
+    void* const identity, const ComInterfaceId& id) {
+    if (identity == nullptr) {
+        return nullptr;
+    }
+    const auto& registry =
+        *static_cast<const WrapperRegistry*>(wrapper_registry().get());
+    const auto found = registry.find({identity, id});
+    return found != registry.end() ? found->second.lock() : nullptr;
+}
+
+// A new wrapper of the interface `id` (none: the default one) of an object.
+// It takes over the caller's reference to `pointer`.
+[[nodiscard]] std::shared_ptr<InstanceData> new_wrapper(
+    void* const pointer, void* const identity, const ComInterfaceId& id) {
+    const auto wrappers = wrapper_registry();
+    auto data = std::make_shared<InstanceData>();
+    data->class_name = "wfccom";
+    data->com = std::make_shared<ComObject>(pointer);
+    data->com->interface_id = id;
+    data->com->identity = identity;
+    data->com->wrappers = wrappers;
+    if (identity != nullptr) {
+        (*static_cast<WrapperRegistry*>(wrappers.get()))[{identity, id}] = data;
+    }
+    return data;
+}
+
+// The default interface of the object behind a default wrapper.
+[[nodiscard]] const ComInterfaceId& default_interface(ComObject& object) {
+    if (!object.default_id.has_value()) {
+        object.default_id = dispatch_interface(dispatch_of(object));
+    }
+    return *object.default_id;
+}
+
+// Wraps `dispatch` (AddRef'd here) as an interpreter object value. While a
+// wrapper is alive the same interface of the same server object yields it
+// again. A server may hand out the `IDispatch` of another interface than the
+// default one (a member `As IShape`); calls keep going to that one, as Visual
+// Basic keeps the pointer it was given.
 [[nodiscard]] Value wrap_dispatch(IDispatch* dispatch) {
     if (dispatch == nullptr) {
         return Value{Nothing{}};
@@ -242,26 +329,40 @@ using WrapperRegistry = std::unordered_map<void*, std::weak_ptr<InstanceData>>;
         identity = unknown;
         unknown->Release();
     }
-    const auto wrappers = wrapper_registry();
-    auto& registry = *static_cast<WrapperRegistry*>(wrappers.get());
-    if (identity != nullptr) {
-        const auto found = registry.find(identity);
-        if (found != registry.end()) {
-            if (auto existing = found->second.lock()) {
-                return Value{ObjectInstance{std::move(existing)}};
+    auto main = live_wrapper(identity, ComInterfaceId{});
+    if (main != nullptr && main->com->dispatch == dispatch) {
+        return Value{ObjectInstance{std::move(main)}};
+    }
+    IDispatch* standard = nullptr;
+    if (identity == nullptr ||
+        FAILED(dispatch->QueryInterface(IID_IDispatch,
+                                        reinterpret_cast<void**>(&standard))) ||
+        standard == nullptr) {
+        standard = dispatch;
+        standard->AddRef();
+    }
+    if (standard != dispatch) {
+        const auto given = dispatch_interface(dispatch);
+        if (given != ComInterfaceId{}) {
+            const auto usual = main != nullptr ? default_interface(*main->com)
+                                               : dispatch_interface(standard);
+            if (usual != ComInterfaceId{} && given != usual) {
+                standard->Release();
+                if (auto existing = live_wrapper(identity, given)) {
+                    return Value{ObjectInstance{std::move(existing)}};
+                }
+                dispatch->AddRef();
+                return Value{
+                    ObjectInstance{new_wrapper(dispatch, identity, given)}};
             }
         }
     }
-    dispatch->AddRef();
-    auto data = std::make_shared<InstanceData>();
-    data->class_name = "wfccom";
-    data->com = std::make_shared<ComObject>(dispatch);
-    data->com->identity = identity;
-    data->com->wrappers = wrappers;
-    if (identity != nullptr) {
-        registry[identity] = data;
+    if (main != nullptr) {
+        standard->Release();
+        return Value{ObjectInstance{std::move(main)}};
     }
-    return Value{ObjectInstance{std::move(data)}};
+    return Value{
+        ObjectInstance{new_wrapper(standard, identity, ComInterfaceId{})}};
 }
 
 [[nodiscard]] Value variant_to_value(const VARIANT& variant);
@@ -531,6 +632,11 @@ using WrapperRegistry = std::unordered_map<void*, std::weak_ptr<InstanceData>>;
         }
         auto* const dispatch = dispatch_of(*object->data->com);
         dispatch->AddRef();
+        if (object->data->com->unknown) {
+            out.vt = VT_UNKNOWN;
+            out.punkVal = dispatch;
+            return true;
+        }
         out.vt = VT_DISPATCH;
         out.pdispVal = dispatch;
         return true;
@@ -702,7 +808,7 @@ struct ComEventSinkBase : IDispatch {
 ComObject::~ComObject() {
     if (identity != nullptr && wrappers != nullptr) {
         auto& registry = *static_cast<WrapperRegistry*>(wrappers.get());
-        const auto found = registry.find(identity);
+        const auto found = registry.find({identity, interface_id});
         if (found != registry.end() && found->second.expired()) {
             registry.erase(found);
         }
@@ -725,10 +831,104 @@ ComObject::~ComObject() {
 
 namespace {
 
+[[nodiscard]] ITypeInfo* caller_of(const ComObject& object) {
+    return static_cast<ITypeInfo*>(object.interface_info.get());
+}
+
+// `IDispatch::Invoke` for the interface the wrapper stands for.
+[[nodiscard]] HRESULT invoke_dispid(const ComObject& object, const DISPID id,
+                                    const WORD flags, DISPPARAMS& params,
+                                    VARIANT* const returned,
+                                    EXCEPINFO& exception, UINT& bad_argument) {
+    if (auto* const info = caller_of(object)) {
+        SetErrorInfo(0, nullptr);
+        return info->Invoke(object.dispatch, id, flags, &params, returned,
+                            &exception, &bad_argument);
+    }
+    return dispatch_of(object)->Invoke(id, IID_NULL, LOCALE_USER_DEFAULT, flags,
+                                       &params, returned, &exception,
+                                       &bad_argument);
+}
+
+// The types of the parameters of a member, in their order, as the type
+// information describes them; `by_address` says the parameter is a pointer.
+struct ParameterType {
+    VARTYPE type{VT_VARIANT};
+    bool by_address{};
+};
+
+[[nodiscard]] std::vector<ParameterType> parameter_types(ITypeInfo& info,
+                                                         const DISPID id,
+                                                         const WORD flags) {
+    std::vector<ParameterType> types;
+    TYPEATTR* attributes = nullptr;
+    if (FAILED(info.GetTypeAttr(&attributes)) || attributes == nullptr) {
+        return types;
+    }
+    const WORD functions = attributes->cFuncs;
+    info.ReleaseTypeAttr(attributes);
+    for (WORD i = 0; i < functions; ++i) {
+        FUNCDESC* function = nullptr;
+        if (FAILED(info.GetFuncDesc(i, &function)) || function == nullptr) {
+            continue;
+        }
+        const bool wanted = function->memid == id &&
+                            (static_cast<WORD>(function->invkind) & flags) != 0;
+        for (SHORT p = 0; wanted && p < function->cParams; ++p) {
+            const TYPEDESC& type = function->lprgelemdescParam[p].tdesc;
+            const bool by_address = type.vt == VT_PTR;
+            types.push_back(ParameterType{
+                by_address ? type.lptdesc->vt : type.vt, by_address});
+        }
+        info.ReleaseFuncDesc(function);
+        if (wanted) {
+            break;
+        }
+    }
+    return types;
+}
+
+// ITypeInfo::Invoke takes a variable only for a parameter of the same type;
+// Visual Basic converts it, there and back. `copy` holds the value of the
+// variable and `argument` refers to it.
+void fit_reference(const ParameterType& type, VARIANT& argument,
+                   VARIANT& copy) {
+    if (type.type == VT_VARIANT && type.by_address) {
+        return;
+    }
+    if (!type.by_address) {
+        argument = copy;  // the value; `copy` stays the owner
+        return;
+    }
+    switch (type.type) {
+        case VT_I2:
+        case VT_I4:
+        case VT_R4:
+        case VT_R8:
+        case VT_CY:
+        case VT_DATE:
+        case VT_BSTR:
+        case VT_BOOL:
+        case VT_UI1:
+        case VT_I1:
+        case VT_UI2:
+        case VT_UI4:
+        case VT_INT:
+        case VT_UINT:
+            break;
+        default:
+            argument = copy;
+            return;
+    }
+    if (SUCCEEDED(VariantChangeType(&copy, &copy, 0, type.type))) {
+        argument.vt = static_cast<VARTYPE>(VT_BYREF | type.type);
+        argument.byref = &copy.llVal;
+    }
+}
+
 [[nodiscard]] bool ids_for(ComObject& object, const std::string& member,
                            const std::vector<CallArgument>& arguments,
                            std::vector<DISPID>& ids, HRESULT& result) {
-    IDispatch* const dispatch = dispatch_of(object);
     std::vector<std::wstring> names;
     names.push_back(widen(member));
     for (const auto& argument : arguments) {
@@ -750,9 +950,15 @@ namespace {
             return true;
         }
     }
-    result = dispatch->GetIDsOfNames(IID_NULL, pointers.data(),
-                                     static_cast<UINT>(pointers.size()),
-                                     LOCALE_USER_DEFAULT, ids.data());
+    auto* const info = caller_of(object);
+    result =
+        info != nullptr
+            ? info->GetIDsOfNames(pointers.data(),
+                                  static_cast<UINT>(pointers.size()),
+                                  ids.data())
+            : dispatch_of(object)->GetIDsOfNames(
+                  IID_NULL, pointers.data(), static_cast<UINT>(pointers.size()),
+                  LOCALE_USER_DEFAULT, ids.data());
     if (FAILED(result)) {
         return false;
     }
@@ -813,8 +1019,10 @@ struct InvokeOutcome {
         VariantInit(&v);
     }
     const auto cleanup = [&] {
-        for (auto& v : storage) {
-            VariantClear(&v);
+        for (std::size_t i = 0; i < storage.size(); ++i) {
+            if (!by_reference[i]) {
+                VariantClear(&storage[i]);
+            }
         }
         for (auto& v : reference_copies) {
             VariantClear(&v);
@@ -902,19 +1110,35 @@ struct InvokeOutcome {
         params.rgdispidNamedArgs = all_named.data();
     }
 
+    // The types the variables had before they were made to fit.
+    std::vector<VARTYPE> given_types(storage.size(), VT_EMPTY);
+    if (auto* const info = caller_of(object);
+        info != nullptr && !is_put &&
+        std::find(by_reference.begin(), by_reference.end(), true) !=
+            by_reference.end()) {
+        // The positional arguments, the last one first, follow the named ones.
+        const auto types = parameter_types(*info, member_id, flags);
+        for (std::size_t k = 0; k < positional.size(); ++k) {
+            const std::size_t at = slot_of_argument[positional[k]];
+            if (by_reference[at] && k < types.size()) {
+                given_types[at] = reference_copies[at].vt;
+                fit_reference(types[k], storage[at], reference_copies[at]);
+            }
+        }
+    }
+
     VARIANT returned;
     VariantInit(&returned);
     EXCEPINFO exception{};
     UINT bad_argument = 0;
-    status = dispatch_of(object)->Invoke(
-        member_id, IID_NULL, LOCALE_USER_DEFAULT, flags, &params,
-        is_put ? nullptr : &returned, &exception, &bad_argument);
+    status =
+        invoke_dispid(object, member_id, flags, params,
+                      is_put ? nullptr : &returned, exception, bad_argument);
     if (status == DISP_E_MEMBERNOTFOUND && !is_put &&
         (flags & DISPATCH_PROPERTYGET) != 0 && (flags & DISPATCH_METHOD) != 0) {
         // Some servers accept only one of the two kinds.
-        status = dispatch_of(object)->Invoke(
-            member_id, IID_NULL, LOCALE_USER_DEFAULT, DISPATCH_METHOD, &params,
-            &returned, &exception, &bad_argument);
+        status = invoke_dispid(object, member_id, DISPATCH_METHOD, params,
+                               &returned, exception, bad_argument);
     }
     if (FAILED(status)) {
         outcome.failure = failure_for(status, exception, bad_argument);
@@ -932,8 +1156,20 @@ struct InvokeOutcome {
             if (by_reference[at] && arguments[i].byref_target != nullptr) {
                 // Write back an [out] result without changing the declared
                 // type of a typed variable.
-                Value updated = variant_to_value(reference_copies[at]);
+                VARIANT& left = reference_copies[at];
+                if (given_types[at] != VT_EMPTY && left.vt != given_types[at]) {
+                    static_cast<void>(
+                        VariantChangeType(&left, &left, 0, given_types[at]));
+                }
+                Value updated = variant_to_value(left);
                 Value& target = *arguments[i].byref_target;
+                if (const auto* const held =
+                        std::get_if<ObjectInstance>(&target);
+                    held != nullptr &&
+                    std::holds_alternative<ObjectInstance>(updated) &&
+                    same_object(*held, std::get<ObjectInstance>(updated))) {
+                    continue;  // the variable keeps the interface it holds
+                }
                 if (updated.index() == target.index() ||
                     std::holds_alternative<Empty>(target)) {
                     target = std::move(updated);
@@ -1398,11 +1634,9 @@ std::optional<ArrayValue> Interpreter::com_enumerate(InstanceData& instance,
     DISPPARAMS params{};
     EXCEPINFO exception{};
     UINT bad_argument = 0;
-    const HRESULT status =
-        dispatch_of(*instance.com)
-            ->Invoke(DISPID_NEWENUM, IID_NULL, LOCALE_USER_DEFAULT,
-                     DISPATCH_METHOD | DISPATCH_PROPERTYGET, &params, &returned,
-                     &exception, &bad_argument);
+    const HRESULT status = invoke_dispid(
+        *instance.com, DISPID_NEWENUM, DISPATCH_METHOD | DISPATCH_PROPERTYGET,
+        params, &returned, exception, bad_argument);
     if (FAILED(status)) {
         const auto failure = failure_for(
             status == DISP_E_MEMBERNOTFOUND ? DISP_E_TYPEMISMATCH : status,
@@ -1457,8 +1691,14 @@ std::string Interpreter::com_type_name(InstanceData& instance) {
         provider->GetClassInfo(&info);
         provider->Release();
     }
-    if (info == nullptr) {
-        dispatch_of(*instance.com)->GetTypeInfo(0, LOCALE_USER_DEFAULT, &info);
+    IDispatch* standard = nullptr;
+    if (info == nullptr &&
+        SUCCEEDED(dispatch_of(*instance.com)
+                      ->QueryInterface(IID_IDispatch,
+                                       reinterpret_cast<void**>(&standard))) &&
+        standard != nullptr) {
+        standard->GetTypeInfo(0, LOCALE_USER_DEFAULT, &info);
+        standard->Release();
     }
     std::string name = "Object";
     if (info != nullptr) {
@@ -1474,6 +1714,233 @@ std::string Interpreter::com_type_name(InstanceData& instance) {
     return name;
 }
 
+namespace {
+
+// The type library a reference of the project names
+// ("{id}#major.minor#path"), or null when it cannot be loaded.
+[[nodiscard]] ITypeLib* referenced_library(const std::string& spec) {
+    const auto first = spec.find('#');
+    const auto second =
+        first == std::string::npos ? first : spec.find('#', first + 1U);
+    if (second == std::string::npos) {
+        return nullptr;
+    }
+    GUID library_id{};
+    const auto guid_text = widen(spec.substr(0, first));
+    if (FAILED(CLSIDFromString(guid_text.c_str(), &library_id))) {
+        return nullptr;
+    }
+    const std::string version = spec.substr(first + 1U, second - first - 1U);
+    const auto dot = version.find('.');
+    const WORD major = static_cast<WORD>(std::atoi(version.c_str()));
+    const WORD minor =
+        dot == std::string::npos
+            ? WORD{0}
+            : static_cast<WORD>(std::atoi(version.c_str() + dot + 1U));
+    const std::string path = spec.substr(second + 1U);
+    ITypeLib* library = nullptr;
+    if (FAILED(LoadRegTypeLib(library_id, major, minor, 0, &library)) &&
+        FAILED(LoadRegTypeLib(library_id, major, 0, 0, &library))) {
+        library = nullptr;
+        if (!path.empty()) {
+            const auto wide_path = widen(path);
+            if (FAILED(
+                    LoadTypeLibEx(wide_path.c_str(), REGKIND_NONE, &library))) {
+                library = nullptr;
+            }
+        }
+    }
+    return library;
+}
+
+// The identifiers of a text, in lower case.
+void collect_words(const std::string_view text, std::set<std::string>& words) {
+    std::string word;
+    for (const char c : text) {
+        if (is_identifier_part(c)) {
+            word.push_back(ascii_lower(c));
+        } else if (!word.empty()) {
+            words.insert(std::move(word));
+            word.clear();
+        }
+    }
+    if (!word.empty()) {
+        words.insert(std::move(word));
+    }
+}
+
+[[nodiscard]] std::string lowered(std::string text) {
+    for (auto& c : text) {
+        c = ascii_lower(c);
+    }
+    return text;
+}
+
+// Whether the runtime has a type of a type library itself: the common controls
+// (ADR-0006), and the font and picture objects of stdole (as without the
+// reference), which also have their IFont and IPicture members.
+[[nodiscard]] bool runtime_has_type(const std::string& library,
+                                    const std::string& type) {
+    return library == "mscomctllib" ||
+           (library == "stdole" &&
+            (type == "stdfont" || type == "font" || type == "ifont" ||
+             type == "ifontdisp" || type == "stdpicture" || type == "picture" ||
+             type == "ipicture" || type == "ipicturedisp"));
+}
+
+[[nodiscard]] std::string name_of_library(ITypeLib& library) {
+    BSTR name = nullptr;
+    library.GetDocumentation(-1, &name, nullptr, nullptr, nullptr);
+    std::string key = lowered(narrow(name));
+    SysFreeString(name);
+    return key;
+}
+
+// The interface that variables of a type of a type library hold: the type
+// itself, or the default interface of a coclass. Null when there is nothing to
+// ask an object for (`IUnknown`, `IDispatch`).
+[[nodiscard]] std::shared_ptr<const ComInterface> interface_behind(
+    ITypeInfo* const type, const TYPEATTR& attributes) {
+    type->AddRef();
+    std::shared_ptr<ITypeInfo> info(type,
+                                    [](ITypeInfo* item) { item->Release(); });
+    if (attributes.typekind == TKIND_COCLASS) {
+        ITypeInfo* chosen = nullptr;
+        for (WORD i = 0; i < attributes.cImplTypes; ++i) {
+            int flags = 0;
+            HREFTYPE reference = 0;
+            if (FAILED(type->GetImplTypeFlags(i, &flags)) ||
+                (flags & IMPLTYPEFLAG_FSOURCE) != 0 ||
+                (chosen != nullptr && (flags & IMPLTYPEFLAG_FDEFAULT) == 0)) {
+                continue;
+            }
+            // The first one stands in when none is marked as the default.
+            ITypeInfo* candidate = nullptr;
+            if (SUCCEEDED(type->GetRefTypeOfImplType(i, &reference)) &&
+                SUCCEEDED(type->GetRefTypeInfo(reference, &candidate)) &&
+                candidate != nullptr) {
+                if (chosen != nullptr) {
+                    chosen->Release();
+                }
+                chosen = candidate;
+                if ((flags & IMPLTYPEFLAG_FDEFAULT) != 0) {
+                    break;
+                }
+            }
+        }
+        if (chosen == nullptr) {
+            return nullptr;
+        }
+        info.reset(chosen, [](ITypeInfo* item) { item->Release(); });
+    }
+    TYPEATTR* found = nullptr;
+    if (FAILED(info->GetTypeAttr(&found)) || found == nullptr) {
+        return nullptr;
+    }
+    auto made = std::make_shared<ComInterface>();
+    made->id = interface_id_of(found->guid);
+    const bool dual = (found->wTypeFlags & TYPEFLAG_FDUAL) != 0;
+    made->dispatch = found->typekind == TKIND_DISPATCH || dual ||
+                     (found->wTypeFlags & TYPEFLAG_FDISPATCHABLE) != 0;
+    made->dispatch_only = found->typekind == TKIND_DISPATCH && !dual;
+    const bool useful = (found->typekind == TKIND_DISPATCH ||
+                         found->typekind == TKIND_INTERFACE) &&
+                        found->guid != IID_NULL &&
+                        found->guid != IID_IUnknown &&
+                        found->guid != IID_IDispatch;
+    info->ReleaseTypeAttr(found);
+    if (!useful) {
+        return nullptr;
+    }
+    made->info = std::move(info);
+    return made;
+}
+
+}  // namespace
+
+bool Interpreter::com_cast(Value& value, const std::string& class_name) const {
+    const auto* const holder = std::get_if<ObjectInstance>(&value);
+    if (class_name.empty() || holder == nullptr || holder->data == nullptr ||
+        holder->data->com == nullptr) {
+        return true;
+    }
+    const auto declared = class_definitions_.find(class_name);
+    if (declared == class_definitions_.end() ||
+        declared->second.com_interface == nullptr) {
+        return true;
+    }
+    const ComInterface& wanted = *declared->second.com_interface;
+    const auto keep = holder->data;
+    ComObject& object = *keep->com;
+    const bool is_default = object.interface_id == ComInterfaceId{};
+    if (wanted.id ==
+        (is_default ? default_interface(object) : object.interface_id)) {
+        return true;
+    }
+    if (auto existing = live_wrapper(object.identity, wanted.id)) {
+        value = Value{ObjectInstance{std::move(existing)}};
+        return true;
+    }
+    ensure_apartment();
+    auto* const pointer = dispatch_of(object);
+    void* asked = nullptr;
+    if (FAILED(pointer->QueryInterface(guid_of_interface(wanted.id), &asked)) ||
+        asked == nullptr) {
+        return false;
+    }
+    auto* const reference = static_cast<IUnknown*>(asked);
+    if (!is_default) {
+        // Back to the default interface: its own wrapper stands for it.
+        IDispatch* standard = nullptr;
+        if (SUCCEEDED(pointer->QueryInterface(
+                IID_IDispatch, reinterpret_cast<void**>(&standard))) &&
+            standard != nullptr) {
+            const bool found = dispatch_interface(standard) == wanted.id;
+            if (found) {
+                reference->Release();
+                value = wrap_dispatch(standard);
+            }
+            standard->Release();
+            if (found) {
+                return true;
+            }
+        }
+    }
+    // The pointer's own `IDispatch` stands for a dual interface when it says
+    // so; otherwise the type information calls the members, as Visual Basic
+    // does. A dispinterface has nothing but its `IDispatch`.
+    const bool own =
+        wanted.dispatch_only ||
+        (wanted.dispatch &&
+         dispatch_interface(static_cast<IDispatch*>(asked)) == wanted.id);
+    auto made = new_wrapper(asked, object.identity, wanted.id);
+    made->com->unknown = !wanted.dispatch;
+    if (!own) {
+        made->com->interface_info = wanted.info;
+    }
+    value = Value{ObjectInstance{std::move(made)}};
+    return true;
+}
+
+bool Interpreter::com_has_interface(const InstanceData& instance,
+                                    const std::string& class_name) const {
+    const auto declared = class_definitions_.find(class_name);
+    if (instance.com == nullptr || declared == class_definitions_.end() ||
+        declared->second.com_interface == nullptr) {
+        return true;
+    }
+    IUnknown* found = nullptr;
+    if (FAILED(dispatch_of(*instance.com)
+                   ->QueryInterface(
+                       guid_of_interface(declared->second.com_interface->id),
+                       reinterpret_cast<void**>(&found))) ||
+        found == nullptr) {
+        return false;
+    }
+    found->Release();
+    return true;
+}
+
 void Interpreter::register_type_libraries() {
     if (type_libraries_.empty()) {
         return;
@@ -1483,73 +1950,22 @@ void Interpreter::register_type_libraries() {
     // imported from a (possibly huge) library.
     std::set<std::string> mentioned;
     const auto collect = [&](const std::string_view text) {
-        std::string word;
-        for (const char c : text) {
-            if (is_identifier_part(c)) {
-                word.push_back(ascii_lower(c));
-            } else if (!word.empty()) {
-                mentioned.insert(std::move(word));
-                word.clear();
-            }
-        }
-        if (!word.empty()) {
-            mentioned.insert(std::move(word));
-        }
+        collect_words(text, mentioned);
     };
     collect(source_);
     collect(native_scan_text_);  // the compiled program's own text
     std::set<std::string> user_classes;
-    const auto lowered = [](std::string text) {
-        for (auto& c : text) {
-            c = ascii_lower(c);
-        }
-        return text;
-    };
     for (const auto& module : class_sources_) {
         collect(module.source);
         collect(module.form_description);  // ActiveX controls named by a form
         user_classes.insert(lowered(module.name));
     }
     for (const auto& spec : type_libraries_) {
-        const auto first = spec.find('#');
-        const auto second =
-            first == std::string::npos ? first : spec.find('#', first + 1U);
-        if (second == std::string::npos) {
-            continue;
-        }
-        GUID library_id{};
-        const auto guid_text = widen(spec.substr(0, first));
-        if (FAILED(CLSIDFromString(guid_text.c_str(), &library_id))) {
-            continue;
-        }
-        const std::string version =
-            spec.substr(first + 1U, second - first - 1U);
-        const auto dot = version.find('.');
-        const WORD major = static_cast<WORD>(std::atoi(version.c_str()));
-        const WORD minor =
-            dot == std::string::npos
-                ? WORD{0}
-                : static_cast<WORD>(std::atoi(version.c_str() + dot + 1U));
-        const std::string path = spec.substr(second + 1U);
-        ITypeLib* library = nullptr;
-        if (FAILED(LoadRegTypeLib(library_id, major, minor, 0, &library)) &&
-            FAILED(LoadRegTypeLib(library_id, major, 0, 0, &library))) {
-            library = nullptr;
-            if (!path.empty()) {
-                const auto wide_path = widen(path);
-                if (FAILED(LoadTypeLibEx(wide_path.c_str(), REGKIND_NONE,
-                                         &library))) {
-                    library = nullptr;
-                }
-            }
-        }
+        ITypeLib* const library = referenced_library(spec);
         if (library == nullptr) {
             continue;
         }
-        BSTR library_name = nullptr;
-        library->GetDocumentation(-1, &library_name, nullptr, nullptr, nullptr);
-        const std::string library_key = lowered(narrow(library_name));
-        SysFreeString(library_name);
+        const std::string library_key = name_of_library(*library);
         if (library_key == "mscomctllib") {
             // The common controls are implemented natively (ADR-0006).
             library->Release();
@@ -1574,21 +1990,14 @@ void Interpreter::register_type_libraries() {
             if (SUCCEEDED(info->GetTypeAttr(&attributes)) &&
                 attributes != nullptr) {
                 const auto kind = attributes->typekind;
-                // The font and picture objects of stdole are implemented by
-                // the runtime (as without the reference), which also gives
-                // them their IFont and IPicture members.
-                const bool native_stdole =
-                    library_key == "stdole" &&
-                    (key == "stdfont" || key == "font" || key == "ifont" ||
-                     key == "ifontdisp" || key == "stdpicture" ||
-                     key == "picture" || key == "ipicture" ||
-                     key == "ipicturedisp");
                 if ((kind == TKIND_COCLASS || kind == TKIND_INTERFACE ||
                      kind == TKIND_DISPATCH) &&
-                    mentioned.contains(key) && !native_stdole) {
+                    mentioned.contains(key) &&
+                    !runtime_has_type(library_key, key)) {
                     ClassDef proxy;
                     proxy.display_name = name;
                     proxy.com_proxy = true;
+                    proxy.com_interface = interface_behind(info, *attributes);
                     if (kind == TKIND_COCLASS) {
                         wchar_t buffer[64];
                         StringFromGUID2(attributes->guid, buffer, 64);
@@ -1643,56 +2052,55 @@ void Interpreter::register_type_libraries() {
     }
 }
 
+std::set<std::string> type_library_classes(
+    const std::vector<std::string>& libraries, const std::string& text) {
+    std::set<std::string> mentioned;
+    collect_words(text, mentioned);
+    std::set<std::string> classes;
+    if (!libraries.empty()) {
+        ensure_apartment();
+    }
+    for (const auto& spec : libraries) {
+        ITypeLib* const library = referenced_library(spec);
+        if (library == nullptr) {
+            continue;
+        }
+        const std::string library_key = name_of_library(*library);
+        const UINT count = library->GetTypeInfoCount();
+        for (UINT index = 0; index < count; ++index) {
+            TYPEKIND kind = TKIND_MAX;
+            BSTR type_name = nullptr;
+            if (FAILED(library->GetTypeInfoType(index, &kind)) ||
+                (kind != TKIND_COCLASS && kind != TKIND_INTERFACE &&
+                 kind != TKIND_DISPATCH) ||
+                FAILED(library->GetDocumentation(static_cast<int>(index),
+                                                 &type_name, nullptr, nullptr,
+                                                 nullptr))) {
+                continue;
+            }
+            const std::string key = lowered(narrow(type_name));
+            SysFreeString(type_name);
+            if (mentioned.contains(key) &&
+                !runtime_has_type(library_key, key)) {
+                classes.insert(key);
+            }
+        }
+        library->Release();
+    }
+    return classes;
+}
+
 std::vector<std::pair<std::string, std::string>> type_library_constants(
     const std::vector<std::string>& libraries, const std::string& text) {
     std::set<std::string> mentioned;
-    std::string word;
-    for (const char c : text + " ") {
-        if (is_identifier_part(c)) {
-            word.push_back(ascii_lower(c));
-        } else if (!word.empty()) {
-            mentioned.insert(std::move(word));
-            word.clear();
-        }
-    }
+    collect_words(text, mentioned);
     std::vector<std::pair<std::string, std::string>> result;
     std::set<std::string> seen;
     if (!libraries.empty()) {
         ensure_apartment();
     }
     for (const auto& spec : libraries) {
-        const auto first = spec.find('#');
-        const auto second =
-            first == std::string::npos ? first : spec.find('#', first + 1U);
-        if (second == std::string::npos) {
-            continue;
-        }
-        GUID library_id{};
-        const auto guid_text = widen(spec.substr(0, first));
-        if (FAILED(CLSIDFromString(guid_text.c_str(), &library_id))) {
-            continue;
-        }
-        const std::string version =
-            spec.substr(first + 1U, second - first - 1U);
-        const auto dot = version.find('.');
-        const WORD major = static_cast<WORD>(std::atoi(version.c_str()));
-        const WORD minor =
-            dot == std::string::npos
-                ? WORD{0}
-                : static_cast<WORD>(std::atoi(version.c_str() + dot + 1U));
-        const std::string path = spec.substr(second + 1U);
-        ITypeLib* library = nullptr;
-        if (FAILED(LoadRegTypeLib(library_id, major, minor, 0, &library)) &&
-            FAILED(LoadRegTypeLib(library_id, major, 0, 0, &library))) {
-            library = nullptr;
-            if (!path.empty()) {
-                const auto wide_path = widen(path);
-                if (FAILED(LoadTypeLibEx(wide_path.c_str(), REGKIND_NONE,
-                                         &library))) {
-                    library = nullptr;
-                }
-            }
-        }
+        ITypeLib* const library = referenced_library(spec);
         if (library == nullptr) {
             continue;
         }
@@ -2025,6 +2433,7 @@ struct ServedTypes {
     ITypeInfo* class_info{nullptr};
     ITypeInfo* interface_info{nullptr};
     ITypeInfo* events_info{nullptr};
+    GUID interface_iid{};
     GUID events_iid{};
     std::map<std::string, DISPID> member_ids;  // lower-case name -> DISPID
     std::map<std::string, DISPID> event_ids;
@@ -2148,7 +2557,8 @@ public:
 
     // IUnknown (shared by every interface of the object).
     STDMETHODIMP QueryInterface(REFIID requested, void** result) override {
-        if (requested == IID_IUnknown || requested == IID_IDispatch) {
+        if (requested == IID_IUnknown || requested == IID_IDispatch ||
+            (types() != nullptr && requested == types()->interface_iid)) {
             *result = static_cast<IDispatch*>(this);
         } else if (requested == IID_IConnectionPointContainer) {
             *result = static_cast<IConnectionPointContainer*>(this);
@@ -2502,6 +2912,7 @@ bool ComServerSupport::build_typelib(
         item.interface_iid = guid_of(entry.progid + "._Interface");
         item.events_iid = guid_of(entry.progid + "._Events");
         ServedTypes types;
+        types.interface_iid = item.interface_iid;
         types.events_iid = item.events_iid;
 
         ICreateTypeInfo* interface_info = nullptr;

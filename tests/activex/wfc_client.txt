@@ -13,3 +13,19 @@ thing
 a,b
  6.5 
  5  6 
+IShape
+ 6  4 
+ 3  1.5 
+TrueTrueFalse
+ 8  10 TrueCart
+ 438 Object doesn't support this property or method
+MeTrueTrue
+False
+ 13 Type mismatch 12 
+ 13 
+ 20  22 Me
+ 14  16 
+ 18 
+ 4 
+1,b,True,dd,True,0,False
+ 0 

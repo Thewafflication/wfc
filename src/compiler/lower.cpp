@@ -53,6 +53,7 @@ struct Variable final {
     int fixed{};               // `String * n`: the length
     char coerce{};  // a Variant that keeps a type: 'd' Date, 'c' Currency, 'm'
                     // Decimal, 'o' an object
+    std::string com_class{};  // its class, when a type library has that
 };
 
 // The type a Variant variable keeps: Date, Currency and Decimal values are
@@ -93,6 +94,7 @@ struct FieldInfo final {
     std::int64_t lower{};         // an array inside a record: first index,
     std::int64_t count{1};        // number of elements,
     std::int64_t element_size{};  // and the size of an element
+    std::string com_class{};      // see Variable
 };
 
 struct UdtInfo final {
@@ -678,6 +680,7 @@ private:
                 entry.type = field.type;
                 if (field.type == VbType::variant) {
                     entry.coerce = coerce_kind(field.type_name);
+                    entry.com_class = com_class_of(field.type_name);
                 }
                 std::int64_t size = 4;
                 if (field.type == VbType::record) {
@@ -797,9 +800,11 @@ private:
                     fail("'" + expression.text + "' is not an array",
                          expression.at);
                 }
-                return Variable{
+                Variable element{
                     element_address(*array, expression.operands, expression.at),
                     array->type, false, array->udt};
+                element.com_class = array->com_class;
+                return element;
             }
             case ExprKind::with_target: {
                 const auto& target = current_with(expression.at);
@@ -838,9 +843,11 @@ private:
                             indexes.push_back(
                                 clone_expression(expression.operands[i].get()));
                         }
-                        return Variable{
+                        Variable element{
                             element_address(handle, indexes, expression.at),
                             field.type, false, field.udt};
+                        element.com_class = field.com_class;
+                        return element;
                     }
                     if (expression.operands.size() != 2U) {
                         fail("an array in a record takes one index",
@@ -858,8 +865,10 @@ private:
                          ir::immediate(field.count),
                          ir::immediate(field.element_size)},
                         element, true);
-                    return Variable{ir::indirect(element.value), field.type,
-                                    false, field.udt};
+                    Variable place{ir::indirect(element.value), field.type,
+                                   false, field.udt};
+                    place.com_class = field.com_class;
+                    return place;
                 }
                 fail("the type '" + info.name + "' has no field '" +
                          expression.text + "'",
@@ -887,6 +896,7 @@ private:
                                         field.udt};
                         member.fixed = field.fixed;
                         member.coerce = field.coerce;
+                        member.com_class = field.com_class;
                         return member;
                     }
                 }
@@ -988,8 +998,11 @@ private:
                 ir::global(static_cast<std::int64_t>(program_.globals.size())),
                 declaration.type, declaration.is_array, record,
                 declaration.is_new};
-            if (declaration.type == VbType::variant && !declaration.is_array) {
-                variable.coerce = coerce_kind(declaration.type_name);
+            if (declaration.type == VbType::variant) {
+                variable.com_class = com_class_of(declaration.type_name);
+                if (!declaration.is_array) {
+                    variable.coerce = coerce_kind(declaration.type_name);
+                }
             }
             globals_[declaration.name] = variable;
             global_spellings_[declaration.name] = declaration.spelling;
@@ -1201,9 +1214,11 @@ private:
                 entry.is_public = declaration.is_public;
                 entry.auto_new = declaration.is_new;
                 entry.with_events = declaration.with_events;
-                if (declaration.type == VbType::variant &&
-                    !declaration.is_array) {
-                    entry.coerce = coerce_kind(declaration.type_name);
+                if (declaration.type == VbType::variant) {
+                    entry.com_class = com_class_of(declaration.type_name);
+                    if (!declaration.is_array) {
+                        entry.coerce = coerce_kind(declaration.type_name);
+                    }
                 }
                 std::int64_t size = 4;
                 int kind = -1;
@@ -1450,7 +1465,8 @@ private:
                          field.auto_new,
                          field.with_events ? field.name + "_" : std::string{},
                          0,
-                         field.coerce};
+                         field.coerce,
+                         field.com_class};
         }
     }
 
@@ -1533,9 +1549,13 @@ private:
                     ? find_udt(parameter.type_name, procedure.at)
                 : parameter.type == VbType::object ? signature.parameter_cls[i]
                                                    : -1};
-            if (parameter.type == VbType::variant && !parameter.is_array) {
-                locals_[parameter.name].coerce =
-                    coerce_kind(parameter.type_name);
+            if (parameter.type == VbType::variant) {
+                locals_[parameter.name].com_class =
+                    com_class_of(parameter.type_name);
+                if (!parameter.is_array) {
+                    locals_[parameter.name].coerce =
+                        coerce_kind(parameter.type_name);
+                }
             }
             if (parameter.by_value && is_handle(parameter.type)) {
                 // The callee owns its copy of a handle parameter.
@@ -1556,6 +1576,8 @@ private:
             if (procedure.return_type == VbType::variant) {
                 result_variable_->coerce =
                     coerce_kind(procedure.return_type_name);
+                result_variable_->com_class =
+                    com_class_of(procedure.return_type_name);
             }
         }
         end_label_ = builder.new_label();
@@ -2117,6 +2139,7 @@ private:
                         field_place(Value{me_, VbType::object, current_class_},
                                     field, declaration.at);
                     place.coerce = field.coerce;
+                    place.com_class = field.com_class;
                     locals_[declaration.name] = place;
                     return;
                 }
@@ -2220,6 +2243,9 @@ private:
                              ? class_of(declaration.type_name, declaration.at)
                              : -1};
             variable.fixed = declaration.fixed_length;
+            if (declaration.type == VbType::variant) {
+                variable.com_class = com_class_of(declaration.type_name);
+            }
             locals_[declaration.name] = variable;
             owned_slots_.push_back(Owned{slot, Service::array_release});
             if (!declaration.bounds.empty()) {
@@ -2234,6 +2260,8 @@ private:
         if (declaration.type == VbType::variant) {
             locals_[declaration.name].coerce =
                 coerce_kind(declaration.type_name);
+            locals_[declaration.name].com_class =
+                com_class_of(declaration.type_name);
             if (const char kind = locals_[declaration.name].coerce;
                 kind != 0 && kind != 'o') {
                 // A Date starts as the date 0, a Currency as 0.
@@ -3917,6 +3945,8 @@ private:
         Variable variable;
     };
     std::vector<ArrayBack> array_backs_;
+    // The same for objects given with another interface.
+    std::vector<ArrayBack> interface_backs_;
 
     // LBound(array [, dimension]) and UBound.
     [[nodiscard]] Value lower_bound(const bool upper,
@@ -4948,11 +4978,33 @@ private:
                "|" + name;
     }
 
+    // The class of a type library a type name stands for, or nothing.
+    [[nodiscard]] std::string com_class_of(const std::string& type_name) const {
+        return options_.library_classes.contains(type_name) ? type_name
+                                                            : std::string{};
+    }
+
+    // An object on its way into a variable of a class of a type library: its
+    // reference to the interface of that class (error 13 when it has none).
+    [[nodiscard]] Value with_interface(const Value& value,
+                                       const std::string& com_class) {
+        if (com_class.empty()) {
+            return value;
+        }
+        return emit_library_call(
+            "wfcsetas",
+            {value, to_variant(string_constant(com_class), Position{})});
+    }
+
     // The operand a ByVal parameter receives.
     [[nodiscard]] Operand pass_value(const Parameter& parameter, const int cls,
                                      const Value& value, const Position at) {
         if (parameter.type == VbType::variant) {
-            return to_variant(value, at).operand;
+            return with_interface(to_variant(value, at),
+                                  parameter.is_array
+                                      ? std::string{}
+                                      : com_class_of(parameter.type_name))
+                .operand;
         }
         if (parameter.type == VbType::string) {
             const auto text = value.type == VbType::variant
@@ -5057,6 +5109,7 @@ private:
         const std::optional<Operand>& me, const Value* trailing,
         const Position at) {
         const std::size_t backs_before = array_backs_.size();
+        const std::size_t interfaces_before = interface_backs_.size();
         const std::size_t given =
             arguments.size() + (trailing != nullptr ? 1U : 0U);
         const bool has_rest = !signature.parameters.empty() &&
@@ -5140,6 +5193,15 @@ private:
                                      : held(given_value).operand);
                 continue;
             }
+            if (const auto com_class = parameter.type == VbType::variant
+                                           ? com_class_of(parameter.type_name)
+                                           : std::string{};
+                !com_class.empty()) {
+                passed.push_back(
+                    interface_reference(is_trailing ? nullptr : arguments[i],
+                                        trailing, com_class, at));
+                continue;
+            }
             passed.push_back(
                 is_trailing ? reference_to_value(*trailing, parameter.type, at)
                             : by_reference(*arguments[i], parameter.type));
@@ -5165,7 +5227,66 @@ private:
                 {address_of(array_backs_[k].variable.operand), whole});
         }
         array_backs_.resize(backs_before);
+        for (std::size_t k = interfaces_before; k < interface_backs_.size();
+             ++k) {
+            const auto back = interface_backs_[k];
+            Value left;
+            left.type = VbType::variant;
+            left.operand = builder_->new_temp();
+            builder_->move_wide(left.operand, back.slot);
+            left = with_interface(left, back.variable.com_class);
+            builder_->runtime(
+                Service::variant_assign,
+                {address_of(back.variable.operand), left.operand});
+        }
+        interface_backs_.resize(interfaces_before);
         return result;
+    }
+
+    // The ByRef argument of a parameter of a class of a type library. A
+    // variable of another class goes there as a copy with that interface, and
+    // what the procedure leaves in it goes back through its own.
+    [[nodiscard]] Operand interface_reference(const Expr* const argument,
+                                              const Value* const trailing,
+                                              const std::string& com_class,
+                                              const Position at) {
+        if (argument == nullptr) {
+            return reference_to_value(
+                with_interface(to_variant(*trailing, at), com_class),
+                VbType::variant, at);
+        }
+        std::optional<Variable> place;
+        const bool is_place = !argument->parenthesized &&
+                              place_type_of(*argument) == VbType::variant &&
+                              (argument->kind != ExprKind::name ||
+                               (!signatures_.contains(argument->text) &&
+                                !find_array(argument->text).has_value()));
+        if (is_place) {
+            hold_field_owner_ = true;
+            place = lower_place(*argument);
+            hold_field_owner_ = false;
+            if (place->com_class == com_class) {
+                return address_of(place->operand);
+            }
+        }
+        Value value;
+        if (place.has_value()) {
+            value.type = VbType::variant;
+            value.operand = builder_->new_temp();
+            builder_->move_wide(value.operand, place->operand);
+        } else {
+            value = to_variant(lower_expression(*argument), argument->at);
+        }
+        const auto temp = builder_->new_temp();
+        const auto held = with_interface(value, com_class);
+        builder_->move_wide(temp, ir::immediate(0));
+        builder_->runtime(Service::variant_assign,
+                          {address_of(temp), held.operand});
+        pending_.push_back(Owned{temp, Service::variant_release});
+        if (place.has_value()) {
+            interface_backs_.push_back(ArrayBack{temp, *place});
+        }
+        return address_of(temp);
     }
 
     // The arguments that a ParamArray takes: an array of Variants made for the
@@ -5536,7 +5657,8 @@ private:
     void store_loop_value(const Variable& control, const Value& element,
                           const Position at) {
         if (control.type == VbType::variant) {
-            const auto boxed = to_variant(element, at);
+            const auto boxed =
+                with_interface(to_variant(element, at), control.com_class);
             builder_->runtime(Service::variant_assign,
                               {address_of(control.operand), boxed.operand});
             return;
@@ -5978,6 +6100,7 @@ private:
         Variable variable{slot, type};
         if (type == VbType::variant) {
             variable.coerce = coerce_kind(type_name);
+            variable.com_class = com_class_of(type_name);
         }
         locals_[name] = variable;
         return variable;
@@ -6886,7 +7009,8 @@ private:
         const Operand listener = owner != nullptr ? *owner : me_;
         const bool can_listen = owner != nullptr || current_class_ >= 0;
         if (place.type == VbType::variant) {
-            const auto boxed = to_variant(value, at);
+            const auto boxed =
+                with_interface(to_variant(value, at), place.com_class);
             const bool listening = !place.event_prefix.empty() && can_listen;
             if (listening) {
                 // WithEvents on an object of the runtime (COM, controls).

@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,11 @@ class Interpreter;
 [[nodiscard]] std::vector<std::pair<std::string, std::string>>
 type_library_constants(const std::vector<std::string>& libraries,
                        const std::string& text);
+
+// The types of the libraries that `text` names (lower case) whose variables
+// hold an interface of a COM object.
+[[nodiscard]] std::set<std::string> type_library_classes(
+    const std::vector<std::string>& libraries, const std::string& text);
 
 struct NativeError final {
     int number{};

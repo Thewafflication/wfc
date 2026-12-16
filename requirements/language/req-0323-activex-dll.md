@@ -30,6 +30,13 @@ the DLL Visual Basic 6 makes of the project:
   default values; `For Each` uses the member with the id -4; an interface of
   `Implements` is reached with `QueryInterface`. `RaiseEvent` calls the
   connected programs, and a `ByRef` argument comes back.
+- **Interfaces in a program of WFC.** `Set` to a variable, parameter, array
+  element or field declared as a class or interface of a referenced type
+  library (`Dim s As IShape`) asks the object for that interface: error 13
+  when it lacks it, and the variable keeps what it held. Member calls go to
+  the interface, and an `Object` or `Variant` that takes the reference keeps
+  it, as in Visual Basic 6. `Is` compares the objects, whichever interfaces
+  the variables hold, and `TypeOf` asks for the interface.
 - **Life.** `Sub Main` runs once, before the first object; `Class_Initialize`
   and `Class_Terminate` run with the object. `DllCanUnloadNow` says yes when
   no public object is left. Module-level objects end when the DLL is unloaded.
@@ -70,9 +77,6 @@ interpreter is no fallback for a DLL.
   objects had gone and a new one is made.
 - The help context of an error that another program raised without one is 0
   (Visual Basic 6: 1000440).
-- A program compiled by WFC calls the default interface of an object alone: a
-  variable of another interface (`Dim s As IShape`) still reaches the members
-  of the class itself.
 
 ## Verification
 
@@ -80,6 +84,7 @@ interpreter is no fallback for a DLL.
 the one recorded with the DLL of Visual Basic 6), `-limits` (a second thread,
 endless recursion), `-manifest`, `-compatible` (the ids of Visual Basic 6's
 type library), `-registered` (a client compiled by WFC with a reference to the
-type library, `WithEvents` and `CreateObject`, registered for the user and
-removed), `TC-REQ0323-refused-*` (the errors), and `TC-MP0010-cross-compile`
+type library, `WithEvents`, `CreateObject` and the interface `IShape` of an
+object, registered for the user and removed; the part about the interface runs
+in the interpreter too), `TC-REQ0323-refused-*` (the errors), and `TC-MP0010-cross-compile`
 (DLLs for another architecture).

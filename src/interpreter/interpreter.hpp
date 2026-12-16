@@ -271,6 +271,18 @@ struct ClassFieldDef {
     std::vector<std::pair<Integer, Integer>> dimensions;
 };
 
+// The id of a COM interface (a GUID as its bytes; all zero: none).
+using ComInterfaceId = std::array<unsigned char, 16>;
+
+// The interface behind a type name of a type library: what a variable of that
+// type holds, so what `Set` asks the object for.
+struct ComInterface {
+    ComInterfaceId id{};
+    std::shared_ptr<void> info;  // its ITypeInfo
+    bool dispatch{};  // its pointers are an `IDispatch` (dual, dispinterface)
+    bool dispatch_only{};  // a dispinterface: it has no other members
+};
+
 // A class module's declarations, found by `Interpreter::scan_class_body`
 // (mirroring `scan_procedures`' role for the standard module): its own
 // source text, field declarations, `Sub`/`Function` methods, and `Property
@@ -313,6 +325,8 @@ struct ClassDef {
     // A class imported from a referenced type library (REQ-0288): instances
     // are COM objects. `com_clsid` (`{GUID}`) is empty for an interface name.
     bool com_proxy{};
+    // The interface (of a coclass, the default one) its variables hold.
+    std::shared_ptr<const ComInterface> com_interface;
     // A control or form type name usable in `As` clauses (REQ-0289): the
     // lower-cased class (`textbox`), or `control` / `form` for the generic
     // types.
@@ -415,15 +429,28 @@ struct NativeObject {
 [[nodiscard]] std::shared_ptr<NativeObject> make_printers_collection();
 
 // A live COM Automation object (an `IDispatch`), held by an instance created
-// with `CreateObject`/`GetObject` or returned by one (REQ-0286).
+// with `CreateObject`/`GetObject` or returned by one (REQ-0286). An instance
+// stands for one interface of the object: the default one, or the one a
+// variable is declared with (`Dim s As IShape`). Calls go to that interface.
 struct ComObject {
     explicit ComObject(void* dispatch_pointer) : dispatch(dispatch_pointer) {}
     ComObject(const ComObject&) = delete;
     ComObject& operator=(const ComObject&) = delete;
     ~ComObject();
+    // The pointer to the interface. It is an `IDispatch` unless `unknown` is
+    // set; then it is an `IUnknown` and `interface_info` calls its members.
     void* dispatch{};
-    // The object's IUnknown identity: two wrappers of one server object share
-    // one InstanceData, so `Is` compares equal.
+    bool unknown{};
+    // The interface, when it is not the default one of the object.
+    ComInterfaceId interface_id{};
+    // The type information (ITypeInfo) that calls the members when the
+    // pointer's own `IDispatch` does not stand for them.
+    std::shared_ptr<void> interface_info;
+    // The id of the default interface, once it has been asked for.
+    std::optional<ComInterfaceId> default_id;
+    // The object's IUnknown identity: the wrappers of one interface of a
+    // server object share one InstanceData, and `Is` compares this
+    // (same_object).
     void* identity{};
     std::shared_ptr<void> wrappers;  // the table of the program it is in
     // Event connection (IConnectionPoint, sink and advise cookie), made when
@@ -460,6 +487,15 @@ struct InstanceData : std::enable_shared_from_this<InstanceData> {
     std::shared_ptr<void> compiled;
 };
 
+// `a Is b`: one object, whichever of its interfaces each reference holds.
+[[nodiscard]] inline bool same_object(const ObjectInstance& a,
+                                      const ObjectInstance& b) noexcept {
+    return a.data == b.data ||
+           (a.data != nullptr && b.data != nullptr && a.data->com != nullptr &&
+            b.data->com != nullptr && a.data->com->identity != nullptr &&
+            a.data->com->identity == b.data->com->identity);
+}
+
 // One evaluated call argument. `byref_target` is non-null only when the
 // argument's source text was a single bare variable name (nothing else),
 // pointing at that variable's slot in whichever scope it was found; a
@@ -491,6 +527,9 @@ struct CallArgument {
     // A whole array variable passed without a copy: `value` is empty and
     // the elements are still in *byref_target (see parse_call_argument).
     bool lent_array{};
+    // The class the target is declared with, when it has one: a COM object
+    // that comes back goes into it through that interface.
+    std::string target_class{};
 };
 
 // What a native program gives the forms of the engine: the code of a form is
@@ -1176,6 +1215,7 @@ private:
         Value* ptr{};
         std::size_t fixed{};
         bool variant{};  // a Variant variable: Get/Put carry a type tag
+        std::string class_name{};  // the declared class of an object
     };
 
     // `name`, `name(i, ...)`, `.field` chains: a storage location for Get.
@@ -1501,6 +1541,19 @@ private:
     // "match" is always exact identity, not a compatible-supertype check).
     [[nodiscard]] bool parse_set_statement();
 
+    // A COM object on its way into a variable, parameter or element of class
+    // `class_name`: when that is an interface of a referenced type library,
+    // `value` becomes the object's reference to that interface (error 13 when
+    // it lacks it). Anything else stays as it is.
+    [[nodiscard]] bool com_to_class(Value& value, const std::string& class_name,
+                                    std::size_t offset);
+    // The same without the error: false when it lacks the interface.
+    [[nodiscard]] bool com_cast(Value& value,
+                                const std::string& class_name) const;
+    // Whether the COM object has the interface `class_name` stands for (true
+    // when the name says nothing about interfaces).
+    [[nodiscard]] bool com_has_interface(const InstanceData& instance,
+                                         const std::string& class_name) const;
     // `Set field = x` on an instance's field: like assign_object_reference,
     // but a WithEvents field also moves the instance's event subscription
     // from the old referent to the new one.

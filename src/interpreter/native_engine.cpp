@@ -964,6 +964,18 @@ struct NativeSupport {
     static std::optional<Value> call_function(
         Interpreter& in, const std::string_view name,
         const std::vector<Value>& arguments, NativeError& error) {
+        if (name == "wfcsetas") {
+            // `Set variable = object`, the variable of a class of a type
+            // library: the object (checked before) and the class.
+            Value object = arguments.at(0);
+            const auto* const type = std::get_if<std::string>(&arguments.at(1));
+            in.execute_ = true;
+            if (type != nullptr && !in.com_to_class(object, *type, 0U)) {
+                take_error(in, error);
+                return std::nullopt;
+            }
+            return object;
+        }
         std::vector<Value> preset = arguments;
         in.preset_arguments_ = &preset;
         auto result = in.parse_function_call(name, 0U);
@@ -1252,7 +1264,7 @@ bool NativeEngine::same_object(const Value& a, const Value& b) {
     const auto* first = std::get_if<ObjectInstance>(&a);
     const auto* second = std::get_if<ObjectInstance>(&b);
     if (first != nullptr && second != nullptr) {
-        return first->data == second->data;
+        return wfc::detail::same_object(*first, *second);
     }
     return first == nullptr && second == nullptr;
 }

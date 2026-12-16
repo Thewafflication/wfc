@@ -53,6 +53,8 @@ struct ProjectInfo final {
     std::string startup_form;
     // Constants of the type libraries the project refers to (name, value).
     std::vector<std::pair<std::string, std::string>> library_constants;
+    // The classes and interfaces of the type libraries (lower case).
+    std::set<std::string> library_classes;
     bool library{};  // an ActiveX DLL (ADR-0015)
 };
 

@@ -315,6 +315,13 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                     !variable.scope->variant_variables.contains(*identifier) &&
                     !std::holds_alternative<ObjectInstance>(*variable.value) &&
                     !std::holds_alternative<ArrayValue>(*variable.value);
+                if (variable.scope != nullptr) {
+                    const auto declared =
+                        variable.scope->object_class_names.find(*identifier);
+                    if (declared != variable.scope->object_class_names.end()) {
+                        bare.target_class = declared->second;
+                    }
+                }
                 return bare;
             }
         } else if (type_character == '\0' && execute_ && !at_end() &&
@@ -334,6 +341,7 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                         (at_statement_end() || current() == ',' ||
                          current() == ')')) {
                         CallArgument element{*target.ptr, target.ptr};
+                        element.target_class = target.class_name;
                         auto* const array =
                             std::get_if<ArrayValue>(variable.value);
                         if (array != nullptr && array->dimensions.empty() &&
@@ -734,6 +742,10 @@ std::optional<Value> Interpreter::invoke_definition(
                     identifier_offset);
                 return std::nullopt;
             }
+            if (execute_ && !com_to_class(argument.value, parameter.class_name,
+                                          identifier_offset)) {
+                return std::nullopt;
+            }
             if (!parameter.class_name.empty() &&
                 is_udt_class(parameter.class_name) &&
                 (parameter.by_val || argument.byref_target == nullptr)) {
@@ -1027,7 +1039,10 @@ std::optional<Value> Interpreter::invoke_definition(
             }
             const auto found = scopes_.back().variables.find(parameter.name);
             if (found != scopes_.back().variables.end()) {
-                *arguments[index].byref_target = found->second;
+                Value left = found->second;
+                if (com_cast(left, arguments[index].target_class)) {
+                    *arguments[index].byref_target = std::move(left);
+                }
             }
         }
     }
@@ -1103,12 +1118,17 @@ std::optional<Value> Interpreter::invoke_definition(
             // holding here does not silently skip `Class_Terminate`
             // when this call replaces it. A no-op for every other
             // value kind, the same as everywhere else this is called.
-            if (!terminate_if_last_reference(*arguments[index].byref_target)) {
+            // A COM object goes back through the interface the variable is
+            // declared with (measured: error 13 when it lacks that one, and
+            // the variable keeps what it held).
+            Value left = scopes_.back().variables.at(parameter.name);
+            if (!com_to_class(left, arguments[index].target_class,
+                              identifier_offset) ||
+                !terminate_if_last_reference(*arguments[index].byref_target)) {
                 write_back_ok = false;
                 break;
             }
-            *arguments[index].byref_target =
-                scopes_.back().variables.at(parameter.name);
+            *arguments[index].byref_target = std::move(left);
         }
     }
     // The elements of a ParamArray are the caller's variables too (measured:
