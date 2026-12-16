@@ -1,7 +1,8 @@
 # A built program knows where it is, as one built by VB6 does: App.Path is the
 # folder of the executable, not the temporary folder its files are unpacked to
-# and not the folder it was built from. Each kind of build (machine code or
-# interpreted, static or dynamic) runs from a folder of its own choosing.
+# and not the folder it was built from; CurDir is the folder it was started in.
+# Each kind of build (machine code or interpreted, static or dynamic) runs from
+# a folder that is not its own.
 # Usage: cmake -DWFC=<wfc> -DPROJECT=<.vbp> -DWORK=<dir>
 #   -P run_app_path_test.cmake
 file(REMOVE_RECURSE "${WORK}")
@@ -59,4 +60,5 @@ foreach(
     message(FATAL_ERROR "${kind}: ended with ${ran}: ${output}${errors}")
   endif()
   expect_path("${output}" path "${place}/bin")
+  expect_path("${output}" curdir "${place}/elsewhere")
 endforeach()

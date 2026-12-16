@@ -330,7 +330,9 @@ int prepare_native(const int argument_count, const char* const arguments[],
         std::cerr << project.error << '\n';
         return 2;
     }
-    if (!files.empty() && files.front().extension() == ".vbp") {
+    // A built program stays in the folder it was started in.
+    if (!files.empty() && files.front().extension() == ".vbp" &&
+        wfc::program_image().empty()) {
         std::error_code ignored;
         std::filesystem::current_path(files.front().parent_path(), ignored);
     }
@@ -1425,9 +1427,10 @@ int run(const int argument_count, const char* const arguments[]) {
         }
         // A program starts in its own folder, as one run from the VB6 IDE does,
         // so relative paths such as `data` + a backslash + `phrases.txt` find
-        // the program's own files. Every path was made absolute above.
+        // the program's own files. Every path was made absolute above. A built
+        // program stays in the folder it was started in.
         if (!files.empty() && files.front().extension() == ".vbp" &&
-            serve.empty()) {
+            serve.empty() && wfc::program_image().empty()) {
             std::error_code ignored;
             std::filesystem::current_path(files.front().parent_path(), ignored);
         }

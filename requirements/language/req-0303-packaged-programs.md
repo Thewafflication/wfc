@@ -32,7 +32,8 @@
 - **Where it is.** `App.Path` is the folder of the executable, as in VB6, with
   no trailing backslash except at the root of a drive. The extracted copies are
   not there: a data file the program opens through `App.Path` ships beside the
-  executable.
+  executable. The program starts in the current directory it was given
+  (`CurDir`), not in the folder of the executable or of the copies.
 - **Errors.** A damaged payload or an extraction failure is reported on stderr
   and exits with status 2; a path in the payload that is absolute or contains
   `..` is rejected.

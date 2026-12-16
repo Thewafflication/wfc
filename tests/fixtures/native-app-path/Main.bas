@@ -4,4 +4,5 @@ Option Explicit
 Sub Main()
     ' Where a built program is, whatever folder it is started from.
     Print "path=" & App.Path
+    Print "curdir=" & CurDir$
 End Sub
