@@ -56,6 +56,16 @@ each tool's version before use and fail when it is missing or different
 | PSScriptAnalyzer | 1.25.0 | PowerShell Gallery |
 | Doxygen | 1.18.0 | Not yet used by a check (documentation gap) |
 
+Windows asks about its firewall the first time the Winsock tests run from a new
+checkout, and the question takes the foreground from the GUI tests. To let the
+gate run unattended, add the exceptions once, and again after adding a
+worktree (it asks for elevation; `-WhatIf` shows the rules, `-Remove` takes
+them away):
+
+```powershell
+pwsh -NoProfile -File scripts/Add-FirewallRules.ps1
+```
+
 Build output goes to `out/` (ignored). The hook runs once per commit, even for
 documentation-only commits (`always_run`, `pass_filenames: false`,
 `require_serial`), so a commit takes about a minute with a warm build, plus its tests.
