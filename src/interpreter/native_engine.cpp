@@ -416,9 +416,7 @@ struct NativeSupport {
     }
 
     static bool start(std::unique_ptr<Interpreter>& interpreter,
-                      EngineSetup setup, NativeError& error) {
-        static EngineSetup kept;  // the interpreter reads its sources later
-        kept = std::move(setup);
+                      const EngineSetup& kept, NativeError& error) {
         interpreter = std::make_unique<Interpreter>(kept.program, kept.classes);
         auto& in = *interpreter;
         in.native_scan_text_ = kept.scan_text;
@@ -1176,7 +1174,9 @@ void NativeEngine::set_text_compare(const bool on) {
 }
 
 bool NativeEngine::start(EngineSetup setup, NativeError& error) {
-    return NativeSupport::start(interpreter_, std::move(setup), error);
+    interpreter_.reset();
+    setup_ = std::make_unique<EngineSetup>(std::move(setup));
+    return NativeSupport::start(interpreter_, *setup_, error);
 }
 
 std::optional<Value> NativeEngine::global(const std::string& name,

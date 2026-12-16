@@ -3848,6 +3848,19 @@ Print v.x & q.x]=]
       PROPERTIES LABELS "integration;package;debugger"
     )
 
+    # An ActiveX DLL project is refused, not built as an EXE (ADR-0015).
+    add_test(
+      NAME TC-ADR0015-dll-refused
+      COMMAND wfc build Shapes.vbp -o "${CMAKE_CURRENT_BINARY_DIR}/refused.dll"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/fixtures"
+    )
+    set_tests_properties(
+      TC-ADR0015-dll-refused
+      PROPERTIES
+        LABELS "integration;package"
+        PASS_REGULAR_EXPRESSION "is an ActiveX DLL project"
+    )
+
     # `wfc build --target x86|x64|arm64` writes a program for another
     # architecture: a copy of that architecture's runtime with its machine
     # code (cross-compiling).

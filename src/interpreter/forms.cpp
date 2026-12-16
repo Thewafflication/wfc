@@ -37,6 +37,7 @@
 #include "../ui/control_tables.hpp"
 #include "../ui/printer_device.hpp"
 #include "pictures.hpp"
+#include "program_context.hpp"
 #ifdef _WIN32
 #include "../ui/win32_host.hpp"
 #endif
@@ -468,9 +469,10 @@ public:
     }
 
     [[nodiscard]] bool has_member(const std::string& member) const override {
-        if (is_form && g_native_hooks != nullptr) {
+        if (is_form && current_program().hooks != nullptr) {
             if (const auto owner = self.lock();
-                owner != nullptr && g_native_hooks->has(*owner, member)) {
+                owner != nullptr &&
+                current_program().hooks->has(*owner, member)) {
                 return true;
             }
         }
@@ -890,12 +892,12 @@ struct FormSupport {
         }
         const auto keep = held->data;
         if (keep->com == nullptr) {
-            if (g_native_hooks != nullptr &&
-                g_native_hooks->has(
+            if (current_program().hooks != nullptr &&
+                current_program().hooks->has(
                     *keep, member == "_default" ? std::string{} : member)) {
                 // A UserControl of a compiled program: its code answers.
-                return g_native_hooks->get(*keep, member, arguments, result,
-                                           failure);
+                return current_program().hooks->get(*keep, member, arguments,
+                                                    result, failure);
             }
             // An in-project UserControl: its public members by name.
             std::vector<Value> call{
@@ -938,10 +940,10 @@ struct FormSupport {
         }
         const auto keep = held->data;
         if (keep->com == nullptr) {
-            if (g_native_hooks != nullptr &&
-                g_native_hooks->has(*keep, member)) {
-                return g_native_hooks->put(*keep, member, arguments, value,
-                                           failure);
+            if (current_program().hooks != nullptr &&
+                current_program().hooks->has(*keep, member)) {
+                return current_program().hooks->put(*keep, member, arguments,
+                                                    value, failure);
             }
             const bool object = std::holds_alternative<ObjectInstance>(value);
             std::vector<Value> call{
@@ -4177,7 +4179,8 @@ struct FormSupport {
             return in.dispatch_event_to_sinks(*self, event, sink_call, offset);
         };
         // The handler may be compiled code.
-        if (g_native_hooks != nullptr && g_native_hooks->has(form, handler)) {
+        if (current_program().hooks != nullptr &&
+            current_program().hooks->has(form, handler)) {
             std::vector<CallArgument> compiled_call;
             if (index >= 0) {
                 compiled_call.push_back(CallArgument{
@@ -4189,8 +4192,8 @@ struct FormSupport {
             }
             Value ignored{Empty{}};
             NativeFailure failure;
-            static_cast<void>(g_native_hooks->get(form, handler, compiled_call,
-                                                  ignored, failure));
+            static_cast<void>(current_program().hooks->get(
+                form, handler, compiled_call, ignored, failure));
             if (failure.number != 0) {
                 return in.raise_runtime(failure.number, failure.description,
                                         offset);
@@ -8838,11 +8841,11 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
                                  failure)) {
         return true;
     }
-    if (is_form && g_native_hooks != nullptr) {
+    if (is_form && current_program().hooks != nullptr) {
         if (const auto owner = self.lock();
-            owner != nullptr && g_native_hooks->has(*owner, member)) {
-            return g_native_hooks->get(*owner, member, arguments, result,
-                                       failure);
+            owner != nullptr && current_program().hooks->has(*owner, member)) {
+            return current_program().hooks->get(*owner, member, arguments,
+                                                result, failure);
         }
     }
     if (member == "linkexecute" || member == "linkpoke" ||
@@ -9204,11 +9207,11 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
         FormSupport::printer_put(*this, member, value, failure)) {
         return true;
     }
-    if (is_form && g_native_hooks != nullptr) {
+    if (is_form && current_program().hooks != nullptr) {
         if (const auto owner = self.lock();
-            owner != nullptr && g_native_hooks->has(*owner, member)) {
-            return g_native_hooks->put(*owner, member, arguments, value,
-                                       failure);
+            owner != nullptr && current_program().hooks->has(*owner, member)) {
+            return current_program().hooks->put(*owner, member, arguments,
+                                                value, failure);
         }
     }
     if (is_activex() && FormSupport::activex_forwards(*this, member)) {
@@ -9965,8 +9968,8 @@ bool Interpreter::create_form_instance(
         }
     };
     add_controls(add_controls, root);
-    if (g_native_hooks != nullptr) {
-        g_native_hooks->form_created(instance);
+    if (current_program().hooks != nullptr) {
+        current_program().hooks->form_created(instance);
     }
     // Form_Initialize / UserControl_Initialize: the instance now exists.
     static std::set<const InstanceData*> initializing;

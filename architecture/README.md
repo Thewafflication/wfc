@@ -123,6 +123,7 @@ platform-mandated variance.
 | VB6 forms in text mode on wfc-brun71 | [ADR-0012](adr-0012-text-mode-forms.md) |
 | Debugger: DAP and terminal front ends, native PDB | [ADR-0013](adr-0013-debugger.md) |
 | vb6proj: project-file tool written in VB6; `Command$` | [ADR-0014](adr-0014-vb6proj.md) |
+| ActiveX DLLs from `wfc build` | [ADR-0015](adr-0015-activex-dll.md) |
 
 ## Open MP-0001 Decisions
 

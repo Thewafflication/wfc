@@ -736,6 +736,16 @@ int build_package(const int argument_count, const char* const arguments[]) {
     // Compiling changes the directory to the project's: keep the paths valid.
     project = std::filesystem::absolute(project);
     output = std::filesystem::absolute(output);
+    // A component is not a program: say so instead of writing an EXE.
+    if (const auto type = lower(project_setting(project, "Type"));
+        type == "oledll" || type == "control") {
+        std::cerr << "wfc: error: " << project.filename().string() << " is an "
+                  << (type == "control" ? "ActiveX control" : "ActiveX DLL")
+                  << " project (Type="
+                  << (type == "control" ? "Control" : "OleDll")
+                  << "), which wfc build cannot make yet\n";
+        return 3;
+    }
     // The project may name its architecture (`WfcTarget=x86`); --target wins.
     if (target == Target::automatic) {
         if (const auto value = project_setting(project, "WfcTarget");

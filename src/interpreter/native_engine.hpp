@@ -167,6 +167,7 @@ public:
     [[nodiscard]] static int var_type(const Value& value);
 
 private:
+    std::unique_ptr<EngineSetup> setup_;  // the interpreter reads its sources
     std::unique_ptr<Interpreter> interpreter_;
 };
 

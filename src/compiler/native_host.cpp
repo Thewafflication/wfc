@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <string_view>
@@ -27,6 +28,7 @@
 #endif
 
 #include "../interpreter/interpreter.hpp"
+#include "../interpreter/program_context.hpp"
 
 namespace wfc::compiler {
 
@@ -92,15 +94,80 @@ void release(RtString* text) {
     }
 }
 
-// ----- The services, in the order of `ir::Service` ----------------------
+// ----- The program ------------------------------------------------------
 
-// The column of the output line the next character lands in (a comma in a
-// Print moves to the next zone of 14 columns).
-int g_column = 0;
+struct RtObject;
+struct ClassRecord;
+struct ThunkFrame;
+
+// The error state: Err and the flag that generated code tests after every
+// operation that can fail. `pending` points into the loaded image.
+struct ErrorState final {
+    std::int32_t* pending{};
+    std::int32_t number{};
+    std::string description;
+    std::string source;
+    std::string help_file;
+    std::int32_t help_context{};
+};
+
+// The objects that listen to the events of an object (WithEvents): the
+// handler of event E is the method prefix + E of the sink.
+struct EventSink final {
+    RtObject* sink;
+    std::string prefix;
+};
+
+// Everything the services keep for one running program. A process has one,
+// unless it loads ActiveX DLLs that share this runtime library (ADR-0015):
+// then each DLL is a program of its own and `ProgramScope` says which one
+// runs.
+struct ProgramState final : wfc::detail::ProgramContext {
+    // The column of the output line the next character lands in (a comma in
+    // a Print moves to the next zone of 14 columns).
+    int column = 0;
+    bool engine_line_open = false;
+    ErrorState error;
+    // The debugger of the program (ADR-0013), or null.
+    NativeDebugHook* debug = nullptr;
+    std::unique_ptr<wfc::detail::NativeEngine> engine;
+    // The Variant wrapper of each object that has crossed into the Variant
+    // world.
+    std::unordered_map<RtObject*, std::weak_ptr<wfc::detail::InstanceData>>
+        wrappers;
+    // The engine form behind each compiled form object: the form's own code
+    // runs in a compiled object, but every other reference to the form (a
+    // control's Container, Me passed on as a Variant) must be the one form
+    // object, or `Is` tells two views of one form apart.
+    std::unordered_map<RtObject*, std::weak_ptr<wfc::detail::InstanceData>>
+        form_of;
+    std::uint8_t* image_base = nullptr;
+    std::unordered_map<RtObject*, std::vector<EventSink>> event_sinks;
+    // The sinks that are still alive, for the events of objects of the
+    // runtime.
+    std::unordered_map<RtObject*, std::shared_ptr<bool>> sink_alive;
+    ThunkFrame* thunk = nullptr;
+    // The forms of the engine get their code from compiled classes.
+    std::unordered_map<std::string, const ClassRecord*> class_records;
+    // The shapes of the AddressOf routines, and the object they run on.
+    std::unordered_map<std::string, std::string> callback_shapes;
+    RtObject* callbacks = nullptr;
+};
+
+// The program of the process itself; current until a DLL's code runs.
+struct MainProgram final {
+    MainProgram() { wfc::detail::g_program = &state; }
+    ProgramState state;
+} g_main_program;
+
+[[nodiscard]] ProgramState& program() {
+    return *static_cast<ProgramState*>(wfc::detail::g_program);
+}
+
+// ----- The services, in the order of `ir::Service` ----------------------
 
 // The output of the interpreter (forms) comes in order with the program's own.
 void flush_engine_output();
-bool g_engine_line_open = false;
 void end_engine_line();
 
 void put(const char* text, const std::size_t length) {
@@ -129,7 +196,7 @@ void put(const char* text, const std::size_t length) {
     }
     std::cout.write(text, static_cast<std::streamsize>(length));
     for (std::size_t i = 0; i < length; ++i) {
-        g_column = text[i] == '\n' ? 0 : g_column + 1;
+        program().column = text[i] == '\n' ? 0 : program().column + 1;
     }
 }
 
@@ -161,7 +228,7 @@ void print_tab(const std::int32_t column) {
         wfc::detail::pds::tab(static_cast<int>(column));
         return;
     }
-    const auto at = static_cast<std::int32_t>(g_column) + 1;
+    const auto at = static_cast<std::int32_t>(program().column) + 1;
     if (column < at) {
         put("\n", 1U);
         put(std::string(static_cast<std::size_t>(column > 1 ? column - 1 : 0),
@@ -188,7 +255,7 @@ void print_zone() {
         wfc::detail::pds::comma();
         return;
     }
-    put(std::string(static_cast<std::size_t>(14 - g_column % 14), ' '));
+    put(std::string(static_cast<std::size_t>(14 - program().column % 14), ' '));
 }
 
 [[nodiscard]] std::string standard_error_text(const std::int32_t number) {
@@ -258,35 +325,19 @@ void print_zone() {
     }
 }
 
-// The error state: Err and the flag that generated code tests after every
-// operation that can fail. `pending` points into the loaded image.
-struct ErrorState final {
-    std::int32_t* pending{};
-    std::int32_t number{};
-    std::string description;
-    std::string source;
-    std::string help_file;
-    std::int32_t help_context{};
-};
-
-ErrorState g_error;
-
-// The debugger of the program that runs (ADR-0013), or null.
-NativeDebugHook* g_debug = nullptr;
-
 // Records a run-time error and marks it pending. The caller returns at once;
 // generated code sees the flag and goes to the procedure's handler.
 void raise_error(const std::int32_t number) {
-    g_error.number = number;
-    g_error.description = standard_error_text(number);
-    g_error.source = "Project1";
-    g_error.help_file.clear();
-    g_error.help_context = 0;
-    if (g_error.pending != nullptr) {
-        *g_error.pending = 1;
+    program().error.number = number;
+    program().error.description = standard_error_text(number);
+    program().error.source = program().name;
+    program().error.help_file.clear();
+    program().error.help_context = 0;
+    if (program().error.pending != nullptr) {
+        *program().error.pending = 1;
     }
-    if (g_debug != nullptr) {
-        g_debug->error_raised(number, g_error.description);
+    if (program().debug != nullptr) {
+        program().debug->error_raised(number, program().error.description);
     }
 }
 
@@ -300,8 +351,8 @@ void finish_output();
 // `Stop`: the debugger breaks there; without one the program ends, as in
 // the interpreter.
 void stop_statement() {
-    if (g_debug != nullptr) {
-        g_debug->statement_break(false);
+    if (program().debug != nullptr) {
+        program().debug->statement_break(false);
         return;
     }
     end_program();
@@ -309,8 +360,8 @@ void stop_statement() {
 
 // A False `Debug.Assert`: only a debugger takes note.
 void assertion_failed() {
-    if (g_debug != nullptr) {
-        g_debug->statement_break(true);
+    if (program().debug != nullptr) {
+        program().debug->statement_break(true);
     }
 }
 
@@ -1163,31 +1214,31 @@ void array_erase(RtArray** variable) {
 }
 
 std::int32_t error_number() {
-    return g_error.number;
+    return program().error.number;
 }
 
 RtString* error_description() {
-    return make_string(g_error.description);
+    return make_string(program().error.description);
 }
 
 RtString* error_source() {
-    return make_string(g_error.source);
+    return make_string(program().error.source);
 }
 
 void error_clear() {
-    g_error.number = 0;
-    g_error.description.clear();
-    g_error.source.clear();
-    g_error.help_file.clear();
-    g_error.help_context = 0;
+    program().error.number = 0;
+    program().error.description.clear();
+    program().error.source.clear();
+    program().error.help_file.clear();
+    program().error.help_context = 0;
 }
 
 RtString* error_help_file() {
-    return make_string(g_error.help_file);
+    return make_string(program().error.help_file);
 }
 
 std::int32_t error_help_context() {
-    return g_error.help_context;
+    return program().error.help_context;
 }
 
 // `Err.Number = n` and the others. Setting Number forgets the description,
@@ -1196,20 +1247,20 @@ void error_assign(const std::int32_t field, const std::int32_t number,
                   const RtString* text) {
     switch (field) {
         case 0:
-            g_error.number = number;
-            g_error.description.clear();
+            program().error.number = number;
+            program().error.description.clear();
             break;
         case 1:
-            g_error.source = std::string(view_of(text));
+            program().error.source = std::string(view_of(text));
             break;
         case 2:
-            g_error.description = std::string(view_of(text));
+            program().error.description = std::string(view_of(text));
             break;
         case 3:
-            g_error.help_file = std::string(view_of(text));
+            program().error.help_file = std::string(view_of(text));
             break;
         default:
-            g_error.help_context = number;
+            program().error.help_context = number;
             break;
     }
 }
@@ -1219,10 +1270,10 @@ void error_raise(const std::int32_t number, const RtString* source,
                  const RtString* description) {
     raise_error(number);
     if (length_of(description) != 0) {
-        g_error.description = std::string(view_of(description));
+        program().error.description = std::string(view_of(description));
     }
     if (length_of(source) != 0) {
-        g_error.source = std::string(view_of(source));
+        program().error.source = std::string(view_of(source));
     }
 }
 
@@ -1230,14 +1281,14 @@ void error_raise_help(const std::int32_t number, const RtString* source,
                       const RtString* description, const RtString* help_file,
                       const std::int32_t help_context) {
     error_raise(number, source, description);
-    g_error.help_file = std::string(view_of(help_file));
-    g_error.help_context = help_context;
+    program().error.help_file = std::string(view_of(help_file));
+    program().error.help_context = help_context;
 }
 
 // A handler took over: the error is no longer pending.
 void error_acknowledge() {
-    if (g_error.pending != nullptr) {
-        *g_error.pending = 0;
+    if (program().error.pending != nullptr) {
+        *program().error.pending = 0;
     }
 }
 
@@ -1252,54 +1303,52 @@ struct RtVariant final {
     wfc::detail::Value value;
 };
 
-std::unique_ptr<wfc::detail::NativeEngine> g_engine;
-
 [[nodiscard]] wfc::detail::NativeEngine& engine() {
-    if (!g_engine) {
-        g_engine = std::make_unique<wfc::detail::NativeEngine>();
+    if (!program().engine) {
+        program().engine = std::make_unique<wfc::detail::NativeEngine>();
     }
-    return *g_engine;
+    return *program().engine;
 }
 
 // The end of the program: what the interpreter printed, and its open line.
 void finish_output() {
     flush_engine_output();
-    if (g_engine_line_open) {
+    if (program().engine_line_open) {
         std::cout.put(char{10});
-        g_engine_line_open = false;
+        program().engine_line_open = false;
     }
     // The text screen of a PDS program, after the plain output (ADR-0011).
     if (const std::string screen = wfc::detail::pds::finish();
         !screen.empty()) {
-        if (g_column != 0) {
+        if (program().column != 0) {
             std::cout.put(char{10});
         }
         std::cout << screen << char{10};
-        g_column = 0;
+        program().column = 0;
     }
     std::cout.flush();
 }
 
 void flush_engine_output() {
-    if (!g_engine) {
+    if (!program().engine) {
         return;
     }
     bool open = false;
-    const std::string text = g_engine->take_output(open);
+    const std::string text = program().engine->take_output(open);
     if (!text.empty()) {
         std::cout.write(text.data(), static_cast<std::streamsize>(text.size()));
-        g_column = 0;
+        program().column = 0;
     }
-    g_engine_line_open = open;
+    program().engine_line_open = open;
 }
 
 // The program prints after the interpreter left a line open: end it.
 void end_engine_line() {
-    if (g_engine_line_open && g_engine) {
+    if (program().engine_line_open && program().engine) {
         std::cout.put('\n');
-        g_engine->close_output_line();
-        g_engine_line_open = false;
-        g_column = 0;
+        program().engine->close_output_line();
+        program().engine_line_open = false;
+        program().column = 0;
     }
 }
 
@@ -1331,9 +1380,9 @@ void variant_release(RtVariant* handle) {
 // Makes an error of the engine the pending error.
 void raise_engine_error(const wfc::detail::NativeError& problem) {
     raise_error(problem.number);
-    g_error.description = problem.description;
+    program().error.description = problem.description;
     if (!problem.source.empty()) {
-        g_error.source = problem.source;
+        program().error.source = problem.source;
     }
 }
 
@@ -1563,21 +1612,8 @@ struct RtObject final {
         static_cast<std::size_t>(record->name_length));
 }
 
-// The Variant wrapper of each object that has crossed into the Variant world.
-std::unordered_map<struct RtObject*, std::weak_ptr<wfc::detail::InstanceData>>
-    g_wrappers;
-
-// The engine form behind each compiled form object: the form's own code runs
-// in a compiled object, but every other reference to the form (a control's
-// Container, Me passed on as a Variant) must be the one form object, or `Is`
-// tells two views of one form apart.
-std::unordered_map<struct RtObject*, std::weak_ptr<wfc::detail::InstanceData>>
-    g_form_of;
-
 constexpr std::size_t kObjectHeaderSize = 24U;
 static_assert(sizeof(RtObject) <= kObjectHeaderSize);
-
-std::uint8_t* g_image_base = nullptr;
 
 void object_release(RtObject* object);
 void events_forget(RtObject* object);
@@ -1632,14 +1668,15 @@ void object_release(RtObject* object) {
     if (object->record->terminate >= 0) {
         // Class_Terminate runs even while an error is pending: it sees none.
         const std::int32_t saved =
-            g_error.pending != nullptr ? *g_error.pending : 0;
-        if (g_error.pending != nullptr) {
-            *g_error.pending = 0;
+            program().error.pending != nullptr ? *program().error.pending : 0;
+        if (program().error.pending != nullptr) {
+            *program().error.pending = 0;
         }
-        reinterpret_cast<void (*)(void*)>(g_image_base +
+        reinterpret_cast<void (*)(void*)>(program().image_base +
                                           object->record->terminate)(object);
-        if (g_error.pending != nullptr && *g_error.pending == 0) {
-            *g_error.pending = saved;
+        if (program().error.pending != nullptr &&
+            *program().error.pending == 0) {
+            *program().error.pending = saved;
         }
     }
     auto* fields = reinterpret_cast<std::uint8_t*>(object) + kObjectHeaderSize;
@@ -1647,27 +1684,18 @@ void object_release(RtObject* object) {
         release_cell(fields + object->record->handles[2 * i],
                      object->record->handles[2 * i + 1]);
     }
-    g_wrappers.erase(object);
-    g_form_of.erase(object);
+    program().wrappers.erase(object);
+    program().form_of.erase(object);
     events_forget(object);
     delete object->store;
     std::free(object);
 }
 
-// The objects that listen to the events of an object (WithEvents): the
-// handler of event E is the method prefix + E of the sink.
-struct EventSink final {
-    RtObject* sink;
-    std::string prefix;
-};
-
-std::unordered_map<RtObject*, std::vector<EventSink>> g_event_sinks;
-
 void events_attach(RtObject* source, RtObject* sink, const RtString* prefix) {
     if (source == nullptr || sink == nullptr) {
         return;
     }
-    auto& list = g_event_sinks[source];
+    auto& list = program().event_sinks[source];
     const std::string text(view_of(prefix));
     for (const auto& item : list) {
         if (item.sink == sink && item.prefix == text) {
@@ -1683,15 +1711,12 @@ void events_attach(RtObject* source, RtObject* sink, const RtString* prefix) {
     std::vector<wfc::detail::CallArgument>& arguments,
     wfc::detail::Value& result, wfc::detail::NativeFailure& failure);
 
-// The sinks that are still alive, for the events of objects of the runtime.
-std::unordered_map<RtObject*, std::shared_ptr<bool>> g_sink_alive;
-
 void engine_events_attach(const RtVariant* source, RtObject* sink,
                           const RtString* prefix) {
     if (source == nullptr || sink == nullptr) {
         return;
     }
-    auto& alive = g_sink_alive[sink];
+    auto& alive = program().sink_alive[sink];
     if (!alive) {
         alive = std::make_shared<bool>(true);
     }
@@ -1726,8 +1751,8 @@ void engine_events_detach(const RtVariant* source) {
 }
 
 void events_detach(RtObject* source, RtObject* sink, const RtString* prefix) {
-    const auto found = g_event_sinks.find(source);
-    if (source == nullptr || found == g_event_sinks.end()) {
+    const auto found = program().event_sinks.find(source);
+    if (source == nullptr || found == program().event_sinks.end()) {
         return;
     }
     const std::string text(view_of(prefix));
@@ -1742,13 +1767,13 @@ void events_detach(RtObject* source, RtObject* sink, const RtString* prefix) {
 
 // An object that goes away: it has no sinks and is nobody's sink.
 void events_forget(RtObject* object) {
-    if (const auto found = g_sink_alive.find(object);
-        found != g_sink_alive.end()) {
+    if (const auto found = program().sink_alive.find(object);
+        found != program().sink_alive.end()) {
         *found->second = false;
-        g_sink_alive.erase(found);
+        program().sink_alive.erase(found);
     }
-    g_event_sinks.erase(object);
-    for (auto& [source, list] : g_event_sinks) {
+    program().event_sinks.erase(object);
+    for (auto& [source, list] : program().event_sinks) {
         list.erase(std::remove_if(list.begin(), list.end(),
                                   [&](const EventSink& item) {
                                       return item.sink == object;
@@ -1834,31 +1859,30 @@ struct ThunkFrame final {
     std::vector<bool> stored;
 };
 
-ThunkFrame* g_thunk = nullptr;
-
 std::int32_t thunk_count() {
-    return g_thunk == nullptr
+    return program().thunk == nullptr
                ? 0
-               : static_cast<std::int32_t>(g_thunk->arguments.size());
+               : static_cast<std::int32_t>(program().thunk->arguments.size());
 }
 
 RtVariant* thunk_arg(const std::int32_t i) {
-    if (g_thunk == nullptr || i < 0 ||
-        static_cast<std::size_t>(i) >= g_thunk->arguments.size()) {
+    if (program().thunk == nullptr || i < 0 ||
+        static_cast<std::size_t>(i) >= program().thunk->arguments.size()) {
         return nullptr;
     }
-    return variant_retain(g_thunk->arguments[static_cast<std::size_t>(i)]);
+    return variant_retain(
+        program().thunk->arguments[static_cast<std::size_t>(i)]);
 }
 
 void thunk_store(const std::int32_t i, RtVariant* value) {
-    if (g_thunk == nullptr || i < 0 ||
-        static_cast<std::size_t>(i) >= g_thunk->arguments.size()) {
+    if (program().thunk == nullptr || i < 0 ||
+        static_cast<std::size_t>(i) >= program().thunk->arguments.size()) {
         return;
     }
     const auto at = static_cast<std::size_t>(i);
-    variant_release(g_thunk->arguments[at]);
-    g_thunk->arguments[at] = variant_retain(value);
-    g_thunk->stored[at] = true;
+    variant_release(program().thunk->arguments[at]);
+    program().thunk->arguments[at] = variant_retain(value);
+    program().thunk->stored[at] = true;
 }
 
 // The image offset of the thunk with this key ("call:name", "get:name", ...)
@@ -1906,16 +1930,16 @@ void call_thunk(RtObject* object, const std::int32_t offset,
         frame.arguments.push_back(box(*assigned));
     }
     frame.stored.assign(frame.arguments.size(), false);
-    ThunkFrame* saved = g_thunk;
-    g_thunk = &frame;
+    ThunkFrame* saved = program().thunk;
+    program().thunk = &frame;
     object_addref(object);
     RtVariant* returned = reinterpret_cast<RtVariant* (*)(RtObject*)>(
-        g_image_base + offset)(object);
-    g_thunk = saved;
-    if (g_error.pending != nullptr && *g_error.pending != 0) {
-        failure.number = g_error.number;
-        failure.description = g_error.description;
-        *g_error.pending = 0;
+        program().image_base + offset)(object);
+    program().thunk = saved;
+    if (program().error.pending != nullptr && *program().error.pending != 0) {
+        failure.number = program().error.number;
+        failure.description = program().error.description;
+        *program().error.pending = 0;
     } else {
         result = value_of(returned);
         for (std::size_t i = 0; i < arguments.size(); ++i) {
@@ -2107,15 +2131,13 @@ private:
     RtObject* object_;
 };
 
-// The forms of the engine get their code from compiled classes.
-std::unordered_map<std::string, const ClassRecord*> g_class_records;
-
 class FormHooks final : public wfc::detail::NativeHooks {
 public:
     void form_created(
         const std::shared_ptr<wfc::detail::InstanceData>& form) override {
-        const auto found = g_class_records.find(lower_text(form->class_name));
-        if (found == g_class_records.end()) {
+        const auto found =
+            program().class_records.find(lower_text(form->class_name));
+        if (found == program().class_records.end()) {
             return;
         }
         const ClassRecord* record = found->second;
@@ -2123,11 +2145,12 @@ public:
         if (made < 0) {
             return;
         }
-        auto* object = reinterpret_cast<RtObject* (*)()>(g_image_base + made)();
-        if (object == nullptr ||
-            (g_error.pending != nullptr && *g_error.pending != 0)) {
-            if (g_error.pending != nullptr) {
-                *g_error.pending = 0;
+        auto* object =
+            reinterpret_cast<RtObject* (*)()>(program().image_base + made)();
+        if (object == nullptr || (program().error.pending != nullptr &&
+                                  *program().error.pending != 0)) {
+            if (program().error.pending != nullptr) {
+                *program().error.pending = 0;
             }
             return;
         }
@@ -2144,7 +2167,7 @@ public:
             wfc::detail::NativeFailure failure;
             call_thunk(object, link, arguments, nullptr, ignored, failure);
         }
-        g_form_of[object] = form;
+        program().form_of[object] = form;
         form->compiled = std::shared_ptr<void>(object, [](void* held) {
             object_release(static_cast<RtObject*>(held));
         });
@@ -2215,12 +2238,14 @@ FormHooks g_form_hooks;
     if (object == nullptr) {
         return Value{Nothing{}};
     }
-    if (const auto form = g_form_of.find(object); form != g_form_of.end()) {
+    if (const auto form = program().form_of.find(object);
+        form != program().form_of.end()) {
         if (auto alive = form->second.lock()) {
             return Value{ObjectInstance{std::move(alive)}};
         }
     }
-    if (const auto found = g_wrappers.find(object); found != g_wrappers.end()) {
+    if (const auto found = program().wrappers.find(object);
+        found != program().wrappers.end()) {
         if (auto alive = found->second.lock()) {
             return Value{ObjectInstance{std::move(alive)}};
         }
@@ -2228,7 +2253,7 @@ FormHooks g_form_hooks;
     auto data = std::make_shared<InstanceData>();
     data->class_name = "wfcnative";
     data->native = std::make_shared<CompiledObject>(object);
-    g_wrappers[object] = data;
+    program().wrappers[object] = data;
     return Value{ObjectInstance{std::move(data)}};
 }
 
@@ -2773,13 +2798,14 @@ void udt_from_engine(const RtString* descriptor, char* record,
 // `RaiseEvent Name(args)`: every sink of the object runs its handler.
 void raise_event(RtObject* source, const RtString* name,
                  const std::int32_t count, const char* block) {
-    const auto found = g_event_sinks.find(source);
-    const auto link = g_form_of.find(source);
-    const auto form = link != g_form_of.end() ? link->second.lock() : nullptr;
-    if (found == g_event_sinks.end() && form == nullptr) {
+    const auto found = program().event_sinks.find(source);
+    const auto link = program().form_of.find(source);
+    const auto form =
+        link != program().form_of.end() ? link->second.lock() : nullptr;
+    if (found == program().event_sinks.end() && form == nullptr) {
         return;
     }
-    const auto sinks = found != g_event_sinks.end()
+    const auto sinks = found != program().event_sinks.end()
                            ? found->second  // handlers may change the list
                            : std::vector<EventSink>{};
     auto arguments = block_values(count, block);
@@ -2800,7 +2826,7 @@ void raise_event(RtObject* source, const RtString* name,
                 *form, lower_text(std::string(view_of(name))), arguments,
                 problem)) {
             raise_error(static_cast<std::int32_t>(problem.number));
-            g_error.description = problem.description;
+            program().error.description = problem.description;
             return;
         }
     }
@@ -2819,7 +2845,7 @@ void raise_event(RtObject* source, const RtString* name,
         object_release(item.sink);
         if (failure.number != 0) {
             raise_error(static_cast<std::int32_t>(failure.number));
-            g_error.description = failure.description;
+            program().error.description = failure.description;
             return;
         }
     }
@@ -2829,9 +2855,6 @@ void raise_event(RtObject* source, const RtString* name,
 // `AddressOf Proc` (REQ-0307): the routine a DLL calls runs the procedure
 // through its forwarder in the class WfcCallbacks. The shape says how each
 // parameter is passed: 'v' ByVal or 'r' ByRef, then l, i, b, o, s or d.
-std::unordered_map<std::string, std::string> g_callback_shapes;
-RtObject* g_callbacks = nullptr;
-int g_callback_owner = 0;  // owns the routines handed out
 
 [[nodiscard]] wfc::detail::Value callback_value(const char type,
                                                 const void* at) {
@@ -2907,23 +2930,24 @@ void callback_store(const char type, const wfc::detail::Value& value,
 std::intptr_t run_compiled_callback(void* /*owner*/, const std::string& key,
                                     const std::intptr_t* raw,
                                     const std::size_t count) {
-    const auto found = g_callback_shapes.find(key);
-    if (found == g_callback_shapes.end() ||
-        (g_error.pending != nullptr && *g_error.pending != 0)) {
+    const auto found = program().callback_shapes.find(key);
+    if (found == program().callback_shapes.end() ||
+        (program().error.pending != nullptr && *program().error.pending != 0)) {
         return 0;
     }
     const std::string shape = found->second;
-    if (g_callbacks == nullptr) {
-        const auto record = g_class_records.find("wfccallbacks");
-        if (record == g_class_records.end()) {
+    if (program().callbacks == nullptr) {
+        const auto record = program().class_records.find("wfccallbacks");
+        if (record == program().class_records.end()) {
             return 0;
         }
         const auto made = find_thunk(record->second, "new:");
         if (made < 0) {
             return 0;
         }
-        g_callbacks = reinterpret_cast<RtObject* (*)()>(g_image_base + made)();
-        if (g_callbacks == nullptr) {
+        program().callbacks =
+            reinterpret_cast<RtObject* (*)()>(program().image_base + made)();
+        if (program().callbacks == nullptr) {
             return 0;
         }
     }
@@ -2947,11 +2971,12 @@ std::intptr_t run_compiled_callback(void* /*owner*/, const std::string& key,
     }
     wfc::detail::Value result{wfc::detail::Empty{}};
     wfc::detail::NativeFailure failure;
-    static_cast<void>(call_member_by_name(g_callbacks, "wfccb_" + key, false,
-                                          nullptr, call, result, failure));
+    static_cast<void>(call_member_by_name(program().callbacks, "wfccb_" + key,
+                                          false, nullptr, call, result,
+                                          failure));
     if (failure.number != 0) {
         raise_error(static_cast<std::int32_t>(failure.number));
-        g_error.description = failure.description;
+        program().error.description = failure.description;
         return 0;
     }
     for (std::size_t i = 0; i < total; ++i) {
@@ -2972,10 +2997,10 @@ std::intptr_t run_compiled_callback(void* /*owner*/, const std::string& key,
 
 std::int32_t callback_address(const RtString* name, const RtString* shape) {
     const std::string key(view_of(name));
-    g_callback_shapes[key] = std::string(view_of(shape));
+    program().callback_shapes[key] = std::string(view_of(shape));
     void* const entry =
-        wfc::detail::callback_entry(&g_callback_owner, &run_compiled_callback,
-                                    key, g_callback_shapes[key].size() / 2U);
+        wfc::detail::callback_entry(&program(), &run_compiled_callback, key,
+                                    program().callback_shapes[key].size() / 2U);
     if (entry == nullptr) {
         raise_error(7);
         return 0;
@@ -3062,7 +3087,7 @@ void variant_member_put(const RtVariant* object, const RtString* name,
             }
         } else if (failure.number != 0) {
             raise_error(static_cast<std::int32_t>(failure.number));
-            g_error.description = failure.description;
+            program().error.description = failure.description;
         }
         return;
     }
@@ -3249,13 +3274,23 @@ void debug_assign_string(void* const variable, const std::string_view text) {
     *handle = value;
 }
 
-int run_native_image(const NativeImage& image, std::string& error,
-                     const wfc::detail::EngineSetup* setup,
-                     const std::string& code_dll, NativeDebugHook* debug) {
 #ifdef _WIN32
+
+namespace {
+
+// How much stack a program keeps free for the services.
+enum class StackLimit { half_of_rest, small_reserve };
+
+// Maps the image executable, fills its entry table, starts the engine and
+// makes the image the one of the current program. `unmap` undoes it.
+[[nodiscard]] bool map_image(const NativeImage& image, std::string& error,
+                             const wfc::detail::EngineSetup* setup,
+                             const std::string& code_dll,
+                             const StackLimit stack,
+                             std::function<void()>& unmap) {
     if (image.architecture != host_architecture()) {
         error = "the image was made for another architecture";
-        return -1;
+        return false;
     }
     constexpr auto count = static_cast<std::size_t>(ir::Service::count);
     // Services are only ever appended to the entry table, so an image made
@@ -3265,7 +3300,7 @@ int run_native_image(const NativeImage& image, std::string& error,
     if (image.bytes.empty() || used == 0U || used > count ||
         image.bytes.size() < used * sizeof(void*)) {
         error = "the image does not match the runtime entry table";
-        return -1;
+        return false;
     }
     // The code: in its own DLL (the image's bytes, with the exception and
     // debug directories that debuggers read), or copied to fresh memory.
@@ -3276,7 +3311,7 @@ int run_native_image(const NativeImage& image, std::string& error,
                                         LOAD_WITH_ALTERED_SEARCH_PATH);
         if (module == nullptr) {
             error = "cannot load the program's code (" + code_dll + ")";
-            return -1;
+            return false;
         }
         memory = reinterpret_cast<std::uint8_t*>(module) + kCodeDllImageRva;
         // Past the entry table (pointers of this architecture), which the
@@ -3298,14 +3333,14 @@ int run_native_image(const NativeImage& image, std::string& error,
                 static_cast<void*>(module));
             error = std::string("the program's code does not match its image") +
                     where;
-            return -1;
+            return false;
         }
     } else {
         memory = VirtualAlloc(nullptr, image.bytes.size(),
                               MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
         if (memory == nullptr) {
             error = "cannot allocate memory for the program";
-            return -1;
+            return false;
         }
         std::memcpy(memory, image.bytes.data(), image.bytes.size());
     }
@@ -3447,7 +3482,7 @@ int run_native_image(const NativeImage& image, std::string& error,
                        &previous) == FALSE) {
         VirtualFree(memory, 0, MEM_RELEASE);
         error = "cannot make the program executable";
-        return -1;
+        return false;
     }
     FlushInstructionCache(GetCurrentProcess(), memory, image.bytes.size());
 #if defined(_M_X64) || defined(_M_ARM64)
@@ -3464,44 +3499,46 @@ int run_native_image(const NativeImage& image, std::string& error,
                             reinterpret_cast<DWORD64>(memory)) == FALSE) {
         // The program still runs; only unwinding through it is lost.
     }
-    const auto release = [&] {
+    unmap = [unwind, memory, owned = code_dll.empty()] {
         if (unwind != nullptr) {
             RtlDeleteFunctionTable(unwind);
         }
-        if (code_dll.empty()) {
+        if (owned) {
             VirtualFree(memory, 0, MEM_RELEASE);
         }
     };
 #else
-    const auto release = [&] {
-        if (code_dll.empty()) {
+    unmap = [memory, owned = code_dll.empty()] {
+        if (owned) {
             VirtualFree(memory, 0, MEM_RELEASE);
         }
     };
 #endif
-    g_error = ErrorState{};
-    g_column = 0;
-    g_image_base = static_cast<std::uint8_t*>(memory);
-    g_engine.reset();
-    g_class_records.clear();
-    wfc::detail::forget_callback_owner(&g_callback_owner);
-    g_callback_shapes.clear();
-    g_callbacks = nullptr;
+    program().error = ErrorState{};
+    program().column = 0;
+    program().image_base = static_cast<std::uint8_t*>(memory);
+    program().engine.reset();
+    program().class_records.clear();
+    wfc::detail::forget_callback_owner(&program());
+    program().callback_shapes.clear();
+    program().callbacks = nullptr;
     for (const auto& item : image.classes) {
-        g_class_records[item.name] =
-            reinterpret_cast<const ClassRecord*>(g_image_base + item.record);
+        program().class_records[item.name] =
+            reinterpret_cast<const ClassRecord*>(program().image_base +
+                                                 item.record);
     }
     if (setup != nullptr) {
         wfc::detail::NativeError problem;
         if (!engine().start(*setup, problem)) {
             error = problem.description;
-            release();
-            return -1;
+            unmap();
+            return false;
         }
-        wfc::detail::g_native_hooks = &g_form_hooks;
+        program().hooks = &g_form_hooks;
     }
     // The stack limit: half of the stack that is left (the services need some
-    // room too).
+    // room too). A library is called from any depth of its host's stack: it
+    // keeps a fixed part of the whole stack free.
     {
         ULONG_PTR low = 0;
         ULONG_PTR high = 0;
@@ -3514,49 +3551,66 @@ int run_native_image(const NativeImage& image, std::string& error,
 #else
         GetCurrentThreadStackLimits(&low, &high);
 #endif
-        static_cast<void>(high);  // only the limit below is needed
         const auto here = reinterpret_cast<std::uintptr_t>(&previous);
         const std::uintptr_t remaining = here > low ? here - low : 0;
-        const std::uintptr_t limit = here - remaining / 2;
+        const std::uintptr_t limit =
+            stack == StackLimit::half_of_rest
+                ? here - remaining / 2
+                : low + std::min<std::uintptr_t>((high - low) / 4, 0x40000U);
         std::memcpy(static_cast<std::uint8_t*>(memory) + image.error_flag + 8U,
                     &limit, sizeof(limit));
     }
-    g_error.pending = reinterpret_cast<std::int32_t*>(
+    program().error.pending = reinterpret_cast<std::int32_t*>(
         static_cast<std::uint8_t*>(memory) + image.error_flag);
-    const auto entry = reinterpret_cast<EntryFunction>(
-        static_cast<std::uint8_t*>(memory) + image.entry);
-    if (debug != nullptr) {
-        debug->loaded(static_cast<std::uint8_t*>(memory));
+    return true;
+}
+
+}  // namespace
+
+#endif
+
+int run_native_image(const NativeImage& image, std::string& error,
+                     const wfc::detail::EngineSetup* setup,
+                     const std::string& code_dll, NativeDebugHook* debug) {
+#ifdef _WIN32
+    std::function<void()> unmap;
+    if (!map_image(image, error, setup, code_dll, StackLimit::half_of_rest,
+                   unmap)) {
+        return -1;
     }
-    g_debug = debug;
+    const auto entry =
+        reinterpret_cast<EntryFunction>(program().image_base + image.entry);
+    if (debug != nullptr) {
+        debug->loaded(program().image_base);
+    }
+    program().debug = debug;
     entry();
-    g_debug = nullptr;
-    if (*g_error.pending != 0 && wfc::detail::pds::active()) {
+    program().debug = nullptr;
+    if (*program().error.pending != 0 && wfc::detail::pds::active()) {
         // A PDS program ends with BRUN71's message (ADR-0011).
         flush_engine_output();
         if (const char* text = wfc::detail::pds::report_error(
-                static_cast<int>(g_error.number))) {
-            g_error.description = text;
+                static_cast<int>(program().error.number))) {
+            program().error.description = text;
         }
     }
     finish_output();
     int code = 0;
-    if (*g_error.pending != 0) {
+    if (*program().error.pending != 0) {
         // An error that no handler took ends the program.
-        std::cerr << "Run-time error '" << g_error.number
-                  << "': " << g_error.description << '\n';
+        std::cerr << "Run-time error '" << program().error.number
+                  << "': " << program().error.description << '\n';
         std::cerr.flush();
         code = 1;
     }
-    wfc::detail::g_native_hooks = nullptr;
+    program().hooks = nullptr;
     // Forms hold compiled objects: they end while the code still exists.
-    g_engine.reset();
-    g_engine.reset();
-    g_error.pending = nullptr;
+    program().engine.reset();
+    program().error.pending = nullptr;
     if (debug != nullptr) {
         debug->unloaded();
     }
-    release();
+    unmap();
     return code;
 #else
     static_cast<void>(image);

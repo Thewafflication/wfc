@@ -8,6 +8,7 @@
 #include "interpreter.hpp"
 #include "pds_screen.hpp"
 #include "pictures.hpp"
+#include "program_context.hpp"
 #include "vb_local_date.hpp"
 
 #include <algorithm>
@@ -27,32 +28,20 @@
 #endif
 
 namespace wfc {
-namespace {
-std::string& command_line_text() {
-    static std::string text;
-    return text;
-}
-
-std::string& program_image_text() {
-    static std::string text;
-    return text;
-}
-}  // namespace
-
 void set_program_image(std::string path) {
-    program_image_text() = std::move(path);
+    detail::current_program().image_path = std::move(path);
 }
 
 const std::string& program_image() {
-    return program_image_text();
+    return detail::current_program().image_path;
 }
 
 void set_program_command_line(std::string text) {
-    command_line_text() = std::move(text);
+    detail::current_program().command_line = std::move(text);
 }
 
 const std::string& program_command_line() {
-    return command_line_text();
+    return detail::current_program().command_line;
 }
 
 void use_process_command_line() {
@@ -70,7 +59,7 @@ void use_process_command_line() {
     while (at < line.size() && (line[at] == ' ' || line[at] == '\t')) {
         ++at;
     }
-    command_line_text() = std::string(line.substr(at));
+    detail::current_program().command_line = std::string(line.substr(at));
 #endif
 }
 }  // namespace wfc

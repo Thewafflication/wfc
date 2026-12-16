@@ -510,8 +510,6 @@ struct NativeHooks {
                      NativeFailure& failure) = 0;
 };
 
-inline NativeHooks* g_native_hooks = nullptr;
-
 // `AddressOf` (callbacks.cpp): a stdcall routine of `arity` whole-number
 // arguments that calls `handler(owner, key, arguments, count)`. The same
 // owner, key and arity give the same address; empty when none is left. On
