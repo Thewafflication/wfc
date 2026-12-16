@@ -1,0 +1,1 @@
+dialog | font | FontName set @MS Gothic

@@ -12,7 +12,8 @@
 # script runs the Select Case probe and the operator probe. With -DKNOWN=<file>
 # the lines whose label (the text before " = ") is listed there may differ.
 # With -DLIBRARY=<name> the generator is run with -Library <name> (the control
-# probe of MSCOMCT2).
+# probe of MSCOMCT2). With -DSOURCE=<folder> instead of -DPWSH and -DGENERATOR
+# the project is copied from there. With -DGUI=ON it runs with real windows.
 
 # Preserve empty list entries and enable IN_LIST in script mode.
 cmake_policy(SET CMP0007 NEW)
@@ -20,26 +21,35 @@ cmake_policy(SET CMP0057 NEW)
 
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
-set(generator_options "")
-if(DEFINED LIBRARY)
-  set(generator_options -Library "${LIBRARY}")
+if(DEFINED SOURCE)
+  file(GLOB sources "${SOURCE}/*.vbp" "${SOURCE}/*.frm" "${SOURCE}/*.bas")
+  file(COPY ${sources} DESTINATION "${WORK}")
+else()
+  set(generator_options "")
+  if(DEFINED LIBRARY)
+    set(generator_options -Library "${LIBRARY}")
+  endif()
+  execute_process(
+    COMMAND
+      "${PWSH}" -NoProfile -File "${GENERATOR}" ${generator_options} -Output
+      "${WORK}"
+    RESULT_VARIABLE generated
+    OUTPUT_QUIET
+  )
+  if(NOT generated EQUAL 0)
+    message(FATAL_ERROR "the generator failed (${generated})")
+  endif()
 endif()
-execute_process(
-  COMMAND
-    "${PWSH}" -NoProfile -File "${GENERATOR}" ${generator_options} -Output
-    "${WORK}"
-  RESULT_VARIABLE generated
-  OUTPUT_QUIET
-)
-if(NOT generated EQUAL 0)
-  message(FATAL_ERROR "the generator failed (${generated})")
+set(gui_option "")
+if(GUI)
+  set(gui_option --gui)
 endif()
 set(interpret_option "")
 if(MODE STREQUAL "interpret")
   set(interpret_option --interpret)
 endif()
 execute_process(
-  COMMAND "${WFC}" ${interpret_option} "${WORK}/${PROJECT}"
+  COMMAND "${WFC}" ${interpret_option} "${WORK}/${PROJECT}" ${gui_option}
   RESULT_VARIABLE ran
   OUTPUT_VARIABLE output
   ERROR_VARIABLE errors

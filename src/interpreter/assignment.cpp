@@ -1304,17 +1304,14 @@ bool Interpreter::parse_member_assignment(
             if (!consume('=')) {
                 if (at_statement_end() || current() != '=') {
                     // A call statement `obj.Method args`: parse (and ignore)
-                    // the arguments.
+                    // the arguments, some of which may be left out.
                     skip_horizontal_whitespace();
-                    while (!at_statement_end()) {
-                        if (!parse_expression().has_value()) {
-                            return false;
-                        }
-                        skip_horizontal_whitespace();
-                        if (!consume(',')) {
-                            break;
-                        }
-                        skip_horizontal_whitespace();
+                    if (!at_statement_end()) {
+                        bare_call_arguments_ = true;
+                        const bool parsed =
+                            parse_call_argument_list().has_value();
+                        bare_call_arguments_ = false;
+                        return parsed;
                     }
                     return true;
                 }

@@ -15,8 +15,8 @@ generated files are not committed). Each probe is a function that returns what
 a call gives: the type name and text of the result (`Long:5`), `Null`, or
 `err<number>`. The arguments are literals, so each keeps its own type.
 
-`known-differences.txt` lists the calls that WFC still answers differently
-(`StrConv` with `vbFromUnicode` gives a Byte array here and a String there).
+WFC reproduces every line, in the interpreter and in native code
+(`TC-MP0002-argument-probe-interpret` and `-native`).
 
 To measure again (the compile needs no elevation):
 

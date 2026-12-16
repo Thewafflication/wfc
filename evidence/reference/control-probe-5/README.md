@@ -54,21 +54,22 @@ twips here) and the sizes that `MS Sans Serif` offers to `FontSize`.
 measured, 948 property lines and 11 of the 16 event steps differed. WP-3
 fixed the defaults, the ranges that raise 380, positions and sizes in twips,
 the tab order, `Visible` on a hidden form, the text and list answers, and
-the whole event order. The 226 lines left (all of them properties) are:
+the whole event order. The 194 lines left (all of them properties) are:
 
 - sizes and fonts that come from the machine: the form's frame (its
   `Left`, `Top`, `Width`, `Height` and `ScaleWidth`, and its smallest
   size), the smallest size of each control and the height a combo box or
-  list box takes from its font (`Height`, `Width`: 87 lines), the sizes
-  `MS Sans Serif` offers (`FontSize`: 39) and the names of the installed
-  fonts (`FontName` = 'abc': 13);
-- the 24 `= hang` lines (`ComboBox.Height` and `TopIndex`,
-  `DriveListBox.Height`, `ListBox.Columns`), which WFC answers, and the
-  other `TopIndex` answers of the lists (20);
-- `ListIndex` of empty lists (380 where WFC raises 381) and of the drive
-  and directory lists of the probe's folder (19; the index of the current
-  drive depends on the machine, D: on the CI runners), and their
-  `ListCount` (2);
+  list box takes from its font (`Height`, `Width`), the sizes
+  `MS Sans Serif` offers (`FontSize`: 39);
+- a `FontName` that no installed font has (`abc`: 13), which is error 380 in
+  VB6. WFC takes it, so that a program also runs on a machine (or under Wine)
+  that lacks one of its fonts;
+- the `= hang` lines (`ComboBox.Height` and `TopIndex`,
+  `DriveListBox.Height`, `ListBox.Columns`), which WFC answers; for `TopIndex`
+  `../control-probe-6` has the answer of VB6, which WFC gives;
+- the drives of the machine (`ListIndex` and `ListCount` of the DriveListBox:
+  6) and what depends on the folder of the run and on a visible page
+  (`ListIndex` and `TopIndex` of the DirListBox: 3);
 - `RightToLeft`, which a Windows without a right-to-left language refuses
   (12): WFC accepts it everywhere and shows it as a bidirectional Windows
   does (the owner's decision, 2026-12-03);

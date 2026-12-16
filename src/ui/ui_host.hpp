@@ -483,6 +483,16 @@ public:
                            const std::vector<std::string>& items) = 0;
     virtual void set_selection(WindowId window, long index) = 0;
     [[nodiscard]] virtual long selection(WindowId window) const = 0;
+    // The first visible item of a list (TopIndex); nothing when the host does
+    // not scroll lists.
+    [[nodiscard]] virtual std::optional<long> top_index(WindowId window) const {
+        static_cast<void>(window);
+        return std::nullopt;
+    }
+    virtual void set_top_index(WindowId window, long index) {
+        static_cast<void>(window);
+        static_cast<void>(index);
+    }
 
     // A check box, option button or menu item's state (0 or 1; -1 unused).
     virtual void set_value(WindowId window, long value) {

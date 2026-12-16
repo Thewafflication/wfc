@@ -214,7 +214,9 @@ format (9) beside a bitmap.
 
 `DriveListBox` lists the existing drive letters (`Drive`, Change; an unknown
 drive raises 68). `DirListBox` shows the ancestors of `Path` and its
-subdirectories (`List` returns full paths, the host shows indented names);
+subdirectories (`List` returns full paths, the host shows indented names;
+`ListCount` counts the subdirectories, which start at 0, -1 is `Path` and lower
+numbers are its ancestors);
 `Path` raises Change, a missing directory raises 76, and double-clicking an
 entry makes it the current directory. `FileListBox` lists the files of `Path`
 that match `Pattern` (semicolon-separated wildcards, `*.*` matching every

@@ -1672,8 +1672,16 @@ void Win32Host::set_bounds(const WindowId window, const Rect& bounds) {
     entry->placed[2] = width;
     entry->placed[3] = height;
     entry->is_placed = true;
+    // A ComboBoxEx window loses the selection of its edit field when it is
+    // sized; the control of Visual Basic 6 keeps it.
+    const auto selection = entry->kind == "ImageCombo"
+                               ? edit_selection(window)
+                               : std::optional<std::pair<long, long>>{};
     SetWindowPos(entry->hwnd, nullptr, left, top, width, height,
                  SWP_NOZORDER | SWP_NOACTIVATE);
+    if (selection) {
+        set_edit_selection(window, selection->first, selection->second);
+    }
     integral_height(*entry);
 }
 
@@ -2298,6 +2306,10 @@ HWND edit_window(const HWND hwnd, const std::string& kind) {
     if (hwnd == nullptr || kind.rfind("TextBox", 0) == 0) {
         return hwnd;
     }
+    if (kind == "ImageCombo") {
+        return reinterpret_cast<HWND>(
+            SendMessageW(hwnd, CBEM_GETEDITCONTROL, 0, 0));
+    }
     return kind.rfind("ComboBox", 0) == 0
                ? FindWindowExW(hwnd, nullptr, L"Edit", nullptr)
                : nullptr;
@@ -2824,11 +2836,36 @@ void Win32Host::set_items(const WindowId window,
         return;
     }
     const bool list = list_box_kind(entry->kind);
+    // Filling the list again keeps its scroll position (TopIndex).
+    const long top = top_index(window).value_or(0);
     SendMessageW(entry->hwnd, list ? LB_RESETCONTENT : CB_RESETCONTENT, 0, 0);
     for (const auto& item : items) {
         SendMessageW(entry->hwnd, list ? LB_ADDSTRING : CB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(widen(item).c_str()));
     }
+    if (top > 0) {
+        set_top_index(window, top);
+    }
+}
+
+std::optional<long> Win32Host::top_index(const WindowId window) const {
+    const auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr) {
+        return std::nullopt;
+    }
+    return static_cast<long>(SendMessageW(
+        entry->hwnd,
+        list_box_kind(entry->kind) ? LB_GETTOPINDEX : CB_GETTOPINDEX, 0, 0));
+}
+
+void Win32Host::set_top_index(const WindowId window, const long index) {
+    const auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr) {
+        return;
+    }
+    SendMessageW(entry->hwnd,
+                 list_box_kind(entry->kind) ? LB_SETTOPINDEX : CB_SETTOPINDEX,
+                 static_cast<WPARAM>(index), 0);
 }
 
 void Win32Host::set_selection(const WindowId window, const long index) {

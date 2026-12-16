@@ -53,9 +53,7 @@ are in `evidence/reference/argument-probe/vb6-reference.txt`), and the
 - **Case.** `UCase`, `LCase`, `StrConv` and the text comparison use the case
   of every character as Visual Basic 6 gives it.
 
-Not followed yet: `StrConv(s, vbFromUnicode)` gives a Byte array (Visual
-Basic gives a String of the bytes); the lines are listed in
-`evidence/reference/argument-probe/known-differences.txt`.
+No difference is known: the argument probe is reproduced line by line.
 
 ## Verification
 

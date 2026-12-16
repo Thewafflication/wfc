@@ -534,6 +534,10 @@ public:
     std::vector<long> item_data;
     std::vector<bool> chosen;  // MultiSelect selection flags
     long list_index{-1};
+    // A DirListBox holds the folders above its path, the path itself and its
+    // subfolders; VB counts from the first subfolder, so the path is -1.
+    long list_base{0};
+    long top_index{0};  // TopIndex, when the host has no window to ask
     long new_index{-1};
     long order{0};  // creation order (the default TabIndex)
     // The place ZOrder gave a control drawn on its surface (smaller is in
@@ -1779,7 +1783,6 @@ struct FormSupport {
                                        const std::string& member,
                                        std::vector<CallArgument>& arguments,
                                        Value& result, NativeFailure& failure) {
-        static_cast<void>(in);
         const auto indexed = [&](const auto& fetch) {
             const auto position = arguments.size() == 1U
                                       ? whole_value(arguments[0].value)
@@ -1793,11 +1796,13 @@ struct FormSupport {
             return true;
         };
         if (member == "listcount") {
-            result = Value{static_cast<Int16>(self.items.size())};
+            result = Value{static_cast<Int16>(
+                static_cast<long>(self.items.size()) - self.list_base)};
             return true;
         }
         if (member == "listindex") {
-            result = Value{static_cast<Int16>(self.list_index)};
+            result =
+                Value{static_cast<Int16>(self.list_index - self.list_base)};
             return true;
         }
         if (member == "newindex") {
@@ -1805,8 +1810,20 @@ struct FormSupport {
             return true;
         }
         if (member == "list") {
-            return indexed(
-                [&](const std::size_t at) { return Value{self.items[at]}; });
+            // Outside the list there is no text, and no error.
+            const auto at = arguments.size() == 1U
+                                ? whole_value(arguments[0].value)
+                                : std::nullopt;
+            if (!at.has_value()) {
+                failure = NativeFailure{381, "Invalid property array index"};
+                return true;
+            }
+            const long index = static_cast<long>(*at) + self.list_base;
+            result = index >= 0 &&
+                             static_cast<std::size_t>(index) < self.items.size()
+                         ? Value{self.items[static_cast<std::size_t>(index)]}
+                         : Value{std::string{}};
+            return true;
         }
         if (member == "itemdata") {
             return indexed([&](const std::size_t at) {
@@ -1838,7 +1855,10 @@ struct FormSupport {
             return true;
         }
         if (member == "topindex") {
-            result = Value{Int16{0}};
+            const auto shown = self.window == ui::kNoWindow
+                                   ? std::nullopt
+                                   : runtime(in).host->top_index(self.window);
+            result = Value{static_cast<Int16>(shown.value_or(self.top_index))};
             return true;
         }
         return false;
@@ -1867,20 +1887,48 @@ struct FormSupport {
                 failure = NativeFailure{13, "Type mismatch"};
                 return true;
             }
-            if (*wanted < -1 ||
-                static_cast<std::size_t>(*wanted + 1) > self.items.size()) {
+            const long index = static_cast<long>(*wanted) + self.list_base;
+            if (index < (self.list_base > 0 ? 0 : -1) ||
+                index >= static_cast<long>(self.items.size())) {
                 failure =
                     self.class_key == "listbox" || self.class_key == "combobox"
                         ? NativeFailure{380, "Invalid property value"}
                         : NativeFailure{381, "Invalid property array index"};
                 return true;
             }
-            if (!select_item(in, self, *wanted, true)) {
+            if (!select_item(in, self, index, true)) {
                 failure = reported();
             }
             return true;
         }
+        if (member == "topindex") {
+            // The first visible item; the window stops at a full page.
+            const auto wanted = whole_value(value);
+            if (!wanted.has_value()) {
+                failure = NativeFailure{13, "Type mismatch"};
+                return true;
+            }
+            if (self.class_key == "drivelistbox" && *wanted >= 0) {
+                return true;  // accepted, and the list does not move
+            }
+            const bool nothing = self.items.empty() && *wanted == 0 &&
+                                 self.class_key != "combobox";
+            if (!nothing && (*wanted < 0 || static_cast<std::size_t>(*wanted) >=
+                                                self.items.size())) {
+                failure = NativeFailure{380, "Invalid property value"};
+                return true;
+            }
+            self.top_index = static_cast<long>(*wanted);
+            if (self.window != ui::kNoWindow) {
+                runtime(in).host->set_top_index(self.window, self.top_index);
+            }
+            return true;
+        }
         if (member == "list") {
+            if (arguments.size() == 1U &&
+                whole_value(arguments[0].value) == Integer{-1}) {
+                return true;  // ignored, as in VB6
+            }
             if (const auto at = position()) {
                 self.items[*at] = text_of(value);
                 if (self.class_key == "combobox" &&
@@ -4929,6 +4977,11 @@ struct FormSupport {
                 number_of(control, "style") != 2.0);
     }
 
+    // A control whose window has an edit field with a selection.
+    [[nodiscard]] static bool has_selection(const ControlObject& control) {
+        return has_edit(control) || control.class_key == "imagecombo";
+    }
+
     // Pushes a text box's SelStart and SelLength (byte offsets into its
     // text) to the host, which counts UTF-16 units; after SelText, also the
     // text, with its Change event.
@@ -4939,7 +4992,7 @@ struct FormSupport {
         if (text_changed) {
             box.list_index = -1;
         }
-        if (box.window == ui::kNoWindow || !has_edit(box)) {
+        if (box.window == ui::kNoWindow || !has_selection(box)) {
             return true;
         }
         auto& host = *runtime(in).host;
@@ -4973,7 +5026,7 @@ struct FormSupport {
     // Reads the user's selection in a live text box back into SelStart and
     // SelLength.
     static void pull_edit_selection(Interpreter& in, ControlObject& box) {
-        if (box.window == ui::kNoWindow || !has_edit(box)) {
+        if (box.window == ui::kNoWindow || !has_selection(box)) {
             return;
         }
         const auto selection = runtime(in).host->edit_selection(box.window);
@@ -6186,6 +6239,8 @@ struct FormSupport {
         list.items.clear();
         list.display.clear();
         list.list_index = -1;
+        list.list_base = 0;
+        list.top_index = 0;
         if (list.class_key == "drivelistbox") {
             const std::string current = text_value(list, "drive");
             for (char letter = 'a'; letter <= 'z'; ++letter) {
@@ -6215,7 +6270,8 @@ struct FormSupport {
                     (name.empty() ? directory_text(step) : name));
                 ++depth;
             }
-            list.list_index = static_cast<long>(list.items.size()) - 1;
+            list.list_base = static_cast<long>(list.items.size());
+            list.list_index = list.list_base - 1;
             std::vector<std::string> children;
             for (fs::directory_iterator it(path, ignored), end;
                  !ignored && it != end; it.increment(ignored)) {
@@ -10457,6 +10513,10 @@ bool FormSupport::controls_edit(Interpreter& in,
                                : key == "updown"       ? 255.0
                                : key == "animation"    ? 1140.0
                                                        : 1500.0)};
+        if (key == "imagecombo") {
+            // Its text is its name.
+            object->values["text"] = Value{object->display_name};
+        }
         if (bar) {
             object->values["align"] =
                 Value{static_cast<Int16>(key == "toolbar" ? 1 : 2)};

@@ -93,6 +93,8 @@ public:
                    const std::vector<std::string>& items) override;
     void set_selection(WindowId window, long index) override;
     [[nodiscard]] long selection(WindowId window) const override;
+    [[nodiscard]] std::optional<long> top_index(WindowId window) const override;
+    void set_top_index(WindowId window, long index) override;
     void set_value(WindowId window, long value) override;
     void set_flat_bar(WindowId window, bool horizontal, long appearance,
                       long arrows) override;

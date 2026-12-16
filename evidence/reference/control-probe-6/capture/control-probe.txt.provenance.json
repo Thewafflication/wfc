@@ -1,0 +1,37 @@
+{
+  "binaries": {
+    "ide": {
+      "architecture": "x86",
+      "file_version": "6.0.81.76",
+      "name": "VB6.EXE",
+      "sha256": "12626cecbb06c29a813fa82ce63a22880a8662c4b67a9b427c6b3b02f3a7b52e",
+      "size": 1880064
+    },
+    "runtime": {
+      "architecture": "x86",
+      "file_version": "6.0.98.48",
+      "name": "msvbvm60.dll",
+      "sha256": "898288bd3b21d0e7d5f406df2e0b69a5bbfa4f241baf29a2cdf8a3cf4d4619f2",
+      "size": 1436032
+    }
+  },
+  "captured_at_utc": "2026-12-16T03:17:14+00:00",
+  "mode": "vb6-make-compile",
+  "project": {
+    "name": "ControlProbe6.vbp",
+    "sha256": "f78103da438d7fd8eadea96e2a07a531a380276932e747d11bde9b560e672585",
+    "size": 489
+  },
+  "result": {
+    "name": "control-probe.txt",
+    "sha256": "e290450ed7e960aec8464eb0e28a85665d519020e4397608875260495c10c1b4",
+    "size": 13072
+  },
+  "schema_version": 1,
+  "windows": {
+    "architecture": "AMD64",
+    "system_locale": "en-US",
+    "user_locale": "en-US",
+    "version": "10.0.26100"
+  }
+}

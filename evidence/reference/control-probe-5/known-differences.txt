@@ -129,12 +129,6 @@ ListBox | Columns | set 3
 ListBox | Columns | set -1
 ListBox | Columns | set 5
 ListBox | Columns | set 99
-ListBox | TopIndex | set 1
-ListBox | TopIndex | set 2
-ListBox | TopIndex | set 3
-ListBox | TopIndex | set -1
-ListBox | TopIndex | set 5
-ListBox | TopIndex | set 99
 ListBox | RightToLeft | set True
 HScrollBar | Width | set 0!
 HScrollBar | Width | set 1!
@@ -170,7 +164,6 @@ DriveListBox | FontName | set 'abc'
 DriveListBox | FontSize | set 1!
 DriveListBox | FontSize | set 0.5!
 DriveListBox | FontSize | set 100!
-DriveListBox | TopIndex | set -1
 DirListBox | Width | set 0!
 DirListBox | Width | set 1!
 DirListBox | Width | set 0.5!
@@ -180,23 +173,13 @@ DirListBox | Height | set 0!
 DirListBox | Height | set 1!
 DirListBox | Height | set 0.5!
 DirListBox | Height | set 100!
-DirListBox | ListCount | get
 DirListBox | ListIndex | get
-DirListBox | ListIndex | set 1
-DirListBox | ListIndex | set 2
-DirListBox | ListIndex | set 3
-DirListBox | ListIndex | set 5
 DirListBox | FontName | set 'abc'
 DirListBox | FontSize | set 1!
 DirListBox | FontSize | set 0.5!
 DirListBox | FontSize | set 100!
 DirListBox | TopIndex | get
-DirListBox | TopIndex | set 1
-DirListBox | TopIndex | set 2
-DirListBox | TopIndex | set 3
-DirListBox | TopIndex | set -1
 DirListBox | TopIndex | set 5
-DirListBox | TopIndex | set 99
 FileListBox | Width | set 0!
 FileListBox | Width | set 1!
 FileListBox | Width | set 0.5!
@@ -209,9 +192,3 @@ FileListBox | FontName | set 'abc'
 FileListBox | FontSize | set 1!
 FileListBox | FontSize | set 0.5!
 FileListBox | FontSize | set 100!
-FileListBox | TopIndex | set 1
-FileListBox | TopIndex | set 2
-FileListBox | TopIndex | set 3
-FileListBox | TopIndex | set -1
-FileListBox | TopIndex | set 5
-FileListBox | TopIndex | set 99
