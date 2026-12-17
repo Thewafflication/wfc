@@ -540,7 +540,11 @@ std::optional<Value> Interpreter::evaluate_misc_function(
             return std::nullopt;
         }
         if (name == "doevents" && execute_) {
-            com_pump_messages();
+            // The window host runs its own message loop, which raises the key
+            // events; a plain one would take the keys from it.
+            if (forms_ == nullptr || ui_mode_ == "text") {
+                com_pump_messages();
+            }
             if (!pump_forms()) {
                 return std::nullopt;
             }

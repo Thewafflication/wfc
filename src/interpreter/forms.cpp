@@ -1270,8 +1270,10 @@ struct FormSupport {
         for (const auto& argument : arguments) {
             values.push_back(argument.value);
         }
+        // `raise` tells the ObjectEvent of the controls WFC provides.
         if (!raise(in, *form, host.name, host.index, event, values, offset) ||
-            !object_event(in, *self, event, names, values, offset)) {
+            (host.comctl == nullptr &&
+             !object_event(in, *self, event, names, values, offset))) {
             return false;
         }
         for (std::size_t i = 0; i < arguments.size(); ++i) {
@@ -4220,7 +4222,21 @@ struct FormSupport {
                 sink_call.push_back(
                     CallArgument{argument, &argument, false, {}});
             }
-            return in.dispatch_event_to_sinks(*self, event, sink_call, offset);
+            if (!in.dispatch_event_to_sinks(*self, event, sink_call, offset)) {
+                return false;
+            }
+            // The events of the control itself, not those of its extender.
+            const auto* row = source->comctl != nullptr
+                                  ? ui::find_event(*source->cls, event)
+                                  : nullptr;
+            if (row == nullptr) {
+                return true;
+            }
+            std::vector<std::string> names{std::string{row->name}};
+            for (const auto& parameter : ui::parameters_of(*row)) {
+                names.push_back(parameter.name);
+            }
+            return object_event(in, *self, event, names, arguments, offset);
         };
         // The handler may be compiled code.
         if (current_program().hooks != nullptr &&
@@ -8258,12 +8274,11 @@ bool coerce_property(Interpreter& in, Value& value, const std::string& type,
         if (std::holds_alternative<bool>(value)) {
             value = Value{std::get<bool>(value) ? -1.0 : 0.0};
         } else if (const auto* text = std::get_if<std::string>(&value)) {
-            char* end = nullptr;
-            const double parsed = std::strtod(text->c_str(), &end);
-            if (end == text->c_str() || *end != '\0') {
+            const auto parsed = parse_numeric_string(*text);
+            if (parsed.status != NumericStringStatus::valid) {
                 return mismatch();
             }
-            value = Value{parsed};
+            value = Value{parsed.value};
         } else if (!is_number(value)) {
             return mismatch();
         }
@@ -8297,12 +8312,11 @@ bool coerce_property(Interpreter& in, Value& value, const std::string& type,
         if (std::holds_alternative<bool>(value)) {
             value = Value{std::get<bool>(value) ? -1.0 : 0.0};
         } else if (const auto* text = std::get_if<std::string>(&value)) {
-            char* end = nullptr;
-            const double parsed = std::strtod(text->c_str(), &end);
-            if (end == text->c_str() || *end != '\0') {
+            const auto parsed = parse_numeric_string(*text);
+            if (parsed.status != NumericStringStatus::valid) {
                 return mismatch();
             }
-            value = Value{parsed};
+            value = Value{parsed.value};
         } else if (!is_number(value)) {
             return mismatch();
         }
@@ -9689,6 +9703,32 @@ bool Interpreter::native_set_member(const Value& base, const std::string& name,
         arguments = std::move(*parsed);
         skip_horizontal_whitespace();
     }
+    if (!at_end() && current() == '.') {
+        // `Set Control.object.BuddyControl = x`: the member of what the
+        // property holds.
+        advance();
+        Value holder{Nothing{}};
+        if (execute_) {
+            const auto keep = instance.shared_from_this();
+            NativeFailure failure;
+            if (!keep->native->get(*this, name, arguments, holder, failure)) {
+                failure = NativeFailure{
+                    438, "Object doesn't support this property or method"};
+            }
+            if (failure.number == kErrorAlreadyReported) {
+                return false;
+            }
+            if (failure.number != 0) {
+                return raise_runtime(failure.number, failure.description,
+                                     member_offset);
+            }
+            if (!std::holds_alternative<ObjectInstance>(holder)) {
+                return raise_runtime(424, vb_error_description(424),
+                                     member_offset);
+            }
+        }
+        return parse_member_set_assignment(holder, member_offset);
+    }
     if (!consume('=')) {
         set_error("WFC0014", "expected assignment operator", offset_);
         return false;
@@ -10500,6 +10540,19 @@ bool FormSupport::controls_edit(Interpreter& in,
     });
     object->order = order;
     object->dynamic = true;
+    if (ui::find_member(*object->cls, "tabindex", 'l') != nullptr ||
+        (object->comctl != nullptr && object->class_key != "imagelist" &&
+         object->class_key != "commondialog" &&
+         object->class_key != "winsock")) {
+        // A new control is the last one in the tab order.
+        double place = 0.0;
+        for_each_control(*form, [&](ControlObject& other) {
+            if (other.values.contains("tabindex")) {
+                place = std::max(place, number_of(other, "tabindex") + 1.0);
+            }
+        });
+        object->values["tabindex"] = Value{static_cast<Int16>(place)};
+    }
     if (arguments.size() == 3U) {
         if (const ControlObject* holder = control_of(arguments[2].value)) {
             object->container = holder->name;

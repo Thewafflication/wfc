@@ -293,5 +293,5 @@ Too.ImageList.ListImages.Count = 3
 Lst.SmallIcons.ListImages.Count = 3
 Lst.ColumnHeaderIcons.ListImages.Count = 3
 TypeName(Lst.Icons) = Nothing
-Upd.BuddyControl.Name = Txt
+Upd.BuddyControl = Txt
 TypeName(Dtp.Value) = Null

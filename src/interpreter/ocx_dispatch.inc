@@ -28,7 +28,7 @@ bool ocx_get(Interpreter& in, ControlObject& self, const std::string& member,
         return winsock_get(in, self, member, arguments, result, failure);
     }
     if (self.class_key == "updown") {
-        return updown_get(in, self, member);
+        return updown_get(self, member, result);
     }
     if (self.class_key == "monthview") {
         return monthview_get(in, self, member, arguments, result, failure);
@@ -81,7 +81,7 @@ bool ocx_put(Interpreter& in, ControlObject& self, const std::string& member,
         return winsock_put(in, self, member, value, failure);
     }
     if (self.class_key == "updown") {
-        return updown_put(in, self, member, value);
+        return updown_put(in, self, member, value, failure);
     }
     if (self.class_key == "monthview") {
         return monthview_put(in, self, member, arguments, value, failure);

@@ -151,6 +151,8 @@ public:
                  long last) override;
     // A WM_NOTIFY of a common control (true when it was handled).
     bool common_notify(const void* header, std::intptr_t lparam);
+    void ask_callbacks(WindowId window, const std::string& format,
+                       const std::string& when);
     // An image list (HIMAGELIST) of the pictures `ids`, each scaled to the
     // size in pixels; nullptr when there are none.
     [[nodiscard]] void* build_image_list(const std::vector<long>& ids,

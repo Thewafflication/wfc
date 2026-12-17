@@ -12,6 +12,25 @@ namespace {
 
 // Hands `fresh` to the control (replacing and destroying `old`); returns the
 // list now in use.
+// The callback fields of a date picker's custom format: each run of X that is
+// not in quotes.
+[[nodiscard]] std::vector<std::string> callback_fields(
+    const std::string& format) {
+    std::vector<std::string> fields;
+    bool quoted = false;
+    for (std::size_t at = 0; at < format.size(); ++at) {
+        if (format[at] == '\'') {
+            quoted = !quoted;
+        } else if (format[at] == 'X' && !quoted) {
+            const std::size_t end =
+                std::min(format.find_first_not_of('X', at), format.size());
+            fields.push_back(format.substr(at, end - at));
+            at = end - 1;
+        }
+    }
+    return fields;
+}
+
 [[nodiscard]] void* replace_images(HWND hwnd, const UINT message,
                                    const WPARAM kind, void* old, void* fresh) {
     const LRESULT previous =
@@ -273,16 +292,20 @@ void Win32Host::sync_common(const WindowId window,
         }
         SetWindowLongPtrW(hwnd, GWL_STYLE, style);
     } else if (kind == "dtpicker") {
-        // A changed callback answer needs the control to format again.
-        bool answers_changed = entry->callbacks.size() != snapshot.items.size();
-        for (std::size_t at = 0; !answers_changed && at < snapshot.items.size();
+        // Another width needs the format set again, which loses the selected
+        // field; another text only the date (below).
+        bool widths_changed = entry->callbacks.size() != snapshot.items.size();
+        bool texts_changed = false;
+        for (std::size_t at = 0; !widths_changed && at < snapshot.items.size();
              ++at) {
-            answers_changed =
-                entry->callbacks[at].key != snapshot.items[at].key ||
+            widths_changed =
+                entry->callbacks[at].text != snapshot.items[at].text ||
                 entry->callbacks[at].width != snapshot.items[at].width;
+            texts_changed = texts_changed ||
+                            entry->callbacks[at].key != snapshot.items[at].key;
         }
         entry->callbacks = snapshot.items;
-        if (answers_changed) {
+        if (widths_changed) {
             SendMessageW(hwnd, DTM_SETFORMATW, 0,
                          reinterpret_cast<LPARAM>(L" "));
         }
@@ -300,36 +323,36 @@ void Win32Host::sync_common(const WindowId window,
                                        : DTS_LONGDATEFORMAT;
         SetWindowLongPtrW(hwnd, GWL_STYLE, style);
         if (snapshot.style == 3) {
-            // Each run of X is a callback field: ask the program (once)
-            // how wide it is.
-            for (std::size_t at = 0; at < snapshot.text.size();) {
-                if (snapshot.text[at] != 'X') {
-                    ++at;
-                    continue;
+            // The program is asked how wide its callback fields are when the
+            // format is new, and what they show for each date.
+            const SYSTEMTIME now = to_system(snapshot.date_value);
+            char when[64];
+            std::snprintf(when, sizeof(when), "%04d-%02d-%02d %02d:%02d:%02d",
+                          now.wYear, now.wMonth, now.wDay, now.wHour,
+                          now.wMinute, now.wSecond);
+            const bool fresh = entry->callback_format != snapshot.text;
+            if (fresh) {
+                entry->callback_format = snapshot.text;
+                for (const auto& field : callback_fields(snapshot.text)) {
+                    queue(
+                        UiEvent{window, "ComctlInput", {"formatsize", field}});
                 }
-                const std::size_t end =
-                    snapshot.text.find_first_not_of('X', at);
-                const std::string run = snapshot.text.substr(at, end - at);
-                if (entry->callback_sized.insert(run).second) {
-                    queue(UiEvent{window, "ComctlInput", {"formatsize", run}});
-                }
-                SYSTEMTIME now = to_system(snapshot.date_value);
-                char when[64];
-                std::snprintf(when, sizeof(when),
-                              "%04d-%02d-%02d %02d:%02d:%02d", now.wYear,
-                              now.wMonth, now.wDay, now.wHour, now.wMinute,
-                              now.wSecond);
-                const std::string asked = run + " " + when;
-                if (asked != entry->callback_asked) {
-                    entry->callback_asked = asked;
-                    queue(UiEvent{window, "ComctlInput", {"format", asked}});
-                }
-                at = end == std::string::npos ? snapshot.text.size() : end;
             }
-            std::wstring format = wide_text(snapshot.text);
-            SendMessageW(hwnd, DTM_SETFORMATW, 0,
-                         reinterpret_cast<LPARAM>(format.c_str()));
+            if (fresh || entry->callback_asked != when) {
+                entry->callback_asked = when;
+                ask_callbacks(window, snapshot.text, when);
+            }
+            if (fresh || widths_changed) {
+                const std::wstring format = wide_text(snapshot.text);
+                SendMessageW(hwnd, DTM_SETFORMATW, 0,
+                             reinterpret_cast<LPARAM>(format.c_str()));
+                if (GetFocus() == hwnd) {
+                    // No field is selected now: the arrow takes the first.
+                    SendMessageW(hwnd, WM_KEYDOWN, VK_RIGHT, 0);
+                }
+            }
         } else {
+            entry->callback_format.clear();
             SendMessageW(hwnd, DTM_SETFORMATW, 0, 0);
         }
         SYSTEMTIME limits[2] = {to_system(snapshot.date_min),
@@ -341,10 +364,20 @@ void Win32Host::sync_common(const WindowId window,
             SendMessageW(hwnd, DTM_SETSYSTEMTIME, GDT_NONE, 0);
         } else {
             SYSTEMTIME current = to_system(snapshot.date_value);
+            if (texts_changed) {
+                // The same date would not be drawn again.
+                SYSTEMTIME other =
+                    to_system(snapshot.date_value < snapshot.date_max
+                                  ? (std::min)(snapshot.date_value + 1.0,
+                                               snapshot.date_max)
+                                  : snapshot.date_min);
+                SendMessageW(hwnd, DTM_SETSYSTEMTIME, GDT_VALID,
+                             reinterpret_cast<LPARAM>(&other));
+            }
             SendMessageW(hwnd, DTM_SETSYSTEMTIME, GDT_VALID,
                          reinterpret_cast<LPARAM>(&current));
         }
-        if (answers_changed) {
+        if (widths_changed || texts_changed) {
             InvalidateRect(hwnd, nullptr, TRUE);
             UpdateWindow(hwnd);
         }
@@ -911,6 +944,14 @@ void Win32Host::panel_tips(Entry& entry, const std::size_t panels) {
     }
 }
 
+// Asks the program for the text of each callback field at a date.
+void Win32Host::ask_callbacks(const WindowId window, const std::string& format,
+                              const std::string& when) {
+    for (const auto& field : callback_fields(format)) {
+        queue(UiEvent{window, "ComctlInput", {"format", field + " " + when}});
+    }
+}
+
 bool Win32Host::common_notify(const void* raw_header,
                               const std::intptr_t lparam) {
     const NMHDR& header = *static_cast<const NMHDR*>(raw_header);
@@ -933,6 +974,25 @@ bool Win32Host::common_notify(const void* raw_header,
         queue(UiEvent{control, "ComctlInput", {action, rest}});
     };
     const std::string& kind = entry->kind;
+    if (kind == "UpDown" && header.code == UDN_DELTAPOS) {
+        // An arrow, also at the end of the range. The program's position
+        // comes back with the next snapshot. While the button is down the
+        // first step is the one press_arrow told; without it this is a key.
+        const auto* step = reinterpret_cast<const NMUPDOWN*>(lparam);
+        int low = 0;
+        int high = 0;
+        SendMessageW(entry->hwnd, UDM_GETRANGE32,
+                     reinterpret_cast<WPARAM>(&low),
+                     reinterpret_cast<LPARAM>(&high));
+        const bool up = (step->iDelta > 0) == (high >= low);
+        if (entry->arrow == 0) {
+            post(up ? "up" : "down", "");
+        } else if (entry->arrow != 3 &&
+                   !std::exchange(entry->arrow_told, false)) {
+            post("step", up ? "up" : "down");
+        }
+        return true;
+    }
     if (kind.rfind("DTPicker", 0) == 0) {
         const auto text = [](const SYSTEMTIME& time) {
             char buffer[48];
@@ -954,17 +1014,11 @@ bool Win32Host::common_notify(const void* raw_header,
             // A callback field (a run of X in the custom format): the
             // program's Format event gives its text.
             auto* format = reinterpret_cast<NMDATETIMEFORMATW*>(lparam);
-            const std::string field = narrow(format->pszFormat);
-            const std::string asked = field + " " + text(format->st);
             if (const auto* item = callback(format->pszFormat)) {
                 const std::wstring shown = wide_text(item->key);
                 wcsncpy_s(format->szDisplay, shown.c_str(), _TRUNCATE);
             }
             format->pszDisplay = format->szDisplay;
-            if (!entry->applying && asked != entry->callback_asked) {
-                entry->callback_asked = asked;
-                post("format", asked);
-            }
             return true;
         }
         if (header.code == DTN_FORMATQUERYW) {
@@ -972,7 +1026,6 @@ bool Win32Host::common_notify(const void* raw_header,
             if (const auto* item = callback(query->pszFormat)) {
                 query->szMax.cx = item->width;
             }
-            post("formatsize", narrow(query->pszFormat));
             return true;
         }
         if (header.code == DTN_WMKEYDOWNW) {
@@ -992,6 +1045,12 @@ bool Win32Host::common_notify(const void* raw_header,
                 post("check", "off");
             } else {
                 post("value", text(change->st));
+                const std::string when = text(change->st);
+                if (!entry->callback_format.empty() &&
+                    entry->callback_asked != when) {
+                    entry->callback_asked = when;
+                    ask_callbacks(control, entry->callback_format, when);
+                }
             }
             return true;
         }

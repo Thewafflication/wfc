@@ -1,0 +1,194 @@
+arrows | up from 5 = value 6 [Change 6 txt=A;UpClick 6 txt=A;]
+arrows | down from 6 = value 5 [Change 5 txt=A;DownClick 5 txt=A;]
+arrows | up by 3 = value 9 [Change 9 txt=A;UpClick 9 txt=A;]
+arrows | up by 3 past the end = value 10 [Change 10 txt=A;UpClick 10 txt=A;]
+arrows | up at the end = value 10 [Change 10 txt=A;UpClick 10 txt=A;]
+arrows | down by 3 past the start = value 0 [Change 0 txt=A;DownClick 0 txt=A;]
+arrows | down at the start = value 0 [Change 0 txt=A;DownClick 0 txt=A;]
+arrows | up by 0 = value 0 [UpClick 0 txt=A;]
+arrows | up while disabled = value 0 [UpClick 0 txt=A;]
+arrows | up when enabled again = value 1 [Change 1 txt=A;UpClick 1 txt=A;]
+arrows | up with Min and Max 0 = value 0 [UpClick 0 txt=A;]
+arrows | up arrow held down = value 3 [Change 3 txt=A;]
+arrows | and let go = value 3 [UpClick 3 txt=A;]
+steps | 0 to 100 by 3 from 4 to 10 = up 9 9 9 12 12 12 15 down 0 0 3 3 3 6 6
+steps | 0 to 100 by 5 from 10 to 20 = up 15 20 20 20 20 20 25 25 25 25 25 down 5 5 5 5 5 10 10 10 10 10 15
+steps | 1 to 100 by 5 from 10 to 20 = up 15 20 20 20 20 20 25 25 25 25 25 down 5 5 5 5 5 10 10 10 10 10 15
+steps | 2 to 99 by 10 from 2 to 12 = up 20 20 20 20 20 20 20 20 20 30 30 down 2 2 2 2 2 2 2 2 2 2 2
+steps | -50 to 50 by 5 from -12 to 2 = up -4 -2 -5 -3 -1 1 3 0 2 4 6 8 5 10 10 down -19 -17 -15 -18 -16 -14 -12 -10 -13 -11 -9 -7 -5 -5 -5
+steps | 100 to 0 by 5 from 10 to 16 = up 5 5 5 5 5 10 10 down 15 20 20 20 20 20 25
+steps | 0 to 12 by 5 from 8 to 12 = up 12 12 12 12 12 down 0 0 5 5 5
+wrap | up at the end = value 0 [Change 0 txt=A;UpClick 0 txt=A;]
+wrap | down at the start = value 10 [Change 10 txt=A;DownClick 10 txt=A;]
+wrap | up by 4 from 8 = value 10 [Change 10 txt=A;UpClick 10 txt=A;]
+wrap | down by 4 from 2 = value 0 [Change 0 txt=A;DownClick 0 txt=A;]
+reversed | Min 10 = ok 10 [Change 10 txt=A;]
+reversed | Max 0 = ok 10 []
+reversed | Value 5 = ok 5 [Change 5 txt=A;]
+reversed | up from 5 = value 4 [Change 4 txt=A;UpClick 4 txt=A;]
+reversed | down from there = value 5 [Change 5 txt=A;DownClick 5 txt=A;]
+reversed | down at 10 = value 10 [Change 10 txt=A;DownClick 10 txt=A;]
+reversed | up at 0 = value 0 [Change 0 txt=A;UpClick 0 txt=A;]
+code | Value 4 = ok [Change 4 txt=A;]
+code | Value 4 again = ok [Change 4 txt=A;]
+code | Value 99 = err380 4 []
+code | Max 3 below Value = ok 3 [Change 3 txt=A;]
+code | Min 5 above Value = ok 5 [Change 5 txt=A;]
+buddy | BuddyControl txtA = ok 'txtA'
+buddy | BuddyProperty after it = String 
+buddy | SyncBuddy after it = False
+buddy | before SyncBuddy = value 3 txt A lbl B hsb 0 chk 0 []
+buddy | SyncBuddy True = ok
+buddy | BuddyProperty then = String 
+buddy | after SyncBuddy = value 3 txt A lbl B hsb 0 chk 0 []
+buddy | BuddyProperty Text = ok 
+buddy | after BuddyProperty = value 3 txt A lbl B hsb 0 chk 0 []
+buddy | Value 4 = value 4 txt 4 lbl B hsb 0 chk 0 [text 4;Change 4 txt=4;]
+buddy | up = value 5 txt 5 lbl B hsb 0 chk 0 [text 5;Change 5 txt=5;UpClick 5 txt=5;]
+buddy | down = value 4 txt 4 lbl B hsb 0 chk 0 [text 4;Change 4 txt=4;DownClick 4 txt=4;]
+buddy | up at the end = value 10 txt 10 lbl B hsb 0 chk 0 [Change 10 txt=10;UpClick 10 txt=10;]
+buddy | Max 6 = value 6 txt 6 lbl B hsb 0 chk 0 [text 6;Change 6 txt=6;]
+buddy | not synchronized = value 2 txt 6 lbl B hsb 0 chk 0 [Change 2 txt=6;]
+buddy | synchronized again = value 2 txt 6 lbl B hsb 0 chk 0 []
+buddy | BuddyControl hsbC = ok 'hsbC' 
+buddy | after hsbC = value 2 txt 6 lbl B hsb 0 chk 0 []
+buddy | BuddyProperty Value = ok
+buddy | up with hsbC = value 1 txt 6 lbl B hsb 1 chk 0 [scroll 1;Change 1 txt=6;UpClick 1 txt=6;]
+typing | typed '7' = before reading []
+typing | typed '7' read = 3 txt 7 []
+typing | typed '7' then up = 8 txt 8 [Change 8 txt=8;UpClick 8 txt=8;]
+typing | typed '99' = before reading []
+typing | typed '99' read = 8 txt 99 []
+typing | typed '99' then up = 10 txt 10 [Change 10 txt=10;UpClick 10 txt=10;]
+typing | typed '-5' = before reading []
+typing | typed '-5' read = 10 txt -5 []
+typing | typed '-5' then up = 1 txt 1 [Change 1 txt=1;UpClick 1 txt=1;]
+typing | typed 'abc' = before reading []
+typing | typed 'abc' read = 1 txt abc []
+typing | typed 'abc' then up = 1 txt 1 [Change 1 txt=1;UpClick 1 txt=1;]
+typing | typed '' = before reading []
+typing | typed '' read = 1 txt  []
+typing | typed '' then up = 1 txt 1 [Change 1 txt=1;UpClick 1 txt=1;]
+typing | typed '4x' = before reading []
+typing | typed '4x' read = 1 txt 4x []
+typing | typed '4x' then up = 1 txt 1 [Change 1 txt=1;UpClick 1 txt=1;]
+typing | typed ' 5 ' = before reading []
+typing | typed ' 5 ' read = 1 txt  5  []
+typing | typed ' 5 ' then up = 6 txt 6 [Change 6 txt=6;UpClick 6 txt=6;]
+typing | typed '6.5' = before reading []
+typing | typed '6.5' read = 6 txt 6.5 []
+typing | typed '6.5' then up = 7 txt 7 [Change 7 txt=7;UpClick 7 txt=7;]
+typing | typed '7.5' = before reading []
+typing | typed '7.5' read = 7 txt 7.5 []
+typing | typed '7.5' then up = 9 txt 9 [Change 9 txt=9;UpClick 9 txt=9;]
+typing | typed 'abc' = before reading []
+typing | typed 'abc' read = 6 txt abc []
+typing | typed 'abc' then up = 3 txt 3 [Change 3 txt=3;UpClick 3 txt=3;]
+typing | typed '' = before reading []
+typing | typed '' read = 6 txt  []
+typing | typed '' then up = 3 txt 3 [Change 3 txt=3;UpClick 3 txt=3;]
+typing | typed 'abc' = before reading []
+typing | typed 'abc' read = 6 txt abc []
+typing | typed 'abc' then up = 1 txt 1 [Change 1 txt=1;UpClick 1 txt=1;]
+typing | typed '-5' = before reading []
+typing | typed '-5' read = 1 txt -5 []
+typing | typed '-5' then up = -4 txt -4 [Change -4 txt=-4;UpClick -4 txt=-4;]
+typing | typed '1e1' = before reading []
+typing | typed '1e1' read = -4 txt 1e1 []
+typing | typed '1e1' then up = 10 txt 10 [Change 10 txt=10;UpClick 10 txt=10;]
+typing | typed '&H3' = before reading []
+typing | typed '&H3' read = 10 txt &H3 []
+typing | typed '&H3' then up = 4 txt 4 [Change 4 txt=4;UpClick 4 txt=4;]
+typing | typed '1,000' = before reading []
+typing | typed '1,000' read = 4 txt 1,000 []
+typing | typed '1,000' then up = 10 txt 10 [Change 10 txt=10;UpClick 10 txt=10;]
+typing | typed 8, then down = 7 txt 7 [Change 7 txt=7;DownClick 7 txt=7;]
+typing | typed 8, then Value 2 = 2 txt 2 [Change 2 txt=2;]
+typing | scrolled to 7 = 2 []
+typing | scrolled to 60 = 2 hsb 60 []
+typing | scrolled to 60, then down = 9 hsb 9 [Change 9 txt=2;DownClick 9 txt=2;]
+auto | TabIndex = 4
+auto | last in the tab order = ok auto True buddy 'chkD' prop '' at 83,140,17,24 tab 4
+auto | last in the tab order, synchronized = ok txt A lbl B hsb 0 chk 1
+auto | after the scroll bar = ok auto True buddy 'hsbC' prop '' at 83,100,17,17 tab 3
+auto | after the scroll bar, synchronized = ok txt A lbl B hsb 1 chk 0
+auto | after the label = ok auto True buddy 'lblB' prop '' at 83,60,17,24 tab 2
+auto | after the label, synchronized = ok txt A lbl 1 hsb 0 chk 0
+auto | after the text box = ok auto True buddy 'txtA' prop '' at 83,20,17,24 tab 1
+auto | after the text box, synchronized = ok txt 1 lbl B hsb 0 chk 0
+auto | first in the tab order = ok auto True buddy 'txtA' prop '' at 83,20,17,24 tab 0
+auto | first in the tab order, synchronized = ok txt 1 lbl B hsb 0 chk 0
+auto | moved, set again = ok auto True buddy 'txtA' prop '' at 83,20,17,24 tab 4
+auto | moved, set again, synchronized = ok txt 1 lbl B hsb 0 chk 0
+auto | AutoBuddy False = ok ''
+auto | off and on = ok auto True buddy 'chkD' prop '' at 83,140,17,24 tab 4
+auto | off and on, synchronized = ok txt A lbl B hsb 0 chk 1
+auto | Set BuddyControl = ok auto False 'txtA' at 83,20,17,24
+property | txtA String text = ok is  sync ok True put ok value 2 txt 2 lbl B hsb 0 max 100 chk 0
+property | txtA String Tag = ok is  sync ok True put ok value 2 txt A lbl B hsb 0 max 100 chk 0
+property | txtA String MaxLength = ok is  sync ok True put ok value 2 txt A lbl B hsb 0 max 100 chk 0
+property | txtA String Nothing = err380 is  sync ok True put ok value 2 txt 2 lbl B hsb 0 max 100 chk 0
+property | txtA String  = err380 is  sync ok True put ok value 2 txt 2 lbl B hsb 0 max 100 chk 0
+property | txtA Integer 0 = err380 is  sync ok True put ok value 2 txt 2 lbl B hsb 0 max 100 chk 0
+property | lblB String Caption = ok is  sync ok True put ok value 2 txt A lbl 2 hsb 0 max 100 chk 0
+property | hsbC String Max = ok is  sync ok True put ok value 2 txt A lbl B hsb 0 max 2 chk 0
+property | chkD String Value = ok is  sync ok True put ok value 2 txt A lbl B hsb 0 max 100 chk 2
+place | start = 200,20,20,40 txt 20,20,80,24
+place | buddy = ok 83,20,17,24 txt 20,20,63,24 align 1
+place | Alignment 0 = ok 20,20,17,24 txt 37,20,63,24 align 0
+place | Alignment 1 = ok 83,20,17,24 txt 20,20,63,24 align 1
+place | Alignment 2 = err380 align 1
+place | txtA moved = 83,20,17,24 txt 40,20,63,24
+place | other buddy = ok 83,60,17,24 txt 40,20,80,24 lbl 20,60,63,24
+place | no buddy = ok 200,20,20,40 lbl 20,60,80,24
+place | Orientation 1 = err382 0 200,20,20,40
+place | wide scroll bar = ok 83,100,17,17 hsb 20,100,63,17
+refuse | SyncBuddy without a buddy = err35754 False
+refuse | BuddyProperty without a buddy = err35754 
+refuse | BuddyControl by name = ok 'txtA'
+refuse | BuddyControl unknown name = err380 'txtA'
+refuse | BuddyControl 5 = err380 'txtA'
+refuse | BuddyControl itself = err380 'txtA'
+refuse | BuddyControl Nothing = ok ''
+fields | CustomFormat X = ok 'X' [FormatSize CallbackField=String:X Size=Integer:0;Format CallbackField=String:X FormattedString=String:;]
+fields | Refresh X = [Format CallbackField=String:X FormattedString=String:;]
+fields | Value X = [Format CallbackField=String:X FormattedString=String:;]
+fields | CustomFormat XX = ok 'XX' [FormatSize CallbackField=String:XX Size=Integer:0;Format CallbackField=String:XX FormattedString=String:;]
+fields | Refresh XX = [Format CallbackField=String:XX FormattedString=String:;]
+fields | Value XX = [Format CallbackField=String:XX FormattedString=String:;]
+fields | CustomFormat 'Week 'XX = ok ''Week 'XX' [FormatSize CallbackField=String:XX Size=Integer:0;Format CallbackField=String:XX FormattedString=String:;]
+fields | Refresh 'Week 'XX = [Format CallbackField=String:XX FormattedString=String:;]
+fields | Value 'Week 'XX = [Format CallbackField=String:XX FormattedString=String:;]
+fields | CustomFormat X dd XX = ok 'X dd XX' [FormatSize CallbackField=String:X Size=Integer:0;FormatSize CallbackField=String:XX Size=Integer:0;Format CallbackField=String:X FormattedString=String:;Format CallbackField=String:XX FormattedString=String:;]
+fields | Refresh X dd XX = [Format CallbackField=String:X FormattedString=String:;Format CallbackField=String:XX FormattedString=String:;]
+fields | Value X dd XX = [Format CallbackField=String:X FormattedString=String:;Format CallbackField=String:XX FormattedString=String:;]
+fields | CustomFormat XXyyyyX = ok 'XXyyyyX' [FormatSize CallbackField=String:XX Size=Integer:0;FormatSize CallbackField=String:X Size=Integer:0;Format CallbackField=String:XX FormattedString=String:;Format CallbackField=String:X FormattedString=String:;]
+fields | Refresh XXyyyyX = [Format CallbackField=String:XX FormattedString=String:;Format CallbackField=String:X FormattedString=String:;]
+fields | Value XXyyyyX = [Format CallbackField=String:XX FormattedString=String:;Format CallbackField=String:X FormattedString=String:;]
+fields | CustomFormat 'X' dd = ok ''X' dd' []
+fields | Refresh 'X' dd = []
+fields | Value 'X' dd = []
+fields | CustomFormat x = ok 'x' []
+fields | Refresh x = []
+fields | Value x = []
+fields | CustomFormat XXXX = ok 'XXXX' [FormatSize CallbackField=String:XXXX Size=Integer:0;Format CallbackField=String:XXXX FormattedString=String:;]
+fields | Refresh XXXX = [Format CallbackField=String:XXXX FormattedString=String:;]
+fields | Value XXXX = [Format CallbackField=String:XXXX FormattedString=String:;]
+keys | Home = value 2026-03-14 [KeyDown KeyCode=Integer:36 Shift=Integer:0;CallbackKeyDown KeyCode=Integer:36 Shift=Integer:0 CallbackField=String:XX CallbackDate=Date:3/14/2026;KeyUp KeyCode=Integer:36 Shift=Integer:0;]
+keys | up = value 2026-03-14 [KeyDown KeyCode=Integer:38 Shift=Integer:0;CallbackKeyDown KeyCode=Integer:38 Shift=Integer:0 CallbackField=String:XX CallbackDate=Date:3/14/2026;KeyUp KeyCode=Integer:38 Shift=Integer:0;]
+keys | down = value 2026-03-14 [KeyDown KeyCode=Integer:40 Shift=Integer:0;CallbackKeyDown KeyCode=Integer:40 Shift=Integer:0 CallbackField=String:XX CallbackDate=Date:3/14/2026;KeyUp KeyCode=Integer:40 Shift=Integer:0;]
+keys | up, a week on = value 2026-03-21 [KeyDown KeyCode=Integer:38 Shift=Integer:0;CallbackKeyDown KeyCode=Integer:38 Shift=Integer:0 CallbackField=String:XX CallbackDate=Date:3/14/2026;Change;Format CallbackField=String:XX FormattedString=String:;KeyUp KeyCode=Integer:38 Shift=Integer:0;]
+keys | down, a week on = value 2026-03-28 [KeyDown KeyCode=Integer:40 Shift=Integer:0;CallbackKeyDown KeyCode=Integer:40 Shift=Integer:0 CallbackField=String:XX CallbackDate=Date:3/21/2026;Change;Format CallbackField=String:XX FormattedString=String:;KeyUp KeyCode=Integer:40 Shift=Integer:0;]
+keys | page up, a week on = value 2026-04-04 [KeyDown KeyCode=Integer:33 Shift=Integer:0;CallbackKeyDown KeyCode=Integer:33 Shift=Integer:0 CallbackField=String:XX CallbackDate=Date:3/28/2026;Change;Format CallbackField=String:XX FormattedString=String:;KeyUp KeyCode=Integer:33 Shift=Integer:0;]
+keys | A = value 2026-04-04 [KeyDown KeyCode=Integer:65 Shift=Integer:0;CallbackKeyDown KeyCode=Integer:65 Shift=Integer:0 CallbackField=String:XX CallbackDate=Date:4/4/2026;KeyPress KeyAscii=Integer:97;KeyUp KeyCode=Integer:65 Shift=Integer:0;]
+keys | right = value 2026-04-04 [KeyDown KeyCode=Integer:39 Shift=Integer:0;Format CallbackField=String:XX FormattedString=String:;KeyUp KeyCode=Integer:39 Shift=Integer:0;]
+keys | up in the day = value 2026-04-05 [KeyDown KeyCode=Integer:38 Shift=Integer:0;Change;Format CallbackField=String:XX FormattedString=String:;KeyUp KeyCode=Integer:38 Shift=Integer:0;]
+dates | DTPicker Value = ok 2026-05-01 []
+dates | DTPicker Day = ok 2026-05-09 []
+dates | DTPicker Month = ok 2026-07-09 []
+dates | DTPicker Year = ok 2025-07-09 []
+dates | DTPicker MaxDate below Value = ok 2025-01-01 []
+dates | DTPicker MinDate above Value = ok 2028-01-01 []
+dates | DTPicker CheckBox = ok 2028-01-01 []
+dates | DTPicker Null = ok Null []
+dates | DTPicker Value again = ok 2029-01-01 []

@@ -703,6 +703,6 @@ Private Sub Second()
     Ev "Lst.ColumnHeaderIcons.ListImages.Count = " & _
         Lst.ColumnHeaderIcons.ListImages.Count
     Ev "TypeName(Lst.Icons) = " & TypeName(Lst.Icons)
-    Ev "Upd.BuddyControl.Name = " & Upd.BuddyControl.Name
+    Ev "Upd.BuddyControl = " & Upd.BuddyControl
     Ev "TypeName(Dtp.Value) = " & TypeName(Dtp.Value)
 End Sub

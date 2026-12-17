@@ -168,9 +168,11 @@ struct Win32Host::Entry {
     // ToolTipText of the buttons, tabs or panels, "" for none.
     std::vector<std::string> item_tips;
     std::size_t panel_tools{0};  // tools of a StatusBar in the tip window
-    std::vector<CommonItem> callbacks;     // DTPicker: callback fields
-    std::set<std::string> callback_sized;  // DTPicker: fields asked a size
-    std::string callback_asked;            // DTPicker: the last field asked for
+    std::vector<CommonItem> callbacks;  // DTPicker: callback fields
+    std::string callback_format;  // DTPicker: whose fields were asked a size
+    std::string callback_asked;   // DTPicker: the date the fields show
+    int arrow{0};                 // UpDown: 1 up or 2 down is held, 3 let go
+    bool arrow_told{false};       // UpDown: the step of the press is told
     std::string bold_asked;  // MonthView range GetDayBold was last asked for
     void* small_images{nullptr};
     bool moveable{true};      // a form's Moveable
@@ -489,6 +491,12 @@ struct Win32Support {
             }
         }
         if (button == 1 && (down || up)) {
+            if (auto* own = host->find(window);
+                own != nullptr && own->kind == "UpDown") {
+                press_arrow(*host, *own, down, lparam);
+            }
+        }
+        if (button == 1 && (down || up)) {
             // A CommandButton's DownPicture while it is held.
             if (auto* own = host->find(window);
                 own != nullptr && own->button_down.shown != nullptr) {
@@ -626,7 +634,13 @@ struct Win32Support {
             down && own != nullptr && own->ole_held) {
             return 0;  // the selection stays while it may be dragged
         }
-        return DefSubclassProc(hwnd, message, wparam, lparam);
+        const LRESULT result = DefSubclassProc(hwnd, message, wparam, lparam);
+        if (button == 1 && up) {
+            if (auto* own = host->find(window); own != nullptr) {
+                own->arrow = 0;
+            }
+        }
+        return result;
     }
 
     // OLEDragMode = Automatic: a press and a move start a drag. On a text box
@@ -755,6 +769,38 @@ struct Win32Support {
         return true;
     }
 
+    static void tell_arrow(Win32Host& host, const WindowId spin,
+                           const char* action, const bool up) {
+        host.queue(
+            UiEvent{spin,
+                    "ComctlInput",
+                    {std::string{action}, std::string{up ? "up" : "down"}}});
+    }
+
+    // An arrow of an UpDown steps when it is pressed (the Windows control
+    // waits for its timer or for the release) and counts as clicked when the
+    // button goes up.
+    static void press_arrow(Win32Host& host, Win32Host::Entry& spin,
+                            const bool down, const LPARAM lparam) {
+        if (down) {
+            RECT area{};
+            GetClientRect(spin.hwnd, &area);
+            const bool flat =
+                (GetWindowLongPtrW(spin.hwnd, GWL_STYLE) & UDS_HORZ) != 0;
+            const bool up =
+                flat ? static_cast<short>(LOWORD(lparam)) >= area.right / 2
+                     : static_cast<short>(HIWORD(lparam)) < area.bottom / 2;
+            spin.arrow = up ? 1 : 2;
+            spin.arrow_told = true;
+            if (IsWindowEnabled(spin.hwnd) != FALSE) {
+                tell_arrow(host, spin.id, "step", up);
+            }
+        } else if (spin.arrow == 1 || spin.arrow == 2) {
+            tell_arrow(host, spin.id, "release", spin.arrow == 1);
+            spin.arrow = 3;
+        }
+    }
+
     static bool control_scroll(Win32Host& host, WPARAM wparam, LPARAM lparam) {
         const HWND bar = reinterpret_cast<HWND>(lparam);
         const WindowId control = bar != nullptr ? id_of(bar) : kNoWindow;
@@ -763,17 +809,7 @@ struct Win32Support {
         }
         if (const auto* spin = host.find(control);
             spin != nullptr && spin->kind == "UpDown") {
-            // The arrows move before the interpreter raises button and Change
-            // events for the new position.
-            if (LOWORD(wparam) == SB_THUMBPOSITION) {
-                host.queue(
-                    UiEvent{control,
-                            "ComctlInput",
-                            {std::string{"position"},
-                             std::to_string(static_cast<long>(
-                                 SendMessageW(bar, UDM_GETPOS32, 0, 0)))}});
-            }
-            return true;
+            return true;  // UDN_DELTAPOS told the arrow
         }
         if (const auto* slider = host.find(control);
             slider != nullptr && slider->kind == "Slider") {
@@ -3806,8 +3842,12 @@ void Win32Host::refresh_surfaces() {
 }
 
 void Win32Host::refresh_window(const WindowId window) {
-    const auto* entry = find(window);
+    auto* entry = find(window);
     if (entry != nullptr && entry->hwnd != nullptr) {
+        if (!entry->callback_format.empty()) {
+            ask_callbacks(window, entry->callback_format,
+                          entry->callback_asked);
+        }
         RedrawWindow(entry->hwnd, nullptr, nullptr,
                      RDW_INVALIDATE | RDW_UPDATENOW);
     }
