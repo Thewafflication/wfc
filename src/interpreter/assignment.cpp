@@ -268,9 +268,21 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                 set_error("WFC0135", "unknown member", field_offset);
                 return false;
             }
+            // A declared array has no such field in Visual Basic; here it
+            // stays the array itself.
+            result.of_object =
+                (result.of_object ||
+                 !is_udt_class(instance->data->class_name)) &&
+                (!std::holds_alternative<ArrayValue>(field->second) ||
+                 instance->data->fields.variant_variables.contains(
+                     *field_name));
             // The field goes with its object, which what runs before the
             // target is written to can let go of.
-            hold_object(*result.ptr);
+            if (result.for_argument && result.of_object) {
+                result.owners.push_back(*result.ptr);
+            } else {
+                hold_object(*result.ptr);
+            }
             result.class_name =
                 declared_class(instance->data->fields, *field_name);
             result.ptr = &field->second;
@@ -1673,7 +1685,8 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                 const bool bare_statement_end = at_statement_end();
                 const bool arguments_follow =
                     !bare_statement_end && current() != '=' &&
-                    current() != '(' && current() != '.';
+                    current() != '(' &&
+                    (current() != '.' || at_with_argument());
                 const bool is_method =
                     peek_member_name.has_value() &&
                     peek_type_character == '\0' &&
@@ -1903,7 +1916,8 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                     const bool bare_statement_end = at_statement_end();
                     const bool arguments_follow =
                         !bare_statement_end && current() != '=' &&
-                        current() != '(' && current() != '.';
+                        current() != '(' &&
+                        (current() != '.' || at_with_argument());
                     const bool is_method =
                         peek_member_name.has_value() &&
                         peek_type_character == '\0' &&
@@ -2148,7 +2162,8 @@ bool Interpreter::parse_array_element_assignment_on(
                     const bool bare_statement_end = at_statement_end();
                     const bool arguments_follow =
                         !bare_statement_end && current() != '=' &&
-                        current() != '(' && current() != '.';
+                        current() != '(' &&
+                        (current() != '.' || at_with_argument());
                     const bool is_method =
                         peek_member_name.has_value() &&
                         peek_type_character == '\0' &&

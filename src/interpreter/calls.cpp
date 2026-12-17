@@ -356,11 +356,27 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                 auto saved_error = snapshot_error();
                 offset_ = saved_offset;
                 LValue target;
+                target.for_argument = true;
                 if (parse_lvalue_path(target)) {
                     skip_horizontal_whitespace();
                     if (target.ptr != nullptr &&
                         (at_statement_end() || current() == ',' ||
                          current() == ')')) {
+                        if (target.of_object) {
+                            // A public field of an object is a property to
+                            // the code outside (measured, `Me.Field` too):
+                            // what the procedure leaves does not come back,
+                            // and the object may end meanwhile.
+                            CallArgument property{*target.ptr, nullptr};
+                            deep_copy_udt_values(property.value);
+                            for (const auto& owner : target.owners) {
+                                if (std::get<ObjectInstance>(owner)
+                                        .data.use_count() == 1) {
+                                    hold_object(owner);  // an index let go
+                                }
+                            }
+                            return property;
+                        }
                         CallArgument element{*target.ptr, target.ptr};
                         element.target_class = target.class_name;
                         mark_target_type(element, target.any_type);

@@ -33,7 +33,7 @@ after kept
 11
 terminate byref
 field
-terminate written back
+terminate field
 12
 show with w
 terminate with

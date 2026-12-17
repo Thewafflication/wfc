@@ -1,0 +1,91 @@
+own.Log: a
+Call own.Log: a
+(own.Log): a
+function: aa a
+method: a
+late method: a
+Object .Log: a
+Variant .Log: a
+own.L: 1
+grow: 2 1
+types: 1 1 False 2000-1-1
+optional: 1 a
+named: 1 a
+With .Log: a
+With .L: 1
+With .L to a Variant: 1
+method With .Log: a
+.Append .Log: a
+With .L, .Log: 1 a
+If With .Log: a
+Then .Log: then
+Then .Append .Log: then
+own.V: 1 Integer
+own.L to a Variant: 1
+own.Log to a Variant: a
+own.V set: Integer
+own.V(1): 2
+own.Text: t
+own.Nxt: nothing
+own.Nxt dropped: Owner
+own.Nxt.Log: n
+own.Nxt As Object: Owner
+own.Obj: nothing
+many(2).Log: m
+many(2): nothing
+r.O.Log: r
+With r.O .Log: r
+r.O: nothing
+r: 2 s+ 1!
+With r: 3 s++ 1!!
+With rs(2): 6 x
+Declare own.L: 1
+own.Place: 3 s++
+own.L more: 1
+  meanwhile a+ a
+  meanwhile a+ new
+after: new
+Log: a+
+Me.Log: a
+Append Log: a+m
+Append Me.Log: a
+Me.Append Log: a+m
+With Me .Log: a
+Other.Log: b
+L: 2
+Me.L: 1
+V: 1!
+Me.V: 1
+Nxt: Owner
+Me.Nxt: nothing
+mText: t+
+Me.Text: t+
+mNames(2): n+
+mRec.X: 6
+With mRec .X: 7
+mRec.O.L: 7
+Other289.gLong: 3
+Other289.gText: g+
+Other289.gAny: 1!
+Other289.gOwner: Owner
+Other289.gOwner.Log: o
+Other289.gRec.X: 2
+With Other289.gRec .X: 3
+Other289.gMany(2): 1
+Other289.gTexts(1): +
+Main289.mOwner: nothing
+Form1.Mark: 1
+Form1.Word: w
+Form1.Held: nothing
+Form1.Anything: 1
+With Form1 .Mark: 1
+f.Mark: 5
+form, Mark: 2
+form, Me.Mark: 1
+form, Form1.Mark: 1
+form, Word: w+
+form, Me.Word: w
+form, Caption: c
+event, other's: e 1
+event, own: e+ 2
+event, Me: e+ 2

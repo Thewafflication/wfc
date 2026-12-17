@@ -1,0 +1,7 @@
+Type=Exe
+Class=Owner; 289-byref-object-field-owner.cls
+Form=289-byref-object-field-1.frm
+Module=Main289; 289-byref-object-field.bas
+Module=Other289; 289-byref-object-field-other.bas
+Startup="Sub Main"
+Name="ByRefObjectField"

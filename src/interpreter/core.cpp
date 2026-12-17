@@ -611,6 +611,11 @@ bool Interpreter::at_with_member() const noexcept {
            is_identifier_start(source_[offset_ + 1]);
 }
 
+bool Interpreter::at_with_argument() const noexcept {
+    return at_with_member() && offset_ > 0U &&
+           (source_[offset_ - 1U] == ' ' || source_[offset_ - 1U] == '\t');
+}
+
 std::optional<std::string> Interpreter::parse_identifier(
     char* const type_character) {
     // REQ-0236: a leading `.member` inside a With block reads as the

@@ -21,8 +21,14 @@ Behaviors added by corpus-driven hardening of MP-0002, each with a corpus progra
 - **Arrays.** `a(i)(j)`, `Array(...)(i)` and `Split(...)(i)` index the array an element or
   call produced; `v(i)(j) = x` assigns into a Variant element's array. `Byte()` and `String`
   convert on assignment (UCS-2 bytes) and `StrConv` supports `vbFromUnicode`/`vbUnicode`.
-- **ByRef through fields.** `Sub(rec.Field)`, `Sub(objs(i).Field)` and `Sub(obj.Field)` pass
-  the field by reference.
+- **ByRef through fields.** Variables (`Module1.X` too), array elements and fields of records
+  (`rec.Field`, `recs(i).Field`, `.Field` in a `With` of a record) go to a `ByRef` parameter
+  by reference. A public field reached through an object is a property: `obj.Field`,
+  `objs(i).Field`, `Me.Field`, `Form1.Field` and `.Field` in a `With` of an object give their
+  value, and what the procedure leaves does not come back. The field's bare name in its own
+  class or form goes by reference. Measured with Visual Basic 6.
+- **Members of the With object as arguments.** `Name .Member` and `obj.Method .Member` in a
+  `With` block call the procedure with that member.
 - **File I/O.** `Input #` into Variants yields Boolean/Date/Null for `#TRUE#`/`#date#`/`#NULL#`
   and `Integer` for small whole numbers; `Write #` writes dates as `#yyyy-mm-dd[ hh:nn:ss]#`.
 - **Dates.** `Format` accepts the `AMPM` token; `CDate`/`IsDate` accept month names
@@ -56,3 +62,5 @@ Behaviors added by corpus-driven hardening of MP-0002, each with a corpus progra
 ## Verification
 
 `tests/corpus/66-input-variants` through `82-variant-compare` and `100-default-member-value`, plus the evaluator tests.
+`289-byref-object-field`, interpreted and compiled, has the output of the program built with
+Visual Basic 6.

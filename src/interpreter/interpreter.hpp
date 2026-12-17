@@ -1016,6 +1016,8 @@ private:
     [[nodiscard]] bool consume_keyword_slow(const std::string_view keyword);
 
     [[nodiscard]] bool at_with_member() const noexcept;
+    // `.Member` after a blank: the first argument of `obj.Method .Member`.
+    [[nodiscard]] bool at_with_argument() const noexcept;
 
     [[nodiscard]] std::optional<std::string> parse_identifier(
         char* const type_character = nullptr);
@@ -1252,6 +1254,13 @@ private:
         bool variant{};   // a Variant variable: Get/Put carry a type tag
         bool any_type{};  // a Variant, also as an element or a field
         std::string class_name{};  // the declared class of an object
+        // A field reached through an object, not one of a variable's own
+        // record: a ByRef parameter gets its value only.
+        bool of_object{};
+        // For an argument: the objects on the way to a field of an object,
+        // kept only until its value is taken.
+        bool for_argument{};
+        std::vector<Value> owners{};
     };
 
     // `name`, `name(i, ...)`, `.field` chains: a storage location for Get.

@@ -5833,22 +5833,16 @@ private:
         return address_of(slot);
     }
 
-    // The field of an object of a class of the project that `object.Name` is,
-    // or null (no code is generated).
-    [[nodiscard]] const FieldInfo* object_field_of(const Expr& expression) {
-        int cls = -1;
-        if (expression.kind != ExprKind::member ||
-            is_record_place(*expression.operands[0]) ||
-            !object_class_of(*expression.operands[0], cls) || cls < 0) {
-            return nullptr;
+    // Whether the argument is a member of an object, or a field of a record
+    // that is one: a property to the code that names it.
+    [[nodiscard]] bool is_member_of_object(const Expr& argument) {
+        if (argument.kind != ExprKind::member &&
+            argument.kind != ExprKind::member_call) {
+            return false;
         }
-        for (const auto& field :
-             classes_[static_cast<std::size_t>(cls)].layout.fields) {
-            if (field.name == expression.text) {
-                return &field;
-            }
-        }
-        return nullptr;
+        const auto& owner = *argument.operands[0];
+        return !is_record_place(owner) || called_record(owner) >= 0 ||
+               is_member_of_object(owner);
     }
 
     // Whether the argument is a variable, an element or a field of a record
@@ -5867,6 +5861,11 @@ private:
     [[nodiscard]] Operand by_reference(const Expr& argument, const VbType type,
                                        const int cls,
                                        const bool as_object = false) {
+        if (type == VbType::record && called_record(argument) < 0 &&
+            is_member_of_object(argument)) {
+            return reference_to_value(lower_expression(argument), type, cls,
+                                      argument.at);
+        }
         if (type == VbType::record) {
             // The address is inside the object of a field: the object stays.
             hold_field_owner_ = called_record(argument) < 0;
@@ -5892,15 +5891,10 @@ private:
             argument.kind == ExprKind::member_call &&
             !object_class_of(*argument.operands[0], argument_cls) &&
             place_type_of(argument) != VbType::none;  // not a late-bound call
-        // `object.Name` is a place only when Name is a field of the class; a
-        // Property Get or a function gives a value.
-        const auto* const field = object_field_of(argument);
-        // So does a field of another class than the parameter (measured:
-        // what the procedure leaves does not come back).
-        const bool member_is_value =
-            argument.kind == ExprKind::member &&
-            !is_record_place(*argument.operands[0]) &&
-            (field == nullptr || (type == VbType::object && field->udt != cls));
+        // `object.Name` gives a value, a public field of a class or a form
+        // too (measured, `Me.Name` as well): what the procedure leaves does
+        // not come back.
+        const bool member_is_value = is_member_of_object(argument);
         if (as_object && !argument.parenthesized && holds_object(argument)) {
             // A variable of a class given to an `As Object` parameter.
             hold_field_owner_ = true;
@@ -7400,7 +7394,15 @@ private:
                         arguments, at, want_value);
                 }
                 if (place.type == VbType::variant) {
-                    break;
+                    if (arguments.empty()) {
+                        break;
+                    }
+                    // `obj.Any(1)`: an element of the array it holds, or the
+                    // default member of the object.
+                    const auto copy = builder_->new_temp();
+                    builder_->move_wide(copy, place.operand);
+                    return index_value(Value{copy, VbType::variant}, arguments,
+                                       at);
                 }
             }
             if (member_is_missing(info, name)) {

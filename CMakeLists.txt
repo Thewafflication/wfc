@@ -601,6 +601,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       286-record-functions
       287-own-property-set
       288-object-class-check
+      289-byref-object-field
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
