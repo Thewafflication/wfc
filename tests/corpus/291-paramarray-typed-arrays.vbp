@@ -1,0 +1,5 @@
+Type=Exe
+Class=Keeper; 291-paramarray-typed-arrays.cls
+Module=Main291; 291-paramarray-typed-arrays.bas
+Startup="Sub Main"
+Name="ParamArrayTyped"

@@ -1274,8 +1274,8 @@ static void array_redim(RtArray** variable, int32_t flags, int32_t dims,
         raise_error(9);
         return;
     }
-    if (kind > 4) {
-        unsupported();
+    if (kind > 4 || (kind == 4 && (flags >> 16) != 0)) {
+        unsupported(); /* objects, dates and Currency */
     }
     memset(&header, 0, sizeof(header));
     header.kind = kind;
@@ -1615,7 +1615,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 135
+#define SERVICE_COUNT 137
 
 static void* g_table[SERVICE_COUNT];
 
@@ -3647,6 +3647,15 @@ static void convert_into(char* where, int32_t kind, int32_t fixed,
     }
 }
 
+/* What the procedure left in an element of its ParamArray. */
+static RtVariant* rest_item(RtArray* array, int32_t index) {
+    if (array == NULL || array->kind != 4 || index < 0 ||
+        index >= array->count) {
+        return NULL;
+    }
+    return variant_retain(*(RtVariant**)(data_of(array) + (size_t)index * 8U));
+}
+
 static void variant_store(char* where, int32_t kind, const RtVariant* held) {
     int32_t number = g_error_number;
     int32_t context = g_help_context;
@@ -3768,6 +3777,7 @@ static void fill_table(void) {
     g_table[127] = (void*)variant_let;
     g_table[128] = (void*)variant_set;
     g_table[133] = (void*)variant_store;
+    g_table[135] = (void*)rest_item;
 }
 
 /* ----- Finding and loading the program

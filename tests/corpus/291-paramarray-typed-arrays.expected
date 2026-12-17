@@ -1,0 +1,39 @@
+text: 12 12 12 True 12 12 12 12 12 12 [12  ]
+types: Long Currency Date String String
+function: 3 13 13 13 13
+parentheses: 2 13 13
+none: -1
+with a parameter: 23 12!
+Call: 3 3
+passed on: 101 9
+module: 4
+elements: 21 21 21 21
+index: 22 1
+fields: 23 23 23 23 [23  ] 23 23 23
+With: 24
+method: 70 71 72
+late method: 70 71
+field of an object: 3
+class: 70 71 Date Currency Date
+Set: Keeper 5
+Set, of a class: 5
+Set, As Object: Keeper 5
+text into a Long: 13 1
+40000 into an Integer: 6 1
+Null into a String: 94 s
+failing: 1000 50
+Date: Date 0 Date 1 True False 7
+Currency: Currency 0 Currency 1 [0]
+ReDim: Date 0 Date 5 Date 0
+by a procedure: 3 Date 5 Date 0
+Erase: Date 0
+from a function: Date 0
+in a Variant: Date() 8199 Date 0
+record: Date 0 Currency 0 Date 0
+array of a record: Currency 0
+records: Date 0 Date 0
+module: Date 0 Currency 0
+function: Date 0
+sum: Currency 1.25
+  Date 0
+  Date 0

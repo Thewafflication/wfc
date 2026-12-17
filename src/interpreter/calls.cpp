@@ -1192,6 +1192,25 @@ std::optional<Value> Interpreter::invoke_definition(
             }
         }
     }
+    if (!ran_ok && has_param_array && parameters.back().is_variant) {
+        const auto found =
+            scopes_.back().variables.find(parameters.back().name);
+        const auto* list = found != scopes_.back().variables.end()
+                               ? std::get_if<ArrayValue>(&found->second)
+                               : nullptr;
+        auto raised = snapshot_error();
+        for (std::size_t index = fixed_and_optional_count;
+             list != nullptr && index < arguments.size() &&
+             index - fixed_and_optional_count < list->elements.size();
+             ++index) {
+            if (!arguments[index].declared_target) {
+                static_cast<void>(give_back(
+                    arguments[index],
+                    list->elements[index - fixed_and_optional_count], true));
+            }
+        }
+        restore_error(std::move(raised));
+    }
     if (!ran_ok || !statics_copy_back_ok) {
         if (!ran_ok) {
             // The objects held by the locals end (Class_Terminate runs) while

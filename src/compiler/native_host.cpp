@@ -847,7 +847,9 @@ struct RtArray final {
     std::int32_t count;
     RtBound bounds[3];
     std::int32_t size;  // bytes per element
-    std::int32_t pad;
+    // What a new element is: the length of a `String * n` (kind 2), or the
+    // type of a kind 4 that is no Variant (see `typed_zero`).
+    std::int32_t element;
     const std::int32_t* strings;  // kind 3: a count, then the String offsets
 };
 
@@ -881,6 +883,29 @@ RtVariant* variant_retain(RtVariant* handle);
 void object_addref(RtObject* object);
 RtArray* array_clone(const RtArray* source);
 void array_release(RtArray* array);
+
+[[nodiscard]] RtVariant* typed_zero(std::int32_t kind);
+
+// New elements of fixed-length Strings are blanks, those of dates, Currency
+// and Decimal a zero of the type.
+void fill_new_elements(RtArray* array) {
+    if (array->element <= 0) {
+        return;
+    }
+    if (array->kind == 2) {
+        const std::string blanks(static_cast<std::size_t>(array->element), ' ');
+        auto* cells = reinterpret_cast<HandleCell*>(data_of(array));
+        for (std::int32_t i = 0; i < array->count; ++i) {
+            cells[i].handle = make_string(blanks);
+        }
+    } else if (array->kind == 4) {
+        for (std::int32_t i = 0; i < array->count; ++i) {
+            *reinterpret_cast<RtVariant**>(data_of(array) +
+                                           static_cast<std::size_t>(i) * 8U) =
+                variant_retain(typed_zero(array->element));
+        }
+    }
+}
 
 // After a copy of the bytes of an array: its handles are shared.
 void array_retain_elements(RtArray* array) {
@@ -1040,6 +1065,7 @@ void array_redim(RtArray** variable, const std::int32_t flags,
     header.dims = dims;
     header.fixed = (flags >> 8) & 1;
     header.size = kind == 0 ? 4 : (kind == 3 ? record_size : 8);
+    header.element = flags >> 16;
     const bool empty_allowed = (flags & 0x200) != 0;
     header.strings = kind == 3 ? record_strings : nullptr;
     std::int64_t count = 1;
@@ -1076,14 +1102,7 @@ void array_redim(RtArray** variable, const std::int32_t flags,
         return;
     }
     *array = header;
-    if (kind == 2 && (flags >> 16) > 0) {
-        // Elements of fixed-length Strings begin as blanks.
-        const std::string blanks(static_cast<std::size_t>(flags >> 16), ' ');
-        auto* cells = reinterpret_cast<HandleCell*>(data_of(array));
-        for (std::int64_t i = 0; i < count; ++i) {
-            cells[i].handle = make_string(blanks);
-        }
-    }
+    fill_new_elements(array);
     RtArray* old = *variable;
     if (preserve != 0 && old != nullptr && old->dims == dims &&
         old->kind == kind) {
@@ -1114,9 +1133,14 @@ void array_redim(RtArray** variable, const std::int32_t flags,
             }
             if (inside) {
                 char* from = data_of(old) + static_cast<std::size_t>(at) * size;
-                std::memcpy(
-                    data_of(array) + static_cast<std::size_t>(target) * size,
-                    from, size);
+                char* to =
+                    data_of(array) + static_cast<std::size_t>(target) * size;
+                if (kind == 2) {
+                    release(reinterpret_cast<HandleCell*>(to)->handle);
+                } else if (kind == 4) {
+                    variant_release(*reinterpret_cast<RtVariant**>(to));
+                }
+                std::memcpy(to, from, size);
                 if (kind == 2 || kind == 4 || kind == 5) {
                     std::memset(from, 0, size);  // the handle moved
                 } else if (kind == 3 && old->strings != nullptr) {
@@ -1226,6 +1250,7 @@ void array_erase(RtArray** variable) {
         std::memset(
             data_of(array), 0,
             static_cast<std::size_t>(array->count) * element_size(array));
+        fill_new_elements(array);
         return;
     }
     array_release(array);
@@ -1433,6 +1458,28 @@ void variant_release(RtVariant* handle) {
     if (handle != nullptr && --handle->refs == 0) {
         delete handle;
     }
+}
+
+// The zero of a Date (1), Currency (2) or Decimal (3); null for a Variant. The
+// first reference is never given back.
+RtVariant* typed_zero(const std::int32_t kind) {
+    static RtVariant date{1, wfc::detail::DateValue{}};
+    static RtVariant currency{1, wfc::detail::Currency{}};
+    static RtVariant decimal{1, wfc::detail::Decimal{}};
+    return kind == 1   ? &date
+           : kind == 2 ? &currency
+           : kind == 3 ? &decimal
+                       : nullptr;
+}
+
+// What the procedure left in an element of its ParamArray.
+RtVariant* rest_item(RtArray* array, const std::int32_t index) {
+    if (array == nullptr || array->kind != 4 || index < 0 ||
+        index >= array->count) {
+        return nullptr;
+    }
+    return variant_retain(*reinterpret_cast<RtVariant**>(
+        data_of(array) + static_cast<std::size_t>(index) * 8U));
 }
 
 // Makes an error of the engine the pending error.
@@ -2990,6 +3037,9 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
     header.kind = kind;
     header.dims = 1;
     header.size = kind == 0 ? 4 : 8;
+    if (*variable != nullptr && (*variable)->kind == kind) {
+        header.element = (*variable)->element;
+    }
     if (kind == 3) {
         header.size = shape->size;
         header.strings = shape->handles;
@@ -3212,13 +3262,14 @@ RtString* string_from_array(const RtArray* array) {
     // The element type, so the runtime sees a Byte array as one.
     // The elements of an array of Object are Variants that hold one.
     const bool of_objects = array->kind == 4 && type == 4;
-    held.is_variant_element = array->kind == 4 && !of_objects;
+    held.is_variant_element =
+        array->kind == 4 && !of_objects && array->element == 0;
     held.is_object_element = array->kind == 5 || array->kind == 3 || of_objects;
     if (shape != nullptr) {
         held.element_class_name = shape->type;
     }
     held.element_type_index =
-        array->kind == 4   ? wfc::detail::Value{wfc::detail::Empty{}}.index()
+        array->kind == 4   ? value_of(typed_zero(array->element)).index()
         : array->kind == 2 ? wfc::detail::Value{std::string{}}.index()
         : array->kind == 1 ? wfc::detail::Value{0.0}.index()
         : type == 2        ? wfc::detail::Value{wfc::detail::Byte{}}.index()
@@ -4384,6 +4435,8 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&object_fits),
         address_of(&variant_store),
         address_of(&variant_take_back),
+        address_of(&rest_item),
+        address_of(&typed_zero),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;

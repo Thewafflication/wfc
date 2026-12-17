@@ -1684,9 +1684,10 @@ private:
             const auto& field = info.layout.fields[i];
             const auto where =
                 pointer_plus(result, ir::kObjectHeader + field.offset);
-            emit_array_allocation(Variable{ir::indirect(where.value),
-                                           field.type, true, field.udt},
-                                  declaration.bounds, true, false, true);
+            Variable array{ir::indirect(where.value), field.type, true,
+                           field.udt};
+            array.coerce = field.coerce;
+            emit_array_allocation(array, declaration.bounds, true, false, true);
         }
         current_class_ = -1;
         if (info.initialize >= 0) {
@@ -1843,6 +1844,18 @@ private:
                     coerce_kind(procedure.return_type_name);
                 result_variable_->com_class =
                     com_class_of(procedure.return_type_name);
+                if (procedure.returns_array) {
+                    result_variable_->coerce = char{};
+                }
+                if (const int kind = zero_kind(result_variable_->coerce);
+                    kind != 0) {
+                    // A Date starts as the date 0, a Currency as 0.
+                    const auto start = builder.new_temp();
+                    builder.runtime(Service::variant_zero,
+                                    {ir::immediate(kind)}, start, true);
+                    builder.runtime(Service::variant_assign,
+                                    {address_of(result), start});
+                }
             }
         }
         end_label_ = builder.new_label();
@@ -2577,6 +2590,11 @@ private:
         }
     }
 
+    // Which zero `variant_zero` gives for the type a Variant keeps; 0: none.
+    [[nodiscard]] static int zero_kind(const char coerce) {
+        return coerce == 'd' ? 1 : coerce == 'c' ? 2 : coerce == 'm' ? 3 : 0;
+    }
+
     [[nodiscard]] static int element_kind(const VbType type) {
         return type == VbType::record    ? 3
                : type == VbType::variant ? 4
@@ -2685,8 +2703,11 @@ private:
         builder_->runtime(
             Service::array_redim,
             {address_of(variable.operand),
-             ir::immediate(element_kind(variable.type) | (fixed ? 0x100 : 0) |
-                           (variable.fixed << 16)),
+             ir::immediate(
+                 element_kind(variable.type) | (fixed ? 0x100 : 0) |
+                 ((variable.type == VbType::variant ? zero_kind(variable.coerce)
+                                                    : variable.fixed)
+                  << 16)),
              ir::immediate(dims), block, ir::immediate(preserve ? 1 : 0),
              record_size, record_strings});
     }
@@ -5871,11 +5892,10 @@ private:
         if (back.element < 0) {
             builder_->move_wide(after.operand, back.slot);
         } else {
-            const auto where = builder_->new_temp();
-            builder_->runtime(Service::array_element1,
-                              {back.slot, ir::immediate(back.element)}, where,
-                              true);
-            builder_->move_wide(after.operand, ir::indirect(where.value));
+            after.operand = new_owned_variant();
+            builder_->runtime(Service::rest_item,
+                              {back.slot, ir::immediate(back.element)},
+                              after.operand, true);
         }
         if (back.is_string ||
             (variable.type == VbType::variant && variable.coerce == '\0')) {
@@ -6003,7 +6023,7 @@ private:
                 back.element = static_cast<int>(k);
                 back.before = held(value).operand;
                 back.variable = *place;
-                back.after_success = true;
+                back.after_success = is_object_variable(*place);
                 value_backs_.push_back(back);
             }
             const auto element = builder_->new_temp();
@@ -7642,6 +7662,17 @@ private:
             const int done = builder_->new_label();
             builder_->branch(Opcode::branch_zero, empty, done);
             builder_->runtime(Service::variant_nothing, {}, copy, true);
+            builder_->place(done);
+        } else if (place.type == VbType::variant &&
+                   zero_kind(place.coerce) != 0) {
+            // A Date or Currency field that was never set is a zero.
+            const auto empty = builder_->new_temp();
+            builder_->runtime(Service::object_is_null, {copy}, empty);
+            const int done = builder_->new_label();
+            builder_->branch(Opcode::branch_zero, empty, done);
+            builder_->runtime(Service::variant_zero,
+                              {ir::immediate(zero_kind(place.coerce))}, copy,
+                              true);
             builder_->place(done);
         }
         return copy;

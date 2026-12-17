@@ -297,7 +297,13 @@ enum class Service : int {
     // (value before, value after) -> new handle of the object to store. A value
     // that is no object goes to the default member of the one before.
     variant_take_back = 134,
-    count = 135,
+    // What the procedure left in an element of its ParamArray: (array handle,
+    // index) -> new handle.
+    rest_item = 135,
+    // The zero of a Date (1), Currency (2) or Decimal (3) that was never
+    // stored: (kind) -> handle the runtime keeps.
+    variant_zero = 136,
+    count = 137,
 };
 
 struct Instruction final {

@@ -565,6 +565,9 @@ enum class NumericCategory {
     if (std::holds_alternative<bool>(element)) {
         return "Boolean";
     }
+    if (std::holds_alternative<DateValue>(element)) {
+        return "Date";
+    }
     return "String";
 }
 
@@ -590,6 +593,9 @@ enum class NumericCategory {
     }
     if (std::holds_alternative<bool>(element)) {
         return 11;
+    }
+    if (std::holds_alternative<DateValue>(element)) {
+        return 7;
     }
     return 8;
 }

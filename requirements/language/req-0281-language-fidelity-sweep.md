@@ -32,6 +32,11 @@ Behaviors added by corpus-driven hardening of MP-0002, each with a corpus progra
   left, converted to its own type; a value that does not convert is error 6, 13 or 94 and the
   variable keeps its value. A `String * n` keeps its length. What a procedure that fails left
   stays. Visual Basic 6 converts at each assignment in the procedure, WFC when it ends.
+  The elements of a `ParamArray` follow the same rules, and `Set` of an element reaches an
+  object variable.
+- **Zeros of Date and Currency.** The elements of a Date or Currency array, such fields of
+  records and classes, and the result of a function that was never set are a zero of their
+  type, not Empty.
 - **Members of the With object as arguments.** `Name .Member` and `obj.Method .Member` in a
   `With` block call the procedure with that member.
 - **File I/O.** `Input #` into Variants yields Boolean/Date/Null for `#TRUE#`/`#date#`/`#NULL#`
@@ -67,5 +72,5 @@ Behaviors added by corpus-driven hardening of MP-0002, each with a corpus progra
 ## Verification
 
 `tests/corpus/66-input-variants` through `82-variant-compare` and `100-default-member-value`, plus the evaluator tests.
-`289-byref-object-field` and `290-byref-typed-places`, interpreted and compiled, have the
-output of the programs built with Visual Basic 6.
+`289-byref-object-field`, `290-byref-typed-places` and `291-paramarray-typed-arrays`,
+interpreted and compiled, have the output of the programs built with Visual Basic 6.

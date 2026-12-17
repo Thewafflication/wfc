@@ -603,6 +603,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       288-object-class-check
       289-byref-object-field
       290-byref-typed-places
+      291-paramarray-typed-arrays
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
