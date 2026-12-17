@@ -17,7 +17,7 @@ foreach(program IN LISTS programs)
   file(COPY_FILE "${program}" "${directory}/Main.bas")
   file(
     WRITE "${directory}/T.vbp"
-    "Type=Exe\nModule=Main; Main.bas\nStartup=\"Sub Main\"\n"
+    "Type=Exe\nModule=Main; Main.bas\nStartup=\"Sub Main\"\nName=\"Shop\"\n"
   )
   execute_process(
     COMMAND

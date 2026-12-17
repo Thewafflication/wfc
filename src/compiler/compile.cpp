@@ -913,6 +913,7 @@ CompileResult compile_project(const std::string_view raw_source,
         return result;
     }
     result.image = std::move(generated.image);
+    result.image.project_name = info.project_name;
     if (info.library) {
         result.constants = std::move(lowered.constants);
         for (const auto& name : options.enum_names) {

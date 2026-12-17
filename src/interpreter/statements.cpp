@@ -41,7 +41,7 @@ bool Interpreter::recover_runtime_error(const std::size_t statement_start) {
     err_erl_ = erl_;
     if (std::string_view(error_.diagnostic).substr(0, 7) != "WFC0300") {
         err_number_ = number;
-        err_source_.clear();
+        err_source_ = program_name();
         err_help_file_.clear();
         err_help_context_ = 0;
         err_description_ = vb_error_description(number);
@@ -795,10 +795,9 @@ std::optional<bool> Interpreter::parse_error_handling_statement(
                 err_erl_ = erl_;
                 err_help_file_ = raised_help_file;
                 err_help_context_ = raised_help_context;
-                err_source_ = !source_text.empty()    ? source_text
-                              : !kept_source.empty()  ? kept_source
-                              : project_name_.empty() ? current_program().name
-                                                      : project_name_;
+                err_source_ = !source_text.empty()   ? source_text
+                              : !kept_source.empty() ? kept_source
+                                                     : program_name();
                 if (has_description) {
                     err_description_ = description;
                 } else if (!kept_description.empty()) {

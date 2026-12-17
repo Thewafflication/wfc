@@ -38,6 +38,8 @@ struct NativeError final {
     int number{};
     std::string description;
     std::string source;  // Err.Source, when the error names one
+    std::string help_file;
+    int help_context{};
 };
 
 // What a project gives the engine: the forms it loads and the options of the

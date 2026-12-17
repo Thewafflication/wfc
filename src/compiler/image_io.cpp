@@ -94,6 +94,7 @@ std::string serialize_image(const NativeImage& image) {
     // What was added later follows the code: an earlier runtime does not
     // read it, and a later one finds it missing in an earlier program.
     put64(out, image.finish);
+    put_text(out, image.project_name);
     return out;
 }
 
@@ -142,6 +143,9 @@ bool deserialize_image(const std::string_view text, NativeImage& image) {
     std::uint64_t finish = 0;
     if (reader.u64(finish)) {
         loaded.finish = static_cast<std::size_t>(finish);
+        if (!reader.text(loaded.project_name)) {
+            loaded.project_name.clear();  // made before it was added
+        }
     }
     image = std::move(loaded);
     return true;

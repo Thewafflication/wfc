@@ -236,6 +236,7 @@ static char g_error_description[TEXT_MAX];
 static char g_error_source[TEXT_MAX];
 static char g_help_file[TEXT_MAX];
 static int32_t g_help_context;
+static char g_project_name[TEXT_MAX] = "Project1"; /* Err.Source */
 
 static void copy_text(char* into, const char* from, size_t size) {
     strncpy(into, from, size - 1U);
@@ -247,7 +248,7 @@ static void copy_text(char* into, const char* from, size_t size) {
 static void raise_error(int32_t number) {
     g_error_number = number;
     copy_text(g_error_description, standard_error_text(number), TEXT_MAX);
-    copy_text(g_error_source, "Project1", TEXT_MAX);
+    copy_text(g_error_source, g_project_name, TEXT_MAX);
     g_help_file[0] = '\0';
     g_help_context = 0;
     if (g_pending != NULL) {
@@ -1546,6 +1547,8 @@ static void error_raise(int32_t number, const RtString* source,
 #include "../interpreter/raised_errors.inc"
     };
     const uint32_t code = (uint32_t)number;
+    char held_description[TEXT_MAX];
+    char held_source[TEXT_MAX];
     size_t i;
     if (number == 0 || number > 65535) {
         raise_error(5);
@@ -1562,6 +1565,9 @@ static void error_raise(int32_t number, const RtString* source,
     if (number == 0) {
         return; /* 800A0000: no error */
     }
+    /* What Err holds already stays where nothing is given. */
+    memcpy(held_description, g_error_description, TEXT_MAX);
+    memcpy(held_source, g_error_source, TEXT_MAX);
     raise_error(number);
     if (length_of(description) != 0) {
         size_t n = (size_t)description->length < TEXT_MAX - 1U
@@ -1569,6 +1575,8 @@ static void error_raise(int32_t number, const RtString* source,
                        : TEXT_MAX - 1U;
         memcpy(g_error_description, description->data, n);
         g_error_description[n] = '\0';
+    } else if (held_description[0] != '\0') {
+        memcpy(g_error_description, held_description, TEXT_MAX);
     }
     if (length_of(source) != 0) {
         size_t n = (size_t)source->length < TEXT_MAX - 1U
@@ -1576,6 +1584,8 @@ static void error_raise(int32_t number, const RtString* source,
                        : TEXT_MAX - 1U;
         memcpy(g_error_source, source->data, n);
         g_error_source[n] = '\0';
+    } else if (held_source[0] != '\0') {
+        memcpy(g_error_source, held_source, TEXT_MAX);
     }
 }
 
@@ -3908,6 +3918,8 @@ static void run_image(const unsigned char* bytes, size_t size) {
     uint64_t flag;
     uint32_t classes;
     uint32_t i;
+    const unsigned char* name;
+    uint32_t length;
     uint64_t image_size;
     unsigned char* memory;
     DWORD previous = 0;
@@ -3929,8 +3941,6 @@ static void run_image(const unsigned char* bytes, size_t size) {
         die("wfc: the program was made for another version of WFC");
     }
     for (i = 0; i < classes; ++i) {
-        const unsigned char* name;
-        uint32_t length;
         uint64_t record;
         if (!take_text(&cursor, &name, &length) ||
             !take(&cursor, &record, 8U)) {
@@ -3947,6 +3957,13 @@ static void run_image(const unsigned char* bytes, size_t size) {
         die("wfc: cannot allocate memory for the program");
     }
     memcpy(memory, cursor.at, (size_t)image_size);
+    /* After the code: the place of `finish`, then the project's name. */
+    if (skip(&cursor, (size_t)image_size) && skip(&cursor, 8U) &&
+        take_text(&cursor, &name, &length) && length != 0U) {
+        size_t n = length < TEXT_MAX - 1U ? length : TEXT_MAX - 1U;
+        memcpy(g_project_name, name, n);
+        g_project_name[n] = '\0';
+    }
     fill_table();
     memcpy(memory, g_table, SERVICE_COUNT * sizeof(void*));
     if (!VirtualProtect(memory, (size_t)image_size, PAGE_EXECUTE_READWRITE_,

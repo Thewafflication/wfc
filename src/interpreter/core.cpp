@@ -1357,12 +1357,15 @@ bool Interpreter::raise_runtime(const Integer number,
     err_number_ = number;
     err_erl_ = erl_;
     err_description_ = description;
-    err_source_ =
-        project_name_.empty() ? current_program().name : project_name_;
+    err_source_ = program_name();
     err_help_file_.clear();
     err_help_context_ = 0;
     set_error("WFC0300", description, offset);
     return false;
+}
+
+const std::string& Interpreter::program_name() const {
+    return project_name_.empty() ? current_program().name : project_name_;
 }
 
 void Interpreter::reset_err_object() {
@@ -1382,7 +1385,7 @@ void Interpreter::set_error(const std::string_view code,
         err_number_ = 438;
         err_erl_ = erl_;
         err_description_ = "Object doesn't support this property or method";
-        err_source_.clear();
+        err_source_ = program_name();
         err_help_file_.clear();
         err_help_context_ = 0;
         error_ = failure("WFC0300", err_description_, offset);

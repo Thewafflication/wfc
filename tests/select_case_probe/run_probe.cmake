@@ -14,8 +14,7 @@
 # With -DLIBRARY=<name> the generator is run with -Library <name> (the control
 # probe of MSCOMCT2). With -DSOURCE=<folder> instead of -DPWSH and -DGENERATOR
 # the project is copied from there. With -DGUI=ON it runs with real windows.
-# -DSEPARATOR=<text> is what ends a label instead of " = ", and the text that
-# matches -DIGNORE=<regular expression> is not compared.
+# -DSEPARATOR=<text> is what ends a label instead of " = ".
 
 # Preserve empty list entries and enable IN_LIST in script mode.
 cmake_policy(SET CMP0007 NEW)
@@ -90,10 +89,6 @@ set(different 0)
 set(report "")
 # Expand each list once while pairing corresponding records.
 foreach(want have IN ZIP_LISTS wanted measured)
-  if(DEFINED IGNORE)
-    string(REGEX REPLACE "${IGNORE}" "" want "${want}")
-    string(REGEX REPLACE "${IGNORE}" "" have "${have}")
-  endif()
   string(FIND "${want}" "${SEPARATOR}" split)
   string(SUBSTRING "${want}" 0 ${split} label)
   if(NOT want STREQUAL have AND NOT label IN_LIST known)

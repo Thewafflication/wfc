@@ -1382,9 +1382,7 @@ bool Interpreter::com_put_member(InstanceData& instance,
         instance, name, object ? DISPATCH_PROPERTYPUTREF : DISPATCH_PROPERTYPUT,
         arguments, &copy);
     if (!outcome.ok) {
-        static_cast<void>(raise_runtime(outcome.failure.number,
-                                        outcome.failure.description, offset));
-        err_source_ = outcome.failure.source;
+        static_cast<void>(raise_failure(outcome.failure, offset));
         return false;
     }
     if (com_event_failed_) {
@@ -1491,11 +1489,7 @@ std::optional<Value> Interpreter::com_get_member_with(
         invoke_member(instance, name, DISPATCH_METHOD | DISPATCH_PROPERTYGET,
                       arguments, nullptr);
     if (!outcome.ok) {
-        static_cast<void>(raise_runtime(outcome.failure.number,
-                                        outcome.failure.description, offset));
-        err_source_ = outcome.failure.source;
-        err_help_file_ = outcome.failure.help_file;
-        err_help_context_ = outcome.failure.help_context;
+        static_cast<void>(raise_failure(outcome.failure, offset));
         return std::nullopt;
     }
     if (com_event_failed_) {
@@ -1609,12 +1603,7 @@ bool Interpreter::com_member_statement(
         skip_horizontal_whitespace();
     }
     const auto report = [&](const InvokeOutcome& outcome) {
-        static_cast<void>(raise_runtime(outcome.failure.number,
-                                        outcome.failure.description,
-                                        member_offset));
-        err_source_ = outcome.failure.source;
-        err_help_file_ = outcome.failure.help_file;
-        err_help_context_ = outcome.failure.help_context;
+        static_cast<void>(raise_failure(outcome.failure, member_offset));
         return false;
     };
     // `obj.Child.Member = x` / `obj.Items(1).Name = x`: read, then continue
@@ -1723,10 +1712,7 @@ bool Interpreter::com_set_member(const Value& base, const std::string& name,
     auto outcome = invoke_member(instance, name, DISPATCH_PROPERTYPUTREF,
                                  arguments, &*value);
     if (!outcome.ok) {
-        static_cast<void>(raise_runtime(outcome.failure.number,
-                                        outcome.failure.description,
-                                        member_offset));
-        err_source_ = outcome.failure.source;
+        static_cast<void>(raise_failure(outcome.failure, member_offset));
         return false;
     }
     if (com_event_failed_) {

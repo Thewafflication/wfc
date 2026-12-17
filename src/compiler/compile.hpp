@@ -40,6 +40,7 @@ struct ClassSource final {
 
 // What a project says about itself that the built-in classes use.
 struct ProjectInfo final {
+    std::string project_name;                           // its `Name`
     std::map<std::string, std::string> app_properties;  // the `App` object
     // The forms (lower case names) live in the engine; code reaches them by
     // name. A project with forms ends by running them.

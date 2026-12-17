@@ -731,3 +731,58 @@
 730: Integer:5
 731: Date:1/4/1900
 732: Long:13
+733: err 11 Division by zero [P]
+734: err 11 Division by zero [P]
+735: err 1000 Application-defined or object-defined error [P]
+736: err 1000 Txt [Src]
+737: err 13 Type mismatch [P]
+738: String:Src
+739: String:P
+740: String:P
+741: String:Src
+742: String:<>
+743: err 457 This key is already associated with an element of this collection [P]
+744: err 32811 Application-defined or object-defined error [P]
+745: err 457 This key is already associated with an element of this collection [P]
+746: err 457 This key is already associated with an element of this collection [P]
+747: err 5 Invalid procedure call or argument [P]
+748: err 5 Invalid procedure call or argument [P]
+749: err 429 ActiveX component can't create object [P]
+750: err 53 File not found [P]
+751: err 76 Path not found [P]
+752: err 53 File not found [P]
+753: err 53 File not found [P]
+754: err 53 File not found [P]
+755: err 76 Path not found [P]
+756: err 58 File already exists [P]
+757: err 58 File already exists [P]
+758: err 54 Bad file mode [P]
+759: err 62 Input past end of file [P]
+760: err 5020 Application-defined or object-defined error [P]
+761: err 3704 Operation is not allowed when the object is closed. [ADODB.Connection]
+762: err 3704 Operation is not allowed when the object is closed. [ADODB.Recordset]
+763: err 3265 Item cannot be found in the collection corresponding to the requested name or ordinal. [ADODB.Recordset]
+764: err 3021 Either BOF or EOF is True, or the current record has been deleted. Requested operation requires a current record. [ADODB.Field]
+765: err 3705 Operation is not allowed when the object is open. [ADODB.Recordset]
+766: err 53 File not found [P]
+767: err 13 Type mismatch [P]
+768: err 1000 Application-defined or object-defined error [P]
+769: String:P
+770: err 3709 The connection cannot be used to perform this operation. It is either closed or invalid in this context. [ADODB.Command]
+771: err 3265 Item cannot be found in the collection corresponding to the requested name or ordinal. [ADODB.Command]
+772: err 3265 Item cannot be found in the collection corresponding to the requested name or ordinal. [ADODB.Command]
+773: err 3709 The connection cannot be used to perform this operation. It is either closed or invalid in this context. [ADODB.Recordset]
+774: err 3265 Item cannot be found in the collection corresponding to the requested name or ordinal. [ADODB.Recordset]
+775: err 3021 Either BOF or EOF is True, or the current record has been deleted. Requested operation requires a current record. [ADODB.Recordset]
+776: err 3021 Either BOF or EOF is True, or the current record has been deleted. Requested operation requires a current record. [ADODB.Field]
+777: err 3704 Operation is not allowed when the object is closed. [ADODB.Connection]
+778: err 3704 Operation is not allowed when the object is closed. [ADODB.Connection]
+779: String:457P
+780: String:438P
+781: String:53P
+782: String:Txt/1001
+783: String:TxtZ
+784: String:YSrc
+785: String:TxtSrc
+786: String:Type mismatchP
+787: String:457P

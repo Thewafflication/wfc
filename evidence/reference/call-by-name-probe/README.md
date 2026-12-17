@@ -82,11 +82,18 @@ Errors:
   was written by `raised-hresults.bas`, which raises the numbers of the ranges
   in its `Main` and lists those that changed. `Err.Number = n` is the same, and
   `Error n` is error 5 for any number outside 1 to 65535.
+- `Err.Source` (in brackets in the reference) is the `Name` of the project, also
+  for an error of the Dictionary, the FileSystemObject or the RegExp, which name
+  no source; ADODB names its class (`ADODB.Recordset`, `ADODB.Field`, ...). An
+  error that a class raises with a source keeps it through a late-bound call,
+  but not through `CallByName`.
+- `Err.Raise` keeps the description and source that Err holds where none is
+  given; a run-time error, `Error n` and an error of a server replace them.
 
-WFC (2026-12-17) gives the numbers and texts of `msxml/` and of the 733 lines
-here, interpreted and compiled (`TC-REQ0262-call-by-name-probe-interpret` and
-`-native`, which do not compare the source of an error), except the lines of
-`known-differences.txt`. These come from the order in which the compiler of
+WFC (2026-12-17) gives the numbers and texts of `msxml/` and of the 788 lines
+here, and the sources of the errors, interpreted and compiled
+(`TC-REQ0262-call-by-name-probe-interpret` and `-native`), except the lines of
+`known-differences.txt`. Four come from the order in which the compiler of
 Visual Basic evaluates an expression:
 
 - 403, 594: in `o.Ref(n) & n` the variable is read before the late-bound call
@@ -97,6 +104,14 @@ Visual Basic evaluates an expression:
   straight through, so the error is raised by the assignment in the procedure
   and not, as in WFC, at the end of the call: what follows that assignment does
   not run.
+
+The others are gaps of WFC in what the line does before its error:
+
+- 759, compiled only: a file that `CreateTextFile(...).Close` closed is still
+  open for `OpenTextFile` (error 55).
+- 760: a bad pattern of the RegExp is error 5017 whatever is wrong with it.
+- 764, 765, 774 to 776, compiled only: `Fields.Append "a", 3` of a Recordset
+  without a connection is error 13.
 
 A variable `As C` (a class of the program) that gets a value that is no `C` from
 a `ParamArray` ends the program of Visual Basic without a message; that cannot

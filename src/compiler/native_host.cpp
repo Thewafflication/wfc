@@ -1334,12 +1334,18 @@ void error_raise(const std::int32_t given, const RtString* source,
     if (number == 0) {
         return;  // 800A0000: no error
     }
+    // What Err holds already stays where nothing is given.
+    const auto held = program().error;
     raise_error(number);
     if (length_of(description) != 0) {
         program().error.description = std::string(view_of(description));
+    } else if (!held.description.empty()) {
+        program().error.description = held.description;
     }
     if (length_of(source) != 0) {
         program().error.source = std::string(view_of(source));
+    } else if (!held.source.empty()) {
+        program().error.source = held.source;
     }
 }
 
@@ -1482,13 +1488,33 @@ RtVariant* rest_item(RtArray* array, const std::int32_t index) {
         data_of(array) + static_cast<std::size_t>(index) * 8U));
 }
 
+// Makes the error of a call that failed the pending error: its source is the
+// project unless it names one.
+template <typename Failure>
+void raise_failure(const Failure& failure) {
+    raise_error(static_cast<std::int32_t>(failure.number));
+    auto& error = program().error;
+    error.description = failure.description;
+    if (!failure.source.empty()) {
+        error.source = failure.source;
+    }
+    error.help_file = failure.help_file;
+    error.help_context = static_cast<std::int32_t>(failure.help_context);
+}
+
 // Makes an error of the engine the pending error.
 void raise_engine_error(const wfc::detail::NativeError& problem) {
-    raise_error(problem.number);
-    program().error.description = problem.description;
-    if (!problem.source.empty()) {
-        program().error.source = problem.source;
-    }
+    raise_failure(problem);
+}
+
+// The same error for another caller.
+template <typename To, typename From>
+void pass_failure(To& to, const From& from) {
+    to.number = from.number;
+    to.description = from.description;
+    to.source = from.source;
+    to.help_file = from.help_file;
+    to.help_context = from.help_context;
 }
 
 RtVariant* variant_from_long(const std::int32_t value) {
@@ -2332,8 +2358,7 @@ void call_thunk(RtObject* object, const std::string& key,
         program().image_base + offset)(object);
     program().thunk = saved;
     if (program().error.pending != nullptr && *program().error.pending != 0) {
-        failure.number = program().error.number;
-        failure.description = program().error.description;
+        pass_failure(failure, program().error);
         *program().error.pending = 0;
     } else {
         result = value_of(returned);
@@ -2468,8 +2493,7 @@ public:
         auto found =
             engine().member_get(host, lower_text(name), values, problem);
         if (!found.has_value()) {
-            failure.number = problem.number;
-            failure.description = problem.description;
+            pass_failure(failure, problem);
         } else {
             result = std::move(*found);
         }
@@ -2507,8 +2531,7 @@ public:
         wfc::detail::NativeError problem;
         if (!engine().member_put(host, lower_text(name), values, value,
                                  is_object, problem)) {
-            failure.number = problem.number;
-            failure.description = problem.description;
+            pass_failure(failure, problem);
         }
         return true;
     }
@@ -3561,8 +3584,7 @@ void raise_event(RtObject* source, const RtString* name,
         program().event_hook(source, std::string(view_of(name)), arguments,
                              failure);
         if (failure.number != 0) {
-            raise_error(failure.number);
-            program().error.description = failure.description;
+            raise_failure(failure);
             return;
         }
     }
@@ -3571,8 +3593,7 @@ void raise_event(RtObject* source, const RtString* name,
         if (!engine().raise_user_control_event(
                 *form, lower_text(std::string(view_of(name))), arguments,
                 problem)) {
-            raise_error(static_cast<std::int32_t>(problem.number));
-            program().error.description = problem.description;
+            raise_failure(problem);
             return;
         }
     }
@@ -3590,8 +3611,7 @@ void raise_event(RtObject* source, const RtString* name,
             call, ignored, failure));
         object_release(item.sink);
         if (failure.number != 0) {
-            raise_error(static_cast<std::int32_t>(failure.number));
-            program().error.description = failure.description;
+            raise_failure(failure);
             return;
         }
     }
@@ -3722,8 +3742,7 @@ std::intptr_t run_compiled_callback(void* const owner, const std::string& key,
                                           false, nullptr, call, result,
                                           failure));
     if (failure.number != 0) {
-        raise_error(static_cast<std::int32_t>(failure.number));
-        program().error.description = failure.description;
+        raise_failure(failure);
         return 0;
     }
     for (std::size_t i = 0; i < total; ++i) {
@@ -3878,8 +3897,7 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
             result = engine().member_get(
                 value_of(object), lower_text(member.name), arguments, problem);
         } else if (failure.number != 0) {
-            problem.number = static_cast<int>(failure.number);
-            problem.description = failure.description;
+            pass_failure(problem, failure);
         } else {
             result = std::move(value);
         }
@@ -3956,8 +3974,7 @@ void variant_member_put(const RtVariant* object, const RtString* name,
                 raise_engine_error(problem);
             }
         } else if (failure.number != 0) {
-            raise_error(static_cast<std::int32_t>(failure.number));
-            program().error.description = failure.description;
+            raise_failure(failure);
         }
         return;
     }
@@ -4536,6 +4553,9 @@ int run_native_image(const NativeImage& image, std::string& error,
                      const std::string& code_dll, NativeDebugHook* debug) {
 #ifdef _WIN32
     std::function<void()> unmap;
+    if (!image.project_name.empty()) {
+        program().name = image.project_name;
+    }
     if (!map_image(image, error, setup, code_dll, StackLimit::half_of_rest,
                    unmap)) {
         return -1;
@@ -4627,7 +4647,9 @@ std::unique_ptr<NativeLibrary> NativeLibrary::load(
     auto& state = *library->state_;
     const wfc::detail::ProgramScope scope(&state.program);
     state.program.library = true;
-    state.program.name = name;
+    if (!name.empty()) {
+        state.program.name = name;
+    }
     state.program.image_path = file;
     if (image.finish == 0U) {
         error = "the image is not the one of an ActiveX DLL";

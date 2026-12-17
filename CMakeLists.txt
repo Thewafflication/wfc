@@ -3568,8 +3568,8 @@ Print v.x & q.x]=]
   endif()
 
   # Calls of members found at run time, what comes back in their arguments and
-  # objects where a value is wanted follow Visual Basic 6 (REQ-0262). The
-  # source of an error is not compared.
+  # objects where a value is wanted follow Visual Basic 6 (REQ-0262), and so
+  # does the source of an error.
   set(
     call_probe
     "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/call-by-name-probe"
@@ -3582,8 +3582,8 @@ Print v.x & q.x]=]
         "-DREFERENCE=${call_probe}/vb6-reference.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/call-by-name-probe-${probe_mode}"
         "-DPROJECT=P.vbp" "-DOUTPUT=probe.txt" "-DMODE=${probe_mode}"
-        "-DKNOWN=${call_probe}/known-differences.txt" "-DSEPARATOR=: "
-        "-DIGNORE= \\[[^]]*\\]$" -P "${probe_runner}"
+        "-DKNOWN=${call_probe}/known-differences.txt" "-DSEPARATOR=: " -P
+        "${probe_runner}"
     )
     set_tests_properties(
       TC-REQ0262-call-by-name-probe-${probe_mode}

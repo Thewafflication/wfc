@@ -124,6 +124,8 @@ struct NativeSupport {
                       static_cast<Integer>(error.number));
         if (in.err_number_ == error.number) {
             error.source = in.err_source_;
+            error.help_file = in.err_help_file_;
+            error.help_context = static_cast<int>(in.err_help_context_);
         }
         in.error_ = wfc::Evaluation{};
     }
@@ -569,6 +571,7 @@ struct NativeSupport {
         if (failure.number != 0) {
             error.number = failure.number;
             error.description = failure.description;
+            error.source = failure.source;
             return DirectGet{false, {}};
         }
         return DirectGet{true, std::move(result)};
@@ -598,6 +601,7 @@ struct NativeSupport {
         if (failure.number != 0) {
             error.number = failure.number;
             error.description = failure.description;
+            error.source = failure.source;
             return false;
         }
         return true;

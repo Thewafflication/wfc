@@ -54,14 +54,16 @@ Public Sub Add(ByVal Item As Variant, Optional Key As Variant, Optional)VB"
     R"VB( Before As Variant, Optional After As Variant)
 Dim pos As Long
 Dim k As Variant
-If Not IsMissing(Before) And Not IsMissing(After) Then Err.Raise 5, ,)VB"
+If Not IsMissing(Before) And Not IsMissing(After) Then Err.Clear:)VB"
+    R"VB( Err.Raise 5, ,)VB"
     R"VB( "Invalid procedure call or argument"
 If Not IsMissing(Key) Then
-If VarType(Key) <> 8 Then Err.Raise 13, , "Type mismatch"
+If VarType(Key) <> 8 Then Err.Clear: Err.Raise 13, , "Type mismatch"
 End If
 If Not IsMissing(Key) Then
 If Key <> "" Then
-If WfcStore(2, Me, Key) > 0 Then Err.Raise 457, , "This key is already)VB"
+If WfcStore(2, Me, Key) > 0 Then Err.Clear: Err.Raise 457, , "This key is)VB"
+    R"VB( already)VB"
     R"VB( associated with an element of this collection"
 k = Key
 End If
@@ -93,14 +95,16 @@ Private Function Locate(Index As Variant) As Long
 Dim p As Long
 If VarType(Index) = 8 Then
 p = WfcStore(2, Me, Index)
-If p = 0 Then Err.Raise 5, , "Invalid procedure call or argument"
+If p = 0 Then Err.Clear: Err.Raise 5, , "Invalid procedure call or argument"
 Locate = p
 Exit Function
 End If
-If WfcStore(1, Me) = 0 Then Err.Raise 5, , "Invalid procedure call or)VB"
+If WfcStore(1, Me) = 0 Then Err.Clear: Err.Raise 5, , "Invalid procedure)VB"
+    R"VB( call or)VB"
     R"VB( argument"
-If IsNull(Index) Then Err.Raise 13, , "Type mismatch"
-If Index < 1 Or Index > WfcStore(1, Me) Then Err.Raise 9, , "Subscript out)VB"
+If IsNull(Index) Then Err.Clear: Err.Raise 13, , "Type mismatch"
+If Index < 1 Or Index > WfcStore(1, Me) Then Err.Clear: Err.Raise 9, ,)VB"
+    R"VB( "Subscript out)VB"
     R"VB( of range"
 Locate = CLng(Index)
 End Function
@@ -122,7 +126,8 @@ CompareMode = mode
 End Property
 Public Property Let CompareMode(v As Long)
 Dim r As Long
-If WfcStore(1, Me) > 0 Then Err.Raise 5, , "Invalid procedure call or)VB"
+If WfcStore(1, Me) > 0 Then Err.Clear: Err.Raise 5, , "Invalid procedure)VB"
+    R"VB( call or)VB"
     R"VB( argument"
 mode = v
 r = WfcStore(10, Me, v)
@@ -145,8 +150,9 @@ HashVal = h
 End Function
 Public Sub Add(Key As Variant, Item As Variant)
 Dim r As Long
-If IsArray(Key) Then Err.Raise 5, , "Invalid procedure call or argument"
-If IndexOf(Key) > 0 Then Err.Raise 457, "Scripting.Dictionary", "This key)VB"
+If IsArray(Key) Then Err.Clear: Err.Raise 5, , "Invalid procedure call or)VB"
+    R"VB( argument"
+If IndexOf(Key) > 0 Then Err.Clear: Err.Raise 457, , "This key)VB"
     R"VB( is already associated with an element of this collection"
 r = WfcStore(3, Me, Key, Item, 0)
 End Sub
@@ -192,16 +198,16 @@ Public Property Let Key(OldKey As Variant, NewKey As Variant)
 Dim i As Long
 Dim r As Long
 i = IndexOf(OldKey)
-If i = 0 Then Err.Raise 32811, "Scripting.Dictionary", "Application-)VB"
+If i = 0 Then Err.Clear: Err.Raise 32811, , "Application-)VB"
     R"VB(defined or object-defined error"
-If IndexOf(NewKey) > 0 Then Err.Raise 457, "Scripting.Dictionary", "This)VB"
+If IndexOf(NewKey) > 0 Then Err.Clear: Err.Raise 457, , "This)VB"
     R"VB( key is already associated with an element of this collection"
 r = WfcStore(7, Me, i, NewKey)
 End Property
 Public Sub Remove(Key As Variant)
 Dim i As Long
 i = IndexOf(Key)
-If i = 0 Then Err.Raise 32811, "Scripting.Dictionary", "Application-)VB"
+If i = 0 Then Err.Clear: Err.Raise 32811, , "Application-)VB"
     R"VB(defined or object-defined error"
 i = WfcStore(8, Me, i)
 End Sub
@@ -320,7 +326,8 @@ mCount = mCount - 1
 End Sub
 Public Sub WriteProperty(Name As String, Value, Optional DefaultValue)
 Dim i As Long
-If IsObject(Value) Then Err.Raise 5, , "Invalid procedure call or argument"
+If IsObject(Value) Then Err.Clear: Err.Raise 5, , "Invalid procedure call)VB"
+    R"VB( or argument"
 i = Find(Name)
 If Not IsMissing(DefaultValue) Then
 If VarType(Value) = VarType(DefaultValue) Then
@@ -418,7 +425,8 @@ lines = Split(blob, vbLf)
 For i = 0 To UBound(lines)
 If Len(lines(i)) > 0 Then
 parts = Split(lines(i), "=")
-If UBound(parts) <> 2 Then Err.Raise 5, , "Invalid procedure call or argument"
+If UBound(parts) <> 2 Then Err.Clear: Err.Raise 5, , "Invalid procedure)VB"
+    R"VB( call or argument"
 mCount = mCount + 1
 ReDim Preserve mNames(1 To mCount)
 ReDim Preserve mTypes(1 To mCount)
@@ -505,7 +513,7 @@ End Property
 Public Sub Add(ByVal ProgId As String, Optional ByVal LicenseKey As Variant)
 Dim i As Long
 If Find(ProgId) <> 0 Then
-Err.Raise 457, , "This key is already associated with an element"
+Err.Clear: Err.Raise 457, , "This key is already associated with an element"
 End If
 mCount = mCount + 1
 ReDim Preserve mIds(1 To mCount)
@@ -522,7 +530,8 @@ i = Find(CStr(Index))
 Else
 i = CLng(Index)
 End If
-If i < 1 Or i > mCount Then Err.Raise 5, , "Invalid procedure call or argument"
+If i < 1 Or i > mCount Then Err.Clear: Err.Raise 5, , "Invalid procedure)VB"
+    R"VB( call or argument"
 Item = mKeys(i)
 End Property
 Public Sub Remove(ByVal Index As Variant)
@@ -533,7 +542,8 @@ i = Find(CStr(Index))
 Else
 i = CLng(Index)
 End If
-If i < 1 Or i > mCount Then Err.Raise 5, , "Invalid procedure call or argument"
+If i < 1 Or i > mCount Then Err.Clear: Err.Raise 5, , "Invalid procedure)VB"
+    R"VB( call or argument"
 For j = i To mCount - 1
 mIds(j) = mIds(j + 1)
 mKeys(j) = mKeys(j + 1)
@@ -548,7 +558,7 @@ inline constexpr std::string_view kEventParameterSource =
     R"VB(Private mName As String
 Private mValue As Variant
 Private Sub Refuse(ByVal Number As Long)
-If Number <> 0 Then Err.Raise -2147352571, , "Type mismatch", , -1
+If Number <> 0 Then Err.Clear: Err.Raise -2147352571, , "Type mismatch", , -1
 End Sub
 Public Sub WfcSet(ByVal Name As String, ByVal Value As Variant)
 mName = Name
@@ -623,10 +633,10 @@ Set Item = mItems(i)
 Exit Property
 End If
 Next i
-Err.Raise -2147352572, , "Named argument not found", , -1
+Err.Clear: Err.Raise -2147352572, , "Named argument not found", , -1
 End If
 If Index < 0 Or Index >= mItems.Count Then
-Err.Raise -2147352565, , "Subscript out of range", , -1
+Err.Clear: Err.Raise -2147352565, , "Subscript out of range", , -1
 End If
 Set Item = mItems(CLng(Index) + 1)
 End Property
@@ -720,12 +730,14 @@ mCount = 0
 End Sub
 Public Property Get Item(ByVal lIndex As Long) As String
 Attribute Item.VB_UserMemId = 0
-If lIndex < 1 Or lIndex > mCount Then Err.Raise 9, , "Subscript out of range"
+If lIndex < 1 Or lIndex > mCount Then Err.Clear: Err.Raise 9, , "Subscript)VB"
+    R"VB( out of range"
 Item = mNames(lIndex)
 End Property
 Public Sub Remove(ByVal vIndex As Long)
 Dim i As Long
-If vIndex < 1 Or vIndex > mCount Then Err.Raise 9, , "Subscript out of range"
+If vIndex < 1 Or vIndex > mCount Then Err.Clear: Err.Raise 9, , "Subscript)VB"
+    R"VB( out of range"
 For i = vIndex To mCount - 1
 mNames(i) = mNames(i + 1)
 Next i
@@ -767,10 +779,10 @@ End If
 Set Files = mFiles
 End Property
 Private Sub Fail461()
-Err.Raise 461, , "Specified format doesn't match format of data"
+Err.Clear: Err.Raise 461, , "Specified format doesn't match format of data"
 End Sub
 Private Sub Fail425()
-Err.Raise 425, , "Invalid object use"
+Err.Clear: Err.Raise 425, , "Invalid object use"
 End Sub
 Public Sub Clear()
 If mTarget Then Fail425
@@ -783,7 +795,7 @@ Dim i As Long
 If mTarget Then Fail425
 If IsMissing(Format) Then f = 1 Else f = CLng(Format)
 If f = 15 And Not IsMissing(Value) Then
-Err.Raise 5, , "Invalid procedure call or argument"
+Err.Clear: Err.Raise 5, , "Invalid procedure call or argument"
 End If
 i = Find(f)
 If i = 0 Then
@@ -801,7 +813,8 @@ End Sub
 Public Function GetData(ByVal Format As Integer) As Variant
 Dim i As Long
 If mTarget Then
-If Format = 15 Then Err.Raise 5, , "Invalid procedure call or argument"
+If Format = 15 Then Err.Clear: Err.Raise 5, , "Invalid procedure call or)VB"
+    R"VB( argument"
 If Not WfcOleData("has", Format) Then Fail461
 If Format = 2 Or Format = 8 Then
 Set GetData = WfcOleData("get", Format)
@@ -832,7 +845,7 @@ Count = 0
 End Property
 Public Property Get Item(ByVal Index As Long) As Object
 Attribute Item.VB_UserMemId = 0
-Err.Raise 9, , "Subscript out of range"
+Err.Clear: Err.Raise 9, , "Subscript out of range"
 End Property
 Public Function WfcItems() As Variant
 WfcItems = Array()
@@ -1268,8 +1281,8 @@ End Function
 Public Function CreateTextFile(ByVal FileName As String, Optional ByVal)VB"
     R"VB( overwrite As Boolean = True) As Object
 Dim t As New WfcTextStream
-If Not overwrite And FileExists(FileName) Then Err.Raise 58,)VB"
-    R"VB( "FileSystemObject", "File already exists"
+If Not overwrite And FileExists(FileName) Then Err.Clear: Err.Raise 58,)VB"
+    R"VB( , "File already exists"
 t.Init FileName, 2
 Set CreateTextFile = t
 End Function
@@ -1277,14 +1290,14 @@ Public Function OpenTextFile(ByVal FileName As String,)VB"
     R"VB( Optional ByVal IOMode As Long = 1,)VB"
     R"VB( Optional ByVal create As Boolean = False) As Object
 Dim t As New WfcTextStream
-If IOMode = 1 And Not FileExists(FileName) Then Err.Raise 53,)VB"
-    R"VB( "FileSystemObject", "File not found"
+If IOMode = 1 And Not FileExists(FileName) Then Err.Clear: Err.Raise 53,)VB"
+    R"VB( , "File not found"
 t.Init FileName, IOMode
 Set OpenTextFile = t
 End Function
 Public Function GetFile(ByVal FilePath As String) As Object
 Dim f As New WfcFile
-If Not FileExists(FilePath) Then Err.Raise 53, "FileSystemObject", "File not)VB"
+If Not FileExists(FilePath) Then Err.Clear: Err.Raise 53, , "File not)VB"
     R"VB( found"
 f.Init FilePath
 Set GetFile = f
@@ -1295,8 +1308,9 @@ End Sub
 Public Sub CopyFile(ByVal Source As String,)VB"
     R"VB( ByVal Destination As String,)VB"
     R"VB( Optional ByVal OverWriteFiles As Boolean = True)
-If Not OverWriteFiles And FileExists(Destination) Then Err.Raise 58,)VB"
-    R"VB( "FileSystemObject", "File already exists"
+If Not OverWriteFiles And FileExists(Destination) Then Err.Clear:)VB"
+    R"VB( Err.Raise 58,)VB"
+    R"VB( , "File already exists"
 FileCopy Source, Destination
 End Sub
 Public Sub MoveFile(ByVal Source As String, ByVal Destination As String)
@@ -1310,8 +1324,7 @@ Set CreateFolder = f
 End Function
 Public Function GetFolder(ByVal FolderPath As String) As Object
 Dim f As New WfcFolder
-If Not FolderExists(FolderPath) Then Err.Raise 76, "FileSystemObject",)VB"
-    R"VB( "Path not found"
+If Not FolderExists(FolderPath) Then Err.Clear: Err.Raise 76, , "Path not found"
 f.Init FolderPath
 Set GetFolder = f
 End Function
@@ -1391,7 +1404,8 @@ Count = n
 End Property
 Public Function Item(ByVal Index As Long) As Object
 Attribute Item.VB_UserMemId = 0
-If Index < 0 Or Index >= n Then Err.Raise 9, , "Subscript out of range"
+If Index < 0 Or Index >= n Then Err.Clear: Err.Raise 9, , "Subscript out)VB"
+    R"VB( of range"
 Set Item = items(Index)
 End Function
 Public Function WfcItems() As Variant
@@ -1454,7 +1468,8 @@ Count = n
 End Property
 Public Function Item(ByVal Index As Long) As String
 Attribute Item.VB_UserMemId = 0
-If Index < 0 Or Index >= n Then Err.Raise 9, , "Subscript out of range"
+If Index < 0 Or Index >= n Then Err.Clear: Err.Raise 9, , "Subscript out)VB"
+    R"VB( of range"
 Item = items(Index)
 End Function
 Public Function WfcItems() As Variant
@@ -1619,7 +1634,8 @@ End Property
 Public Sub Open(Optional ByVal ConnectionString As String = "",)VB"
     R"VB( Optional UserID As String = "",)VB"
     R"VB( Optional Password As String = "", Optional Options As Long = -1)
-If h <> 0 Then Err.Raise 3705, , "Operation is not allowed when the)VB"
+If h <> 0 Then Err.Clear: Err.Raise 3705, "ADODB.Connection", "Operation)VB"
+    R"VB( is not allowed when the)VB"
     R"VB( object is open."
 If ConnectionString = "" Then
 ConnectionString = Me.ConnectionString
@@ -1630,7 +1646,8 @@ h = WfcAdo(1, 0, ConnectionString)
 End Sub
 Public Sub Close()
 Dim r As Long
-If h = 0 Then Err.Raise 3704, , "Operation is not allowed when the)VB"
+If h = 0 Then Err.Clear: Err.Raise 3704, "ADODB.Connection", "Operation is)VB"
+    R"VB( not allowed when the)VB"
     R"VB( object is closed."
 r = WfcAdo(2, h)
 h = 0
@@ -1641,7 +1658,8 @@ End Function
 Public Function WfcExecRs(ByVal sql As String, ByVal lock As Long))VB"
     R"VB( As Object
 Dim r As Variant, rs As New WfcAdoRecordset, u As Long
-If h = 0 Then Err.Raise 3704, , "Operation is not allowed when the)VB"
+If h = 0 Then Err.Clear: Err.Raise 3704, "ADODB.Connection", "Operation is)VB"
+    R"VB( not allowed when the)VB"
     R"VB( object is closed."
 If lock > 1 Then u = 1
 r = WfcAdo(3, h, sql, Array(), u)
@@ -1709,7 +1727,8 @@ Public Function Execute(Optional RecordsAffected As Variant,)VB"
     R"VB( Optional Parameters As Variant, Optional Options As Long = -1))VB"
     R"VB( As Object
 Dim r As Variant, rs As New WfcAdoRecordset
-If cn Is Nothing Then Err.Raise 3709, , "The connection cannot be used)VB"
+If cn Is Nothing Then Err.Clear: Err.Raise 3709, "ADODB.Command", "The)VB"
+    R"VB( connection cannot be used)VB"
     R"VB( to perform this operation. It is either closed or invalid in)VB"
     R"VB( this context."
 If Not IsMissing(Parameters) Then
@@ -1758,11 +1777,13 @@ Exit Function
 End If
 Next i
 )VB"
-    R"VB(Err.Raise 3265, , "Item cannot be found in the collection)VB"
+    R"VB(Err.Clear: Err.Raise 3265, "ADODB.Command", "Item cannot be found)VB"
+    R"VB( in the collection)VB"
     R"VB( corresponding to the requested name or ordinal."
 End If
 i = CLng(Index) + 1
-If i < 1 Or i > n Then Err.Raise 3265, , "Item cannot be)VB"
+If i < 1 Or i > n Then Err.Clear: Err.Raise 3265, "ADODB.Command", "Item)VB"
+    R"VB( cannot be)VB"
     R"VB( found in the collection corresponding to the requested)VB"
     R"VB( name or ordinal."
 Locate = i
@@ -1852,7 +1873,8 @@ If h <> 0 Then State = WfcAdo(45, h)
 End Property
 Private Sub Need()
 )VB"
-    R"VB(If State = 0 Then Err.Raise 3704, , "Operation is not allowed)VB"
+    R"VB(If State = 0 Then Err.Clear: Err.Raise 3704, "ADODB.Recordset",)VB"
+    R"VB( "Operation is not allowed)VB"
     R"VB( when the object is closed."
 )VB"
     R"VB(End Sub
@@ -1863,12 +1885,14 @@ Private Sub Need()
 )VB"
     R"VB(Dim rs As Object, nh As Long, r As Long, sql As String
 )VB"
-    R"VB(If State <> 0 Then Err.Raise 3705, , "Operation is not allowed)VB"
+    R"VB(If State <> 0 Then Err.Clear: Err.Raise 3705, "ADODB.Recordset",)VB"
+    R"VB( "Operation is not allowed)VB"
     R"VB( when the object is open."
 )VB"
     R"VB(If IsMissing(Source) Then
 )VB"
-    R"VB(If h = 0 Then Err.Raise 3704, , "Operation is not allowed when)VB"
+    R"VB(If h = 0 Then Err.Clear: Err.Raise 3704, "ADODB.Recordset",)VB"
+    R"VB( "Operation is not allowed when)VB"
     R"VB( the object is closed."
 )VB"
     R"VB(r = WfcAdo(35, h)
@@ -1883,7 +1907,8 @@ cn.Open CStr(ActiveConnection)
 End If
 End If
 )VB"
-    R"VB(If cn Is Nothing Then Err.Raise 3709, , "The connection cannot)VB"
+    R"VB(If cn Is Nothing Then Err.Clear: Err.Raise 3709,)VB"
+    R"VB( "ADODB.Recordset", "The connection cannot)VB"
     R"VB( be used to perform this operation. It is either closed or)VB"
     R"VB( invalid in this context."
 )VB"
@@ -2047,7 +2072,8 @@ End Sub
     R"VB(Need
 nf = WfcAdo(20, h)
 )VB"
-    R"VB(If WfcAdo(29, h) Or WfcAdo(28, h) Then Err.Raise 3021, ,)VB"
+    R"VB(If WfcAdo(29, h) Or WfcAdo(28, h) Then Err.Clear: Err.Raise 3021,)VB"
+    R"VB( "ADODB.Recordset",)VB"
     R"VB( "Either BOF or EOF is True, or the current record has been)VB"
     R"VB( deleted. Requested operation requires a current record."
 )VB"
@@ -2090,7 +2116,8 @@ Dim f As New WfcAdoField, i As Long
 If VarType(Index) = vbString Then
 i = WfcAdo(32, rh, Index)
 )VB"
-    R"VB(If i < 0 Then Err.Raise 3265, , "Item cannot be found in the)VB"
+    R"VB(If i < 0 Then Err.Clear: Err.Raise 3265, "ADODB.Recordset", "Item)VB"
+    R"VB( cannot be found in the)VB"
     R"VB( collection corresponding to the requested name or ordinal."
 )VB"
     R"VB(Else

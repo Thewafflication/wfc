@@ -382,6 +382,9 @@ struct NativeSupport;
 struct NativeFailure {
     Integer number{};
     std::string description;
+    std::string source;  // empty: the project
+    std::string help_file;
+    Integer help_context{};
 };
 
 // An object implemented inside the interpreter rather than in VB source or
@@ -1210,6 +1213,21 @@ private:
     [[nodiscard]] bool raise_runtime(const Integer number,
                                      const std::string& description,
                                      const std::size_t offset);
+    // Err.Source of an error that names no other: the project.
+    [[nodiscard]] const std::string& program_name() const;
+    // The error of a call that failed, with the source and help it names.
+    template <typename Failure>
+    [[nodiscard]] bool raise_failure(const Failure& failure,
+                                     const std::size_t offset) {
+        static_cast<void>(
+            raise_runtime(failure.number, failure.description, offset));
+        if (!failure.source.empty()) {
+            err_source_ = failure.source;
+        }
+        err_help_file_ = failure.help_file;
+        err_help_context_ = failure.help_context;
+        return false;
+    }
     // The `Date = x` and `Time = x` statements: set the system clock's
     // date or time of day from x.
     [[nodiscard]] bool set_system_clock(bool date_part, const Value& value,

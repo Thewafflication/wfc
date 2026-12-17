@@ -4274,8 +4274,7 @@ struct FormSupport {
             static_cast<void>(current_program().hooks->get(
                 form, handler, compiled_call, ignored, failure));
             if (failure.number != 0) {
-                return in.raise_runtime(failure.number, failure.description,
-                                        offset);
+                return in.raise_failure(failure, offset);
             }
             return to_sinks();
         }
@@ -9621,8 +9620,7 @@ std::optional<Value> Interpreter::native_get_member_with(
         return std::nullopt;
     }
     if (failure.number != 0) {
-        static_cast<void>(
-            raise_runtime(failure.number, failure.description, member_offset));
+        static_cast<void>(raise_failure(failure, member_offset));
         return std::nullopt;
     }
     return result;
@@ -9707,8 +9705,7 @@ bool Interpreter::native_member_statement(const Value& base,
             return false;
         }
         if (failure.number != 0) {
-            static_cast<void>(raise_runtime(failure.number, failure.description,
-                                            member_offset));
+            static_cast<void>(raise_failure(failure, member_offset));
             return false;
         }
         return true;
@@ -9756,8 +9753,7 @@ bool Interpreter::native_set_member(const Value& base, const std::string& name,
                 return false;
             }
             if (failure.number != 0) {
-                return raise_runtime(failure.number, failure.description,
-                                     member_offset);
+                return raise_failure(failure, member_offset);
             }
             if (!std::holds_alternative<ObjectInstance>(holder)) {
                 return raise_runtime(424, vb_error_description(424),
@@ -9795,8 +9791,7 @@ bool Interpreter::native_set_member(const Value& base, const std::string& name,
         return false;
     }
     if (failure.number != 0) {
-        static_cast<void>(
-            raise_runtime(failure.number, failure.description, member_offset));
+        static_cast<void>(raise_failure(failure, member_offset));
         return false;
     }
     return true;

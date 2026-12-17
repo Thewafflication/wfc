@@ -450,6 +450,7 @@ int prepare_native(const int argument_count, const char* const arguments[],
         classes.push_back(wfc::compiler::ClassSource{project.class_names[i],
                                                      project.class_sources[i]});
     }
+    info.project_name = project.project_name;
     info.app_properties = project.app_properties;
     // App.Path is where the program runs, not the folder it was built from.
     info.app_properties["path"].clear();

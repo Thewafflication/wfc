@@ -731,3 +731,58 @@ Dim a(1) As Object: a(1) = 5: R = "ok"
 Dim a(1) As Object: Set a(1) = New D: a(1) = 5: R = a(1).Val
 Dim a(1) As Date: a(1) = 5: R = a(1)
 Dim c As New C, b As Object: On Error Resume Next: c.PutI (n), "x": c.PutK c, o: R = Err.Number
+R = 1 / (n - n)
+Error 11
+Err.Raise 1000
+Dim c As New C: c.Fail
+Dim c As New C: c.PutI (n), "x"
+On Error Resume Next: o.Fail: Err.Raise 1001: R = Err.Source
+On Error Resume Next: o.Fail: n = 1 / (n - n): R = Err.Source
+On Error Resume Next: o.Fail: Err.Clear: Err.Raise 1001: R = Err.Source
+On Error Resume Next: o.Fail: Err.Number = 5: R = Err.Source
+On Error Resume Next: Err.Number = 5: R = "<" & Err.Source & ">"
+d.Add "dup", 1: d.Add "dup", 2
+d.Key("nokey") = "q"
+d("k1") = 1: d("k2") = 1: d.Key("k1") = "k2"
+Dim k As New Collection: k.Add 1, "a": k.Add 2, "a"
+Dim k As New Collection: R = k("none")
+Dim k As New Collection: R = k(7)
+Set x = CreateObject("No.Such"): R = "ok"
+Set x = CreateObject("Scripting.FileSystemObject"): R = x.OpenTextFile("nofile.txt").ReadAll
+Set x = CreateObject("Scripting.FileSystemObject"): R = x.GetFolder("C:\nofolder1").Path
+Set x = CreateObject("Scripting.FileSystemObject"): x.DeleteFile "nofile.txt"
+Set x = CreateObject("Scripting.FileSystemObject"): x.CopyFile "nofile.txt", "nofile2.txt"
+Set x = CreateObject("Scripting.FileSystemObject"): x.MoveFile "nofile.txt", "nofile2.txt"
+Set x = CreateObject("Scripting.FileSystemObject"): x.DeleteFolder "C:\nofolder1"
+Set x = CreateObject("Scripting.FileSystemObject"): x.CreateTextFile("dup.txt", True).Close: x.CreateTextFile "dup.txt", False
+Set x = CreateObject("Scripting.FileSystemObject"): x.CreateTextFile("dup.txt", True).Close: x.CopyFile "dup.txt", "dup2.txt", True: x.CopyFile "dup.txt", "dup2.txt", False
+Set x = CreateObject("Scripting.FileSystemObject"): Set x = x.CreateTextFile("dup.txt", True): R = x.ReadLine
+Set x = CreateObject("Scripting.FileSystemObject"): x.CreateTextFile("dup.txt", True).Close: Set x = x.OpenTextFile("dup.txt"): R = x.ReadLine
+Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(": R = x.Test("a")
+Set x = CreateObject("ADODB.Connection"): x.Execute "select 1"
+Set x = CreateObject("ADODB.Recordset"): x.MoveNext
+Set x = CreateObject("ADODB.Recordset"): R = x.Fields("none").Value
+Set x = CreateObject("ADODB.Recordset"): x.Fields.Append "a", 3: x.Open: R = x.Fields("a").Value
+Set x = CreateObject("ADODB.Recordset"): x.Fields.Append "a", 3: x.Open: x.Open
+Open "nofile.txt" For Input As #9
+R = CInt("abc")
+R = CallByName(o, "Fail", VbMethod)
+On Error Resume Next: CallByName o, "Fail", VbMethod: R = Err.Source
+Set x = CreateObject("ADODB.Command"): x.CommandText = "select 1": x.Execute
+Set x = CreateObject("ADODB.Command"): R = x.Parameters("none").Value
+Set x = CreateObject("ADODB.Command"): R = x.Parameters(7).Value
+Set x = CreateObject("ADODB.Recordset"): x.Open "select 1"
+Set x = CreateObject("ADODB.Recordset"): x.Fields.Append "a", 3: x.Open: R = x.Fields(5).Value
+Set x = CreateObject("ADODB.Recordset"): x.Fields.Append "a", 3: x.Open: x.MoveNext
+Set x = CreateObject("ADODB.Recordset"): x.Fields.Append "a", 3: x.Open: x.Fields("a").Value = 1
+Set x = CreateObject("ADODB.Connection"): x.Close
+Set x = CreateObject("ADODB.Connection"): x.BeginTrans
+On Error Resume Next: o.Fail: d.Add "q", 1: d.Add "q", 2: R = Err.Number & Err.Source
+On Error Resume Next: o.Fail: R = CallByName(d, "Nope", VbMethod): R = Err.Number & Err.Source
+On Error Resume Next: o.Fail: Set x = CreateObject("Scripting.FileSystemObject"): x.GetFile "nofile.txt": R = Err.Number & Err.Source
+On Error Resume Next: o.Fail: Err.Raise 1001: R = Err.Description & "/" & Err.Number
+On Error Resume Next: o.Fail: Err.Raise 1001, "Z": R = Err.Description & Err.Source
+On Error Resume Next: o.Fail: Err.Raise 1001, , "Y": R = Err.Description & Err.Source
+On Error Resume Next: o.Fail: Err.Raise vbObjectError + 5: R = Err.Description & Err.Source
+On Error Resume Next: o.Fail: Error 13: R = Err.Description & Err.Source
+Dim k As New Collection: On Error Resume Next: o.Fail: k.Add 1, "q": k.Add 2, "q": R = Err.Number & Err.Source

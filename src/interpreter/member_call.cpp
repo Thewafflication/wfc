@@ -415,8 +415,7 @@ std::optional<Value> Interpreter::late_member(
             return std::nullopt;  // a control: the error is already there
         }
         if (failure.number != 0) {
-            static_cast<void>(
-                raise_runtime(failure.number, failure.description, offset));
+            static_cast<void>(raise_failure(failure, offset));
             return std::nullopt;
         }
         return result;

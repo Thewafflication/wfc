@@ -715,6 +715,18 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         if (outcome.error != 0) {
             static_cast<void>(
                 raise_runtime(outcome.error, outcome.text, offset));
+            if (outcome.error >= 3000 && outcome.error < 4000) {
+                // An error of ADO names its class (measured).
+                const auto* const step =
+                    arguments.empty() ? nullptr
+                                      : std::get_if<Integer>(&arguments[0]);
+                const Integer code = step != nullptr ? *step : 0;
+                err_source_ =
+                    outcome.error != 3265 && (code == 23 || code == 41)
+                        ? "ADODB.Field"
+                    : code < 20 ? "ADODB.Connection"
+                                : "ADODB.Recordset";
+            }
             return std::nullopt;
         }
         return std::move(outcome.value);

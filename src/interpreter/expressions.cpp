@@ -2918,10 +2918,8 @@ std::optional<Value> Interpreter::numeric_binary(
                                       operation, operator_offset);
             }
             if (execute_) {
-                err_number_ = 13;
-                err_erl_ = erl_;
-                err_description_ = "Type mismatch";
-                set_error("WFC0300", "Type mismatch", operator_offset);
+                static_cast<void>(
+                    raise_runtime(13, "Type mismatch", operator_offset));
                 return std::nullopt;
             }
             return Value{0.0};

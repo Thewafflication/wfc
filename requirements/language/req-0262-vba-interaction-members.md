@@ -53,6 +53,9 @@ the call type are passed by reference. `Nothing` is error 5.
   for a Variant that holds `Nothing` in an arithmetic or logical operation).
 - `Err.Raise` and `Err.Number =` turn an HRESULT that stands for an error of
   Visual Basic into that error. An empty Collection is error 5 for any index.
+- `Err.Source` is the `Name` of the project (`Project1` without one) unless the
+  error names another: the source given to `Err.Raise`, also through a
+  late-bound call, or the class of ADODB. Compiled programs carry the name.
 
 Measured: `evidence/reference/call-by-name-probe`; verified by
 `TC-REQ0262-call-by-name-probe-interpret`,
