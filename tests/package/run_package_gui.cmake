@@ -39,6 +39,15 @@ if(NOT subsystem_hex STREQUAL "0200") # IMAGE_SUBSYSTEM_WINDOWS_GUI
     "(subsystem bytes ${subsystem_hex})"
   )
 endif()
+# VB6 makes the program in the folder of its project, where a game finds its
+# pictures and sounds (App.Path): the folders beside the project go along.
+get_filename_component(project_folder "${PROJECT}" DIRECTORY)
+file(GLOB entries "${project_folder}/*")
+foreach(entry IN LISTS entries)
+  if(IS_DIRECTORY "${entry}")
+    file(COPY "${entry}" DESTINATION "${WORK}")
+  endif()
+endforeach()
 if(DEFINED SEED)
   set(ENV{WFC_RANDOM_SEED} "${SEED}")
 endif()

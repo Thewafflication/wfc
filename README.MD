@@ -164,10 +164,10 @@ Each library is versioned for the Microsoft component it replaces and stays
 | Package | Version | Replaces | Contents |
 | --- | --- | --- | --- |
 | [`wfc-vbrun`](lib/wfc-vbrun) | 0.8.0 | `msvbvm60.dll` | the VB6 runtime: all 635 named exports |
-| [`wfc-mscomctl`](lib/wfc-mscomctl) | 0.6.9 | `mscomctl.ocx` | TabStrip, Toolbar, StatusBar, ProgressBar, TreeView, ListView, ImageList, Slider, ImageCombo |
-| [`wfc-mscomctl2`](lib/wfc-mscomctl2) | 0.6.5 | `mscomct2.ocx` | Animation, UpDown, MonthView, DTPicker, FlatScrollBar |
-| [`wfc-comdlg32`](lib/wfc-comdlg32) | 0.6.9 | `comdlg32.ocx` | CommonDialog |
-| [`wfc-mswinsck`](lib/wfc-mswinsck) | 0.6.5 | `mswinsck.ocx` | Winsock |
+| [`wfc-mscomctl`](lib/wfc-mscomctl) | 0.6.10 | `mscomctl.ocx` | TabStrip, Toolbar, StatusBar, ProgressBar, TreeView, ListView, ImageList, Slider, ImageCombo |
+| [`wfc-mscomctl2`](lib/wfc-mscomctl2) | 0.6.6 | `mscomct2.ocx` | Animation, UpDown, MonthView, DTPicker, FlatScrollBar |
+| [`wfc-comdlg32`](lib/wfc-comdlg32) | 0.6.10 | `comdlg32.ocx` | CommonDialog |
+| [`wfc-mswinsck`](lib/wfc-mswinsck) | 0.6.6 | `mswinsck.ocx` | Winsock |
 | [`wfc-adodb`](lib/wfc-adodb) | 0.4.5 | `msado15.dll` | ADODB over SQLite or ODBC |
 | [`wfc-gauge32`](lib/wfc-gauge32) | 1.0.0 | `gauge32.ocx` | the MicroHelp Gauge control |
 | [`wfc-brun71`](lib/wfc-brun71) | 0.7.1 | `BRUN71.EXE` | the BASIC PDS 7.1 text screen (part of WFC, no package of its own) |
