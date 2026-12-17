@@ -3888,6 +3888,82 @@ RtVariant* variant_call(const RtString* name, const std::int32_t count,
     return box(std::move(*result));
 }
 
+// Stores the value as an assignment to a place of the kind would. The kinds
+// are those of a record's fields (see `store_cell`), and 100 Date, 101
+// Currency and 102 Decimal, which are Variants that keep their type.
+void convert_into(char* where, const std::int32_t kind,
+                  const std::int32_t fixed, const RtVariant* held) {
+    if (kind >= 100) {
+        wfc::detail::NativeError problem;
+        auto result = engine().call_function(kind == 100   ? "cdate"
+                                             : kind == 101 ? "ccur"
+                                                           : "cdec",
+                                             {value_of(held)}, problem);
+        if (!result.has_value()) {
+            raise_engine_error(problem);
+            return;
+        }
+        auto* const made = box(std::move(*result));
+        auto** const cell = reinterpret_cast<RtVariant**>(where);
+        variant_release(*cell);
+        *cell = made;
+        return;
+    }
+    if (kind == 7) {
+        RtString* text = variant_to_string(held);
+        if (error_pending()) {
+            return;
+        }
+        if (fixed > 0) {
+            RtString* const fitted = string_fixed(text, fixed);
+            release(text);
+            text = fitted;
+        }
+        auto** const cell = reinterpret_cast<RtString**>(where);
+        release(*cell);
+        *cell = text;
+        return;
+    }
+    if (kind == 5 || kind == 6) {
+        double number = variant_to_double(held);
+        if (!error_pending() && kind == 5) {
+            const auto single = static_cast<float>(number);
+            if (std::isinf(single) && !std::isinf(number)) {
+                raise_error(6);
+            }
+            number = single;
+        }
+        if (!error_pending()) {
+            std::memcpy(where, &number, sizeof(number));
+        }
+        return;
+    }
+    const std::int32_t number =
+        kind == 4 ? variant_to_boolean(held) : variant_to_long(held);
+    if (error_pending()) {
+        return;
+    }
+    if ((kind == 1 && (number < -32768 || number > 32767)) ||
+        (kind == 3 && (number < 0 || number > 255))) {
+        raise_error(6);
+        return;
+    }
+    std::memcpy(where, &number, sizeof(number));
+}
+
+void variant_store(char* where, const std::int32_t kind,
+                   const RtVariant* held) {
+    if (!error_pending()) {
+        convert_into(where, kind & 0xFF, kind >> 8, held);
+        return;
+    }
+    const ErrorState raised = program().error;
+    *program().error.pending = 0;
+    convert_into(where, kind & 0xFF, kind >> 8, held);
+    program().error = raised;
+    *program().error.pending = 1;
+}
+
 RtVariant* variant_from_object(RtObject* object) {
     return box(wrap_object(object));
 }
@@ -4152,6 +4228,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&records_to_variant),
         address_of(&records_from_variant),
         address_of(&object_fits),
+        address_of(&variant_store),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;

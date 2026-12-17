@@ -1237,6 +1237,10 @@ struct InvokeOutcome {
                     fits = false;
                     continue;
                 }
+                if (auto* const text = std::get_if<std::string>(&updated);
+                    text != nullptr && arguments[i].fixed_length != 0U) {
+                    fit_to_units(*text, arguments[i].fixed_length);
+                }
                 target = std::move(updated);
             }
         }

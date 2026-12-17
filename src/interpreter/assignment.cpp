@@ -231,7 +231,8 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                     return false;
                 }
                 result.ptr = &array.elements[*flat_offset];
-                result.fixed = 0;
+                result.fixed =
+                    result.for_argument ? array.element_fixed_length : 0U;
                 result.variant = false;
                 result.any_type = array.is_variant_element;
                 result.class_name = array.element_class_name;

@@ -543,6 +543,8 @@ struct CallArgument {
     // The target is a variable declared with a fixed scalar type: a Variant
     // parameter does not write its value back to it.
     bool typed_target{};
+    // The target is a `String * n`: the text that goes back is cut or padded.
+    std::size_t fixed_length{};
     // The target is declared as an object or an array: no Variant that
     // holds one.
     bool declared_target{};

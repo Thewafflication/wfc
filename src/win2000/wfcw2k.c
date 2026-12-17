@@ -1587,7 +1587,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 133
+#define SERVICE_COUNT 134
 
 static void* g_table[SERVICE_COUNT];
 
@@ -3576,6 +3576,73 @@ static RtVariant* variant_call(const RtString* name, int32_t count,
     return NULL;
 }
 
+/* What a ByRef Variant parameter left for a typed variable (see
+ * `Service::variant_store`); no Date, Currency or Decimal here. */
+static void convert_into(char* where, int32_t kind, int32_t fixed,
+                         const RtVariant* held) {
+    if (kind == 7) {
+        RtString* text = variant_to_string(held);
+        if (*g_pending != 0) {
+            return;
+        }
+        if (fixed > 0) {
+            RtString* fitted = string_fixed(text, fixed);
+            string_release(text);
+            text = fitted;
+        }
+        string_release(*(RtString**)where);
+        *(RtString**)where = text;
+    } else if (kind == 5 || kind == 6) {
+        double number = variant_to_double(held);
+        if (*g_pending == 0 && kind == 5) {
+            if (fabs(number) > 3.4028235677973366e38) {
+                raise_error(6);
+            }
+            number = (double)(float)number;
+        }
+        if (*g_pending == 0) {
+            memcpy(where, &number, sizeof(number));
+        }
+    } else if (kind < 100) {
+        int32_t number =
+            kind == 4 ? variant_to_boolean(held) : variant_to_long(held);
+        if (*g_pending == 0 &&
+            ((kind == 1 && (number < -32768 || number > 32767)) ||
+             (kind == 3 && (number < 0 || number > 255)))) {
+            raise_error(6);
+        }
+        if (*g_pending == 0) {
+            memcpy(where, &number, sizeof(number));
+        }
+    } else {
+        raise_error(13);
+    }
+}
+
+static void variant_store(char* where, int32_t kind, const RtVariant* held) {
+    int32_t number = g_error_number;
+    int32_t context = g_help_context;
+    char description[TEXT_MAX];
+    char source[TEXT_MAX];
+    char help[TEXT_MAX];
+    if (*g_pending == 0) {
+        convert_into(where, kind & 0xFF, kind >> 8, held);
+        return;
+    }
+    /* The procedure failed: its error stays. */
+    memcpy(description, g_error_description, TEXT_MAX);
+    memcpy(source, g_error_source, TEXT_MAX);
+    memcpy(help, g_help_file, TEXT_MAX);
+    *g_pending = 0;
+    convert_into(where, kind & 0xFF, kind >> 8, held);
+    g_error_number = number;
+    g_help_context = context;
+    memcpy(g_error_description, description, TEXT_MAX);
+    memcpy(g_error_source, source, TEXT_MAX);
+    memcpy(g_help_file, help, TEXT_MAX);
+    *g_pending = 1;
+}
+
 static void fill_table(void) {
     int i;
     for (i = 0; i < SERVICE_COUNT; ++i) {
@@ -3672,6 +3739,7 @@ static void fill_table(void) {
     g_table[126] = (void*)callback_address;
     g_table[127] = (void*)variant_let;
     g_table[128] = (void*)variant_set;
+    g_table[133] = (void*)variant_store;
 }
 
 /* ----- Finding and loading the program

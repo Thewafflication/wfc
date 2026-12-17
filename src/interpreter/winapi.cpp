@@ -157,6 +157,9 @@ std::optional<Value> Interpreter::emulate_win32_call(
         if (buffer->size() > updated.size()) {
             updated += buffer->substr(updated.size());
         }
+        if (arguments[index].fixed_length != 0U) {
+            fit_to_units(updated, arguments[index].fixed_length);
+        }
         *arguments[index].byref_target = Value{std::move(updated)};
         return static_cast<Integer>(stored.size());
     };

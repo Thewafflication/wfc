@@ -1,0 +1,5 @@
+Type=Exe
+Class=Keeper; 290-byref-typed-places.cls
+Module=Main290; 290-byref-typed-places.bas
+Startup="Sub Main"
+Name="ByRefTypedPlaces"

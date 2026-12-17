@@ -21,6 +21,14 @@ void mark_target_type(CallArgument& argument, const bool any_type) {
     argument.typed_target = !any_type && !argument.declared_target;
 }
 
+// A fixed-length String keeps its length.
+void fit_target(const CallArgument& argument, Value& left) {
+    if (auto* const text = std::get_if<std::string>(&left);
+        text != nullptr && argument.fixed_length != 0U) {
+        fit_to_units(*text, argument.fixed_length);
+    }
+}
+
 }  // namespace
 
 bool Interpreter::parse_raise_event_statement(
@@ -312,9 +320,11 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
             const auto variable = find_variable(*identifier);
             if (variable.value != nullptr && variable.scope != nullptr &&
                 variable.scope->fixed_string_lengths.contains(*identifier)) {
-                // A fixed-length String goes to a procedure as a copy: what
-                // the procedure does to it does not come back.
-                return CallArgument{*variable.value, nullptr};
+                CallArgument text{*variable.value, variable.value};
+                mark_target_type(text, false);
+                text.fixed_length =
+                    variable.scope->fixed_string_lengths.at(*identifier);
+                return text;
             }
             if (variable.value != nullptr && defer_arrays && execute_ &&
                 std::holds_alternative<ArrayValue>(*variable.value)) {
@@ -379,6 +389,7 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                         }
                         CallArgument element{*target.ptr, target.ptr};
                         element.target_class = target.class_name;
+                        element.fixed_length = target.fixed;
                         mark_target_type(element, target.any_type);
                         auto* const array =
                             std::get_if<ArrayValue>(variable.value);
@@ -1080,6 +1091,31 @@ std::optional<Value> Interpreter::invoke_definition(
         }
     }
 
+    // A typed variable given to a ByRef Variant parameter takes what the
+    // procedure left in it, converted to its own type (measured: statement
+    // probe, "args byref variant"); a value that does not convert is the error
+    // of an assignment.
+    const auto typed_back = [&](const CallArgument& argument, Value left) {
+        Value& target = *argument.byref_target;
+        if (std::holds_alternative<ArrayValue>(target) ||
+            std::holds_alternative<ObjectInstance>(target) ||
+            std::holds_alternative<Nothing>(target)) {
+            return true;
+        }
+        if (left.index() != target.index()) {
+            if (!coerce_numeric_value(left, target.index(),
+                                      identifier_offset)) {
+                return false;
+            }
+            if (left.index() != target.index()) {
+                return raise_runtime(13, "Type mismatch", identifier_offset);
+            }
+        }
+        fit_target(argument, left);
+        target = std::move(left);
+        return true;
+    };
+
     if (!ran_ok) {
         // A ByRef variable is the caller's own: what the procedure did to it
         // before the error stays (a handler of the caller may go on).
@@ -1088,13 +1124,21 @@ std::optional<Value> Interpreter::invoke_definition(
              ++index) {
             const auto& parameter = parameters[index];
             if (parameter.by_val || arguments[index].byref_target == nullptr ||
-                arguments[index].lent_array ||
-                (parameter.is_variant && arguments[index].typed_target)) {
+                arguments[index].lent_array) {
                 continue;
             }
             const auto found = scopes_.back().variables.find(parameter.name);
             if (found != scopes_.back().variables.end()) {
                 Value left = found->second;
+                if (parameter.is_variant && arguments[index].typed_target) {
+                    // The error is the one raised, whatever this does.
+                    auto raised = snapshot_error();
+                    static_cast<void>(
+                        typed_back(arguments[index], std::move(left)));
+                    restore_error(std::move(raised));
+                    continue;
+                }
+                fit_target(arguments[index], left);
                 if (object_fits(left, arguments[index].target_class) &&
                     com_cast(left, arguments[index].target_class)) {
                     *arguments[index].byref_target = std::move(left);
@@ -1133,33 +1177,10 @@ std::optional<Value> Interpreter::invoke_definition(
         const auto& parameter = parameters[index];
         if (!parameter.by_val && arguments[index].byref_target != nullptr &&
             parameter.is_variant && arguments[index].typed_target) {
-            // A typed variable given to a ByRef Variant parameter takes what
-            // the procedure left in it, converted to its own type (measured:
-            // statement probe, "args byref variant"); a value that does not
-            // convert is the error of an assignment.
-            Value left = scopes_.back().variables.at(parameter.name);
-            Value& target = *arguments[index].byref_target;
-            if (left.index() != target.index() &&
-                !std::holds_alternative<ArrayValue>(target) &&
-                !std::holds_alternative<ObjectInstance>(target) &&
-                !std::holds_alternative<Nothing>(target)) {
-                if (!coerce_numeric_value(left, target.index(),
-                                          identifier_offset)) {
-                    write_back_ok = false;
-                    break;
-                }
-                if (left.index() != target.index()) {
-                    static_cast<void>(
-                        raise_runtime(13, "Type mismatch", identifier_offset));
-                    write_back_ok = false;
-                    break;
-                }
-            }
-            if (left.index() == target.index() &&
-                !std::holds_alternative<ArrayValue>(target) &&
-                !std::holds_alternative<ObjectInstance>(target) &&
-                !std::holds_alternative<Nothing>(target)) {
-                target = std::move(left);
+            if (!typed_back(arguments[index],
+                            scopes_.back().variables.at(parameter.name))) {
+                write_back_ok = false;
+                break;
             }
             continue;
         }
@@ -1184,6 +1205,7 @@ std::optional<Value> Interpreter::invoke_definition(
                 write_back_ok = false;
                 break;
             }
+            fit_target(arguments[index], left);
             *arguments[index].byref_target = std::move(left);
         }
     }
@@ -1222,6 +1244,7 @@ std::optional<Value> Interpreter::invoke_definition(
                     continue;
                 }
             }
+            fit_target(arguments[index], left);
             *target = std::move(left);
         }
     }

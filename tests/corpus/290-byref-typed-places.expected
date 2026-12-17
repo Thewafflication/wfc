@@ -1,0 +1,45 @@
+variables: 12 14 200 True 1.5 2.25 3.125 2003-1-2 14 15
+fixed string: [abcd]
+fixed string, As String: [a   ]
+fixed string, number: [7   ]
+  Long 3
+  Integer 2
+  Byte 17
+  Boolean 11
+  Single 4
+  Double 5
+  Currency 6
+  Date 7
+  String 8
+  Integer 2
+Call: 16
+parentheses: 16
+expression: 16
+twice: 32 14!
+text into a Long: 13 1
+40000 into an Integer: 6 1
+Null into a Long: 94 1
+Null into a String: 94 s
+Empty into a Long: 0 0
+failing: 1000 50
+the same twice: 13 2
+elements: 21 22
+index: 23 1
+record: 31 32 33 True 3.5 3.25 34 2004-1-2 35 36 wxyz 37 38
+record, As String: [w   ]
+records: 41 42
+module: 43 44 45
+through: 46
+  missing
+optional: 47
+method: 47
+method, element: 48
+late method: 49
+late method, fields: 50 5.5
+dates, fixed strings: 2005-3-5 [long] [8   ]
+class: 6 6 6
+Any: 51 52 53 54 5.5 55 56 57 58 6.5
+With: 59
+ByRef Long: 59 59
+ByVal String: abc.5 abc.5 ab.4
+source: 59

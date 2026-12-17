@@ -288,7 +288,11 @@ enum class Service : int {
     // An object on its way into a variable of a class of the project:
     // (object, class record); error 13 when it is of another class.
     object_fits = 132,
-    count = 133,
+    // What a ByRef Variant parameter left for a typed variable: (address,
+    // kind | length of a fixed string << 8, handle). It also runs when the
+    // procedure failed: the error stays then, whatever the conversion does.
+    variant_store = 133,
+    count = 134,
 };
 
 struct Instruction final {

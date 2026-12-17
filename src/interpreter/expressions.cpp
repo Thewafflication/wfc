@@ -2982,6 +2982,10 @@ std::optional<Value> Interpreter::numeric_binary(
         return short_integer_binary(left, right, operation, operator_offset);
     }
     if (!is_number(left) || !is_number(right)) {
+        if (!execute_) {
+            // `If IsMissing(v) Then ... Else v = v + 1`: not reached.
+            return Value{Integer{0}};
+        }
         if (require_integer(left, operator_offset) == nullptr) {
             return std::nullopt;
         }

@@ -242,8 +242,10 @@ public:
         error_label_ = label;
         function_.error_label = label;
     }
+    // Whether the check after a call waits for a check_error of its own.
+    void defer_checks(const bool deferred) { deferred_ = deferred; }
     void check_error() {
-        if (error_label_ < 0) {
+        if (error_label_ < 0 || deferred_) {
             return;
         }
         ir::Instruction instruction;
@@ -422,6 +424,7 @@ public:
 private:
     ir::Function& function_;
     int error_label_{-1};
+    bool deferred_{};
 };
 
 // A builtin function: its VB name, its arguments and the service behind it.
@@ -824,6 +827,10 @@ private:
                     element_address(*array, expression.operands, expression.at),
                     array->type, false, array->udt};
                 element.com_class = array->com_class;
+                element.fixed = array->fixed;
+                if (array->coerce != 'o') {
+                    element.coerce = array->coerce;
+                }
                 return element;
             }
             case ExprKind::with_target: {
@@ -888,6 +895,7 @@ private:
                     Variable place{ir::indirect(element.value), field.type,
                                    false, field.udt};
                     place.coerce = field.coerce;
+                    place.fixed = field.fixed;
                     place.com_class = field.com_class;
                     place.object_cls = field.object_cls;
                     return place;
@@ -2462,6 +2470,7 @@ private:
             variable.fixed = declaration.fixed_length;
             if (declaration.type == VbType::variant) {
                 variable.com_class = com_class_of(declaration.type_name);
+                variable.coerce = coerce_kind(declaration.type_name);
             }
             locals_[declaration.name] = variable;
             owned_slots_.push_back(Owned{slot, Service::array_release});
@@ -3258,10 +3267,14 @@ private:
                 fail("'" + statement.text + "' is not an array", statement.at);
             }
             const int element_fixed = target.fixed;
+            const char element_coerce = target.coerce;
             target =
                 Variable{element_address(target, statement.items, statement.at),
                          target.type, false, target.udt};
             target.fixed = element_fixed;
+            if (element_coerce != 'o') {
+                target.coerce = element_coerce;
+            }
         } else if (target.is_array) {
             fail("the array '" + statement.text + "' needs an index",
                  statement.at);
@@ -4280,6 +4293,13 @@ private:
         Variable variable;
     };
     std::vector<ObjectBack> object_backs_;
+    // The same for typed variables given to a ByRef Variant parameter.
+    struct ValueBack final {
+        Operand slot;
+        VbType type{};  // of the parameter: Variant, or String for `String * n`
+        Variable variable;
+    };
+    std::vector<ValueBack> value_backs_;
 
     // LBound(array [, dimension]) and UBound.
     [[nodiscard]] Value lower_bound(const bool upper,
@@ -5123,6 +5143,9 @@ private:
                         at);
                 }
                 mode = 'b';
+            } else if (argument.kind != ExprKind::name &&
+                       is_typed_place(argument)) {
+                mode = 'b';  // an element or a field of a record
             }
             list.push_back(EngineArgument{&argument, mode, std::nullopt});
         }
@@ -5581,6 +5604,7 @@ private:
         const std::size_t backs_before = array_backs_.size();
         const std::size_t interfaces_before = interface_backs_.size();
         const std::size_t objects_before = object_backs_.size();
+        const std::size_t values_before = value_backs_.size();
         const std::size_t given =
             arguments.size() + (trailing != nullptr ? 1U : 0U);
         const bool has_rest = !signature.parameters.empty() &&
@@ -5686,6 +5710,7 @@ private:
         Value result;
         result.type = signature.return_type;
         result.cls = signature.return_cls;
+        builder_->defer_checks(value_backs_.size() > values_before);
         if (signature.return_type == VbType::record) {
             // The result goes into a record of the statement.
             const auto record = new_record(signature.return_cls);
@@ -5701,6 +5726,26 @@ private:
                 wide ? new_owned(signature.return_type) : builder_->new_temp();
             builder_->call(result.operand, signature.index, std::move(passed),
                            wide, double_args, is_float(signature.return_type));
+        }
+        if (value_backs_.size() > values_before) {
+            // What a procedure that failed did to its arguments stays too.
+            for (std::size_t k = values_before; k < value_backs_.size(); ++k) {
+                const auto& back = value_backs_[k];
+                const auto left = builder_->new_temp();
+                builder_->move_wide(left, back.slot);
+                if (back.type == VbType::string) {
+                    store_value(back.variable, Value{left, VbType::string}, at);
+                    continue;
+                }
+                builder_->runtime(Service::variant_store,
+                                  {address_of(back.variable.operand),
+                                   ir::immediate(store_kind(back.variable) |
+                                                 (back.variable.fixed << 8)),
+                                   left});
+            }
+            value_backs_.resize(values_before);
+            builder_->defer_checks(false);
+            builder_->check_error();
         }
         for (std::size_t k = backs_before; k < array_backs_.size(); ++k) {
             Variable array = array_backs_[k].elements;
@@ -5856,6 +5901,72 @@ private:
                  !find_array(argument.text).has_value()));
     }
 
+    // How `variant_store` converts a value for the place.
+    [[nodiscard]] static int store_kind(const Variable& place) {
+        switch (place.type) {
+            case VbType::integer:
+                return 1;
+            case VbType::byte:
+                return 3;
+            case VbType::boolean:
+                return 4;
+            case VbType::single_precision:
+                return 5;
+            case VbType::double_precision:
+                return 6;
+            case VbType::string:
+                return 7;
+            case VbType::variant:
+                return place.coerce == 'd'   ? 100
+                       : place.coerce == 'c' ? 101
+                                             : 102;
+            default:
+                return 2;
+        }
+    }
+
+    // Whether naming the field of a record again runs no code.
+    [[nodiscard]] bool is_inert_field(const Expr& place) {
+        const auto inert_from = [&](const std::size_t first) {
+            return std::all_of(
+                place.operands.begin() + static_cast<std::ptrdiff_t>(first),
+                place.operands.end(),
+                [&](const ExprPtr& index) { return is_inert(index.get()); });
+        };
+        switch (place.kind) {
+            case ExprKind::name:
+            case ExprKind::with_target:
+                return true;
+            case ExprKind::call:
+                return inert_from(0);
+            case ExprKind::member:
+            case ExprKind::member_call:
+                return is_inert_field(*place.operands[0]) && inert_from(1);
+            default:
+                return false;
+        }
+    }
+
+    // Whether the argument is a variable, an element or a field of a record
+    // that holds one number, string, date or the like.
+    [[nodiscard]] bool is_typed_place(const Expr& argument) {
+        if (argument.parenthesized || names_array(argument) ||
+            is_member_of_object(argument)) {
+            return false;
+        }
+        if (argument.kind == ExprKind::name
+                ? signatures_.contains(argument.text) ||
+                      find_array(argument.text).has_value()
+                : argument.kind == ExprKind::call &&
+                      argument.operands.empty()) {
+            return false;
+        }
+        const auto type = place_type_of(argument);
+        return type == VbType::variant ||
+               (type != VbType::none && type != VbType::record &&
+                type != VbType::object);
+    }
+
     // The address argument of a ByRef parameter.
     // `as_object`: a Variant parameter declared `As Object`.
     [[nodiscard]] Operand by_reference(const Expr& argument, const VbType type,
@@ -5905,6 +6016,29 @@ private:
                             place.event_prefix.empty())
                        ? object_reference(place, type, cls, argument.at)
                        : address_of(place.operand);
+        }
+        if ((type == VbType::variant ||
+             (type == VbType::string &&
+              place_type_of(argument) == VbType::string)) &&
+            is_typed_place(argument)) {
+            hold_field_owner_ = true;
+            const auto place = lower_place(argument);
+            hold_field_owner_ = false;
+            if (place.type != type || place.fixed > 0 || place.coerce == 'd' ||
+                place.coerce == 'c' || place.coerce == 'm') {
+                // A copy for the call, which goes back converted.
+                Value current{place.operand, place.type};
+                if (is_handle(place.type)) {
+                    current.operand = builder_->new_temp();
+                    builder_->move_wide(current.operand, place.operand);
+                }
+                const auto temp = builder_->new_temp();
+                const auto address =
+                    reference_to_value(current, type, cls, argument.at, &temp);
+                value_backs_.push_back(ValueBack{temp, type, place});
+                return address;
+            }
+            return address_of(place.operand);
         }
         if (!argument.parenthesized && !through_temporary && !member_is_value &&
             (argument.kind == ExprKind::member || record_member ||
@@ -6811,6 +6945,13 @@ private:
                         Value{slots[slots.size() - 1 - i], VbType::variant},
                         at);
                 }
+            } else if (argument != nullptr &&
+                       (argument->kind == ExprKind::member ||
+                        argument->kind == ExprKind::member_call) &&
+                       is_typed_place(*argument) && is_inert_field(*argument)) {
+                store_value(lower_place(*argument),
+                            Value{slots[slots.size() - 1 - i], VbType::variant},
+                            at);
             }
         }
     }

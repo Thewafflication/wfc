@@ -27,6 +27,11 @@ Behaviors added by corpus-driven hardening of MP-0002, each with a corpus progra
   `objs(i).Field`, `Me.Field`, `Form1.Field` and `.Field` in a `With` of an object give their
   value, and what the procedure leaves does not come back. The field's bare name in its own
   class or form goes by reference. Measured with Visual Basic 6.
+- **Typed variables through ByRef.** A typed variable, array element or record field given to
+  a `ByRef Variant` parameter, or to a `Declare` parameter `As Any`, takes what the procedure
+  left, converted to its own type; a value that does not convert is error 6, 13 or 94 and the
+  variable keeps its value. A `String * n` keeps its length. What a procedure that fails left
+  stays. Visual Basic 6 converts at each assignment in the procedure, WFC when it ends.
 - **Members of the With object as arguments.** `Name .Member` and `obj.Method .Member` in a
   `With` block call the procedure with that member.
 - **File I/O.** `Input #` into Variants yields Boolean/Date/Null for `#TRUE#`/`#date#`/`#NULL#`
@@ -62,5 +67,5 @@ Behaviors added by corpus-driven hardening of MP-0002, each with a corpus progra
 ## Verification
 
 `tests/corpus/66-input-variants` through `82-variant-compare` and `100-default-member-value`, plus the evaluator tests.
-`289-byref-object-field`, interpreted and compiled, has the output of the program built with
-Visual Basic 6.
+`289-byref-object-field` and `290-byref-typed-places`, interpreted and compiled, have the
+output of the programs built with Visual Basic 6.
