@@ -5,6 +5,9 @@ wait 200
 get frmEditor caption
 get frmEditor.mnuRun enabled
 get frmEditor.mnuEnd enabled
+# The editor looks every five seconds whether the program has ended, so that
+# its run mode can be read on a busy machine too.
+let frmEditor.tmrBuild interval 5000
 ui frmEditor.barTools button run
 waitfor frmEditor caption Hello - WFC Editor [run]
 get frmEditor caption

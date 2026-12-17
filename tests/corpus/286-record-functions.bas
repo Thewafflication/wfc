@@ -67,6 +67,10 @@ Public Function Total(P() As Pair) As Long
     Next
 End Function
 
+Public Sub Echo(ByVal A As Variant, ByVal B As Variant)
+    Say A & "," & B
+End Sub
+
 Public Sub Say(ByVal S As String)
     Print S
 End Sub
@@ -88,6 +92,10 @@ Sub Main()
     Say Text(q) & " " & Text(p)
     With Make(8, "eight")
         Say .A & .Name
+        Echo .A, .Name
+        Echo .A = 8, "x" & .Name
+        If .A = 8 Then .Name = .Name & .A
+        Echo .Name, .A
         q = Make(1, "other")
         Say .A & .Name
     End With

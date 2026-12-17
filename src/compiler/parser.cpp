@@ -919,6 +919,7 @@ private:
     void insert_err_before_dot() {
         if (!with_err_.empty() && with_err_.back() &&
             current().kind == TokenKind::symbol && current().text == ".") {
+            tokens_[index_].spaced_dot = false;
             Token err;
             err.kind = TokenKind::identifier;
             err.text = "err";
@@ -934,6 +935,7 @@ private:
     [[nodiscard]] StmtPtr statement() {
         insert_err_before_dot();
         if (current().kind == TokenKind::symbol && current().text == ".") {
+            tokens_[index_].spaced_dot = false;  // `Then .Name = 1`
             return with_member_statement();
         }
         if (current().kind == TokenKind::integer && current().line_start) {
@@ -1801,7 +1803,7 @@ private:
                 return nullptr;
             }
         }
-        while (ahead(i).kind == TokenKind::symbol && ahead(i).text == "." &&
+        while (is_member_dot(ahead(i)) &&
                ahead(i + 1).kind == TokenKind::identifier) {
             const std::string member = ahead(i + 1).text;
             const Token& after = ahead(i + 2);
@@ -1926,7 +1928,7 @@ private:
                     ++i;
                 }
                 ++i;
-            } else if (token.kind == TokenKind::symbol && token.text == "." &&
+            } else if (is_member_dot(token) &&
                        ahead(i + 1).kind == TokenKind::identifier) {
                 saw_field = true;
                 i += 2;
@@ -2020,6 +2022,12 @@ private:
         return result;
     }
 
+    // A dot that takes a member of what stands before it.
+    [[nodiscard]] static bool is_member_dot(const Token& token) {
+        return token.kind == TokenKind::symbol && token.text == "." &&
+               !token.spaced_dot;
+    }
+
     // Whether `name[(...)] . member ...` starts here (not the Err object).
     [[nodiscard]] bool starts_member_chain() const {
         if (current().kind != TokenKind::identifier ||
@@ -2046,7 +2054,7 @@ private:
             }
             ++i;
         }
-        return ahead(i).kind == TokenKind::symbol && ahead(i).text == ".";
+        return is_member_dot(ahead(i));
     }
 
     // `obj.Member args` or `Call obj.Member(args)`: the member is called.
@@ -2117,7 +2125,7 @@ private:
         result->text = without_suffix(current().text);
         const bool is_err = current().text == "err";
         advance();
-        if (is_symbol(".")) {
+        if (is_member_dot(current())) {
             if (!is_err) {
                 fail("members of objects are not compiled yet");
             }
@@ -2670,7 +2678,8 @@ private:
             return primary();
         }
         if (token.kind == TokenKind::symbol && token.text == ".") {
-            // `.member` inside a With block.
+            // `.member` inside a With block: the chain starts with this dot.
+            tokens_[index_].spaced_dot = false;
             return member_chain(make_expr(ExprKind::with_target, at), at);
         }
         fail("expected an expression");
@@ -2712,7 +2721,7 @@ private:
                 node = std::move(index);
                 continue;
             }
-            if (!is_symbol(".")) {
+            if (!is_member_dot(current())) {
                 break;
             }
             advance();

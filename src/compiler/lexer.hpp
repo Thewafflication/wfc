@@ -38,6 +38,9 @@ struct Token final {
     bool currency_literal{};
     // The first token of a line (a label can only start a line).
     bool line_start{};
+    // A dot with a space between it and the token before it: it belongs to the
+    // object of the With block (`Show .Name`), not to that token.
+    bool spaced_dot{};
     std::size_t line{1};
     std::size_t column{1};
 };

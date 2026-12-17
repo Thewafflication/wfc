@@ -598,6 +598,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       282-form-size
       283-mdi-align
       284-control-months
+      286-record-functions
+      287-own-property-set
       288-object-class-check
   )
     add_test(

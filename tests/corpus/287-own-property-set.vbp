@@ -1,0 +1,5 @@
+Type=Exe
+Class=Shelf; 287-own-property-set.cls
+Module=Main287; 287-own-property-set.bas
+Startup="Sub Main"
+Name="OwnPropertySet"

@@ -412,6 +412,11 @@ private:
         token.text = std::move(text);
         token.line = line_;
         token.column = start_column;
+        if (c == '.' && position_ >= 2U && !result_.tokens.empty() &&
+            result_.tokens.back().line == line_) {
+            const char before = text_[position_ - 2U];
+            token.spaced_dot = before == ' ' || before == '\t';
+        }
         result_.tokens.push_back(std::move(token));
     }
 

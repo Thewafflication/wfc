@@ -53,6 +53,7 @@ End Function
 Friend Function Whole() As Book
     mBook.Title = "T" & CStr(mHidden.Count)
     mBook.Cover = Place
+    mBook.Price = 2.5
     mBook.Pages(2) = Twice(mKept)
     ReDim mBook.Notes(1 To 2)
     mBook.Notes(2) = "note"

@@ -2,6 +2,9 @@ project Hello.vbp
 # Build makes the program where the project's ExeName32 says, without asking,
 # in a folder that also holds folders named build and debug.
 wait 200
+# The editor sees the end of the build two seconds later, so that its state
+# during the build can be read on a busy machine too.
+let frmEditor.tmrBuild interval 2000
 ui frmEditor.barTools button build
 get frmEditor.mnuBuild enabled
 get frmEditor.mnuRun enabled

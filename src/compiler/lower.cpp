@@ -7598,6 +7598,23 @@ private:
                 "Set " + target.text + " = wfcarg0", {argument}, statement.at));
             return;
         }
+        if (current_class_ >= 0 && !has_variable(target.text) &&
+            (target.kind == ExprKind::name || target.kind == ExprKind::call)) {
+            const auto& setters =
+                classes_[static_cast<std::size_t>(current_class_)].setters;
+            if (const auto found = setters.find(target.text);
+                found != setters.end()) {
+                // A Property Set of the class itself: `Set Place = object`.
+                std::vector<const Expr*> arguments;
+                for (const auto& index : target.operands) {
+                    arguments.push_back(index.get());
+                }
+                static_cast<void>(emit_call(found->second, target.text,
+                                            arguments, me_, &value,
+                                            statement.at));
+                return;
+            }
+        }
         if (target.kind == ExprKind::member ||
             target.kind == ExprKind::member_call) {
             if (!is_record_place(*target.operands[0])) {
