@@ -886,6 +886,13 @@ void array_release(RtArray* array);
 
 [[nodiscard]] RtVariant* typed_zero(std::int32_t kind);
 
+// Element i of an array of Variants or objects. A cell is 8 bytes wide, also
+// where a pointer has 4.
+[[nodiscard]] void*& object_cell(RtArray* array, const std::int32_t i) {
+    return *reinterpret_cast<void**>(data_of(array) +
+                                     static_cast<std::size_t>(i) * 8U);
+}
+
 // New elements of fixed-length Strings are blanks, those of dates, Currency
 // and Decimal a zero of the type.
 void fill_new_elements(RtArray* array) {
@@ -940,12 +947,12 @@ void array_retain_elements(RtArray* array) {
             retain(cells[i].handle);
         }
     } else if (array->kind == 4 || array->kind == 5) {
-        auto* cells = reinterpret_cast<void**>(data_of(array));
         for (std::int32_t i = 0; i < array->count; ++i) {
+            void*& cell = object_cell(array, i);
             if (array->kind == 4) {
-                variant_retain(static_cast<RtVariant*>(cells[i]));
+                variant_retain(static_cast<RtVariant*>(cell));
             } else {
-                object_addref(static_cast<RtObject*>(cells[i]));
+                object_addref(static_cast<RtObject*>(cell));
             }
         }
     }
@@ -985,14 +992,14 @@ void release_elements(RtArray* array) {
             cells[i].handle = nullptr;
         }
     } else if (array->kind == 4 || array->kind == 5) {
-        auto* cells = reinterpret_cast<void**>(data_of(array));
         for (std::int32_t i = 0; i < array->count; ++i) {
+            void*& cell = object_cell(array, i);
             if (array->kind == 4) {
-                variant_release(static_cast<RtVariant*>(cells[i]));
+                variant_release(static_cast<RtVariant*>(cell));
             } else {
-                object_release(static_cast<RtObject*>(cells[i]));
+                object_release(static_cast<RtObject*>(cell));
             }
-            cells[i] = nullptr;
+            cell = nullptr;
         }
     }
 }
