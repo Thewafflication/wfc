@@ -40,6 +40,7 @@
 #include "member_call.hpp"
 #include "pictures.hpp"
 #include "program_context.hpp"
+#include "vb_local_date.hpp"
 #ifdef _WIN32
 #include "../ui/win32_host.hpp"
 #endif
@@ -3482,6 +3483,21 @@ struct FormSupport {
         const Scale scale = scale_of(object);
         return (y - scale.top) * client_height(object) / scale.height;
     }
+    // A distance in the units of the control's container, in twips.
+    static void container_twips(const ControlObject& control, double& x,
+                                double& y) {
+        const auto form = control.form.lock();
+        const ControlObject* owner =
+            form != nullptr ? control_of(*form) : nullptr;
+        if (owner == nullptr) {
+            return;
+        }
+        const Scale scale = scale_of(*owner);
+        if (scale.width != 0.0 && scale.height != 0.0) {
+            x *= client_width(*owner) / scale.width;
+            y *= client_height(*owner) / scale.height;
+        }
+    }
     [[nodiscard]] static double from_twips_x(const ControlObject& object,
                                              const double twips) {
         const Scale scale = scale_of(object);
@@ -4229,7 +4245,10 @@ struct FormSupport {
             const auto* row = source->comctl != nullptr
                                   ? ui::find_event(*source->cls, event)
                                   : nullptr;
-            if (row == nullptr) {
+            const bool extender = event == "gotfocus" || event == "lostfocus" ||
+                                  event == "dragdrop" || event == "dragover" ||
+                                  event == "validate";
+            if (row == nullptr || extender) {
                 return true;
             }
             std::vector<std::string> names{std::string{row->name}};
@@ -8268,6 +8287,24 @@ bool coerce_property(Interpreter& in, Value& value, const std::string& type,
             return true;
         }
         return mismatch();
+    }
+    if (type == "Date") {
+        if (std::holds_alternative<DateValue>(value)) {
+            return true;
+        }
+        if (const auto* text = std::get_if<std::string>(&value)) {
+            const auto date = parse_local_date_text(*text);
+            if (!date.has_value()) {
+                return mismatch();
+            }
+            value = Value{DateValue{*date}};
+            return true;
+        }
+        if (!is_number(value)) {
+            return mismatch();
+        }
+        value = Value{DateValue{as_double(value)}};
+        return true;
     }
     if (type == "Integer" || type == "Long" || type == "Single" ||
         type == "Double") {

@@ -173,7 +173,11 @@ struct Win32Host::Entry {
     std::string callback_asked;   // DTPicker: the date the fields show
     int arrow{0};                 // UpDown: 1 up or 2 down is held, 3 let go
     bool arrow_told{false};       // UpDown: the step of the press is told
-    std::string bold_asked;  // MonthView range GetDayBold was last asked for
+    std::string bold_asked;    // MonthView range GetDayBold was last asked for
+    int month_press{0};        // MonthView: 1 a day, 2 a title button is held
+    bool month_again{false};   // the press was the second of a double click
+    std::string month_scroll;  // the month the user scrolled to, not yet told
+    std::string month_start;   // the date selected when a button went down
     void* small_images{nullptr};
     bool moveable{true};      // a form's Moveable
     int window_state{0};      // a form's WindowState (0, 1 minimized, 2 max)
@@ -421,6 +425,13 @@ struct Win32Support {
                     }
                 }
                 return DefSubclassProc(hwnd, message, wparam, lparam);
+            case WM_CONTEXTMENU:
+                if (const auto* own =
+                        host != nullptr ? host->find(id_of(hwnd)) : nullptr;
+                    own != nullptr && own->kind == "MonthView") {
+                    return 0;  // the original has no "Go to today" menu
+                }
+                return DefSubclassProc(hwnd, message, wparam, lparam);
             case WM_DRAWITEM:
                 if (host != nullptr &&
                     host->draw_item(reinterpret_cast<const void*>(lparam))) {
@@ -450,6 +461,16 @@ struct Win32Support {
                     return HTCLIENT;
                 }
                 return DefSubclassProc(hwnd, message, wparam, lparam);
+            }
+            case WM_LBUTTONDBLCLK: {
+                const auto* own =
+                    host != nullptr ? host->find(id_of(hwnd)) : nullptr;
+                if (own == nullptr || own->kind != "MonthView") {
+                    return DefSubclassProc(hwnd, message, wparam, lparam);
+                }
+                button = 1;
+                down = true;
+                break;
             }
             case WM_LBUTTONDOWN:
                 button = 1;
@@ -587,13 +608,17 @@ struct Win32Support {
                 UiEvent{to, name, {button, shift, x_twips - ox, y_twips - oy}});
         };
         if (down) {
+            const auto* own = host->find(target);
+            const bool calendar = own != nullptr && own->kind == "MonthView";
             const bool double_click =
-                button == 1 && host->last_click_target_ == target &&
-                now - host->last_click_time_ <= GetDoubleClickTime() &&
-                std::abs(x_pixels - host->last_click_x_) <=
-                    GetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
-                std::abs(y_pixels - host->last_click_y_) <=
-                    GetSystemMetrics(SM_CYDOUBLECLK) / 2;
+                calendar ? message == WM_LBUTTONDBLCLK
+                         : button == 1 && host->last_click_target_ == target &&
+                               now - host->last_click_time_ <=
+                                   GetDoubleClickTime() &&
+                               std::abs(x_pixels - host->last_click_x_) <=
+                                   GetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
+                               std::abs(y_pixels - host->last_click_y_) <=
+                                   GetSystemMetrics(SM_CYDOUBLECLK) / 2;
             host->press_target_ = target;
             host->press_origin_x_ = origin_x;
             host->press_origin_y_ = origin_y;
@@ -613,7 +638,10 @@ struct Win32Support {
                                                   : origin_x,
                    pressed == host->press_target_ ? host->press_origin_y_
                                                   : origin_y);
-            if (button == 1) {
+            const auto* own = host->find(pressed);
+            if (button == 1 ||
+                (button == 2 && own != nullptr && own->kind == "MonthView")) {
+                // (The right button clicks a calendar too.)
                 if (host->swallow_click_) {
                     host->swallow_click_ = false;
                 } else if (pressed == target && host->takes_click(target)) {
@@ -634,10 +662,16 @@ struct Win32Support {
             down && own != nullptr && own->ole_held) {
             return 0;  // the selection stays while it may be dragged
         }
+        if (auto* own = host->find(window);
+            button == 1 && down && own != nullptr && own->kind == "MonthView") {
+            host->month_pressed(*own, x_pixels, y_pixels,
+                                message == WM_LBUTTONDBLCLK);
+        }
         const LRESULT result = DefSubclassProc(hwnd, message, wparam, lparam);
         if (button == 1 && up) {
             if (auto* own = host->find(window); own != nullptr) {
                 own->arrow = 0;
+                host->month_released(*own);
             }
         }
         return result;
@@ -1335,10 +1369,8 @@ WindowId Win32Host::create_window(const std::string& kind,
     } else if (kind == "Animation") {
         make_child(L"SysAnimate32", 0);
     } else if (kind == "MonthView") {
-        // Always able to select a range: the model keeps one date when
-        // MultiSelect is False.
-        make_child(L"SysMonthCal32",
-                   MCS_MULTISELECT | MCS_DAYSTATE | WS_TABSTOP);
+        // sync_common makes it again when MultiSelect is True.
+        make_child(L"SysMonthCal32", MCS_DAYSTATE | WS_TABSTOP);
         SetWindowTheme(entry->hwnd, L"", L"");  // classic, as VB6 draws it
     } else if (kind == "TreeView") {
         make_child(L"SysTreeView32",
@@ -1980,7 +2012,7 @@ bool Win32Host::takes_click(const WindowId window) const {
     const auto& kind = entry->kind;
     return kind == "Form" || kind == "MDIForm" || kind == "PictureBox" ||
            kind == "UserControl" || kind == "OLE" || kind == "Label" ||
-           kind == "Image";
+           kind == "Image" || kind == "MonthView";
 }
 
 void Win32Host::close_all_forms() {

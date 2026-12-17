@@ -168,7 +168,7 @@ Each library is versioned for the Microsoft component it replaces and stays
 | [`wfc-mscomctl2`](lib/wfc-mscomctl2) | 0.6.5 | `mscomct2.ocx` | Animation, UpDown, MonthView, DTPicker, FlatScrollBar |
 | [`wfc-comdlg32`](lib/wfc-comdlg32) | 0.6.9 | `comdlg32.ocx` | CommonDialog |
 | [`wfc-mswinsck`](lib/wfc-mswinsck) | 0.6.5 | `mswinsck.ocx` | Winsock |
-| [`wfc-adodb`](lib/wfc-adodb) | 0.4.0 | `msado15.dll` | ADODB over SQLite or ODBC |
+| [`wfc-adodb`](lib/wfc-adodb) | 0.4.5 | `msado15.dll` | ADODB over SQLite or ODBC |
 | [`wfc-gauge32`](lib/wfc-gauge32) | 1.0.0 | `gauge32.ocx` | the MicroHelp Gauge control |
 | [`wfc-brun71`](lib/wfc-brun71) | 0.7.1 | `BRUN71.EXE` | the BASIC PDS 7.1 text screen (part of WFC, no package of its own) |
 

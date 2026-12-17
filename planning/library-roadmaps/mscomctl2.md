@@ -18,10 +18,10 @@ reconciliation. See [compatibility](../../lib/wfc-mscomctl2/COMPATIBILITY.md),
 2. **Reference:** probe the target control for defaults, errors, event order,
    persistence and appearance; record environment and differential results.
 3. **Close gaps:** the flat FlatScrollBar drawing, several MonthView months, the
-   buddy of UpDown and the callbacks of DTPicker (`control-probe-8`) are done;
-   next are MonthView's selection errors and `GetDayBold` range, then Animation
-   and hosted control events according to probe results. Coordinate with MP-0010
-   WP-6.
+   buddy of UpDown and the callbacks of DTPicker (`control-probe-8`), and the
+   dates, errors, `GetDayBold` and events of MonthView (`control-probe-9`) are
+   done; next are Animation and hosted control events according to probe
+   results. Coordinate with MP-0010 WP-6.
 4. **Interoperability:** exercise a Microsoft-typelib client, registration and
    restoration, COM activation and WFC corpus cases.
 5. **Evidence:** disposition remaining differences and update compatibility,

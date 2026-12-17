@@ -201,6 +201,11 @@ struct CommonSnapshot {
     double date_end{0};
     double date_min{0};
     double date_max{0};
+    double date_first{0};  // the 1st of the first month shown
+    double date_shown{0};  // the first day shown, and how many there are
+    long days_shown{0};
+    long months{1};
+    long scroll_rate{0};  // months a title button scrolls, 0 for all shown
     bool show_today{true};
     bool week_numbers{false};
     bool multi_select{false};
@@ -499,10 +504,10 @@ public:
         static_cast<void>(window);
         static_cast<void>(value);
     }
-    // The MonthView: what is at a pixel (an MCHT_* area mapped to the
+    // The MonthView: what is at a point in twips (an MCHT_* area mapped to the
     // MonthViewHitTestAreas values) and the date there, and the size in twips
     // of `rows` by `columns` months.
-    virtual bool month_hit(WindowId window, long x, long y, long& area,
+    virtual bool month_hit(WindowId window, double x, double y, long& area,
                            double& date) {
         static_cast<void>(window);
         static_cast<void>(x);

@@ -142,7 +142,7 @@ public:
     [[nodiscard]] long text_position(WindowId window, double x,
                                      double y) const override;
     void sync_common(WindowId window, const CommonSnapshot& snapshot) override;
-    bool month_hit(WindowId window, long x, long y, long& area,
+    bool month_hit(WindowId window, double x, double y, long& area,
                    double& date) override;
     bool month_size(WindowId window, long rows, long columns, double& width,
                     double& height) override;
@@ -199,6 +199,11 @@ private:
     // OLE drag and drop (win32_ole.inc).
     void ole_happened();
     void refuse_ole_drops(HWND__* top);
+    // A calendar: the left button goes down at a pixel and up again, and
+    // another window when MultiSelect changes.
+    void month_pressed(Entry& entry, int x, int y, bool again);
+    void month_released(Entry& entry);
+    HWND__* replace_calendar(Entry& entry, bool multi_select);
     std::map<HWND__*, class Win32DropTarget*> drop_targets_;
     bool ole_ready_{false};
     // How many calls wait for input: only then may a drop run handlers.

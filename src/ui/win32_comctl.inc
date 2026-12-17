@@ -98,7 +98,9 @@ void* Win32Host::build_image_list(const std::vector<long>& ids,
 static void month_day_states(const std::vector<double>& bold,
                              const SYSTEMTIME& first, int months,
                              MONTHDAYSTATE* states);
-static std::string month_range_text(const SYSTEMTIME& first, int months);
+static std::string date_text(const SYSTEMTIME& time);
+static void month_selection(HWND hwnd, SYSTEMTIME* selected);
+static void select_days(HWND hwnd, double start, double end);
 static void set_calendar_colors(
     HWND hwnd, UINT message, const std::vector<std::pair<int, long>>& colors);
 
@@ -118,7 +120,49 @@ static void set_calendar_colors(
     }
 }
 
-bool Win32Host::month_hit(const WindowId window, const long x, const long y,
+// The button goes down in a calendar: on a title button the dates follow the
+// scrolling; on anything else they are a click.
+void Win32Host::month_pressed(Entry& entry, const int x, const int y,
+                              const bool again) {
+    MCHITTESTINFO info{};
+    info.cbSize = offsetof(MCHITTESTINFO, rc);
+    info.pt = POINT{x, y};
+    SendMessageW(entry.hwnd, MCM_HITTEST, 0, reinterpret_cast<LPARAM>(&info));
+    const bool scroll =
+        info.uHit == MCHT_TITLEBTNNEXT || info.uHit == MCHT_TITLEBTNPREV;
+    const bool day = (info.uHit & 0xFFFFFFU) == MCHT_CALENDARDATE;
+    entry.month_press = scroll ? 2 : 1;
+    entry.month_scroll.clear();
+    entry.month_again = again && day;
+    SYSTEMTIME selected[2] = {};
+    month_selection(entry.hwnd, selected);
+    entry.month_start = date_text(selected[0]);
+    if (entry.month_again) {
+        queue(UiEvent{
+            entry.id, "ComctlInput", {"datedblclick", date_text(info.st)}});
+    }
+}
+
+void Win32Host::month_released(Entry& entry) {
+    if (entry.month_again && entry.hwnd != nullptr) {
+        // The second release of a double click clicks again, and without
+        // MultiSelect selects again, as in Visual Basic 6; the system calendar
+        // tells nothing of it.
+        SYSTEMTIME selected[2] = {};
+        month_selection(entry.hwnd, selected);
+        const std::string start = date_text(selected[0]);
+        if ((GetWindowLongPtrW(entry.hwnd, GWL_STYLE) & MCS_MULTISELECT) == 0) {
+            queue(UiEvent{entry.id,
+                          "ComctlInput",
+                          {"selchange", start + " " + start + " click"}});
+        }
+        queue(UiEvent{entry.id, "ComctlInput", {"dateclick", start}});
+    }
+    entry.month_press = 0;
+    entry.month_again = false;
+}
+
+bool Win32Host::month_hit(const WindowId window, const double x, const double y,
                           long& area, double& date) {
     const auto* entry = find(window);
     if (entry == nullptr || entry->hwnd == nullptr) {
@@ -127,7 +171,10 @@ bool Win32Host::month_hit(const WindowId window, const long x, const long y,
     MCHITTESTINFO info{};
     // The first four members: the version of the control may predate rc.
     info.cbSize = offsetof(MCHITTESTINFO, rc);
-    info.pt = POINT{static_cast<LONG>(x), static_cast<LONG>(y)};
+    info.pt = POINT{
+        static_cast<LONG>(std::floor(x * static_cast<double>(dpi_x_) / 1440.0)),
+        static_cast<LONG>(
+            std::floor(y * static_cast<double>(dpi_y_) / 1440.0))};
     SendMessageW(entry->hwnd, MCM_HITTEST, 0, reinterpret_cast<LPARAM>(&info));
     // The values of MonthViewHitTestAreas (mvwCalendarBack is 0).
     switch (info.uHit) {
@@ -232,7 +279,7 @@ void Win32Host::sync_common(const WindowId window,
     if (entry == nullptr || entry->hwnd == nullptr) {
         return;
     }
-    HWND const hwnd = entry->hwnd;
+    HWND hwnd = entry->hwnd;
     const std::string& kind = snapshot.kind;
     entry->applying = true;
     entry->item_tips.clear();
@@ -388,6 +435,11 @@ void Win32Host::sync_common(const WindowId window,
             return time;
         };
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if (((style & MCS_MULTISELECT) != 0) != snapshot.multi_select) {
+            // Fixed when the window is made: another one takes its place.
+            hwnd = replace_calendar(*entry, snapshot.multi_select);
+            style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        }
         style &= ~static_cast<LONG_PTR>(MCS_NOTODAY | MCS_NOTODAYCIRCLE |
                                         MCS_WEEKNUMBERS | WS_BORDER);
         if (!snapshot.show_today) {
@@ -423,10 +475,30 @@ void Win32Host::sync_common(const WindowId window,
         SendMessageW(hwnd, MCM_SETFIRSTDAYOFWEEK, 0,
                      (snapshot.first_day + 5) % 7);
         set_calendar_colors(hwnd, MCM_SETCOLOR, snapshot.calendar_colors);
-        SYSTEMTIME selection[2] = {to_system(snapshot.date_start),
-                                   to_system(snapshot.date_end)};
-        SendMessageW(hwnd, MCM_SETSELRANGE, 0,
-                     reinterpret_cast<LPARAM>(selection));
+        SendMessageW(
+            hwnd, MCM_SETMONTHDELTA,
+            static_cast<WPARAM>(snapshot.scroll_rate > 0 ? snapshot.scroll_rate
+                                                         : snapshot.months),
+            0);
+        select_days(hwnd, snapshot.date_start, snapshot.date_end);
+        SYSTEMTIME full[2] = {};
+        const auto in_view = SendMessageW(hwnd, MCM_GETMONTHRANGE, GMR_VISIBLE,
+                                          reinterpret_cast<LPARAM>(full));
+        const SYSTEMTIME first = to_system(snapshot.date_first);
+        if (in_view > 0 &&
+            (full[0].wYear != first.wYear || full[0].wMonth != first.wMonth)) {
+            // The calendar scrolls as far as a selected day needs: to the last
+            // month wanted, then to the first.
+            const double last =
+                snapshot.date_first + 31.0 * static_cast<double>(in_view - 1);
+            for (const double day : {last, snapshot.date_first}) {
+                const double inside =
+                    std::clamp(day, std::floor(snapshot.date_min),
+                               std::floor(snapshot.date_max));
+                select_days(hwnd, inside, inside);
+            }
+            select_days(hwnd, snapshot.date_start, snapshot.date_end);
+        }
         entry->bold_days = snapshot.bold_days;
         SYSTEMTIME shown[2] = {};
         const int months =
@@ -437,12 +509,19 @@ void Win32Host::sync_common(const WindowId window,
             month_day_states(entry->bold_days, shown[0], months, states);
             SendMessageW(hwnd, MCM_SETDAYSTATE, static_cast<WPARAM>(months),
                          reinterpret_cast<LPARAM>(states));
-            // Ask the program (GetDayBold) once for each stretch shown.
-            const std::string asked = month_range_text(shown[0], months);
-            if (asked != entry->bold_asked) {
-                entry->bold_asked = asked;
-                queue(UiEvent{window, "ComctlInput", {"getdaybold", asked}});
-            }
+        }
+        // Ask the program (GetDayBold) once for the months shown, and again
+        // when MultiSelect changes (as the original does).
+        const std::string asked = date_text(first) + " " +
+                                  std::to_string(snapshot.months) +
+                                  (snapshot.multi_select ? " m" : " s");
+        if (asked != entry->bold_asked) {
+            entry->bold_asked = asked;
+            queue(UiEvent{
+                window,
+                "ComctlInput",
+                {"getdaybold", date_text(to_system(snapshot.date_shown)) + " " +
+                                   std::to_string(snapshot.days_shown)}});
         }
     } else if (kind == "updown") {
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
@@ -851,22 +930,71 @@ static void month_day_states(const std::vector<double>& bold,
     }
 }
 
-// `yyyy-mm-dd days`: the first day of the month `first` is in and the days of
-// the `months` months from it.
-static std::string month_range_text(const SYSTEMTIME& first, const int months) {
-    static const int lengths[12] = {31, 28, 31, 30, 31, 30,
-                                    31, 31, 30, 31, 30, 31};
-    long days = 0;
-    for (int at = 0; at < months; ++at) {
-        const int index = first.wMonth - 1 + at;
-        const int year = first.wYear + index / 12;
-        const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-        days += lengths[index % 12] + (index % 12 == 1 && leap ? 1 : 0);
-    }
-    char buffer[48];
-    std::snprintf(buffer, sizeof(buffer), "%04d-%02d-01 %ld", first.wYear,
-                  first.wMonth, days);
+// `yyyy-mm-dd`.
+static std::string date_text(const SYSTEMTIME& time) {
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d", time.wYear,
+                  time.wMonth, time.wDay);
     return buffer;
+}
+
+// The first and the last day selected in a calendar of either style.
+static void month_selection(HWND const hwnd, SYSTEMTIME* const selected) {
+    if (SendMessageW(hwnd, MCM_GETSELRANGE, 0,
+                     reinterpret_cast<LPARAM>(selected)) == 0) {
+        SendMessageW(hwnd, MCM_GETCURSEL, 0,
+                     reinterpret_cast<LPARAM>(selected));
+        selected[1] = selected[0];
+    }
+}
+
+static void select_days(HWND const hwnd, const double start, const double end) {
+    SYSTEMTIME days[2] = {};
+    VariantTimeToSystemTime(start, &days[0]);
+    VariantTimeToSystemTime(end, &days[1]);
+    const bool range = (GetWindowLongPtrW(hwnd, GWL_STYLE) & MCS_MULTISELECT);
+    SendMessageW(hwnd, range ? MCM_SETSELRANGE : MCM_SETCURSEL, 0,
+                 reinterpret_cast<LPARAM>(days));
+}
+
+// Puts a calendar of the other selection style in the place of this one.
+HWND__* Win32Host::replace_calendar(Entry& entry, const bool multi_select) {
+    HWND const old = entry.hwnd;
+    HWND const parent = GetParent(old);
+    RECT place{};
+    GetWindowRect(old, &place);
+    MapWindowPoints(nullptr, parent, reinterpret_cast<POINT*>(&place), 2);
+    LONG_PTR style = GetWindowLongPtrW(old, GWL_STYLE);
+    style = multi_select ? style | MCS_MULTISELECT
+                         : style & ~static_cast<LONG_PTR>(MCS_MULTISELECT);
+    HWND const made = CreateWindowExW(
+        static_cast<DWORD>(GetWindowLongPtrW(old, GWL_EXSTYLE)),
+        L"SysMonthCal32", L"", static_cast<DWORD>(style), place.left, place.top,
+        place.right - place.left, place.bottom - place.top, parent,
+        reinterpret_cast<HMENU>(static_cast<UINT_PTR>(entry.id)), own_module(),
+        nullptr);
+    if (made == nullptr) {
+        return old;
+    }
+    SetWindowTheme(made, L"", L"");
+    SetPropW(made, kIdProperty,
+             reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(entry.id)));
+    SetWindowSubclass(made, Win32Support::mouse_proc, 1,
+                      reinterpret_cast<DWORD_PTR>(this));
+    SendMessageW(made, WM_SETFONT,
+                 static_cast<WPARAM>(SendMessageW(old, WM_GETFONT, 0, 0)), 0);
+    SetWindowPos(made, old, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    const bool focused = GetFocus() == old;
+    entry.hwnd = made;
+    entry.month_press = 0;
+    entry.month_scroll.clear();
+    if (focused) {
+        SetFocus(made);
+    }
+    refuse_ole_drops(old);
+    DestroyWindow(old);
+    return made;
 }
 
 bool Win32Host::item_tip(const void* raw_header, const std::intptr_t lparam) {
@@ -1069,20 +1197,41 @@ bool Win32Host::common_notify(const void* raw_header,
         auto* request = reinterpret_cast<NMDAYSTATE*>(lparam);
         month_day_states(entry->bold_days, request->stStart, request->cDayState,
                          request->prgDayState);
-        post("getdaybold",
-             month_range_text(request->stStart, request->cDayState));
+        // The user scrolled. Some days of the month before always come first.
+        // The dates that go with it are told before it.
+        SYSTEMTIME first = request->stStart;
+        first.wDay = 1;
+        first.wYear = static_cast<WORD>(first.wYear + first.wMonth / 12);
+        first.wMonth = static_cast<WORD>(first.wMonth % 12 + 1);
+        entry->month_scroll = date_text(first);
         return true;
     }
-    if (kind == "MonthView" && header.code == MCN_SELECT) {
-        // The user chose a date or a range: `start end` as yyyy-mm-dd.
+    if (kind == "MonthView" &&
+        (header.code == MCN_SELCHANGE || header.code == MCN_SELECT)) {
+        // The user chose a date or a range. A title button moves the dates to
+        // the new months, which the program does as Visual Basic 6 does it.
         const auto* chosen = reinterpret_cast<const NMSELCHANGE*>(lparam);
-        const auto text = [](const SYSTEMTIME& time) {
-            char buffer[32];
-            std::snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d", time.wYear,
-                          time.wMonth, time.wDay);
-            return std::string(buffer);
-        };
-        post("select", text(chosen->stSelStart) + " " + text(chosen->stSelEnd));
+        const bool range =
+            (GetWindowLongPtrW(entry->hwnd, GWL_STYLE) & MCS_MULTISELECT) != 0;
+        const std::string start = date_text(chosen->stSelStart);
+        const std::string dates =
+            start + " " + (range ? date_text(chosen->stSelEnd) : start);
+        if (header.code == MCN_SELCHANGE) {
+            // Without MultiSelect the release of the button selects.
+            if (entry->month_press == 0 || (range && entry->month_press == 1)) {
+                post("selchange", dates);
+            } else if (entry->month_press == 1) {
+                return true;
+            }
+        } else if (entry->month_press == 1) {
+            if (!range && start != entry->month_start) {
+                post("selchange", dates + " click");
+            }
+            post("dateclick", start);
+        }
+        if (!entry->month_scroll.empty()) {
+            post("scroll", std::exchange(entry->month_scroll, {}));
+        }
         return true;
     }
     if (kind == "TabStrip" && header.code == TCN_SELCHANGE) {

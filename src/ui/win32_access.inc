@@ -456,7 +456,11 @@ private:
         SYSTEMTIME days[2]{};
         if (SendMessageW(hwnd_, MCM_GETSELRANGE, 0,
                          reinterpret_cast<LPARAM>(days)) == 0) {
-            return {};
+            if (SendMessageW(hwnd_, MCM_GETCURSEL, 0,
+                             reinterpret_cast<LPARAM>(days)) == 0) {
+                return {};
+            }
+            days[1] = days[0];
         }
         const auto text = [](const SYSTEMTIME& day) {
             wchar_t out[128]{};

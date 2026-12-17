@@ -1,0 +1,5 @@
+# Written by VB6 and by the probe.
+*.exe
+*.log
+*.vbw
+/control-probe.txt
