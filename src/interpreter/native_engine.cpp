@@ -130,6 +130,12 @@ struct NativeSupport {
         in.error_ = wfc::Evaluation{};
     }
 
+    static void terminate(Interpreter& in, Value& value) {
+        const Frame frame(in);
+        in.execute_ = true;
+        static_cast<void>(in.terminate_if_last_reference(value));
+    }
+
     static bool is_null(const Value& value) {
         return std::holds_alternative<Null>(value);
     }
@@ -1353,6 +1359,15 @@ std::optional<std::vector<Value>> NativeEngine::items(const Value& object,
 
 bool NativeEngine::run_forms(NativeError& error) {
     return NativeSupport::run_forms(*interpreter_, error);
+}
+
+void NativeEngine::release(Value& value) {
+    const auto* const held = std::get_if<ObjectInstance>(&value);
+    if (held != nullptr && held->data != nullptr &&
+        held->data.use_count() == 1 && held->data->native == nullptr &&
+        held->data->com == nullptr) {
+        NativeSupport::terminate(*interpreter_, value);
+    }
 }
 
 bool NativeEngine::same_object(const Value& a, const Value& b) {

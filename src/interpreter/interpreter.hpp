@@ -2003,6 +2003,13 @@ private:
         const ClassDef& class_def, const bool is_private,
         const bool bypass_for_interface_dispatch = false);
 
+    // Whether the class has the member, or the record the field; `name` in
+    // lower case.
+    [[nodiscard]] bool has_member(const InstanceData& instance,
+                                  const ClassDef& class_def,
+                                  const std::string& name,
+                                  const std::string& via_interface_class) const;
+
     // The `Me` keyword: a fresh ObjectInstance sharing the current class
     // member's own instance (see current_instance), via
     // enable_shared_from_this so it shares that instance's existing control

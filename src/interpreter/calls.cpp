@@ -874,6 +874,7 @@ std::optional<Value> Interpreter::invoke_definition(
             continue;
         }
         if (argument.byref_target != nullptr && !parameter.by_val &&
+            !argument.unknown_target &&
             argument.value.index() != parameter.type_index) {
             // VB6: "ByRef argument type mismatch" -- a variable passed by
             // reference must already have the parameter's exact type
@@ -1440,6 +1441,21 @@ bool Interpreter::drain_scope_instances(Scope& scope) {
     return true;
 }
 
+bool Interpreter::has_member(const InstanceData& instance,
+                             const ClassDef& class_def, const std::string& name,
+                             const std::string& via_interface_class) const {
+    const auto has = [&](const std::string& member) {
+        return class_def.methods.contains(member) ||
+               class_def.property_get.contains(member) ||
+               class_def.property_let.contains(member) ||
+               class_def.property_set.contains(member);
+    };
+    return is_udt_class(instance.class_name) ||
+           instance.fields.variables.contains(name) || has(name) ||
+           (!via_interface_class.empty() &&
+            has(via_interface_class + "_" + name));
+}
+
 std::optional<Value> Interpreter::call_class_method(
     InstanceData& instance, const ClassDef& class_def,
     const std::string& member_name, const std::size_t member_offset,
@@ -1649,6 +1665,15 @@ std::optional<Value> Interpreter::parse_member_access_after_dot(
     }
     const auto class_iterator = class_definitions_.find(instance.class_name);
     const ClassDef& class_def = class_iterator->second;
+    if (!execute_ &&
+        !has_member(instance, class_def, *member_name, via_interface_class)) {
+        // A branch that does not run: the variable may hold another object
+        // when it does.
+        offset_ = member_offset;
+        return parse_member_access_after_dot(Value{Nothing{}}, base_offset,
+                                             require_function,
+                                             via_interface_class);
+    }
 
     // REQ-0233: dispatch through an interface-typed reference resolves
     // to the implementing class's own `InterfaceName_MemberName`, not

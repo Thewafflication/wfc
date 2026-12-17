@@ -6323,6 +6323,998 @@ Sub T787()
   W "787", R: Exit Sub
 h: E "787"
 End Sub
+Sub T788()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(": R = x.Test("a") & x.Replace("ab", "-")
+  W "788", R: Exit Sub
+h: E "788"
+End Sub
+Sub T789()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a(b": R = x.Test("a") & x.Replace("ab", "-")
+  W "789", R: Exit Sub
+h: E "789"
+End Sub
+Sub T790()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = ")": R = x.Test("a") & x.Replace("ab", "-")
+  W "790", R: Exit Sub
+h: E "790"
+End Sub
+Sub T791()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a)b": R = x.Test("a") & x.Replace("ab", "-")
+  W "791", R: Exit Sub
+h: E "791"
+End Sub
+Sub T792()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[": R = x.Test("a") & x.Replace("ab", "-")
+  W "792", R: Exit Sub
+h: E "792"
+End Sub
+Sub T793()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[a": R = x.Test("a") & x.Replace("ab", "-")
+  W "793", R: Exit Sub
+h: E "793"
+End Sub
+Sub T794()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[]": R = x.Test("a") & x.Replace("ab", "-")
+  W "794", R: Exit Sub
+h: E "794"
+End Sub
+Sub T795()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[^]": R = x.Test("a") & x.Replace("ab", "-")
+  W "795", R: Exit Sub
+h: E "795"
+End Sub
+Sub T796()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[]a]": R = x.Test("a") & x.Replace("ab", "-")
+  W "796", R: Exit Sub
+h: E "796"
+End Sub
+Sub T797()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "*": R = x.Test("a") & x.Replace("ab", "-")
+  W "797", R: Exit Sub
+h: E "797"
+End Sub
+Sub T798()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "+a": R = x.Test("a") & x.Replace("ab", "-")
+  W "798", R: Exit Sub
+h: E "798"
+End Sub
+Sub T799()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "?": R = x.Test("a") & x.Replace("ab", "-")
+  W "799", R: Exit Sub
+h: E "799"
+End Sub
+Sub T800()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a**": R = x.Test("a") & x.Replace("ab", "-")
+  W "800", R: Exit Sub
+h: E "800"
+End Sub
+Sub T801()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a+*": R = x.Test("a") & x.Replace("ab", "-")
+  W "801", R: Exit Sub
+h: E "801"
+End Sub
+Sub T802()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a{2}{3}": R = x.Test("a") & x.Replace("ab", "-")
+  W "802", R: Exit Sub
+h: E "802"
+End Sub
+Sub T803()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a{2,1}": R = x.Test("a") & x.Replace("ab", "-")
+  W "803", R: Exit Sub
+h: E "803"
+End Sub
+Sub T804()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "{2}": R = x.Test("a") & x.Replace("ab", "-")
+  W "804", R: Exit Sub
+h: E "804"
+End Sub
+Sub T805()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a{": R = x.Test("a") & x.Replace("ab", "-")
+  W "805", R: Exit Sub
+h: E "805"
+End Sub
+Sub T806()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a{x}": R = x.Test("a") & x.Replace("ab", "-")
+  W "806", R: Exit Sub
+h: E "806"
+End Sub
+Sub T807()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a}": R = x.Test("a") & x.Replace("ab", "-")
+  W "807", R: Exit Sub
+h: E "807"
+End Sub
+Sub T808()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[b-a]": R = x.Test("a") & x.Replace("ab", "-")
+  W "808", R: Exit Sub
+h: E "808"
+End Sub
+Sub T809()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[a-": R = x.Test("a") & x.Replace("ab", "-")
+  W "809", R: Exit Sub
+h: E "809"
+End Sub
+Sub T810()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[a-\d]": R = x.Test("a") & x.Replace("ab", "-")
+  W "810", R: Exit Sub
+h: E "810"
+End Sub
+Sub T811()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "\": R = x.Test("a") & x.Replace("ab", "-")
+  W "811", R: Exit Sub
+h: E "811"
+End Sub
+Sub T812()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a\": R = x.Test("a") & x.Replace("ab", "-")
+  W "812", R: Exit Sub
+h: E "812"
+End Sub
+Sub T813()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(?": R = x.Test("a") & x.Replace("ab", "-")
+  W "813", R: Exit Sub
+h: E "813"
+End Sub
+Sub T814()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(?a)": R = x.Test("a") & x.Replace("ab", "-")
+  W "814", R: Exit Sub
+h: E "814"
+End Sub
+Sub T815()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(?=a": R = x.Test("a") & x.Replace("ab", "-")
+  W "815", R: Exit Sub
+h: E "815"
+End Sub
+Sub T816()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(*a)": R = x.Test("a") & x.Replace("ab", "-")
+  W "816", R: Exit Sub
+h: E "816"
+End Sub
+Sub T817()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a|*": R = x.Test("a") & x.Replace("ab", "-")
+  W "817", R: Exit Sub
+h: E "817"
+End Sub
+Sub T818()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "^*": R = x.Test("a") & x.Replace("ab", "-")
+  W "818", R: Exit Sub
+h: E "818"
+End Sub
+Sub T819()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "$*": R = x.Test("a") & x.Replace("ab", "-")
+  W "819", R: Exit Sub
+h: E "819"
+End Sub
+Sub T820()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "\b+": R = x.Test("a") & x.Replace("ab", "-")
+  W "820", R: Exit Sub
+h: E "820"
+End Sub
+Sub T821()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(?:a": R = x.Test("a") & x.Replace("ab", "-")
+  W "821", R: Exit Sub
+h: E "821"
+End Sub
+Sub T822()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(a))": R = x.Test("a") & x.Replace("ab", "-")
+  W "822", R: Exit Sub
+h: E "822"
+End Sub
+Sub T823()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[z-a": R = x.Test("a") & x.Replace("ab", "-")
+  W "823", R: Exit Sub
+h: E "823"
+End Sub
+Sub T824()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "\1": R = x.Test("a") & x.Replace("ab", "-")
+  W "824", R: Exit Sub
+h: E "824"
+End Sub
+Sub T825()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(a)\2": R = x.Test("a") & x.Replace("ab", "-")
+  W "825", R: Exit Sub
+h: E "825"
+End Sub
+Sub T826()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a{1": R = x.Test("a") & x.Replace("ab", "-")
+  W "826", R: Exit Sub
+h: E "826"
+End Sub
+Sub T827()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a{1,": R = x.Test("a") & x.Replace("ab", "-")
+  W "827", R: Exit Sub
+h: E "827"
+End Sub
+Sub T828()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a{,2}": R = x.Test("a") & x.Replace("ab", "-")
+  W "828", R: Exit Sub
+h: E "828"
+End Sub
+Sub T829()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(?<=a)b": R = x.Test("a") & x.Replace("ab", "-")
+  W "829", R: Exit Sub
+h: E "829"
+End Sub
+Sub T830()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(?<n>a)": R = x.Test("a") & x.Replace("ab", "-")
+  W "830", R: Exit Sub
+h: E "830"
+End Sub
+Sub T831()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "\x4": R = x.Test("a") & x.Replace("ab", "-")
+  W "831", R: Exit Sub
+h: E "831"
+End Sub
+Sub T832()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "\u12": R = x.Test("a") & x.Replace("ab", "-")
+  W "832", R: Exit Sub
+h: E "832"
+End Sub
+Sub T833()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "\c": R = x.Test("a") & x.Replace("ab", "-")
+  W "833", R: Exit Sub
+h: E "833"
+End Sub
+Sub T834()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[[:alpha:]]": R = x.Test("a") & x.Replace("ab", "-")
+  W "834", R: Exit Sub
+h: E "834"
+End Sub
+Sub T835()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "()": R = x.Test("a") & x.Replace("ab", "-")
+  W "835", R: Exit Sub
+h: E "835"
+End Sub
+Sub T836()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a||b": R = x.Test("a") & x.Replace("ab", "-")
+  W "836", R: Exit Sub
+h: E "836"
+End Sub
+Sub T837()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(|a)": R = x.Test("a") & x.Replace("ab", "-")
+  W "837", R: Exit Sub
+h: E "837"
+End Sub
+Sub T838()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "[\b]": R = x.Test("a") & x.Replace("ab", "-")
+  W "838", R: Exit Sub
+h: E "838"
+End Sub
+Sub T839()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "a{99999}": R = x.Test("a") & x.Replace("ab", "-")
+  W "839", R: Exit Sub
+h: E "839"
+End Sub
+Sub T840()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(": R = x.Replace("a", "b")
+  W "840", R: Exit Sub
+h: E "840"
+End Sub
+Sub T841()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Pattern = "(": R = x.Execute("a").Count
+  W "841", R: Exit Sub
+h: E "841"
+End Sub
+Sub T842()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("Scripting.FileSystemObject"): Set x = x.CreateTextFile("d5.txt", True): Set x = Nothing: Open "d5.txt" For Output As #21: Close #21: R = "ok"
+  W "842", R: Exit Sub
+h: E "842"
+End Sub
+Sub T843()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("Scripting.FileSystemObject"): x.CreateTextFile("d6.txt", True).WriteLine "q": Open "d6.txt" For Input As #21: Line Input #21, R: Close #21
+  W "843", R: Exit Sub
+h: E "843"
+End Sub
+Sub T844()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  If n = 2 Then R = o.Nope.More(1) & o.Nope: o.Nope = 2: Set o.Nope = o: o.Nope 1, 2 Else R = "else"
+  W "844", R: Exit Sub
+h: E "844"
+End Sub
+Sub T845()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[\d-a]": R = x.Replace("a-5", "-")
+  W "845", R: Exit Sub
+h: E "845"
+End Sub
+Sub T846()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[\d-z]": R = x.Replace("y-5", "-")
+  W "846", R: Exit Sub
+h: E "846"
+End Sub
+Sub T847()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[\": R = x.Replace("a", "-")
+  W "847", R: Exit Sub
+h: E "847"
+End Sub
+Sub T848()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[a\": R = x.Replace("a", "-")
+  W "848", R: Exit Sub
+h: E "848"
+End Sub
+Sub T849()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(?=a)*b": R = x.Replace("ab", "-")
+  W "849", R: Exit Sub
+h: E "849"
+End Sub
+Sub T850()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(?:)*b": R = x.Replace("ab", "-")
+  W "850", R: Exit Sub
+h: E "850"
+End Sub
+Sub T851()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{0}b": R = x.Replace("ab", "-")
+  W "851", R: Exit Sub
+h: E "851"
+End Sub
+Sub T852()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{2}?": R = x.Replace("aaa", "-")
+  W "852", R: Exit Sub
+h: E "852"
+End Sub
+Sub T853()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{2}??": R = x.Replace("aaa", "-")
+  W "853", R: Exit Sub
+h: E "853"
+End Sub
+Sub T854()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a???": R = x.Replace("a", "-")
+  W "854", R: Exit Sub
+h: E "854"
+End Sub
+Sub T855()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a+?+": R = x.Replace("aa", "-")
+  W "855", R: Exit Sub
+h: E "855"
+End Sub
+Sub T856()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{2}+": R = x.Replace("aaa", "-")
+  W "856", R: Exit Sub
+h: E "856"
+End Sub
+Sub T857()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a??": R = x.Replace("aa", "-")
+  W "857", R: Exit Sub
+h: E "857"
+End Sub
+Sub T858()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\1": R = x.Replace("a" & Chr(1) & "b", "-")
+  W "858", R: Exit Sub
+h: E "858"
+End Sub
+Sub T859()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\8": R = x.Replace("a8b", "-")
+  W "859", R: Exit Sub
+h: E "859"
+End Sub
+Sub T860()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(a)\2": R = x.Replace("aba" & Chr(2) & "c", "-")
+  W "860", R: Exit Sub
+h: E "860"
+End Sub
+Sub T861()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\x4": R = x.Replace("ax4b", "-")
+  W "861", R: Exit Sub
+h: E "861"
+End Sub
+Sub T862()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\u12": R = x.Replace("au12b", "-")
+  W "862", R: Exit Sub
+h: E "862"
+End Sub
+Sub T863()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\c": R = x.Replace("a\cb", "-")
+  W "863", R: Exit Sub
+h: E "863"
+End Sub
+Sub T864()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\c": R = x.Replace("acb", "-")
+  W "864", R: Exit Sub
+h: E "864"
+End Sub
+Sub T865()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\c1": R = x.Replace("a\c1b", "-")
+  W "865", R: Exit Sub
+h: E "865"
+End Sub
+Sub T866()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\cA": R = x.Replace("a" & Chr(1) & "b", "-")
+  W "866", R: Exit Sub
+h: E "866"
+End Sub
+Sub T867()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{x}": R = x.Replace("1a{x}2", "-")
+  W "867", R: Exit Sub
+h: E "867"
+End Sub
+Sub T868()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{": R = x.Replace("1a{2", "-")
+  W "868", R: Exit Sub
+h: E "868"
+End Sub
+Sub T869()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{1": R = x.Replace("1a{12", "-")
+  W "869", R: Exit Sub
+h: E "869"
+End Sub
+Sub T870()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{,2}": R = x.Replace("1a{,2}2", "-")
+  W "870", R: Exit Sub
+h: E "870"
+End Sub
+Sub T871()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a}": R = x.Replace("1a}2", "-")
+  W "871", R: Exit Sub
+h: E "871"
+End Sub
+Sub T872()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "]": R = x.Replace("1]2", "-")
+  W "872", R: Exit Sub
+h: E "872"
+End Sub
+Sub T873()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[[:alpha:]]": R = x.Replace("1:]2", "-")
+  W "873", R: Exit Sub
+h: E "873"
+End Sub
+Sub T874()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[]a]": R = x.Replace("1]2", "-")
+  W "874", R: Exit Sub
+h: E "874"
+End Sub
+Sub T875()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[]]": R = x.Replace("1]2", "-")
+  W "875", R: Exit Sub
+h: E "875"
+End Sub
+Sub T876()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[^]]": R = x.Replace("1]2", "-")
+  W "876", R: Exit Sub
+h: E "876"
+End Sub
+Sub T877()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[\b]": R = x.Replace("1" & Chr(8) & "2", "-")
+  W "877", R: Exit Sub
+h: E "877"
+End Sub
+Sub T878()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\e": R = x.Replace("1e2", "-")
+  W "878", R: Exit Sub
+h: E "878"
+End Sub
+Sub T879()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\_": R = x.Replace("1_2", "-")
+  W "879", R: Exit Sub
+h: E "879"
+End Sub
+Sub T880()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\0": R = x.Replace("1" & Chr(0) & "2", "-")
+  W "880", R: Exit Sub
+h: E "880"
+End Sub
+Sub T881()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\012": R = x.Replace("1" & Chr(10) & "2", "-")
+  W "881", R: Exit Sub
+h: E "881"
+End Sub
+Sub T882()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(\1a)": R = x.Replace("1aa2", "-")
+  W "882", R: Exit Sub
+h: E "882"
+End Sub
+Sub T883()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\1(a)": R = x.Replace("1aa2", "-")
+  W "883", R: Exit Sub
+h: E "883"
+End Sub
+Sub T884()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{2,1}b{": R = x.Replace("a", "-")
+  W "884", R: Exit Sub
+h: E "884"
+End Sub
+Sub T885()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[b-a](": R = x.Replace("a", "-")
+  W "885", R: Exit Sub
+h: E "885"
+End Sub
+Sub T886()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "((a)": R = x.Replace("a", "-")
+  W "886", R: Exit Sub
+h: E "886"
+End Sub
+Sub T887()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(a": R = x.Replace("a", "-")
+  W "887", R: Exit Sub
+h: E "887"
+End Sub
+Sub T888()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a)(": R = x.Replace("a", "-")
+  W "888", R: Exit Sub
+h: E "888"
+End Sub
+Sub T889()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[+--]": R = x.Replace("1,2", "-")
+  W "889", R: Exit Sub
+h: E "889"
+End Sub
+Sub T890()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[a-c-e]": R = x.Replace("1-2", "-")
+  W "890", R: Exit Sub
+h: E "890"
+End Sub
+Sub T891()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[-a]": R = x.Replace("1-2", "-")
+  W "891", R: Exit Sub
+h: E "891"
+End Sub
+Sub T892()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[\w-]": R = x.Replace("_-!", "-")
+  W "892", R: Exit Sub
+h: E "892"
+End Sub
+Sub T893()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(?!a)b": R = x.Replace("cb", "-")
+  W "893", R: Exit Sub
+h: E "893"
+End Sub
+Sub T894()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a|": R = x.Replace("ba", "-")
+  W "894", R: Exit Sub
+h: E "894"
+End Sub
+Sub T895()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "|": R = x.Replace("ba", "-")
+  W "895", R: Exit Sub
+h: E "895"
+End Sub
+Sub T896()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "": R = x.Replace("ba", "-")
+  W "896", R: Exit Sub
+h: E "896"
+End Sub
+Sub T897()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\B*": R = x.Replace("a", "-")
+  W "897", R: Exit Sub
+h: E "897"
+End Sub
+Sub T898()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(^)*": R = x.Replace("a", "-")
+  W "898", R: Exit Sub
+h: E "898"
+End Sub
+Sub T899()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(*)": R = x.Replace("a", "-")
+  W "899", R: Exit Sub
+h: E "899"
+End Sub
+Sub T900()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a|?": R = x.Replace("a", "-")
+  W "900", R: Exit Sub
+h: E "900"
+End Sub
+Sub T901()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "(?:*)": R = x.Replace("a", "-")
+  W "901", R: Exit Sub
+h: E "901"
+End Sub
+Sub T902()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[\x41-\x43]": R = x.Replace("1B2", "-")
+  W "902", R: Exit Sub
+h: E "902"
+End Sub
+Sub T903()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "[\n-a]": R = x.Replace("1 2", "-")
+  W "903", R: Exit Sub
+h: E "903"
+End Sub
+Sub T904()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\xZZ": R = x.Replace("1xZZ2", "-")
+  W "904", R: Exit Sub
+h: E "904"
+End Sub
+Sub T905()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{2": R = x.Replace("1a{22", "-")
+  W "905", R: Exit Sub
+h: E "905"
+End Sub
+Sub T906()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "x{0,0}": R = x.Replace("ba", "-")
+  W "906", R: Exit Sub
+h: E "906"
+End Sub
+Sub T907()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "a{1,99999}": R = x.Replace("aab", "-")
+  W "907", R: Exit Sub
+h: E "907"
+End Sub
+Sub T908()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\u0041": R = x.Replace("1A2", "-")
+  W "908", R: Exit Sub
+h: E "908"
+End Sub
+Sub T909()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = ".": R = x.Replace("a" & Chr(13) & "b", "-")
+  W "909", R: Exit Sub
+h: E "909"
+End Sub
+Sub T910()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("VBScript.RegExp"): x.Global = True: x.Pattern = "\d{": R = x.Replace("15{2", "-")
+  W "910", R: Exit Sub
+h: E "910"
+End Sub
+Sub T911()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = CreateObject("ADODB.Recordset"): Set x = x.Fields: x.Append "a", 3: x.Append "b", 202, 10: R = x.Count & x(1).Name
+  W "911", R: Exit Sub
+h: E "911"
+End Sub
 Sub Main()
   F = FreeFile
   Open App.Path & "\probe.txt" For Output As #F
@@ -7114,5 +8106,129 @@ Sub Main()
   T785
   T786
   T787
+  T788
+  T789
+  T790
+  T791
+  T792
+  T793
+  T794
+  T795
+  T796
+  T797
+  T798
+  T799
+  T800
+  T801
+  T802
+  T803
+  T804
+  T805
+  T806
+  T807
+  T808
+  T809
+  T810
+  T811
+  T812
+  T813
+  T814
+  T815
+  T816
+  T817
+  T818
+  T819
+  T820
+  T821
+  T822
+  T823
+  T824
+  T825
+  T826
+  T827
+  T828
+  T829
+  T830
+  T831
+  T832
+  T833
+  T834
+  T835
+  T836
+  T837
+  T838
+  T839
+  T840
+  T841
+  T842
+  T843
+  T844
+  T845
+  T846
+  T847
+  T848
+  T849
+  T850
+  T851
+  T852
+  T853
+  T854
+  T855
+  T856
+  T857
+  T858
+  T859
+  T860
+  T861
+  T862
+  T863
+  T864
+  T865
+  T866
+  T867
+  T868
+  T869
+  T870
+  T871
+  T872
+  T873
+  T874
+  T875
+  T876
+  T877
+  T878
+  T879
+  T880
+  T881
+  T882
+  T883
+  T884
+  T885
+  T886
+  T887
+  T888
+  T889
+  T890
+  T891
+  T892
+  T893
+  T894
+  T895
+  T896
+  T897
+  T898
+  T899
+  T900
+  T901
+  T902
+  T903
+  T904
+  T905
+  T906
+  T907
+  T908
+  T909
+  T910
+  T911
   Close #F
 End Sub

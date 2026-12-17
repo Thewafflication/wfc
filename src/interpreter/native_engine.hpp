@@ -146,6 +146,11 @@ public:
     [[nodiscard]] bool run_forms(NativeError& error);
     // Whether two Values are the same object (or both Nothing).
     [[nodiscard]] static bool same_object(const Value& a, const Value& b);
+
+    // The last reference of compiled code to `value` goes: an object of a
+    // class of the engine ends (its Class_Terminate runs) when nothing else
+    // refers to it.
+    void release(Value& value);
     // What the interpreter has printed since the last call (the output of
     // forms and the like); `line_open` says a line is still open.
     [[nodiscard]] std::string take_output(bool& line_open);

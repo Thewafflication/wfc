@@ -56,8 +56,13 @@ the call type are passed by reference. `Nothing` is error 5.
 - `Err.Source` is the `Name` of the project (`Project1` without one) unless the
   error names another: the source given to `Err.Raise`, also through a
   late-bound call, or the class of ADODB. Compiled programs carry the name.
+- An object of the built-in classes ends with its last reference, also when
+  compiled code held it: the file of a TextStream is closed then.
+- A bad pattern of the RegExp is error 5017 to 5021 by what is wrong with it.
+- A branch that does not run may name members that the object does not have.
 
 Measured: `evidence/reference/call-by-name-probe`; verified by
 `TC-REQ0262-call-by-name-probe-interpret`,
-`TC-REQ0262-call-by-name-probe-native`, `TC-REQ0323-dll-registered` and
-`TC-MP0009-native-95-named-arguments`.
+`TC-REQ0262-call-by-name-probe-native`, `TC-REQ0323-dll-registered`,
+`TC-MP0009-native-95-named-arguments` and
+`TC-MP0009-native-98-released-objects`.

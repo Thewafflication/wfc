@@ -90,10 +90,30 @@ Errors:
 - `Err.Raise` keeps the description and source that Err holds where none is
   given; a run-time error, `Error n` and an error of a server replace them.
 
-WFC (2026-12-17) gives the numbers and texts of `msxml/` and of the 788 lines
+The library (lines 757 to 911):
+
+- An object ends with its last reference: the file of a TextStream that was
+  never closed is closed then.
+- `Fields.Append` works on a Recordset without a connection, and the fields can
+  be read before it is opened.
+- A bad pattern of the RegExp is error 5020 for a missing `)`, 5019 for a
+  missing `]`, 5018 for a quantifier without something to repeat (also after
+  `^`, `$`, `\b` and another quantifier), 5021 for a range in the wrong order or
+  one that ends in `\d`, and 5017 otherwise (a `)` too many, a `\` at the end,
+  `{2,1}`, `(?<`). The first mistake from the left counts.
+- Plain text are a `{` that starts no count, a `}`, a `]` by itself or first in
+  a set, `\x` and `\u` without their digits, and `\2` without a second group
+  (a character by its octal code).
+- A search goes on one character after an empty match, so `a??` replaces
+  nothing in `aa` three times: `-a-a-`.
+
+Members are looked up when a call runs: a branch that does not run may name
+members that the object of the moment does not have (line 844).
+
+WFC (2026-12-17) gives the numbers and texts of `msxml/` and of the 912 lines
 here, and the sources of the errors, interpreted and compiled
 (`TC-REQ0262-call-by-name-probe-interpret` and `-native`), except the lines of
-`known-differences.txt`. Four come from the order in which the compiler of
+`known-differences.txt`. These come from the order in which the compiler of
 Visual Basic evaluates an expression:
 
 - 403, 594: in `o.Ref(n) & n` the variable is read before the late-bound call
@@ -104,14 +124,6 @@ Visual Basic evaluates an expression:
   straight through, so the error is raised by the assignment in the procedure
   and not, as in WFC, at the end of the call: what follows that assignment does
   not run.
-
-The others are gaps of WFC in what the line does before its error:
-
-- 759, compiled only: a file that `CreateTextFile(...).Close` closed is still
-  open for `OpenTextFile` (error 55).
-- 760: a bad pattern of the RegExp is error 5017 whatever is wrong with it.
-- 764, 765, 774 to 776, compiled only: `Fields.Append "a", 3` of a Recordset
-  without a connection is error 13.
 
 A variable `As C` (a class of the program) that gets a value that is no `C` from
 a `ParamArray` ends the program of Visual Basic without a message; that cannot

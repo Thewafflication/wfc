@@ -110,6 +110,7 @@ target_sources(
     src/compiler/x86.cpp
     src/compiler/arm64.cpp
     src/interpreter/ado_helper.cpp
+    src/interpreter/regex_pattern.cpp
     src/interpreter/assignment.cpp
     src/interpreter/builtin_functions.cpp
     src/interpreter/builtin_misc.cpp

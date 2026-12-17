@@ -786,3 +786,127 @@
 785: String:TxtSrc
 786: String:Type mismatchP
 787: String:457P
+788: err 5020 Application-defined or object-defined error [P]
+789: err 5020 Application-defined or object-defined error [P]
+790: err 5017 Application-defined or object-defined error [P]
+791: err 5017 Application-defined or object-defined error [P]
+792: err 5019 Application-defined or object-defined error [P]
+793: err 5019 Application-defined or object-defined error [P]
+794: err 5019 Application-defined or object-defined error [P]
+795: err 5019 Application-defined or object-defined error [P]
+796: String:True-b
+797: err 5018 Application-defined or object-defined error [P]
+798: err 5018 Application-defined or object-defined error [P]
+799: err 5018 Application-defined or object-defined error [P]
+800: err 5018 Application-defined or object-defined error [P]
+801: err 5018 Application-defined or object-defined error [P]
+802: err 5018 Application-defined or object-defined error [P]
+803: err 5017 Application-defined or object-defined error [P]
+804: err 5018 Application-defined or object-defined error [P]
+805: String:Falseab
+806: String:Falseab
+807: String:Falseab
+808: err 5021 Application-defined or object-defined error [P]
+809: err 5019 Application-defined or object-defined error [P]
+810: err 5021 Application-defined or object-defined error [P]
+811: err 5017 Application-defined or object-defined error [P]
+812: err 5017 Application-defined or object-defined error [P]
+813: err 5017 Application-defined or object-defined error [P]
+814: err 5017 Application-defined or object-defined error [P]
+815: err 5020 Application-defined or object-defined error [P]
+816: err 5018 Application-defined or object-defined error [P]
+817: err 5018 Application-defined or object-defined error [P]
+818: err 5018 Application-defined or object-defined error [P]
+819: err 5018 Application-defined or object-defined error [P]
+820: err 5018 Application-defined or object-defined error [P]
+821: err 5020 Application-defined or object-defined error [P]
+822: err 5017 Application-defined or object-defined error [P]
+823: err 5021 Application-defined or object-defined error [P]
+824: String:Falseab
+825: String:Falseab
+826: String:Falseab
+827: String:Falseab
+828: String:Falseab
+829: err 5017 Application-defined or object-defined error [P]
+830: err 5017 Application-defined or object-defined error [P]
+831: String:Falseab
+832: String:Falseab
+833: String:Falseab
+834: String:Falseab
+835: String:True-ab
+836: String:True-b
+837: String:True-ab
+838: String:Falseab
+839: String:Falseab
+840: err 5020 Application-defined or object-defined error [P]
+841: err 5020 Application-defined or object-defined error [P]
+842: String:ok
+843: String:q
+844: String:else
+845: String:---
+846: String:y--
+847: err 5017 Application-defined or object-defined error [P]
+848: err 5017 Application-defined or object-defined error [P]
+849: String:a-
+850: String:a-
+851: String:a-
+852: String:-a
+853: err 5018 Application-defined or object-defined error [P]
+854: err 5018 Application-defined or object-defined error [P]
+855: err 5018 Application-defined or object-defined error [P]
+856: err 5018 Application-defined or object-defined error [P]
+857: String:-a-a-
+858: String:a-b
+859: String:a-b
+860: String:ab-c
+861: String:a-b
+862: String:a-b
+863: String:a\cb
+864: String:acb
+865: String:a\c1b
+866: String:a-b
+867: String:1-2
+868: String:1-2
+869: String:1-2
+870: String:1-2
+871: String:1-2
+872: String:1-2
+873: String:1-2
+874: String:1-2
+875: String:1-2
+876: String:-]-
+877: String:1-2
+878: String:1-2
+879: String:1-2
+880: String:1-2
+881: String:1-2
+882: String:1--2
+883: String:1aa2
+884: err 5017 Application-defined or object-defined error [P]
+885: err 5021 Application-defined or object-defined error [P]
+886: err 5020 Application-defined or object-defined error [P]
+887: err 5020 Application-defined or object-defined error [P]
+888: err 5017 Application-defined or object-defined error [P]
+889: String:1-2
+890: String:1-2
+891: String:1-2
+892: String:--!
+893: String:c-
+894: String:-b--
+895: String:-b-a-
+896: String:-b-a-
+897: err 5018 Application-defined or object-defined error [P]
+898: String:-a-
+899: err 5018 Application-defined or object-defined error [P]
+900: err 5018 Application-defined or object-defined error [P]
+901: err 5018 Application-defined or object-defined error [P]
+902: String:1-2
+903: String:---
+904: String:1-2
+905: String:1-2
+906: String:-b-a-
+907: String:-b
+908: String:1-2
+909: String:---
+910: String:1-2
+911: String:2b

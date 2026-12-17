@@ -974,6 +974,14 @@ bool Interpreter::parse_member_set_assignment(
     }
     const auto class_iterator = class_definitions_.find(instance.class_name);
     const ClassDef& class_def = class_iterator->second;
+    if (!execute_ &&
+        !has_member(instance, class_def, *member_name, via_interface_class)) {
+        // A branch that does not run: the variable may hold another object
+        // when it does.
+        offset_ = member_offset;
+        return parse_member_set_assignment(Value{Nothing{}}, base_offset,
+                                           via_interface_class);
+    }
     if (MemberShape shape; is_late_member(instance, class_def, *member_name,
                                           via_interface_class, shape) &&
                            assignment_follows()) {
@@ -1433,6 +1441,14 @@ bool Interpreter::parse_member_assignment(
     }
     const auto class_iterator = class_definitions_.find(instance.class_name);
     const ClassDef& class_def = class_iterator->second;
+    if (!execute_ &&
+        !has_member(instance, class_def, *member_name, via_interface_class)) {
+        // A branch that does not run: the variable may hold another object
+        // when it does.
+        offset_ = member_offset;
+        return parse_member_assignment(Value{Nothing{}}, base_offset,
+                                       via_interface_class);
+    }
 
     // `obj.Field.Method args` / `obj.Field.Prop = x`: a field that holds an
     // object, then a member of that object.

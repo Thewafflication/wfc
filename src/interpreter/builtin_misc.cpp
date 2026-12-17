@@ -9,6 +9,7 @@
 #include "pds_screen.hpp"
 #include "pictures.hpp"
 #include "program_context.hpp"
+#include "regex_pattern.hpp"
 #include "vb_local_date.hpp"
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include <ctime>
 #include <filesystem>
 #include <optional>
+#include <regex>
 #include <string>
 #include <utility>
 
@@ -128,6 +130,36 @@ bool set_file_attributes(const std::string& path, const int attributes) {
 }
 
 namespace {
+
+// The matches of the RegExp object: one that is empty moves the search on by a
+// character, and one may be empty right after another (measured). That is not
+// how std::regex_iterator goes on.
+[[nodiscard]] std::vector<std::smatch> regex_matches(
+    const std::string& text, const std::regex& expression, const bool global) {
+    std::vector<std::smatch> found;
+    auto from = text.cbegin();
+    std::smatch match;
+    while (std::regex_search(from, text.cend(), match, expression,
+                             from == text.cbegin()
+                                 ? std::regex_constants::match_default
+                                 : std::regex_constants::match_prev_avail)) {
+        found.push_back(match);
+        from = match[0].second;
+        if (!global) {
+            break;
+        }
+        if (match.length(0) == 0) {
+            if (from == text.cend()) {
+                break;
+            }
+            do {
+                ++from;  // all the bytes of a character
+            } while (from != text.cend() &&
+                     (static_cast<unsigned char>(*from) & 0xC0U) == 0x80U);
+        }
+    }
+    return found;
+}
 
 #if defined(_WIN32) && !defined(__WINE__)
 class ClipboardSession final {
@@ -757,6 +789,16 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         if (!execute_) {
             return replacing ? Value{std::string{}} : Value{Empty{}};
         }
+        // A bad pattern has a number of VBScript and no text of its own.
+        const auto bad_pattern = [&](const Integer number) {
+            static_cast<void>(
+                raise_runtime(number, vb_error_description(number), offset));
+            return std::nullopt;
+        };
+        const auto translated = regex_pattern(*pattern);
+        if (translated.error != 0) {
+            return bad_pattern(translated.error);
+        }
         try {
             auto options = std::regex::ECMAScript;
             if (ignore_case) {
@@ -771,20 +813,24 @@ std::optional<Value> Interpreter::evaluate_misc_function(
                     }
                 }.template operator()<std::regex>(options);
             }
-            const std::regex expression(*pattern, options);
+            const std::regex expression(translated.text, options);
             if (replacing) {
-                return Value{std::regex_replace(
-                    *text, expression, *replacement,
-                    global ? std::regex_constants::format_default
-                           : std::regex_constants::format_first_only)};
+                std::string made;
+                auto copied = text->cbegin();
+                for (const auto& match :
+                     regex_matches(*text, expression, global)) {
+                    made.append(copied, match[0].first);
+                    made += match.format(*replacement);
+                    copied = match[0].second;
+                }
+                made.append(copied, text->cend());
+                return Value{std::move(made)};
             }
             std::vector<Value> found;
-            for (auto it = std::sregex_iterator(text->begin(), text->end(),
-                                                expression);
-                 it != std::sregex_iterator(); ++it) {
-                const std::smatch& match = *it;
+            for (const auto& match : regex_matches(*text, expression, global)) {
                 std::vector<Value> row;
-                row.emplace_back(static_cast<Integer>(match.position(0)));
+                row.emplace_back(
+                    static_cast<Integer>(match[0].first - text->cbegin()));
                 row.emplace_back(static_cast<Integer>(match.length(0)));
                 for (std::size_t group = 0; group < match.size(); ++group) {
                     row.emplace_back(match[group].str());
@@ -794,9 +840,6 @@ std::optional<Value> Interpreter::evaluate_misc_function(
                 row_array.is_variant_element = true;
                 row_array.element_type_index = Value{Empty{}}.index();
                 found.emplace_back(std::move(row_array));
-                if (!global) {
-                    break;
-                }
             }
             ArrayValue result{};
             result.elements = std::move(found);
@@ -804,9 +847,7 @@ std::optional<Value> Interpreter::evaluate_misc_function(
             result.element_type_index = Value{Empty{}}.index();
             return Value{std::move(result)};
         } catch (const std::regex_error&) {
-            static_cast<void>(raise_runtime(
-                5017, "Syntax error in regular expression", offset));
-            return std::nullopt;
+            return bad_pattern(5017);
         }
     }
     if (name == "loadpicture") {

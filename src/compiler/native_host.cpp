@@ -1462,6 +1462,11 @@ RtVariant* variant_retain(RtVariant* handle) {
 
 void variant_release(RtVariant* handle) {
     if (handle != nullptr && --handle->refs == 0) {
+        if (program().engine &&
+            std::holds_alternative<wfc::detail::ObjectInstance>(
+                handle->value)) {
+            program().engine->release(handle->value);
+        }
         delete handle;
     }
 }

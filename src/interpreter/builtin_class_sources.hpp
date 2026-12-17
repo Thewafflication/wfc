@@ -1663,7 +1663,7 @@ If h = 0 Then Err.Clear: Err.Raise 3704, "ADODB.Connection", "Operation is)VB"
     R"VB( object is closed."
 If lock > 1 Then u = 1
 r = WfcAdo(3, h, sql, Array(), u)
-rs.Attach r(0)
+rs.Attach r(0), Me
 Set WfcExecRs = rs
 End Function
 Public Function Execute(ByVal CommandText As String,)VB"
@@ -1671,7 +1671,7 @@ Public Function Execute(ByVal CommandText As String,)VB"
     R"VB( Optional Options As Long = -1) As Object
 Dim r As Variant, rs As New WfcAdoRecordset
 r = WfcAdo(3, h, CommandText, Array())
-rs.Attach r(0)
+rs.Attach r(0), Me
 If Not IsMissing(RecordsAffected) Then RecordsAffected = r(1)
 Set Execute = rs
 End Function
@@ -1738,7 +1738,7 @@ r = cn.WfcExec(CommandText, Array())
 Else
 r = cn.WfcExec(CommandText, ps.WfcValues())
 End If
-rs.Attach r(0)
+rs.Attach r(0), cn
 If Not IsMissing(RecordsAffected) Then RecordsAffected = r(1)
 Set Execute = rs
 End Function
@@ -1861,8 +1861,9 @@ End Property
 Public Property Set ActiveConnection(c As Object)
 Set cn = c
 End Property
-Public Sub Attach(ByVal rh As Long)
+Public Sub Attach(ByVal rh As Long, ByVal c As Object)
 h = rh
+Set cn = c
 End Sub
 Public Function WfcTake() As Long
 WfcTake = h
@@ -1928,7 +1929,7 @@ End Sub
 Public Property Get Fields() As Object
 Dim f As New WfcAdoFields
 If h = 0 Then h = WfcAdo(40, 0)
-f.Init h
+f.Init h, Me
 Set Fields = f
 End Property
 Public Property Get Collect(Index As Variant) As Object
@@ -2096,8 +2097,10 @@ End Sub
 
 inline constexpr std::string_view kAdoFieldsSource =
     R"VB(Private rh As Long
-Public Sub Init(ByVal h As Long)
+Private owner As Object
+Public Sub Init(ByVal h As Long, ByVal o As Object)
 rh = h
+Set owner = o
 End Sub
 Public Property Get Count() As Long
 Count = WfcAdo(20, rh)
@@ -2123,7 +2126,7 @@ i = WfcAdo(32, rh, Index)
     R"VB(Else
 i = CLng(Index)
 End If
-f.Init rh, i
+f.Init rh, i, owner
 Set Item = f
 End Function
 Public Function WfcItems() As Variant
@@ -2144,7 +2147,9 @@ End Function
 inline constexpr std::string_view kAdoFieldSource =
     R"VB(Private rh As Long
 Private ix As Long
-Public Sub Init(ByVal h As Long, ByVal i As Long)
+Private owner As Object
+Public Sub Init(ByVal h As Long, ByVal i As Long, ByVal o As Object)
+Set owner = o
 rh = h
 ix = i
 End Sub
