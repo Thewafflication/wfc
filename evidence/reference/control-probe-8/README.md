@@ -58,5 +58,11 @@ in `known-differences.txt`: the original asks for the `Format` of the fields
 again when the selection moves to another field. WFC asks when the format or
 the date changes and on `Refresh`.
 
+A picker that loses the focus keeps its selected field in the original. The
+system's date picker, which WFC uses, gives it up, so a key message sent to a
+picker without the focus does not change the date. Typing never does that, but
+the window of another program can take the focus while the probe runs: it then
+presses the keys again.
+
 The probe does not cover an UpDown as the buddy of another one, a buddy in a
 control array, or what a form file with a buddy does while it loads.

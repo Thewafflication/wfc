@@ -3,7 +3,8 @@
 With --make the project is compiled with `VB6.EXE /make` into a temporary
 folder instead and the executable runs there (no IDE window, no keyboard; the
 compile needs elevation only when the project references an OCX); the file it
-writes next to itself is copied to the output path.
+writes next to itself is copied to the output path. A folder `clips` next to the
+project goes along with the executable.
 
 The probes of evidence/reference write a text file next to the project. This
 script opens the project in Visual Basic 6, presses Start With Full Compile
@@ -249,6 +250,9 @@ def run_make(project, output, timeout, vb6):
                 with open(log, encoding="mbcs", errors="replace") as stream:
                     text = stream.read().strip()
             raise SystemExit("the compile made no program: " + text)
+        clips = os.path.join(os.path.dirname(project), "clips")
+        if os.path.isdir(clips):
+            shutil.copytree(clips, os.path.join(folder, "clips"))
         try:
             subprocess.run([os.path.join(folder, programs[0])], cwd=folder,
                            timeout=timeout, check=False)

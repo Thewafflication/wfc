@@ -3821,7 +3821,32 @@ Print v.x & q.x]=]
       PROPERTIES
         RESOURCE_LOCK desktop
         LABELS "integration;windows;mp-0010;control"
-        TIMEOUT 300
+        TIMEOUT 600
+    )
+  endforeach()
+  set(
+    control10_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/control-probe-10"
+  )
+  foreach(control_mode IN ITEMS interpret native)
+    add_test(
+      NAME TC-MP0010-control-probe-10-${control_mode}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DSOURCE=${control10_dir}"
+        "-DREFERENCE=${control10_dir}/capture/control-probe.txt"
+        "-DKNOWN=${control10_dir}/known-differences.txt"
+        "-DWORK=${CMAKE_BINARY_DIR}/control-probe-10-${control_mode}"
+        "-DPROJECT=ControlProbe10.vbp" "-DOUTPUT=control-probe.txt"
+        "-DMODE=${control_mode}" -DGUI=ON -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
+    )
+    set_tests_properties(
+      TC-MP0010-control-probe-10-${control_mode}
+      PROPERTIES
+        RESOURCE_LOCK desktop
+        LABELS "integration;windows;mp-0010;control"
+        TIMEOUT 600
     )
   endforeach()
 

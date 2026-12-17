@@ -526,8 +526,8 @@ public:
         return false;
     }
     // The Animation control: "open" (a file path), "play" (repeat count, first
-    // and last frame), "stop" and "close".
-    virtual void animate(WindowId window, const std::string& action,
+    // and last frame), "stop" and "close". False when the file did not open.
+    virtual bool animate(WindowId window, const std::string& action,
                          const std::string& path, long repeat, long first,
                          long last) {
         static_cast<void>(window);
@@ -536,6 +536,7 @@ public:
         static_cast<void>(repeat);
         static_cast<void>(first);
         static_cast<void>(last);
+        return true;
     }
     // A scroll bar's range, position and step sizes.
     // How a FlatScrollBar looks: `appearance` 0 in relief, 1 flat, 2 flat

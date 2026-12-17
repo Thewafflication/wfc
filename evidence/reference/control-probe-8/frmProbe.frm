@@ -61,6 +61,7 @@ Private Type RECT
 End Type
 
 Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As Long, R As RECT) As Long
+Private Declare Function GetFocus Lib "user32" () As Long
 Private Declare Function GetWindow Lib "user32" (ByVal hWnd As Long, ByVal Cmd As Long) As Long
 Private Declare Function PostMessageA Lib "user32" (ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
 Private Declare Function SendMessageA Lib "user32" (ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
@@ -74,6 +75,9 @@ Private mAnswer As String
 Private mSize As Long
 Private mStep As Long
 Private mLoud As Boolean
+Private mHeld As Boolean
+Private mLines As String
+Private mLost As Boolean
 
 Private Sub Form_Load()
     Me.Show
@@ -123,6 +127,10 @@ End Sub
 
 Private Sub Rec(ByVal Label As String, ByVal Answer As String)
     Dim F As Integer
+    If mHeld Then
+        mLines = mLines & mGroup & " | " & Label & " = " & Answer & vbCrLf
+        Exit Sub
+    End If
     F = FreeFile
     Open App.Path & "\control-probe.txt" For Append As #F
     Print #F, mGroup & " | " & Label & " = " & Answer
@@ -678,10 +686,30 @@ Private Sub PressKey(ByVal Label As String, ByVal Key As Long)
     DoEvents
     PostMessageA Dp.object.hWnd, &H101, Key, &HC0000001
     DoEvents
+    If GetFocus() <> Dp.object.hWnd Then mLost = True
     Rec Label, "value " & Format$(Dp.object.Value, "yyyy-mm-dd") & " " & Took
 End Sub
 
+' Another program's window may take the focus, and a picker without it has no
+' selected field: the keys are pressed again then.
 Private Sub FieldKeys()
+    Dim F As Integer
+    Dim Attempt As Integer
+    For Attempt = 1 To 5
+        mLines = ""
+        mLost = False
+        mHeld = True
+        TryFieldKeys
+        mHeld = False
+        If Not mLost Then Exit For
+    Next Attempt
+    F = FreeFile
+    Open App.Path & "\control-probe.txt" For Append As #F
+    Print #F, mLines;
+    Close #F
+End Sub
+
+Private Sub TryFieldKeys()
     On Error Resume Next
     NewPicker
     mAnswer = "wk"

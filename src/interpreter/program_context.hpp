@@ -58,6 +58,9 @@ struct ProgramContext {
     NativeHooks* hooks = nullptr;
     // The file of a built program, and its Command$.
     std::string image_path;
+    // The folder of a project that wfc runs (App.Path), which ChDir does not
+    // change.
+    std::string folder;
     std::string command_line;
     // Err.Source of a run-time error: the name of the project.
     std::string name = "Project1";

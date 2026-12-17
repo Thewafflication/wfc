@@ -250,18 +250,18 @@ bool Win32Host::month_size(const WindowId window, const long rows,
     return true;
 }
 
-void Win32Host::animate(const WindowId window, const std::string& action,
+bool Win32Host::animate(const WindowId window, const std::string& action,
                         const std::string& path, const long repeat,
                         const long first, const long last) {
     const auto* entry = find(window);
     if (entry == nullptr || entry->hwnd == nullptr) {
-        return;
+        return true;
     }
     HWND const hwnd = entry->hwnd;
     if (action == "open") {
         const std::wstring file = wide_text(path);
-        SendMessageW(hwnd, ACM_OPENW, 0,
-                     reinterpret_cast<LPARAM>(file.c_str()));
+        return SendMessageW(hwnd, ACM_OPENW, 0,
+                            reinterpret_cast<LPARAM>(file.c_str())) != FALSE;
     } else if (action == "play") {
         SendMessageW(
             hwnd, ACM_PLAY, static_cast<WPARAM>(repeat),
@@ -270,7 +270,9 @@ void Win32Host::animate(const WindowId window, const std::string& action,
         SendMessageW(hwnd, ACM_STOP, 0, 0);
     } else if (action == "close") {
         SendMessageW(hwnd, ACM_OPENW, 0, 0);
+        InvalidateRect(hwnd, nullptr, TRUE);  // its last frame goes away
     }
+    return true;
 }
 
 void Win32Host::sync_common(const WindowId window,

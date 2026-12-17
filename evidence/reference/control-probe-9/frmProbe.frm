@@ -29,6 +29,8 @@ Option Explicit
 ' The clicks and the keys are window messages; HitTest finds the day cells.
 ' The command line may name one group; without one, every group runs.
 
+Private Declare Function GetCapture Lib "user32" () As Long
+Private Declare Function GetForegroundWindow Lib "user32" () As Long
 Private Declare Function PostMessageA Lib "user32" (ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
 
 Private WithEvents Mv As VBControlExtender
@@ -37,6 +39,13 @@ Private mEvents As String
 Private mBold As String
 Private mCancel As Boolean
 Private mText As String
+Private mLines As String
+Private mFront As Long
+Private mHeld As Boolean
+Private mLost As Boolean
+Private mUps As Long
+Private mSpots(255) As Long
+Private mSpotCount As Integer
 
 Private Sub Form_Load()
     Me.Show
@@ -53,6 +62,7 @@ Private Sub Form_Load()
     RunGroup "ask"
     RunGroup "hit"
     RunGroup "click"
+    RunGroup "clicks"
     RunGroup "drag"
     RunGroup "cancel"
     RunGroup "title"
@@ -60,9 +70,25 @@ Private Sub Form_Load()
     Unload Me
 End Sub
 
+' Runs a group again when another window took over meanwhile: Windows then
+' cancels the press of the mouse.
 Private Sub RunGroup(ByVal Name As String)
+    Dim Tries As Integer
     If Len(Command$) > 0 And Command$ <> Name Then Exit Sub
     mGroup = Name
+    For Tries = 1 To 10
+        mLines = ""
+        mLost = False
+        mHeld = False
+        DoEvents
+        mFront = GetForegroundWindow
+        TryGroup Name
+        If Not mLost Then Exit For
+    Next Tries
+    WriteLines
+End Sub
+
+Private Sub TryGroup(ByVal Name As String)
     Select Case Name
         Case "single": Singles
         Case "multi": Multis
@@ -76,6 +102,7 @@ Private Sub RunGroup(ByVal Name As String)
         Case "ask": Asks
         Case "hit": Hits
         Case "click": Clicks
+        Case "clicks": mGroup = "click": RangeClicks
         Case "drag": Drags
         Case "cancel": Cancels
         Case "title": Titles
@@ -85,10 +112,14 @@ Private Sub RunGroup(ByVal Name As String)
 End Sub
 
 Private Sub Rec(ByVal Label As String, ByVal Answer As String)
+    mLines = mLines & mGroup & " | " & Label & " = " & Answer & vbCrLf
+End Sub
+
+Private Sub WriteLines()
     Dim F As Integer
     F = FreeFile
     Open App.Path & "\control-probe.txt" For Append As #F
-    Print #F, mGroup & " | " & Label & " = " & Answer
+    Print #F, mLines;
     Close #F
 End Sub
 
@@ -162,6 +193,7 @@ Private Sub Mv_ObjectEvent(Info As EventInfo)
     Dim S As String
     Dim I As Integer
     On Error Resume Next
+    If Info.Name = "MouseUp" Then mUps = mUps + 1
     Select Case Info.Name
         Case "MouseMove"
             Exit Sub
@@ -178,6 +210,11 @@ Private Sub Mv_ObjectEvent(Info As EventInfo)
         Case "DateClick", "DateDblClick"
             S = " " & D(Info.EventParameters(0).Value) & " at " & Sel
         Case "KeyDown", "KeyUp", "KeyPress"
+            ' A key that no keyboard has: another program takes over with it.
+            If Info.EventParameters(0).Value = 232 Then
+                mLost = True
+                Exit Sub
+            End If
             S = " " & Info.EventParameters(0).Value
     End Select
     mEvents = mEvents & Info.Name & S & ";"
@@ -697,13 +734,29 @@ Private Function Cell(ByVal When As Date) As Long
     Dim Y As Integer
     Dim Area As Long
     Dim At As Date
+    Dim I As Integer
     On Error Resume Next
+    ' A place where a day was before is soon looked at; all of them are not.
+    For I = 0 To mSpotCount - 1
+        X = (mSpots(I) And 65535) - 6
+        Y = mSpots(I) \ 65536 - 4
+        At = 0
+        Area = Mv.object.HitTest(X * Screen.TwipsPerPixelX, Y * Screen.TwipsPerPixelY, At)
+        If Area >= 1 And Area <= 3 And Int(CDbl(At)) = CLng(When) Then
+            Cell = mSpots(I)
+            Exit Function
+        End If
+    Next I
     For Y = 2 To 320 Step 7
         For X = 2 To 400 Step 11
             At = 0
             Area = Mv.object.HitTest(X * Screen.TwipsPerPixelX, Y * Screen.TwipsPerPixelY, At)
             If Area >= 1 And Area <= 3 And Int(CDbl(At)) = CLng(When) Then
                 Cell = (Y + 4) * 65536 + X + 6
+                If mSpotCount <= 255 Then
+                    mSpots(mSpotCount) = Cell
+                    mSpotCount = mSpotCount + 1
+                End If
                 Exit Function
             End If
         Next X
@@ -768,8 +821,35 @@ Private Sub Hits()
 End Sub
 
 Private Sub Mouse(ByVal Msg As Long, ByVal Keys As Long, ByVal Where As Long)
+    Dim Ups As Long
+    If mHeld And GetCapture <> Mv.object.hWnd Then mLost = True
+    Ups = mUps
     PostMessageA Mv.object.hWnd, Msg, Keys, Where
     DoEvents
+    mHeld = (GetCapture = Mv.object.hWnd)
+    ' A day that is pressed holds the mouse (not for a double click).
+    If Msg = &H201 And Not mHeld Then mLost = True
+    ' Only a press that was cancelled ends without MouseUp.
+    If Msg = &H202 And mUps = Ups Then mLost = True
+    If GetForegroundWindow <> mFront Then mLost = True
+End Sub
+
+' A press that Windows cancels, as it does when another window takes over.
+Private Sub Cancelled(ByVal Label As String)
+    Dim At As Long
+    Dim Lost As Boolean
+    Mv.object.Value = DateSerial(2026, 3, 20)
+    At = Cell(DateSerial(2026, 3, 11))
+    Took
+    Mouse &H201, 1, At
+    PostMessageA Mv.object.hWnd, &H1F, 0, 0
+    DoEvents
+    Rec Label, Sel & " " & Took
+    mHeld = False
+    Lost = mLost
+    Mouse &H202, 0, At
+    mLost = Lost Or GetForegroundWindow <> mFront
+    Rec Label & " released", Sel & " " & Took
 End Sub
 
 Private Sub ClickDay(ByVal Label As String, ByVal When As Date)
@@ -810,6 +890,11 @@ Private Sub Clicks()
     Mv.object.MaxDate = DateSerial(2026, 3, 25)
     Took
     ClickDay "after MaxDate", DateSerial(2026, 3, 27)
+End Sub
+
+Private Sub RangeClicks()
+    Dim At As Long
+    On Error Resume Next
     NewMonth True
     ClickDay "with MultiSelect", DateSerial(2026, 3, 18)
     ClickDay "the same with MultiSelect", DateSerial(2026, 3, 18)
@@ -819,6 +904,10 @@ Private Sub Clicks()
     Mouse &H203, 1, At
     Mouse &H202, 0, At
     Rec "double click with MultiSelect", Sel & " " & Took
+    Cancelled "cancelled with MultiSelect"
+    NewMonth False
+    Cancelled "cancelled"
+    ClickDay "after it", DateSerial(2026, 3, 18)
 End Sub
 
 Private Sub DragDays(ByVal Label As String, ByVal A As Date, ByVal B As Date, ByVal C As Date)
@@ -873,6 +962,7 @@ Private Sub Cancels()
 End Sub
 
 Private Sub ClickArea(ByVal Label As String, ByVal Area As Long)
+    Dim Ups As Long
     Dim At As Long
     Dim S As String
     At = AreaAt(Area)
@@ -881,10 +971,13 @@ Private Sub ClickArea(ByVal Label As String, ByVal Area As Long)
         Exit Sub
     End If
     Took
+    Ups = mUps
     ' Both at once: a title button held down scrolls again by a timer.
     PostMessageA Mv.object.hWnd, &H201, 1, At
     PostMessageA Mv.object.hWnd, &H202, 0, At
     DoEvents
+    If mUps = Ups Then mLost = True
+    If GetForegroundWindow <> mFront Then mLost = True
     S = Sel & " " & Took
     Rec Label, S & " shows " & Format$(Mv.object.VisibleDays(1), "yyyy-mm-dd")
 End Sub
@@ -919,6 +1012,7 @@ Private Sub PressKey(ByVal Label As String, ByVal Key As Long)
     DoEvents
     PostMessageA Mv.object.hWnd, &H101, Key, &HC0000001
     DoEvents
+    If GetForegroundWindow <> mFront Then mLost = True
     Rec Label, Sel & " " & Took
 End Sub
 

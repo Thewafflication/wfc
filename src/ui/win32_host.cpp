@@ -457,7 +457,9 @@ struct Win32Support {
             case WM_NCHITTEST: {
                 wchar_t class_name[16]{};
                 GetClassNameW(hwnd, class_name, 16);
-                if (std::wstring_view(class_name) == L"Static") {
+                // (The animation window also lets the mouse through.)
+                if (std::wstring_view(class_name) == L"Static" ||
+                    std::wstring_view(class_name) == L"SysAnimate32") {
                     return HTCLIENT;
                 }
                 return DefSubclassProc(hwnd, message, wparam, lparam);
@@ -465,7 +467,8 @@ struct Win32Support {
             case WM_LBUTTONDBLCLK: {
                 const auto* own =
                     host != nullptr ? host->find(id_of(hwnd)) : nullptr;
-                if (own == nullptr || own->kind != "MonthView") {
+                if (own == nullptr ||
+                    (own->kind != "MonthView" && own->kind != "Animation")) {
                     return DefSubclassProc(hwnd, message, wparam, lparam);
                 }
                 button = 1;
@@ -485,6 +488,24 @@ struct Win32Support {
                 down = true;
                 break;
             case WM_LBUTTONUP:
+                if (auto* own =
+                        host != nullptr ? host->find(id_of(hwnd)) : nullptr;
+                    own != nullptr && own->kind == "MonthView" &&
+                    host->drag_source_ == kNoWindow &&
+                    (static_cast<DWORD>(lparam) == 0xFFFFFFFFU ||
+                     host->press_target_ == kNoWindow)) {
+                    // When another window takes over, the calendar ends the
+                    // press with a release outside of every window. The
+                    // original tells neither that nor the real release.
+                    const LRESULT answer =
+                        DefSubclassProc(hwnd, message, wparam, lparam);
+                    if (own = host->find(id_of(hwnd)); own != nullptr) {
+                        host->press_target_ = kNoWindow;
+                        own->month_press = 0;
+                        own->month_again = false;
+                    }
+                    return answer;
+                }
                 button = 1;
                 up = true;
                 break;
@@ -609,16 +630,18 @@ struct Win32Support {
         };
         if (down) {
             const auto* own = host->find(target);
-            const bool calendar = own != nullptr && own->kind == "MonthView";
+            // These two take the double click Windows found.
+            const bool told = own != nullptr && (own->kind == "MonthView" ||
+                                                 own->kind == "Animation");
             const bool double_click =
-                calendar ? message == WM_LBUTTONDBLCLK
-                         : button == 1 && host->last_click_target_ == target &&
-                               now - host->last_click_time_ <=
-                                   GetDoubleClickTime() &&
-                               std::abs(x_pixels - host->last_click_x_) <=
-                                   GetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
-                               std::abs(y_pixels - host->last_click_y_) <=
-                                   GetSystemMetrics(SM_CYDOUBLECLK) / 2;
+                told ? message == WM_LBUTTONDBLCLK
+                     : button == 1 && host->last_click_target_ == target &&
+                           now - host->last_click_time_ <=
+                               GetDoubleClickTime() &&
+                           std::abs(x_pixels - host->last_click_x_) <=
+                               GetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
+                           std::abs(y_pixels - host->last_click_y_) <=
+                               GetSystemMetrics(SM_CYDOUBLECLK) / 2;
             host->press_target_ = target;
             host->press_origin_x_ = origin_x;
             host->press_origin_y_ = origin_y;
@@ -633,15 +656,20 @@ struct Win32Support {
         } else if (up) {
             const WindowId pressed =
                 host->press_target_ != kNoWindow ? host->press_target_ : target;
-            report(pressed, "MouseUp",
-                   pressed == host->press_target_ ? host->press_origin_x_
-                                                  : origin_x,
-                   pressed == host->press_target_ ? host->press_origin_y_
-                                                  : origin_y);
             const auto* own = host->find(pressed);
-            if (button == 1 ||
+            const bool animation = own != nullptr && own->kind == "Animation";
+            // (An Animation does not tell the release after a double click.)
+            if (!animation || !host->swallow_click_) {
+                report(pressed, "MouseUp",
+                       pressed == host->press_target_ ? host->press_origin_x_
+                                                      : origin_x,
+                       pressed == host->press_target_ ? host->press_origin_y_
+                                                      : origin_y);
+            }
+            if (button == 1 || animation ||
                 (button == 2 && own != nullptr && own->kind == "MonthView")) {
-                // (The right button clicks a calendar too.)
+                // (The right button clicks a calendar too, and every button
+                // an Animation.)
                 if (host->swallow_click_) {
                     host->swallow_click_ = false;
                 } else if (pressed == target && host->takes_click(target)) {
@@ -760,6 +788,9 @@ struct Win32Support {
         }
         if (toolbar_command(host, wparam, lparam)) {
             return true;
+        }
+        if (entry->kind == "Animation") {
+            return true;  // it started (1) or stopped (2), which is no event
         }
         if (entry->kind == "ImageCombo") {
             if (entry->applying) {
@@ -1367,7 +1398,9 @@ WindowId Win32Host::create_window(const std::string& kind,
         }
         make_child(L"SysDateTimePick32", style);
     } else if (kind == "Animation") {
-        make_child(L"SysAnimate32", 0);
+        // A timer plays the clip: the thread the control would start holds
+        // up the program when a long repetition is stopped.
+        make_child(L"SysAnimate32", ACS_TIMER);
     } else if (kind == "MonthView") {
         // sync_common makes it again when MultiSelect is True.
         make_child(L"SysMonthCal32", MCS_DAYSTATE | WS_TABSTOP);
@@ -1769,6 +1802,9 @@ void Win32Host::set_bounds(const WindowId window, const Rect& bounds) {
                                : std::optional<std::pair<long, long>>{};
     SetWindowPos(entry->hwnd, nullptr, left, top, width, height,
                  SWP_NOZORDER | SWP_NOACTIVATE);
+    if (entry->kind == "Animation") {
+        InvalidateRect(entry->hwnd, nullptr, TRUE);  // it draws only its frame
+    }
     if (selection) {
         set_edit_selection(window, selection->first, selection->second);
     }
@@ -2012,7 +2048,7 @@ bool Win32Host::takes_click(const WindowId window) const {
     const auto& kind = entry->kind;
     return kind == "Form" || kind == "MDIForm" || kind == "PictureBox" ||
            kind == "UserControl" || kind == "OLE" || kind == "Label" ||
-           kind == "Image" || kind == "MonthView";
+           kind == "Image" || kind == "MonthView" || kind == "Animation";
 }
 
 void Win32Host::close_all_forms() {
@@ -2830,6 +2866,7 @@ HBRUSH Win32Host::label_brush(HWND label, HDC dc) {
         SetTextColor(dc, static_cast<COLORREF>(entry->label_fore));
     }
     if (entry->label_transparent && entry->kind != "TextBox" &&
+        entry->kind != "Animation" &&  // it shows its BackColor
         entry->kind.rfind("TextBox:", 0) != 0) {
         SetBkMode(dc, TRANSPARENT);
         return static_cast<HBRUSH>(GetStockObject(NULL_BRUSH));

@@ -147,5 +147,7 @@ void use_process_command_line();
 // from; empty when wfc itself runs a project.
 void set_program_image(std::string path);
 [[nodiscard]] const std::string& program_image();
+// The folder of the project wfc runs, for App.Path.
+void set_program_folder(std::string path);
 
 }  // namespace wfc

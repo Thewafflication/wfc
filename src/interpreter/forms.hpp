@@ -52,6 +52,8 @@ struct FormRuntime {
     bool sockets_awake{false};
     // `End` ran: no more events are delivered and no forms are unloaded.
     bool ended{false};
+    // Where the mouse event that runs happened, in twips of the control.
+    std::array<double, 2> mouse_at{};
     // The control being dragged with `Drag vbBeginDrag`, if any.
     ui::WindowId drag_source{ui::kNoWindow};
     std::deque<PendingKey> keys;

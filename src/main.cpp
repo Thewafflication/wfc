@@ -375,6 +375,8 @@ int prepare_native(const int argument_count, const char* const arguments[],
         wfc::program_image().empty() && !prepared.in_host) {
         std::error_code ignored;
         std::filesystem::current_path(files.front().parent_path(), ignored);
+        // App.Path stays this folder when the program calls ChDir.
+        wfc::set_program_folder(files.front().parent_path().string());
     }
     auto& setup = prepared.setup;
     const auto architecture =

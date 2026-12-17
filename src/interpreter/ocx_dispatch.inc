@@ -89,5 +89,8 @@ bool ocx_put(Interpreter& in, ControlObject& self, const std::string& member,
     if (self.class_key == "dtpicker") {
         return dtpicker_put(in, self, member, value, failure);
     }
+    if (self.class_key == "animation") {
+        return animation_put(in, self, member, value, failure);
+    }
     return false;
 }

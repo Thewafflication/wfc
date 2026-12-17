@@ -62,8 +62,9 @@ WebBrowser) are not implemented.
 `TC-MP0002-corpus-270-object-event`, interpreted and compiled;
 `TC-MP0010-control-probe-7-native` for a compiled handler;
 `TC-MP0010-control-probe-8-interpret` and `-native` for `ObjectEvent` of UpDown
-and DTPicker, and `TC-MP0010-control-probe-9-interpret` and `-native` of
-MonthView.
+and DTPicker, `TC-MP0010-control-probe-9-interpret` and `-native` of MonthView,
+and `TC-MP0010-control-probe-10-interpret` and `-native` of Animation, with the
+position of the mouse in pixels.
 `TC-MP0002-corpus-177-form-activex`, `-178-form-controls-add-activex`, `-179-form-activex-array`, `-186-form-ole` (headless, `MSXML2.DOMDocument60` as the
 hosted object with its events) and `TC-MP0005-gui-activex` (a hosted
 `SHDocVw.WebBrowser` raising `DocumentComplete` in a real window).

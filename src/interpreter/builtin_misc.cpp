@@ -38,6 +38,10 @@ const std::string& program_image() {
     return detail::current_program().image_path;
 }
 
+void set_program_folder(std::string path) {
+    detail::current_program().folder = std::move(path);
+}
+
 void set_program_command_line(std::string text) {
     detail::current_program().command_line = std::move(text);
 }
@@ -868,9 +872,9 @@ std::optional<Value> Interpreter::evaluate_misc_function(
     }
     if (name == "wfcprogram") {
         // For the built-in App class: the folder of a built program, without
-        // a trailing backslash except at the root of a drive; empty when wfc
-        // runs a project. WfcProgram(1) is the name of its file without the
-        // extension.
+        // a trailing backslash except at the root of a drive, or the folder
+        // of the project wfc runs. WfcProgram(1) is the name of its file
+        // without the extension.
         if (!arity(0, 1)) {
             return std::nullopt;
         }
@@ -878,7 +882,8 @@ std::optional<Value> Interpreter::evaluate_misc_function(
         if (!arguments.empty()) {
             return Value{image.stem().string()};
         }
-        return Value{image.parent_path().string()};
+        return Value{image.empty() ? current_program().folder
+                                   : image.parent_path().string()};
     }
     if (name == "wfcsys" || name == "wfcsysfont") {
         // Screen metrics for the built-in Screen class; WfcSys(100, pointer)

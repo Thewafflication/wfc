@@ -14,6 +14,7 @@
 # With -DLIBRARY=<name> the generator is run with -Library <name> (the control
 # probe of MSCOMCT2). With -DSOURCE=<folder> instead of -DPWSH and -DGENERATOR
 # the project is copied from there. With -DGUI=ON it runs with real windows.
+# A folder `clips` in <folder> goes along.
 # -DSEPARATOR=<text> is what ends a label instead of " = ".
 
 # Preserve empty list entries and enable IN_LIST in script mode.
@@ -31,6 +32,10 @@ if(DEFINED SOURCE)
     "${SOURCE}/*.cls"
   )
   file(COPY ${sources} DESTINATION "${WORK}")
+  # The files a program opens (the clips of the Animation probe).
+  if(EXISTS "${SOURCE}/clips")
+    file(COPY "${SOURCE}/clips" DESTINATION "${WORK}")
+  endif()
 else()
   set(generator_options "")
   if(DEFINED LIBRARY)

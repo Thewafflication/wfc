@@ -1,0 +1,8 @@
+open | a missing clip after one
+open | Play after the missing clip
+open | a text after a clip
+stop | Close while playing
+stop | Close again
+stop | Play after Close
+stop | Stop after Close
+look | closed

@@ -4255,7 +4255,26 @@ struct FormSupport {
             for (const auto& parameter : ui::parameters_of(*row)) {
                 names.push_back(parameter.name);
             }
-            return object_event(in, *self, event, names, arguments, offset);
+            const bool mouse = event == "mousedown" || event == "mouseup" ||
+                               event == "mousemove";
+            if (!mouse || arguments.size() != 4U) {
+                return object_event(in, *self, event, names, arguments, offset);
+            }
+            // ObjectEvent gives what the control said: pixels, not the scale
+            // units of the form.
+            auto said = arguments;
+            for (std::size_t axis = 0; axis < 2U; ++axis) {
+                std::vector<Value> metric{
+                    Value{static_cast<Integer>(2U + axis)}};
+                const auto dpi =
+                    in.evaluate_misc_function("wfcsys", metric, offset);
+                if (!dpi.has_value()) {
+                    return false;
+                }
+                said[2U + axis] = Value{static_cast<Integer>(std::lround(
+                    runtime(in).mouse_at[axis] * as_double(*dpi) / 1440.0))};
+            }
+            return object_event(in, *self, event, names, said, offset);
         };
         // The handler may be compiled code.
         if (current_program().hooks != nullptr &&
@@ -4517,7 +4536,7 @@ struct FormSupport {
         }
         return key == "label" || key == "textbox" || key == "listbox" ||
                key == "combobox" || key == "checkbox" ||
-               key == "optionbutton" || key == "frame";
+               key == "optionbutton" || key == "frame" || key == "animation";
     }
 
     // Whether a control draws its text in a window of its own, whose font
@@ -7104,6 +7123,8 @@ struct FormSupport {
         std::vector<ui::EventArgument> raw_arguments = event.arguments;
         if ((name == "mousedown" || name == "mouseup" || name == "mousemove") &&
             raw_arguments.size() == 4U) {
+            state.mouse_at = {std::get<double>(raw_arguments[2]),
+                              std::get<double>(raw_arguments[3])};
             // The host reports twips; the program sees its scale units.
             const ControlObject* scale_owner =
                 is_surface(*source) ? source : control_of(*form);
