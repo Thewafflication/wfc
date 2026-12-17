@@ -17,8 +17,8 @@ namespace wfc::compiler {
            service == 79 || service == 90 || service == 80 || service == 81 ||
            service == 89 || service == 103 || service == 107 ||
            service == 108 || service == 112 || service == 113 ||
-           (service >= 115 && service <= 117) || service == 133 ||
-           service == 135;
+           (service >= 115 && service <= 117) || service == 127 ||
+           service == 133 || service == 135;
 }
 
 // A word for what a service without the small runtime belongs to.
