@@ -39,5 +39,22 @@ the call type are passed by reference. `Nothing` is error 5.
 - An error the member raises keeps its number only: the text is Visual Basic's,
   and an HRESULT that stands for none of its errors is error 440.
 
+## Addendum: arguments by reference, and objects as values
+
+- A variable given for a ByRef parameter of a fixed type in a late-bound call
+  has to be of that type (error 13 otherwise); a value is converted.
+- What a procedure leaves in a ByRef Variant parameter, or in an element of a
+  `ParamArray`, goes back to the variable given for it, also to a record field,
+  an array element and a `String * n`, converted to its type. An object for a
+  variable of a fixed type is error 13; a value for an object variable goes to
+  the default member of its object (91 for `Nothing`).
+- An object where a value is wanted stands for its default member: 438 when its
+  class has none, 450 for a Dictionary or a Collection, 91 for `Nothing` (13
+  for a Variant that holds `Nothing` in an arithmetic or logical operation).
+- `Err.Raise` and `Err.Number =` turn an HRESULT that stands for an error of
+  Visual Basic into that error. An empty Collection is error 5 for any index.
+
 Measured: `evidence/reference/call-by-name-probe`; verified by
-`TC-REQ0323-dll-registered` and `TC-MP0009-native-95-named-arguments`.
+`TC-REQ0262-call-by-name-probe-interpret`,
+`TC-REQ0262-call-by-name-probe-native`, `TC-REQ0323-dll-registered` and
+`TC-MP0009-native-95-named-arguments`.

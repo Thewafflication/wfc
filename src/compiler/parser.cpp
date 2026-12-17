@@ -890,6 +890,7 @@ private:
 
     [[nodiscard]] StmtPtr with_member_statement() {
         auto assignment = make(StmtKind::assign);
+        statement_chain_ = true;
         auto chain = primary();
         if (is_symbol("=")) {
             advance();
@@ -1046,6 +1047,7 @@ private:
             auto result = make(StmtKind::call);
             advance();
             result->text = "err.raise";
+            result->error_statement = true;
             result->items.push_back(expression());
             return result;
         }
@@ -2059,6 +2061,7 @@ private:
 
     // `obj.Member args` or `Call obj.Member(args)`: the member is called.
     [[nodiscard]] StmtPtr member_statement(const bool with_call_keyword) {
+        statement_chain_ = !with_call_keyword;
         return finish_member_statement(primary(), with_call_keyword);
     }
 
@@ -2092,8 +2095,10 @@ private:
     }
 
     // Whether the parenthesis here closes before the end of the statement
-    // with more after it (`(a) + 1`, `(a), b`): it opens an expression.
-    [[nodiscard]] bool parenthesis_starts_expression() const {
+    // with more after it (`(a) + 1`, `(a), b`): it opens an expression. After
+    // a member the chain or an assignment may go on (`.Item(1).Name = x`).
+    [[nodiscard]] bool parenthesis_starts_expression(
+        const bool after_member = false) const {
         int depth = 0;
         for (std::size_t i = 0;; ++i) {
             const Token& token = ahead(i);
@@ -2105,6 +2110,13 @@ private:
             } else if (token.kind == TokenKind::symbol && token.text == ")") {
                 if (--depth == 0) {
                     const Token& after = ahead(i + 1);
+                    if (after_member &&
+                        (is_member_dot(after) ||
+                         (after.kind == TokenKind::symbol &&
+                          (after.text == "=" || after.text == "(" ||
+                           after.text == "!")))) {
+                        return false;
+                    }
                     return !(after.kind == TokenKind::end_of_statement ||
                              after.kind == TokenKind::end_of_file ||
                              (after.kind == TokenKind::identifier &&
@@ -2539,6 +2551,7 @@ private:
     }
 
     [[nodiscard]] ExprPtr primary() {
+        const bool statement = std::exchange(statement_chain_, false);
         const auto at = here();
         const Token token = current();
         if (is_word("addressof") && ahead(1).kind == TokenKind::identifier) {
@@ -2670,7 +2683,7 @@ private:
                 node->text = without_suffix(token.text);
                 node->suffix = token.text.back() == '$' ? '$' : '\0';
             }
-            return member_chain(std::move(node), at);
+            return member_chain(std::move(node), at, statement);
         }
         if (token.kind == TokenKind::symbol && token.text == "." &&
             !with_err_.empty() && with_err_.back()) {
@@ -2680,13 +2693,16 @@ private:
         if (token.kind == TokenKind::symbol && token.text == ".") {
             // `.member` inside a With block: the chain starts with this dot.
             tokens_[index_].spaced_dot = false;
-            return member_chain(make_expr(ExprKind::with_target, at), at);
+            return member_chain(make_expr(ExprKind::with_target, at), at,
+                                statement);
         }
         fail("expected an expression");
     }
 
-    // `.member` chains: a.b.c, array(i).field, obj.Method(args)
-    [[nodiscard]] ExprPtr member_chain(ExprPtr node, const Position at) {
+    // `.member` chains: a.b.c, array(i).field, obj.Method(args). In a
+    // statement the last member leaves `(a), b` to its argument list.
+    [[nodiscard]] ExprPtr member_chain(ExprPtr node, const Position at,
+                                       const bool statement = false) {
         while (true) {
             if (is_symbol("(") && (node->kind == ExprKind::call ||
                                    node->kind == ExprKind::member_call ||
@@ -2732,6 +2748,10 @@ private:
             field->text = without_suffix(current().text);
             advance();
             field->operands.push_back(std::move(node));
+            if (statement && is_symbol("(") &&
+                parenthesis_starts_expression(true)) {
+                return field;
+            }
             if (is_symbol("(")) {
                 advance();
                 field->kind = ExprKind::member_call;
@@ -2754,6 +2774,7 @@ private:
     std::vector<Token> tokens_;
     DefType def_types_[26];
     std::vector<bool> with_err_;  // the With blocks that are on Err
+    bool statement_chain_{};      // the next primary() starts a statement
     bool procedure_static_{};
     bool procedure_friend_{};
     int closing_loops_{};

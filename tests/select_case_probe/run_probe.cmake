@@ -14,6 +14,8 @@
 # With -DLIBRARY=<name> the generator is run with -Library <name> (the control
 # probe of MSCOMCT2). With -DSOURCE=<folder> instead of -DPWSH and -DGENERATOR
 # the project is copied from there. With -DGUI=ON it runs with real windows.
+# -DSEPARATOR=<text> is what ends a label instead of " = ", and the text that
+# matches -DIGNORE=<regular expression> is not compared.
 
 # Preserve empty list entries and enable IN_LIST in script mode.
 cmake_policy(SET CMP0007 NEW)
@@ -22,7 +24,13 @@ cmake_policy(SET CMP0057 NEW)
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 if(DEFINED SOURCE)
-  file(GLOB sources "${SOURCE}/*.vbp" "${SOURCE}/*.frm" "${SOURCE}/*.bas")
+  file(
+    GLOB sources
+    "${SOURCE}/*.vbp"
+    "${SOURCE}/*.frm"
+    "${SOURCE}/*.bas"
+    "${SOURCE}/*.cls"
+  )
   file(COPY ${sources} DESTINATION "${WORK}")
 else()
   set(generator_options "")
@@ -75,11 +83,18 @@ set(known "")
 if(DEFINED KNOWN)
   file(STRINGS "${KNOWN}" known)
 endif()
+if(NOT DEFINED SEPARATOR)
+  set(SEPARATOR " = ")
+endif()
 set(different 0)
 set(report "")
 # Expand each list once while pairing corresponding records.
 foreach(want have IN ZIP_LISTS wanted measured)
-  string(FIND "${want}" " = " split)
+  if(DEFINED IGNORE)
+    string(REGEX REPLACE "${IGNORE}" "" want "${want}")
+    string(REGEX REPLACE "${IGNORE}" "" have "${have}")
+  endif()
+  string(FIND "${want}" "${SEPARATOR}" split)
   string(SUBSTRING "${want}" 0 ${split} label)
   if(NOT want STREQUAL have AND NOT label IN_LIST known)
     math(EXPR different "${different} + 1")

@@ -257,16 +257,15 @@ struct NativeSupport {
     // `&`: two Nulls are Null, one Null is an empty String.
     static std::optional<Value> concatenate(Interpreter& in, const Value& left,
                                             const Value& right) {
-        const bool left_null = is_null(left);
-        const bool right_null = is_null(right);
-        if (left_null && right_null) {
-            return Value{Null{}};
-        }
         Value a = left;
         Value b = right;
-        if (!in.resolve_default_value(a, 0U) ||
-            !in.resolve_default_value(b, 0U)) {
+        if (!in.operand_value(a, 0U, true) || !in.operand_value(b, 0U, true)) {
             return std::nullopt;
+        }
+        const bool left_null = is_null(a);
+        const bool right_null = is_null(b);
+        if (left_null && right_null) {
+            return Value{Null{}};
         }
         if (is_object_reference(a) || is_object_reference(b) ||
             std::holds_alternative<ArrayValue>(a) ||
@@ -354,7 +353,12 @@ struct NativeSupport {
             take_error(in, error);
             return std::nullopt;
         }
-        const auto number = number_of(value);
+        Value taken = value;
+        if (!in.operand_value(taken, 0U)) {
+            take_error(in, error);
+            return std::nullopt;
+        }
+        const auto number = number_of(taken);
         if (!number.has_value()) {
             in.set_error("WFC0007", "Type mismatch", 0U);
             take_error(in, error);
@@ -371,7 +375,7 @@ struct NativeSupport {
             return std::nullopt;
         }
         Value resolved = value;
-        if (!in.resolve_default_value(resolved, 0U)) {
+        if (!in.operand_value(resolved, 0U)) {
             take_error(in, error);
             return std::nullopt;
         }

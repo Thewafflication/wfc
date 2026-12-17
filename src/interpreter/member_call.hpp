@@ -58,8 +58,13 @@ struct MemberPlan {
                                        std::vector<CallArgument>& arguments,
                                        MemberPlan& plan);
 
+// The number that Err.Raise makes of the one it is given: an HRESULT that
+// stands for an error of Visual Basic is that error, a number above 65535 is
+// error 5.
+[[nodiscard]] Integer raised_error_number(Integer number);
+
 // The number Visual Basic gives an error that leaves a member called by name:
-// an HRESULT that stands for one of its own, else 440 (Automation error).
+// as above, and 440 (Automation error) for any other HRESULT.
 [[nodiscard]] Integer automation_error_number(Integer number);
 
 }  // namespace wfc::detail

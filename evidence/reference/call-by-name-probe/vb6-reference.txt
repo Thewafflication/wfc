@@ -352,3 +352,382 @@
 351: err 438 Object doesn't support this property or method [P]
 352: err 450 Wrong number of arguments or invalid property assignment [P]
 353: err 13 Type mismatch [P]
+354: String:ok
+355: String:ok
+356: err 13 Type mismatch [P]
+357: err 13 Type mismatch [P]
+358: String:ok
+359: String:ok
+360: err 13 Type mismatch [P]
+361: err 13 Type mismatch [P]
+362: err 13 Type mismatch [P]
+363: err 13 Type mismatch [P]
+364: err 13 Type mismatch [P]
+365: err 13 Type mismatch [P]
+366: Long:7
+367: Long:5
+368: err 13 Type mismatch [P]
+369: err 13 Type mismatch [P]
+370: Long:7
+371: err 13 Type mismatch [P]
+372: err 13 Type mismatch [P]
+373: err 13 Type mismatch [P]
+374: String:ok
+375: err 6 Overflow [P]
+376: Integer:7
+377: err 13 Type mismatch [P]
+378: err 13 Type mismatch [P]
+379: Double:7
+380: err 13 Type mismatch [P]
+381: String:7
+382: err 13 Type mismatch [P]
+383: err 13 Type mismatch [P]
+384: err 13 Type mismatch [P]
+385: Boolean:True
+386: Date:1/6/1900
+387: err 13 Type mismatch [P]
+388: Currency:7
+389: err 13 Type mismatch [P]
+390: String:Dictionary
+391: err 13 Type mismatch [P]
+392: err 13 Type mismatch [P]
+393: err 13 Type mismatch [P]
+394: String:C
+395: String:C
+396: err 13 Type mismatch [P]
+397: String:C
+398: String:C
+399: err 13 Type mismatch [P]
+400: String:C
+401: err 13 Type mismatch [P]
+402: err 13 Type mismatch [P]
+403: String:11
+404: err 13 Type mismatch [P]
+405: String:1=4
+406: err 13 Type mismatch [P]
+407: err 13 Type mismatch [P]
+408: err 13 Type mismatch [P]
+409: err 13 Type mismatch [P]
+410: err 13 Type mismatch [P]
+411: err 13 Type mismatch [P]
+412: err 13 Type mismatch [P]
+413: err 13 Type mismatch [P]
+414: err 94 Invalid use of Null [P]
+415: err 13 Type mismatch [P]
+416: err 13 Type mismatch [P]
+417: err 13 Type mismatch [P]
+418: err 13 Type mismatch [P]
+419: err 13 Type mismatch [P]
+420: err 13 Type mismatch [P]
+421: err 91 Object variable or With block variable not set [P]
+422: String:D5
+423: err 438 Object doesn't support this property or method [P]
+424: err 450 Wrong number of arguments or invalid property assignment [P]
+425: String:D5
+426: err 438 Object doesn't support this property or method [P]
+427: err 450 Wrong number of arguments or invalid property assignment [P]
+428: String:Integer
+429: String:Integer
+430: String:Integer
+431: err 91 Object variable or With block variable not set [P]
+432: String:D5
+433: err 13 Type mismatch [P]
+434: String:C
+435: String:91
+436: err 5 Invalid procedure call or argument [P]
+437: err 5 Invalid procedure call or argument [P]
+438: err 5 Invalid procedure call or argument [P]
+439: err 5 Invalid procedure call or argument [P]
+440: err 5 Invalid procedure call or argument [P]
+441: err 5 Invalid procedure call or argument [P]
+442: err 5 Invalid procedure call or argument [P]
+443: err 5 Invalid procedure call or argument [P]
+444: err 5 Invalid procedure call or argument [P]
+445: err 457 This key is already associated with an element of this collection [P]
+446: String:111
+447: err 5 Invalid procedure call or argument [P]
+448: err 9 Subscript out of range [P]
+449: String:one
+450: err 9 Subscript out of range [P]
+451: err 9 Subscript out of range [P]
+452: err 9 Subscript out of range [P]
+453: err 5 Invalid procedure call or argument [P]
+454: err 5 Invalid procedure call or argument [P]
+455: err 5 Invalid procedure call or argument [P]
+456: err 65535 T [S]
+457: err -1 T [S]
+458: err 9 T [S]
+459: err 70 T [S]
+460: err 9 Subscript out of range [P]
+461: err 70 Permission denied [P]
+462: err 5 Invalid procedure call or argument [P]
+463: err 9 Txt [Src]
+464: err 70 Txt [Src]
+465: err 5 Invalid procedure call or argument [P]
+466: err -2147467259 Txt [Src]
+467: err -2147221495 Txt [Src]
+468: err 9 Txt [Src]
+469: err 1024 Txt [Src]
+470: err 70 Txt [Src]
+471: err 432 Txt [Src]
+472: err 438 Txt [Src]
+473: err 9 Txt [Src]
+474: err 429 Txt [Src]
+475: err 91 Object variable or With block variable not set [P]
+476: err 438 Object doesn't support this property or method [P]
+477: err 438 Object doesn't support this property or method [P]
+478: err 438 Object doesn't support this property or method [P]
+479: err 438 Object doesn't support this property or method [P]
+480: err 438 Object doesn't support this property or method [P]
+481: err 438 Object doesn't support this property or method [P]
+482: err 438 Object doesn't support this property or method [P]
+483: err 438 Object doesn't support this property or method [P]
+484: err 438 Object doesn't support this property or method [P]
+485: err 91 Object variable or With block variable not set [P]
+486: err 91 Object variable or With block variable not set [P]
+487: err 91 Object variable or With block variable not set [P]
+488: err 438 Object doesn't support this property or method [P]
+489: err 438 Object doesn't support this property or method [P]
+490: err 91 Object variable or With block variable not set [P]
+491: err 438 Object doesn't support this property or method [P]
+492: err 91 Object variable or With block variable not set [P]
+493: err 438 Object doesn't support this property or method [P]
+494: err 91 Object variable or With block variable not set [P]
+495: err 438 Object doesn't support this property or method [P]
+496: err 91 Object variable or With block variable not set [P]
+497: err 438 Object doesn't support this property or method [P]
+498: err 91 Object variable or With block variable not set [P]
+499: err 91 Object variable or With block variable not set [P]
+500: err 438 Object doesn't support this property or method [P]
+501: err 91 Object variable or With block variable not set [P]
+502: err 438 Object doesn't support this property or method [P]
+503: err 91 Object variable or With block variable not set [P]
+504: err 438 Object doesn't support this property or method [P]
+505: err 91 Object variable or With block variable not set [P]
+506: err 438 Object doesn't support this property or method [P]
+507: err 91 Object variable or With block variable not set [P]
+508: err 438 Object doesn't support this property or method [P]
+509: err 438 Object doesn't support this property or method [P]
+510: err 438 Object doesn't support this property or method [P]
+511: err 91 Object variable or With block variable not set [P]
+512: err 438 Object doesn't support this property or method [P]
+513: err 13 Type mismatch [P]
+514: err 438 Object doesn't support this property or method [P]
+515: err 13 Type mismatch [P]
+516: err 450 Wrong number of arguments or invalid property assignment [P]
+517: err 450 Wrong number of arguments or invalid property assignment [P]
+518: err 450 Wrong number of arguments or invalid property assignment [P]
+519: err 450 Wrong number of arguments or invalid property assignment [P]
+520: err 450 Wrong number of arguments or invalid property assignment [P]
+521: err 450 Wrong number of arguments or invalid property assignment [P]
+522: err 438 Object doesn't support this property or method [P]
+523: err 91 Object variable or With block variable not set [P]
+524: err 438 Object doesn't support this property or method [P]
+525: err 438 Object doesn't support this property or method [P]
+526: err 91 Object variable or With block variable not set [P]
+527: err 438 Object doesn't support this property or method [P]
+528: err 438 Object doesn't support this property or method [P]
+529: String:a3
+530: Integer:4
+531: Integer:9
+532: String:a
+533: String:a
+534: String:Nothing
+535: String:Nothing
+536: String:Nothing
+537: String:NothingDictionary
+538: String:Nothing
+539: String:9TrueTrueFalse
+540: err 91 Object variable or With block variable not set [P]
+541: err 91 Object variable or With block variable not set [P]
+542: String:NothingNothing
+543: String:Object()Nothing
+544: String:Nothing
+545: String:Dictionary
+546: String:Nothing
+547: String:NothingNothing
+548: err 9 Subscript out of range [P]
+549: err 9 Subscript out of range [P]
+550: err 9 Subscript out of range [P]
+551: err 9 Subscript out of range [P]
+552: err 9 Subscript out of range [P]
+553: err 9 Subscript out of range [P]
+554: err 9 Subscript out of range [P]
+555: err 9 Subscript out of range [P]
+556: err 5 Invalid procedure call or argument [P]
+557: err 5 Invalid procedure call or argument [P]
+558: err 9 Subscript out of range [P]
+559: err 5 Invalid procedure call or argument [P]
+560: err 9 Subscript out of range [P]
+561: err 13 Type mismatch [P]
+562: err 5 Invalid procedure call or argument [P]
+563: err 5 Invalid procedure call or argument [P]
+564: String:a13
+565: Long:5
+566: String:9
+567: err 5 Invalid procedure call or argument [P]
+568: err 5 Invalid procedure call or argument [P]
+569: Empty:
+570: err 438 Object doesn't support this property or method [P]
+571: err 449 Argument not optional [P]
+572: String:12
+573: String:12
+574: String:12
+575: String:212
+576: String:7after
+577: err 91 Object variable or With block variable not set [P]
+578: err 91 Object variable or With block variable not set [P]
+579: err 91 Object variable or With block variable not set [P]
+580: err 91 Object variable or With block variable not set [P]
+581: err 91 Object variable or With block variable not set [P]
+582: err 91 Object variable or With block variable not set [P]
+583: err 91 Object variable or With block variable not set [P]
+584: err 91 Object variable or With block variable not set [P]
+585: err 13 Type mismatch [P]
+586: err 438 Object doesn't support this property or method [P]
+587: err 438 Object doesn't support this property or method [P]
+588: err 438 Object doesn't support this property or method [P]
+589: err 438 Object doesn't support this property or method [P]
+590: err 438 Object doesn't support this property or method [P]
+591: err 450 Wrong number of arguments or invalid property assignment [P]
+592: err 450 Wrong number of arguments or invalid property assignment [P]
+593: Long:0
+594: String:1
+595: err 438 Object doesn't support this property or method [P]
+596: err 438 Object doesn't support this property or method [P]
+597: err 13 Type mismatch [P]
+598: Long:1
+599: Long:1
+600: Long:1
+601: Long:1
+602: err 449 Argument not optional [P]
+603: String:1v?
+604: Long:1
+605: Long:1
+606: Integer:0
+607: Long:1
+608: Boolean:False
+609: Boolean:False
+610: Boolean:False
+611: Boolean:False
+612: err 438 Object doesn't support this property or method [P]
+613: err 91 Object variable or With block variable not set [P]
+614: err 438 Object doesn't support this property or method [P]
+615: err 438 Object doesn't support this property or method [P]
+616: err 91 Object variable or With block variable not set [P]
+617: err 438 Object doesn't support this property or method [P]
+618: err 438 Object doesn't support this property or method [P]
+619: err 91 Object variable or With block variable not set [P]
+620: err 91 Object variable or With block variable not set [P]
+621: err 438 Object doesn't support this property or method [P]
+622: err 91 Object variable or With block variable not set [P]
+623: err 438 Object doesn't support this property or method [P]
+624: err 438 Object doesn't support this property or method [P]
+625: err 91 Object variable or With block variable not set [P]
+626: err 438 Object doesn't support this property or method [P]
+627: err 91 Object variable or With block variable not set [P]
+628: err 438 Object doesn't support this property or method [P]
+629: err 91 Object variable or With block variable not set [P]
+630: String:FalseFalseFalseFalseFalse
+631: String:FalseFalseFalseFalseFalse
+632: Boolean:False
+633: err 13 Type mismatch [P]
+634: err 13 Type mismatch [P]
+635: err 13 Type mismatch [P]
+636: err 91 Object variable or With block variable not set [P]
+637: err 13 Type mismatch [P]
+638: err 91 Object variable or With block variable not set [P]
+639: err 438 Object doesn't support this property or method [P]
+640: err 91 Object variable or With block variable not set [P]
+641: err 438 Object doesn't support this property or method [P]
+642: err 91 Object variable or With block variable not set [P]
+643: err 91 Object variable or With block variable not set [P]
+644: err 91 Object variable or With block variable not set [P]
+645: err 91 Object variable or With block variable not set [P]
+646: err 438 Object doesn't support this property or method [P]
+647: err 438 Object doesn't support this property or method [P]
+648: err 91 Object variable or With block variable not set [P]
+649: err 91 Object variable or With block variable not set [P]
+650: err 91 Object variable or With block variable not set [P]
+651: err 91 Object variable or With block variable not set [P]
+652: err 438 Object doesn't support this property or method [P]
+653: err 91 Object variable or With block variable not set [P]
+654: err 91 Object variable or With block variable not set [P]
+655: err 438 Object doesn't support this property or method [P]
+656: err 91 Object variable or With block variable not set [P]
+657: err 438 Object doesn't support this property or method [P]
+658: err 438 Object doesn't support this property or method [P]
+659: err 91 Object variable or With block variable not set [P]
+660: err 91 Object variable or With block variable not set [P]
+661: err 438 Object doesn't support this property or method [P]
+662: err 438 Object doesn't support this property or method [P]
+663: err 13 Type mismatch [P]
+664: err 13 Type mismatch [P]
+665: err 13 Type mismatch [P]
+666: Long:7
+667: err 13 Type mismatch [P]
+668: err 13 Type mismatch [P]
+669: Integer:7
+670: Integer:7
+671: String:Dictionary
+672: String:7
+673: Integer:7
+674: Long:7
+675: Integer:7
+676: err 6 Overflow [P]
+677: Integer:7
+678: err 13 Type mismatch [P]
+679: Integer:7
+680: Integer:7
+681: Date:1/6/1900
+682: Long:7
+683: Integer:7
+684: err 6 Overflow [P]
+685: String:abc
+686: String:7
+687: err 91 Object variable or With block variable not set [P]
+688: err 91 Object variable or With block variable not set [P]
+689: Integer:0
+690: String:wxy
+691: String:wxy
+692: String:7  |
+693: err 438 Object doesn't support this property or method [P]
+694: String:wxyz
+695: String:wxy
+696: String:wxy
+697: String:CNothingNothing
+698: err 438 Object doesn't support this property or method [P]
+699: err 450 Wrong number of arguments or invalid property assignment [P]
+700: err 91 Object variable or With block variable not set [P]
+701: Integer:8
+702: Integer:8
+703: err 6 Overflow [P]
+704: err 6 Overflow [P]
+705: err 13 Type mismatch [P]
+706: err 13 Type mismatch [P]
+707: err 13 Type mismatch [P]
+708: err 91 Object variable or With block variable not set [P]
+709: err 91 Object variable or With block variable not set [P]
+710: err 450 Wrong number of arguments or invalid property assignment [P]
+711: String:C
+712: String:C
+713: String:wxy
+714: String:wxy
+715: Date:1/6/1900
+716: Integer:7
+717: Integer:7
+718: Long:1
+719: String:C
+720: String:C
+721: err 91 Object variable or With block variable not set [P]
+722: err 438 Object doesn't support this property or method [P]
+723: err 13 Type mismatch [P]
+724: err 91 Object variable or With block variable not set [P]
+725: err 5 D [Z]
+726: String:5TSh.hlp77
+727: String:5Invalid procedure call or argument
+728: err 5 D [Z]
+729: err 91 Object variable or With block variable not set [P]
+730: Integer:5
+731: Date:1/4/1900
+732: Long:13

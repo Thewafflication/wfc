@@ -78,3 +78,44 @@ End Property
 Public Property Set Ob(ByVal x As Object)
     mP = "ob " & TypeName(x)
 End Property
+Public Sub PutI(N As Integer, ByVal x As Variant)
+    N = x
+End Sub
+Public Sub PutD(N As Double, ByVal x As Variant)
+    N = x
+End Sub
+Public Sub PutS(N As String, ByVal x As Variant)
+    N = x
+End Sub
+Public Sub PutB(N As Boolean, ByVal x As Variant)
+    N = x
+End Sub
+Public Sub PutT(N As Date, ByVal x As Variant)
+    N = x
+End Sub
+Public Sub PutC(N As Currency, ByVal x As Variant)
+    N = x
+End Sub
+Public Sub PutO(N As Object, ByVal x As Variant)
+    Set N = x
+End Sub
+Public Sub PutK(N As C, ByVal x As Variant)
+    Set N = x
+End Sub
+Public Property Get Ref(N As Long) As Long
+    Ref = N: N = N + 1
+End Property
+Public Property Let Ref(N As Long, ByVal x As Long)
+    mP = N & "=" & x
+End Property
+Public Sub Two(V As Variant, ByVal x As Variant)
+    V = x
+    mP = "after"
+End Sub
+Public Function Bag() As Collection
+    Set Bag = New Collection
+    Bag.Add "one"
+End Function
+Public Sub Fill(ByVal x As Variant, ParamArray a() As Variant)
+    If IsObject(x) Then Set a(0) = x Else a(0) = x
+End Sub

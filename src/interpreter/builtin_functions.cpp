@@ -592,6 +592,16 @@ std::optional<Value> Interpreter::parse_function_call_impl(
             }
         }
     }
+    if (execute_ && (is_date_fn || identifier == "choose") &&
+        identifier != "isdate" && !arguments.empty()) {
+        // An object stands for its default property here too.
+        const std::size_t last = is_date_fn ? arguments.size() : 1U;
+        for (std::size_t index = 0U; index < last; ++index) {
+            if (!operand_value(arguments[index], identifier_offset)) {
+                return std::nullopt;
+            }
+        }
+    }
     if (is_date_fn) {
         static const std::set<std::string, std::less<>> null_propagating_dates =
             {"year",   "month",   "day",     "hour",     "minute",
@@ -721,13 +731,15 @@ std::optional<Value> Interpreter::parse_function_call_impl(
         static const std::set<std::string, std::less<>> object_aware = {
             "typename", "vartype",  "isobject",  "isnull",     "isempty",
             "isarray",  "iserror",  "ismissing", "callbyname", "objptr",
-            "strptr",   "varptr",   "cvar",      "array",      "iif",
+            "strptr",   "varptr",   "isnumeric", "array",      "iif",
             "choose",   "switch",   "setattr",   "isdate",     "lbound",
             "ubound",   "wfcstore", "wfcsys",    "wfcsysfont", "wfcactive"};
-        if (!object_aware.contains(std::string(identifier))) {
+        if (!object_aware.contains(std::string(identifier)) &&
+            !identifier.starts_with("wfc")) {
             for (auto& argument : arguments) {
-                if (std::holds_alternative<ObjectInstance>(argument) &&
-                    !resolve_default_value(argument, identifier_offset)) {
+                if (!operand_value(
+                        argument, identifier_offset,
+                        identifier == "abs" && variant_operand_seen_)) {
                     return std::nullopt;
                 }
             }

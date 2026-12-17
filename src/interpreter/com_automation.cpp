@@ -1598,7 +1598,8 @@ bool Interpreter::com_member_statement(
     if (bang_key.has_value()) {
         arguments.push_back(CallArgument{Value{*bang_key}, nullptr, false, {}});
         parenthesized = true;
-    } else if (!at_end() && current() == '(') {
+    } else if (!at_end() && current() == '(' &&
+               !paren_opens_argument(offset_, true)) {
         auto parsed = parse_call_argument_list();
         if (!parsed.has_value()) {
             return false;

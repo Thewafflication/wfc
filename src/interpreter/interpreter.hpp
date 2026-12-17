@@ -548,6 +548,8 @@ struct CallArgument {
     // The target is declared as an object or an array: no Variant that
     // holds one.
     bool declared_target{};
+    // Compiled code does not say how the target is declared.
+    bool unknown_target{};
     // `arr(i)`: the target is an element of this one-dimensional array, at
     // this position of `elements`. A routine of a DLL gets the address of
     // the element, so it reaches the elements after it as well (the VB6
@@ -1092,6 +1094,12 @@ private:
     // object gives its default member, once. Nothing raises 91, an object
     // without a default member 438, one that needs arguments 449 or 450.
     [[nodiscard]] bool let_value(Value& value, const std::size_t offset);
+
+    // The same for an operand or an argument that has to be a value. For
+    // `from_variant`, Nothing in a Variant is error 13: the arithmetic
+    // operators and & take it for no value at all.
+    [[nodiscard]] bool operand_value(Value& value, const std::size_t offset,
+                                     const bool from_variant = false);
     [[nodiscard]] static bool is_library_collection(
         const std::string& class_name);
 
@@ -1419,10 +1427,17 @@ private:
     struct ParenGroup {
         bool ends_statement{};  // `( ... )` is balanced and ends the statement
         bool is_list{};         // empty, or has a top-level comma
+        bool continues{};       // a member, an index or an assignment follows
     };
 
     [[nodiscard]] ParenGroup scan_statement_paren_group(
         const std::size_t open_offset) const;
+
+    // Whether the parenthesis here starts the first argument of a method call
+    // without a list in parentheses: `obj.Method (a) + 1, b`, and, for
+    // `alone`, `obj.Method (a)`, which passes the value of `a`.
+    [[nodiscard]] bool paren_opens_argument(const std::size_t open_offset,
+                                            const bool alone = false) const;
 
     [[nodiscard]] std::optional<bool> parse_bare_call(
         const std::string& identifier, const std::size_t identifier_offset,

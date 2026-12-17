@@ -1539,6 +1539,29 @@ static void error_assign(int32_t field, int32_t number, const RtString* text) {
 
 static void error_raise(int32_t number, const RtString* source,
                         const RtString* description) {
+    static const struct {
+        uint32_t code;
+        int32_t number;
+    } known[] = {
+#include "../interpreter/raised_errors.inc"
+    };
+    const uint32_t code = (uint32_t)number;
+    size_t i;
+    if (number == 0 || number > 65535) {
+        raise_error(5);
+        return;
+    }
+    if ((code & 0xFFFF0000U) == 0x800A0000U) {
+        number = (int32_t)(code & 0xFFFFU);
+    }
+    for (i = 0; i < sizeof(known) / sizeof(known[0]); ++i) {
+        if (known[i].code == code) {
+            number = known[i].number;
+        }
+    }
+    if (number == 0) {
+        return; /* 800A0000: no error */
+    }
     raise_error(number);
     if (length_of(description) != 0) {
         size_t n = (size_t)description->length < TEXT_MAX - 1U
@@ -1559,6 +1582,11 @@ static void error_raise(int32_t number, const RtString* source,
 static void error_raise_help(int32_t number, const RtString* source,
                              const RtString* description,
                              const RtString* help_file, int32_t help_context) {
+    if (help_context == -2) {
+        /* The statement `Error number`. */
+        raise_error(number < 1 || number > 65535 ? 5 : number);
+        return;
+    }
     error_raise(number, source, description);
     if (length_of(help_file) != 0) {
         size_t n = (size_t)help_file->length < TEXT_MAX - 1U
@@ -1587,7 +1615,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 134
+#define SERVICE_COUNT 135
 
 static void* g_table[SERVICE_COUNT];
 

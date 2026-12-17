@@ -1266,7 +1266,11 @@ void error_assign(const std::int32_t field, const std::int32_t number,
                   const RtString* text) {
     switch (field) {
         case 0:
-            program().error.number = number;
+            if (number > 65535) {
+                raise_error(5);
+                return;
+            }
+            program().error.number = wfc::detail::raised_error_number(number);
             program().error.description.clear();
             break;
         case 1:
@@ -1285,9 +1289,27 @@ void error_assign(const std::int32_t field, const std::int32_t number,
 }
 
 // Err.Raise number[, source[, description]]; 0 is no error to raise: 5.
-void error_raise(const std::int32_t number, const RtString* source,
+void error_raise(const std::int32_t given, const RtString* source,
                  const RtString* description) {
-    raise_error(number == 0 ? 5 : number);
+    const std::int32_t number = wfc::detail::raised_error_number(given);
+    if (given == 0 || given > 65535) {
+        // Error 5 with what Err holds, not what was given.
+        const auto held = program().error;
+        raise_error(5);
+        if (!held.description.empty()) {
+            program().error.description = held.description;
+        }
+        if (!held.source.empty()) {
+            program().error.source = held.source;
+        }
+        program().error.help_file = held.help_file;
+        program().error.help_context = held.help_context;
+        return;
+    }
+    if (number == 0) {
+        return;  // 800A0000: no error
+    }
+    raise_error(number);
     if (length_of(description) != 0) {
         program().error.description = std::string(view_of(description));
     }
@@ -1296,10 +1318,27 @@ void error_raise(const std::int32_t number, const RtString* source,
     }
 }
 
+// The help context that the compiler gives for the statement `Error`.
+constexpr std::int32_t kErrorStatement = -2;
+
 void error_raise_help(const std::int32_t number, const RtString* source,
                       const RtString* description, const RtString* help_file,
                       const std::int32_t help_context) {
+    if (help_context == kErrorStatement) {
+        // `Error number`: no HRESULT.
+        raise_error(number < 1 || number > 65535 ? 5 : number);
+        return;
+    }
+    if (number < 0 && help_context == -1) {
+        // A class of WFC that raises an HRESULT as it is, like a server.
+        raise_error(number);
+        program().error.description = std::string(view_of(description));
+        return;
+    }
     error_raise(number, source, description);
+    if (number == 0 || number > 65535) {
+        return;
+    }
     program().error.help_file = std::string(view_of(help_file));
     program().error.help_context = help_context;
 }
@@ -1450,6 +1489,38 @@ RtVariant* variant_let(RtVariant* value) {
         return nullptr;
     }
     return box(std::move(*taken));
+}
+
+// Puts a value in the default member of the object that a variable holds, as
+// an assignment without Set does.
+[[nodiscard]] bool let_default(const wfc::detail::Value& object,
+                               const wfc::detail::Value& value,
+                               wfc::detail::NativeError& problem) {
+    if (std::holds_alternative<wfc::detail::ObjectInstance>(object)) {
+        return engine()
+            .late_member(object, {}, wfc::detail::kCallLet, {}, &value, problem)
+            .has_value();
+    }
+    problem.number = 91;
+    problem.description = standard_error_text(91);
+    return false;
+}
+
+[[nodiscard]] bool is_object_value(const wfc::detail::Value& value) {
+    return std::holds_alternative<wfc::detail::ObjectInstance>(value) ||
+           std::holds_alternative<wfc::detail::Nothing>(value);
+}
+
+RtVariant* variant_take_back(RtVariant* before, RtVariant* after) {
+    if (is_object_value(value_of(after))) {
+        return variant_retain(after);
+    }
+    wfc::detail::NativeError problem;
+    if (!let_default(value_of(before), value_of(after), problem)) {
+        raise_engine_error(problem);
+        return nullptr;
+    }
+    return variant_retain(before);
 }
 
 RtVariant* variant_set(RtVariant* value, const std::int32_t number) {
@@ -1910,6 +1981,17 @@ RtVariant* thunk_arg(const std::int32_t i) {
 }
 
 void thunk_store(const std::int32_t i, RtVariant* value) {
+    if (i < 0 && value != nullptr) {
+        auto* array = reinterpret_cast<RtArray*>(value);
+        const std::int32_t count =
+            std::min(array->count, thunk_count() - (-1 - i));
+        for (std::int32_t k = 0; k < count; ++k) {
+            RtVariant* element = nullptr;
+            std::memcpy(&element, data_of(array) + 8 * k, sizeof(element));
+            thunk_store(-1 - i + k, element);
+        }
+        return;
+    }
     if (program().thunk == nullptr || i < 0 ||
         static_cast<std::size_t>(i) >= program().thunk->arguments.size()) {
         return;
@@ -1988,6 +2070,25 @@ struct ClassShapes final {
     bool methods_only{};
 };
 
+// The type of a ByRef parameter from its letter in the class record.
+void set_parameter_type(wfc::detail::ProcedureParameter& parameter,
+                        const char letter) {
+    using namespace wfc::detail;
+    parameter.is_object_reference = letter == 'o' || letter == 'O';
+    parameter.by_val = letter == 'O';
+    const Value sample = letter == 'q'   ? Value{false}
+                         : letter == 'b' ? Value{Byte{}}
+                         : letter == 'i' ? Value{Int16{}}
+                         : letter == 'f' ? Value{float{}}
+                         : letter == 'd' ? Value{double{}}
+                         : letter == 's' ? Value{std::string{}}
+                         : letter == 't' ? Value{DateValue{}}
+                         : letter == 'c' ? Value{Currency{}}
+                         : letter == 'm' ? Value{Decimal{}}
+                                         : Value{Integer{}};
+    parameter.type_index = sample.index();
+}
+
 [[nodiscard]] const ClassShapes& shapes_of(const ClassRecord* record) {
     using wfc::detail::MemberShape;
     const auto [entry, is_new] = program().shapes.try_emplace(record);
@@ -2037,12 +2138,18 @@ struct ClassShapes final {
             shapes->hidden.insert(key);
         }
         auto& list = shapes->parameters[key];
-        wfc::detail::ProcedureParameter one;
-        for (const char c : shape.substr(open + 1U)) {
+        wfc::detail::ProcedureParameter fresh;
+        fresh.by_val = true;
+        wfc::detail::ProcedureParameter one = fresh;
+        const std::string_view text = shape.substr(open + 1U);
+        for (std::size_t c_at = 0; c_at < text.size(); ++c_at) {
+            const char c = text[c_at];
             if (c == ',' || c == ')') {
                 if (one.is_param_array || !one.name.empty()) {
-                    list.push_back(std::exchange(one, {}));
+                    list.push_back(std::exchange(one, fresh));
                 }
+            } else if (c == '&' && c_at + 1U < text.size()) {
+                set_parameter_type(one, text[++c_at]);
             } else if (c == '*') {
                 one.is_param_array = true;
             } else if (c == '~') {
@@ -3081,6 +3188,7 @@ RtString* string_from_array(const RtArray* array) {
         ArrayValue unset{};
         unset.is_dynamic = true;
         unset.is_allocated = false;
+        unset.is_object_element = type == 4;
         unset.element_type_index = type == 2   ? Value{Byte{}}.index()
                                    : type == 1 ? Value{Int16{}}.index()
                                                : Value{false}.index();
@@ -3102,8 +3210,10 @@ RtString* string_from_array(const RtArray* array) {
         }
     }
     // The element type, so the runtime sees a Byte array as one.
-    held.is_variant_element = array->kind == 4;
-    held.is_object_element = array->kind == 5 || array->kind == 3;
+    // The elements of an array of Object are Variants that hold one.
+    const bool of_objects = array->kind == 4 && type == 4;
+    held.is_variant_element = array->kind == 4 && !of_objects;
+    held.is_object_element = array->kind == 5 || array->kind == 3 || of_objects;
     if (shape != nullptr) {
         held.element_class_name = shape->type;
     }
@@ -3125,7 +3235,10 @@ RtString* string_from_array(const RtArray* array) {
         } else if (array->kind == 4) {
             const RtVariant* item;
             std::memcpy(&item, where, sizeof(item));
-            held.elements.push_back(value_of(item));
+            held.elements.push_back(
+                of_objects && item == nullptr
+                    ? wfc::detail::Value{wfc::detail::Nothing{}}
+                    : value_of(item));
         } else if (array->kind == 3) {
             auto item = record_value(*shape, where);
             if (!item.has_value()) {
@@ -3596,6 +3709,7 @@ std::int32_t callback_address(const RtString* name, const RtString* shape) {
 struct MemberCall final {
     std::string name;
     std::vector<std::string> names;  // empty when no argument has one
+    std::string kinds;               // of the variables given: t, o, v or blank
     std::uint32_t omitted{};
 
     MemberCall(const RtString* text, const std::int32_t count,
@@ -3609,11 +3723,18 @@ struct MemberCall final {
         for (std::size_t i = open + 1U; i < name.size(); ++i) {
             if (name[i] == ',' || name[i] == ')') {
                 names.push_back(std::exchange(one, {}));
+                kinds.resize(names.size(), ' ');
+            } else if (name[i] == '&') {
+                kinds += name[++i];
             } else {
                 one += name[i];
             }
         }
         name.erase(open);
+        if (std::all_of(names.begin(), names.end(),
+                        [](const auto& each) { return each.empty(); })) {
+            names.clear();
+        }
     }
 
     // The values as the arguments of the call; changes go back to them.
@@ -3624,8 +3745,34 @@ struct MemberCall final {
             call.push_back(wfc::detail::CallArgument{
                 values[i], &values[i], i < 32U && (omitted >> i & 1U) != 0,
                 false, i < names.size() ? names[i] : std::string{}});
+            const char kind = i < kinds.size() ? kinds[i] : ' ';
+            call.back().typed_target = kind == 't';
+            call.back().declared_target = kind == 'o';
+            call.back().unknown_target = kind == ' ';
         }
         return call;
+    }
+
+    // Whether the variables take what the call left in the arguments. One of
+    // a fixed type takes no object. A value for a variable that holds an
+    // object goes to the default member of that object.
+    [[nodiscard]] bool take_back(const std::vector<wfc::detail::Value>& before,
+                                 std::vector<wfc::detail::Value>& after,
+                                 wfc::detail::NativeError& problem) const {
+        for (std::size_t i = 0; i < after.size() && i < kinds.size(); ++i) {
+            if (kinds[i] == 't' && is_object_value(after[i])) {
+                problem.number = 13;
+                problem.description = standard_error_text(13);
+                return false;
+            }
+            if (kinds[i] == 'o' && !is_object_value(after[i])) {
+                const auto assigned = std::exchange(after[i], before[i]);
+                if (!let_default(before[i], assigned, problem)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 };
 
@@ -3634,6 +3781,9 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
     wfc::detail::NativeError problem;
     auto arguments = block_values(count, block);
     const MemberCall member(name, count, block);
+    const auto before = member.kinds.find('o') != std::string::npos
+                            ? arguments
+                            : std::vector<wfc::detail::Value>(arguments.size());
     std::optional<wfc::detail::Value> result;
     bool valid = false;
     if (member.name == ir::kCallByNameMark) {
@@ -3687,7 +3837,7 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
         result = engine().member_get(value_of(object), member.name, arguments,
                                      problem);
     }
-    if (!result.has_value()) {
+    if (!result.has_value() || !member.take_back(before, arguments, problem)) {
         raise_engine_error(problem);
         return nullptr;
     }
@@ -3893,6 +4043,10 @@ RtVariant* variant_call(const RtString* name, const std::int32_t count,
 // Currency and 102 Decimal, which are Variants that keep their type.
 void convert_into(char* where, const std::int32_t kind,
                   const std::int32_t fixed, const RtVariant* held) {
+    if (is_object_value(value_of(held))) {
+        raise_error(13);  // a variable of a fixed type takes no object
+        return;
+    }
     if (kind >= 100) {
         wfc::detail::NativeError problem;
         auto result = engine().call_function(kind == 100   ? "cdate"
@@ -4229,6 +4383,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&records_from_variant),
         address_of(&object_fits),
         address_of(&variant_store),
+        address_of(&variant_take_back),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;

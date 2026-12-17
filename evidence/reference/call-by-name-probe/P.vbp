@@ -1,6 +1,7 @@
 Type=Exe
 Module=M; M.bas
 Class=C; C.cls
+Class=D; D.cls
 Startup="Sub Main"
 ExeName32="P.exe"
 Name="P"

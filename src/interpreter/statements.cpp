@@ -3,6 +3,7 @@
 // Split out of src/evaluator.cpp; see src/interpreter/README.md.
 
 #include "interpreter.hpp"
+#include "member_call.hpp"
 #include "pds_screen.hpp"
 #include "program_context.hpp"
 #include "wfc/brun71/using.hpp"
@@ -768,13 +769,25 @@ std::optional<bool> Interpreter::parse_error_handling_statement(
                 }
             }
             if (execute_) {
-                // A number beyond 65535 is error 5.
-                const Integer raised = std::get<Integer>(*number) > 65535
-                                           ? Integer{5}
-                                           : std::get<Integer>(*number);
+                // A class of WFC that raises an HRESULT as it is, like a
+                // server, gives the help context -1.
+                const Integer given = std::get<Integer>(*number);
+                const bool as_given = given < 0 && raised_help_context == -1;
+                const Integer raised = given == 0 ? Integer{5}
+                                       : as_given ? given
+                                                  : raised_error_number(given);
+                if (as_given) {
+                    raised_help_context = 0;
+                }
                 if (raised == 0) {
-                    return raise_runtime(
-                        5, "Invalid procedure call or argument", member_offset);
+                    return true;  // 800A0000: no error
+                }
+                if (given == 0 || given > 65535) {
+                    // Error 5 with what Err holds, not what was given.
+                    source_text.clear();
+                    has_description = false;
+                    raised_help_file = err_help_file_;
+                    raised_help_context = err_help_context_;
                 }
                 const std::string kept_description = err_description_;
                 const std::string kept_source = err_source_;
@@ -836,7 +849,12 @@ std::optional<bool> Interpreter::parse_error_handling_statement(
                                                  member_offset);
                         }
                         if (member == "number") {
-                            err_number_ = *whole;
+                            if (*whole > 65535) {
+                                return raise_runtime(
+                                    5, "Invalid procedure call or argument",
+                                    member_offset);
+                            }
+                            err_number_ = raised_error_number(*whole);
                             err_description_.clear();
                         } else {
                             err_help_context_ = *whole;
@@ -1729,7 +1747,7 @@ bool Interpreter::parse_print_statement() {
             offset_ = save;
         }
         auto value = parse_expression();
-        if (!value.has_value() || !resolve_default_value(*value, offset_)) {
+        if (!value.has_value() || !operand_value(*value, offset_)) {
             return false;
         }
         if (execute_) {
@@ -2822,6 +2840,11 @@ bool Interpreter::parse_for_statement() {
         offset_ = continuation_offset;
         return true;
     }
+    if (!operand_value(*start_value, variable_offset) ||
+        !operand_value(*end_value, variable_offset) ||
+        !operand_value(step_value, variable_offset)) {
+        return false;
+    }
     const auto numeric = [this](const Value& value) -> std::optional<double> {
         if (const auto* v = std::get_if<Integer>(&value)) {
             return static_cast<double>(*v);
@@ -3522,6 +3545,9 @@ bool Interpreter::parse_select_statement() {
     };
     variant_operand_seen_ = false;
     auto selector = parse_expression();
+    if (selector.has_value() && !operand_value(*selector, selector_offset)) {
+        selector.reset();
+    }
     if (!selector.has_value()) {
         // Measured: when the error is resumed, no Case matches the test
         // and Case Else runs.

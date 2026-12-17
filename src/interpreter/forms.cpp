@@ -9612,7 +9612,7 @@ bool Interpreter::native_member_statement(const Value& base,
     skip_horizontal_whitespace();
     std::vector<CallArgument> arguments;
     bool parenthesized = false;
-    if (!at_end() && current() == '(') {
+    if (!at_end() && current() == '(' && !paren_opens_argument(offset_, true)) {
         auto parsed = parse_call_argument_list();
         if (!parsed.has_value()) {
             return false;

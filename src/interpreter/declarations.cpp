@@ -2297,12 +2297,38 @@ auto Interpreter::scan_statement_paren_group(
                (source_[look] == ' ' || source_[look] == '\t')) {
             ++look;
         }
+        const auto is_else = [&] {
+            constexpr std::string_view word = "else";
+            if (look + word.size() > source_.size()) {
+                return false;
+            }
+            for (std::size_t i = 0; i < word.size(); ++i) {
+                if (ascii_lower(source_[look + i]) != word[i]) {
+                    return false;
+                }
+            }
+            return look + word.size() == source_.size() ||
+                   !is_identifier_part(source_[look + word.size()]);
+        };
         group.ends_statement = look >= source_.size() ||
                                source_[look] == '\r' || source_[look] == '\n' ||
-                               source_[look] == ':' || source_[look] == '\'';
+                               source_[look] == ':' || source_[look] == '\'' ||
+                               is_else();
         group.is_list = top_level_comma || empty;
+        group.continues = !group.ends_statement &&
+                          (source_[look] == '=' || source_[look] == '(' ||
+                           source_[look] == '!' ||
+                           (source_[look] == '.' && source_[look - 1U] == ')'));
+    } else {
+        group.continues = true;  // not a list that can be read here
     }
     return group;
+}
+
+bool Interpreter::paren_opens_argument(const std::size_t open_offset,
+                                       const bool alone) const {
+    const auto group = scan_statement_paren_group(open_offset);
+    return group.ends_statement ? alone && !group.is_list : !group.continues;
 }
 
 bool Interpreter::parse_static_declaration(const std::size_t statement_offset) {

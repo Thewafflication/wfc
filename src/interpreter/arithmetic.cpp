@@ -552,12 +552,9 @@ std::optional<Value> Interpreter::arithmetic(
     const std::size_t operator_offset) {
     Value left = left_in;
     Value right = right_in;
-    if (execute_ && (std::holds_alternative<ObjectInstance>(left) ||
-                     std::holds_alternative<ObjectInstance>(right))) {
-        if (!resolve_default_value(left, operator_offset) ||
-            !resolve_default_value(right, operator_offset)) {
-            return std::nullopt;
-        }
+    if (!operand_value(left, operator_offset, left_variant) ||
+        !operand_value(right, operator_offset, right_variant)) {
+        return std::nullopt;
     }
     // A Decimal, an array or an object has no place in the measured rules.
     const auto exotic = [](const Value& v) {
@@ -615,8 +612,7 @@ std::optional<Value> Interpreter::unary_operation(const Value& value_in,
                                                   const bool negate,
                                                   const std::size_t offset) {
     Value value = value_in;
-    if (execute_ && std::holds_alternative<ObjectInstance>(value) &&
-        !resolve_default_value(value, offset)) {
+    if (!operand_value(value, offset, variant)) {
         return std::nullopt;
     }
     if (const auto* decimal = std::get_if<Decimal>(&value);

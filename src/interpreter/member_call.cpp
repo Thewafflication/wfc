@@ -84,11 +84,40 @@ using Parameters = std::vector<ProcedureParameter>;
     return 0;
 }
 
-}  // namespace
+// Whether each variable given for a ByRef parameter of a fixed type is of that
+// type. A Variant is not, whatever it holds; a value is converted. An object
+// parameter takes only objects.
+[[nodiscard]] bool targets_fit(const Parameters& parameters,
+                               const std::vector<CallArgument>& arguments) {
+    for (std::size_t i = 0; i < parameters.size() && i < arguments.size();
+         ++i) {
+        const auto& parameter = parameters[i];
+        const auto& argument = arguments[i];
+        if (parameter.is_object_reference && !argument.omitted &&
+            !argument.lent_array &&
+            !std::holds_alternative<ObjectInstance>(argument.value) &&
+            !std::holds_alternative<Nothing>(argument.value)) {
+            return false;
+        }
+        if (parameter.by_val || parameter.is_variant ||
+            parameter.is_param_array || parameter.is_array_parameter ||
+            argument.byref_target == nullptr || argument.omitted ||
+            argument.lent_array || argument.unknown_target) {
+            continue;
+        }
+        if (parameter.is_object_reference
+                ? !argument.declared_target
+                : !argument.typed_target ||
+                      argument.value.index() != parameter.type_index) {
+            return false;
+        }
+    }
+    return true;
+}
 
-Integer plan_member_call(const MemberShape& shape, const int flags,
-                         std::vector<CallArgument>& arguments,
-                         MemberPlan& plan) {
+[[nodiscard]] Integer plan_call(const MemberShape& shape, const int flags,
+                                std::vector<CallArgument>& arguments,
+                                MemberPlan& plan) {
     constexpr Integer no_member = 438;
     constexpr Integer wrong_kind = 450;
     constexpr Integer not_settable = 451;
@@ -179,7 +208,27 @@ Integer plan_member_call(const MemberShape& shape, const int flags,
     return check_count(*chosen, chosen->size(), shape.library, arguments);
 }
 
-Integer automation_error_number(const Integer number) {
+}  // namespace
+
+Integer plan_member_call(const MemberShape& shape, const int flags,
+                         std::vector<CallArgument>& arguments,
+                         MemberPlan& plan) {
+    if (const Integer problem = plan_call(shape, flags, arguments, plan);
+        problem != 0) {
+        return problem;
+    }
+    if (shape.library || plan.through || plan.access == MemberAccess::field) {
+        return 0;
+    }
+    const Parameters* const chosen =
+        plan.access == MemberAccess::method ? shape.method
+        : plan.access == MemberAccess::get  ? shape.get
+        : plan.access == MemberAccess::let  ? shape.let
+                                            : shape.set;
+    return chosen == nullptr || targets_fit(*chosen, arguments) ? 0 : 13;
+}
+
+Integer raised_error_number(const Integer number) {
     if (number >= 0) {
         return number > 0xFFFF ? 5 : number;
     }
@@ -187,28 +236,19 @@ Integer automation_error_number(const Integer number) {
     if ((code & 0xFFFF0000U) == 0x800A0000U) {
         return static_cast<Integer>(code & 0xFFFFU);
     }
-    // Measured (call-by-name probe, the last lines).
+    // Measured (raised-hresults.txt of the call-by-name probe).
     static constexpr std::pair<std::uint32_t, Integer> known[] = {
-        {0x80004001U, 445}, {0x80004002U, 430}, {0x80004004U, 287},
-        {0x80020001U, 438}, {0x80020003U, 438}, {0x80020004U, 448},
-        {0x80020005U, 13},  {0x80020006U, 438}, {0x80020007U, 446},
-        {0x80020008U, 458}, {0x8002000AU, 6},   {0x8002000BU, 9},
-        {0x8002000CU, 447}, {0x8002000DU, 10},  {0x8002000EU, 450},
-        {0x8002000FU, 449}, {0x80020011U, 451}, {0x80028CA0U, 13},
-        {0x80029C4AU, 48},  {0x80030002U, 432}, {0x80030003U, 76},
-        {0x80030004U, 67},  {0x80030005U, 70},  {0x80030008U, 7},
-        {0x80030012U, 67},  {0x80030013U, 70},  {0x80030020U, 75},
-        {0x80030021U, 70},  {0x80030050U, 58},  {0x80030070U, 61},
-        {0x800300FCU, 53},  {0x80030100U, 70},  {0x80030101U, 70},
-        {0x80030103U, 57},  {0x80040154U, 429}, {0x800401E3U, 429},
-        {0x800401E6U, 432}, {0x800401EAU, 432}, {0x800401F3U, 429},
-        {0x80070005U, 70},  {0x8007000EU, 7},   {0x80070057U, 5},
-        {0x800706BAU, 462}, {0x80080005U, 429},
+#include "raised_errors.inc"
     };
     const auto* const found =
         std::find_if(std::begin(known), std::end(known),
                      [code](const auto& one) { return one.first == code; });
-    return found != std::end(known) ? found->second : 440;
+    return found != std::end(known) ? found->second : number;
+}
+
+Integer automation_error_number(const Integer number) {
+    const Integer raised = raised_error_number(number);
+    return raised < 0 ? 440 : raised;
 }
 
 MemberShape Interpreter::shape_of_member(const InstanceData& instance,
@@ -634,15 +674,7 @@ std::optional<Value> Interpreter::call_by_name(
     if (number == 0) {
         return std::nullopt;  // not one that a program can handle
     }
-    // A Collection reports an index that it does not have as error 5.
-    MemberShape shape;
-    const bool collection =
-        holder->data->class_name == "collection" ||
-        (holder->data->native != nullptr &&
-         holder->data->native->member_shape("count", shape) &&
-         shape.methods_only);
-    return fail(number == 9 && collection ? 5
-                                          : automation_error_number(number));
+    return fail(automation_error_number(number));
 }
 
 bool Interpreter::is_late_member(const InstanceData& instance,

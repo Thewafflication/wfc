@@ -949,11 +949,11 @@ int main() {
         "Dim arr(1) As Object\nDim c As New Counter\nSet arr(0) = c\n"
         "Print CStr(arr(0) Is c)",
         "True");
-    expect_program_failure("Dim arr(1) As Object\narr(0) = 5", "WFC0108");
+    expect_program_failure("Dim arr(1) As Object\narr(0) = 5", "WFC0300");
     expect_classes_failure(
         {{"Counter", "Public value As Long"}},
         "Dim arr(1) As Object\nDim other As New Counter\narr(0) = other",
-        "WFC0108");
+        "WFC0300");
     expect_program_success(
         "Dim arr() As Variant\nReDim arr(1)\narr(0) = \"a\"\narr(1) = 2\n"
         "ReDim Preserve arr(3)\n"
@@ -984,8 +984,8 @@ int main() {
     expect_program_failure("Dim x As Long\nSet x = Nothing", "WFC0109");
     expect_program_failure("Dim x As Object\nSet x = 5", "WFC0106");
     expect_program_failure("Print 5 Is Nothing", "WFC0107");
-    expect_program_failure("Print Nothing = Nothing", "WFC0107");
-    expect_program_failure("Print CStr(Nothing)", "WFC0106");
+    expect_program_failure("Print Nothing = Nothing", "WFC0300");
+    expect_program_failure("Print CStr(Nothing)", "WFC0300");
     // User-defined Sub/Function procedures: declarations, forward
     // reference, recursion, ByVal/ByRef parameters, local scope, Exit
     // Sub/Function, and the Call statement.
@@ -3057,7 +3057,7 @@ int main() {
     // Booleans order as the numbers they are (False 0, True -1).
     expect_program_success("Print True < False", "True");
     expect_program_failure("Print \"a\" And \"b\"", "WFC0300");
-    expect_program_failure("Print Nothing & \" value\"", "WFC0020");
+    expect_program_failure("Print Nothing & \" value\"", "WFC0300");
     expect_program_success("If 1 Then Print \"yes\"", "yes");
     expect_program_failure("If True Print \"no\"", "WFC0022");
     expect_program_failure("If True Then", "WFC0023");

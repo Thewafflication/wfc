@@ -13,11 +13,6 @@ namespace wfc::detail {
 bool Interpreter::implicit_scalar_conversion(Value& value,
                                              const std::size_t target_index,
                                              const std::size_t offset) {
-    const std::size_t object_index = Value{ObjectInstance{}}.index();
-    if (value.index() == object_index && target_index != object_index &&
-        !resolve_default_value(value, offset)) {
-        return false;
-    }
     const std::size_t long_index = Value{Integer{}}.index();
     const std::size_t string_index = Value{std::string{}}.index();
     const std::size_t bool_index = Value{false}.index();
@@ -33,6 +28,9 @@ bool Interpreter::implicit_scalar_conversion(Value& value,
                                target_index == Value{DateValue{}}.index();
     if (!target_scalar) {
         return true;
+    }
+    if (!operand_value(value, offset)) {
+        return false;
     }
     const bool source_scalar = is_number(value) ||
                                std::holds_alternative<bool>(value) ||
@@ -684,6 +682,9 @@ std::optional<Value> Interpreter::parse_comparison() {
             }
             // A number, Boolean, Date or Empty is compared as its text.
             for (Value* const operand : {&*left, &*pattern}) {
+                if (!operand_value(*operand, offset_)) {
+                    return std::nullopt;
+                }
                 if (std::holds_alternative<Empty>(*operand)) {
                     *operand = Value{std::string{}};
                 } else if (is_number(*operand) ||
@@ -755,10 +756,13 @@ std::optional<Value> Interpreter::parse_comparison() {
 }
 
 std::optional<Value> Interpreter::parse_concatenation() {
+    const bool enclosing_variant = std::exchange(variant_operand_seen_, false);
     auto left = parse_additive();
     if (!left.has_value()) {
         return std::nullopt;
     }
+    bool left_variant = variant_operand_seen_;
+    variant_operand_seen_ = enclosing_variant || left_variant;
 
     while (true) {
         skip_horizontal_whitespace();
@@ -767,10 +771,13 @@ std::optional<Value> Interpreter::parse_concatenation() {
             return left;
         }
         skip_horizontal_whitespace();
+        const bool seen_before = std::exchange(variant_operand_seen_, false);
         auto right = parse_additive();
         if (!right.has_value()) {
             return std::nullopt;
         }
+        const bool right_variant = variant_operand_seen_;
+        variant_operand_seen_ = seen_before || right_variant;
         if (!execute_) {
             // Skipping a branch: the operands are placeholders (an object
             // reference stands for its default property), so nothing is
@@ -785,6 +792,11 @@ std::optional<Value> Interpreter::parse_concatenation() {
                 raise_runtime(13, "Type mismatch", operator_offset));
             return std::nullopt;
         }
+        if (!operand_value(*left, operator_offset, left_variant) ||
+            !operand_value(*right, operator_offset, right_variant)) {
+            return std::nullopt;
+        }
+        left_variant = left_variant || right_variant;
         // Two Nulls give Null; a single Null operand concatenates as an
         // empty string (measured under VB6 6.00.8176: Null & "x" = "x").
         const bool left_null = std::holds_alternative<Null>(*left);
@@ -797,10 +809,6 @@ std::optional<Value> Interpreter::parse_concatenation() {
             left = Value{(left_null ? std::string{} : render(*left)) +
                          (right_null ? std::string{} : render(*right))};
             continue;
-        }
-        if (!resolve_default_value(*left, operator_offset) ||
-            !resolve_default_value(*right, operator_offset)) {
-            return std::nullopt;
         }
         if (is_object_reference(*left) || is_object_reference(*right) ||
             std::holds_alternative<ArrayValue>(*left) ||
@@ -2285,8 +2293,7 @@ std::optional<bool> Interpreter::coerce_condition_boolean(
     const std::string_view error_code, const std::string_view error_message) {
     // An object stands for its default property (`If cmdButton(i) Then`).
     Value value = original;
-    if (std::holds_alternative<ObjectInstance>(value) &&
-        !resolve_default_value(value, offset)) {
+    if (!operand_value(value, offset)) {
         return std::nullopt;
     }
     if (std::holds_alternative<Null>(value) ||
@@ -2548,21 +2555,12 @@ bool Interpreter::values_equal(const Value& left, const Value& right) const {
 std::optional<Value> Interpreter::compare(const Value& left, const Value& right,
                                           const std::string_view operation,
                                           const std::size_t operator_offset) {
-    // A comparison against Null yields Null itself (three-valued
-    // logic), not True or False: VB6 famously cannot answer "x = Null"
-    // definitively, which is why IsNull exists. Verified against the
-    // local VB6 6.00.8176 reference.
-    if (std::holds_alternative<Null>(left) ||
-        std::holds_alternative<Null>(right)) {
-        return Value{Null{}};
-    }
-    // An object beside a value compares through its default member.
-    if (execute_ && (std::holds_alternative<ObjectInstance>(left) ||
-                     std::holds_alternative<ObjectInstance>(right))) {
+    // An object stands for its default member; Nothing has none.
+    if (execute_ && (is_object_reference(left) || is_object_reference(right))) {
         Value resolved_left = left;
         Value resolved_right = right;
-        if (!resolve_default_value(resolved_left, operator_offset) ||
-            !resolve_default_value(resolved_right, operator_offset)) {
+        if (!operand_value(resolved_left, operator_offset) ||
+            !operand_value(resolved_right, operator_offset)) {
             return std::nullopt;
         }
         if (!is_object_reference(resolved_left) &&
@@ -2570,6 +2568,14 @@ std::optional<Value> Interpreter::compare(const Value& left, const Value& right,
             return compare(resolved_left, resolved_right, operation,
                            operator_offset);
         }
+    }
+    // A comparison against Null yields Null itself (three-valued
+    // logic), not True or False: VB6 famously cannot answer "x = Null"
+    // definitively, which is why IsNull exists. Verified against the
+    // local VB6 6.00.8176 reference.
+    if (std::holds_alternative<Null>(left) ||
+        std::holds_alternative<Null>(right)) {
+        return Value{Null{}};
     }
     // Object references compare only through Is, matching real VB6
     // (plain =/<> on an object reference requires a default member,
@@ -3221,6 +3227,15 @@ std::optional<Integer> Interpreter::coerce_long(
     const Value& value, const std::size_t operator_offset) {
     if (const auto* integer = std::get_if<Integer>(&value)) {
         return *integer;
+    }
+    if (execute_ && is_object_reference(value)) {
+        Value taken = value;
+        if (!operand_value(taken, operator_offset)) {
+            return std::nullopt;
+        }
+        if (!is_object_reference(taken)) {
+            return coerce_long(taken, operator_offset);
+        }
     }
     if (const auto* short_integer = std::get_if<Int16>(&value)) {
         return static_cast<Integer>(*short_integer);

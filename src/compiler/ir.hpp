@@ -231,9 +231,10 @@ enum class Service : int {
     // The arguments of a call made from the shared runtime into a member of a
     // compiled class (its thunk): how many, the i-th (new handle), and a
     // by-reference argument's new value.
-    thunk_count = 99,    // () -> count
-    thunk_arg = 100,     // (i) -> new handle
-    thunk_store = 101,   // (i, handle)
+    thunk_count = 99,  // () -> count
+    thunk_arg = 100,   // (i) -> new handle
+    // (i, handle), or (-1 - i, array): the elements from the i-th on.
+    thunk_store = 101,
     host_new = 102,      // (form name literal) -> new handle: a new form
     array_assign = 103,  // (array* variable, array) copies the array
     // Events (`RaiseEvent`, `WithEvents`): the sinks of an object are
@@ -292,7 +293,11 @@ enum class Service : int {
     // kind | length of a fixed string << 8, handle). It also runs when the
     // procedure failed: the error stays then, whatever the conversion does.
     variant_store = 133,
-    count = 134,
+    // What a ByRef Variant parameter leaves for an object variable given to it:
+    // (value before, value after) -> new handle of the object to store. A value
+    // that is no object goes to the default member of the one before.
+    variant_take_back = 134,
+    count = 135,
 };
 
 struct Instruction final {

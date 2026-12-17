@@ -1061,6 +1061,14 @@ bool Interpreter::let_value(Value& value, const std::size_t offset) {
     return resolve_default_value(value, offset);
 }
 
+bool Interpreter::operand_value(Value& value, const std::size_t offset,
+                                const bool from_variant) {
+    if (execute_ && from_variant && std::holds_alternative<Nothing>(value)) {
+        return raise_runtime(13, vb_error_description(13), offset);
+    }
+    return let_value(value, offset);
+}
+
 std::string Interpreter::runtime_error_message(const Integer number) {
     // Measured (statement probe, "error messages ..."): the messages of the
     // Printer and Clipboard objects and of the common dialog are not in the

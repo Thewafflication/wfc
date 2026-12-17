@@ -104,6 +104,9 @@ std::optional<bool> Interpreter::parse_mid_statement(
     if (!execute_) {
         return true;
     }
+    if (!operand_value(*replacement, statement_offset)) {
+        return false;
+    }
     // Measured (statement probe, "mid statement ..."): a number is written
     // as its text, on either side; Null is refused; a length below zero is
     // an error.
@@ -393,7 +396,7 @@ auto Interpreter::try_append_assignment(const std::string& identifier,
         if (!operand.has_value()) {
             return AppendOutcome::failed;
         }
-        if (!resolve_default_value(*operand, operand_offset)) {
+        if (!operand_value(*operand, operand_offset, variant_operand_seen_)) {
             return AppendOutcome::failed;
         }
         if (is_object_reference(*operand) ||
@@ -1379,7 +1382,9 @@ bool Interpreter::parse_member_assignment(
             skip_horizontal_whitespace();
             // Skip a longer chain (`o.Child.Prop(1).Name = x`) down to its last
             // member.
-            while (!at_end() && (current() == '.' || current() == '(')) {
+            while (!at_end() &&
+                   (current() == '.' ||
+                    (current() == '(' && !paren_opens_argument(offset_)))) {
                 if (consume('.')) {
                     skip_horizontal_whitespace();
                     char chain_type_character{};
@@ -1686,7 +1691,7 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                 const bool bare_statement_end = at_statement_end();
                 const bool arguments_follow =
                     !bare_statement_end && current() != '=' &&
-                    current() != '(' &&
+                    (current() != '(' || paren_opens_argument(offset_)) &&
                     (current() != '.' || at_with_argument());
                 const bool is_method =
                     peek_member_name.has_value() &&
@@ -1917,7 +1922,7 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                     const bool bare_statement_end = at_statement_end();
                     const bool arguments_follow =
                         !bare_statement_end && current() != '=' &&
-                        current() != '(' &&
+                        (current() != '(' || paren_opens_argument(offset_)) &&
                         (current() != '.' || at_with_argument());
                     const bool is_method =
                         peek_member_name.has_value() &&
@@ -2122,6 +2127,23 @@ bool Interpreter::parse_array_element_assignment_on(
         const bool member_write = !at_end() && current() == '.';
         const bool udt_write =
             !member_write && is_udt_class(array.element_class_name);
+        if (!member_write && !udt_write && execute_ &&
+            array.element_class_name.empty() && consume('=')) {
+            // The default member of the object is set.
+            const auto flat_offset = array_flat_offset(array, *indices);
+            if (!flat_offset.has_value()) {
+                return false;
+            }
+            skip_horizontal_whitespace();
+            auto value = parse_expression();
+            if (!value.has_value() || !let_value(*value, identifier_offset)) {
+                return false;
+            }
+            const Value object = array.elements[*flat_offset];
+            return late_default_member(object, kCallLet, {}, &*value, true,
+                                       identifier_offset)
+                .has_value();
+        }
         if (!member_write && !udt_write) {
             set_error("WFC0108", "object assignment requires Set",
                       identifier_offset);
@@ -2163,7 +2185,7 @@ bool Interpreter::parse_array_element_assignment_on(
                     const bool bare_statement_end = at_statement_end();
                     const bool arguments_follow =
                         !bare_statement_end && current() != '=' &&
-                        current() != '(' &&
+                        (current() != '(' || paren_opens_argument(offset_)) &&
                         (current() != '.' || at_with_argument());
                     const bool is_method =
                         peek_member_name.has_value() &&

@@ -97,6 +97,9 @@ If p = 0 Then Err.Raise 5, , "Invalid procedure call or argument"
 Locate = p
 Exit Function
 End If
+If WfcStore(1, Me) = 0 Then Err.Raise 5, , "Invalid procedure call or)VB"
+    R"VB( argument"
+If IsNull(Index) Then Err.Raise 13, , "Type mismatch"
 If Index < 1 Or Index > WfcStore(1, Me) Then Err.Raise 9, , "Subscript out)VB"
     R"VB( of range"
 Locate = CLng(Index)
@@ -545,7 +548,7 @@ inline constexpr std::string_view kEventParameterSource =
     R"VB(Private mName As String
 Private mValue As Variant
 Private Sub Refuse(ByVal Number As Long)
-If Number <> 0 Then Err.Raise -2147352571, , "Type mismatch"
+If Number <> 0 Then Err.Raise -2147352571, , "Type mismatch", , -1
 End Sub
 Public Sub WfcSet(ByVal Name As String, ByVal Value As Variant)
 mName = Name
@@ -620,10 +623,10 @@ Set Item = mItems(i)
 Exit Property
 End If
 Next i
-Err.Raise -2147352572, , "Named argument not found"
+Err.Raise -2147352572, , "Named argument not found", , -1
 End If
 If Index < 0 Or Index >= mItems.Count Then
-Err.Raise -2147352565, , "Subscript out of range"
+Err.Raise -2147352565, , "Subscript out of range", , -1
 End If
 Set Item = mItems(CLng(Index) + 1)
 End Property

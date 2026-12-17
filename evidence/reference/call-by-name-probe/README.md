@@ -47,15 +47,57 @@ for its read-only `Count` 450, as is a call with too few arguments. A
 Collection has methods only (its `Count` too), and late bound an index that it
 does not have is error 5, not 9.
 
-WFC (2026-12-16) gives the numbers and texts of `msxml/` and of the lines here,
-interpreted and compiled, except:
+What comes back in arguments by reference, late bound and early bound:
 
-- 122, 127: an object for a String variable given by reference (450, not 13),
-  and a value for an Object variable that is Nothing (it takes it, not 91).
-- 129 to 132, 137, compiled only: a variable of another type for a typed
-  parameter by reference is converted, not error 13.
-- 140, interpreted only: a variable of a class given by reference is changed.
-- 292, 294, 295: a plain late-bound call of a Collection gives error 9 for an
-  index that it does not have.
-- 308: an HRESULT raised by a member in a plain call keeps its number.
-- 348, 350: `"a" & object` without a default value is error 13.
+- A variable given for a parameter of a fixed type must be of exactly that type
+  in a late-bound call: any other, a Variant too whatever it holds, is error 13.
+  A value, an expression, `(x)` or a field reached through an object is
+  converted instead. An object parameter takes only objects.
+- A variable of a fixed type given for a Variant parameter, or for an element of
+  a `ParamArray`, takes back what the procedure left, converted. An object for
+  it is error 13. A value for a variable declared as an object is a Let on the
+  default member of the object it holds: error 91 for `Nothing`, 438 when the
+  class has none, 450 for a Dictionary or a Collection.
+- A `String * n` takes back the text too, cut or filled to its length, a field
+  of a record and an element of an array as any variable does.
+
+Objects where a value is wanted (operators, `&`, conversions, the functions of
+the library, an index, `Select Case`, `Like`, `For`):
+
+- The default member of the object is read. A class without one is error 438, a
+  Dictionary or a Collection 450, `Nothing` 91, but 13 for a `Nothing` that a
+  Variant holds in an arithmetic or logical operation, in `&` and in `Abs`.
+- An element of an `As Object` array that was never set is `Nothing`, also after
+  `Erase` and `ReDim Preserve`, in `For Each` and in a Variant that holds the
+  array.
+
+Errors:
+
+- An empty Collection is error 5 for any index. One with items is error 9 for a
+  number out of range, 5 for a key it does not have and 13 for `Null`.
+- `Err.Raise` turns the HRESULTs of `raised-hresults.txt` into an error of
+  Visual Basic, 800Axxxx into the number xxxx, and 0 and any number over 65535
+  into error 5, which keeps the description, source and help that Err holds and
+  ignores the ones given; 800A0000 raises nothing. Other HRESULTs stay as they are. The file
+  was written by `raised-hresults.bas`, which raises the numbers of the ranges
+  in its `Main` and lists those that changed. `Err.Number = n` is the same, and
+  `Error n` is error 5 for any number outside 1 to 65535.
+
+WFC (2026-12-17) gives the numbers and texts of `msxml/` and of the 733 lines
+here, interpreted and compiled (`TC-REQ0262-call-by-name-probe-interpret` and
+`-native`, which do not compare the source of an error), except the lines of
+`known-differences.txt`. These come from the order in which the compiler of
+Visual Basic evaluates an expression:
+
+- 403, 594: in `o.Ref(n) & n` the variable is read before the late-bound call
+  that changes it. WFC reads it after.
+- 575, interpreted only: in `n & c.Ref(n) & n` the first `n` is read after the
+  call. WFC reads it before.
+- 435: a Variant parameter that stands for an `As Object` variable is written
+  straight through, so the error is raised by the assignment in the procedure
+  and not, as in WFC, at the end of the call: what follows that assignment does
+  not run.
+
+A variable `As C` (a class of the program) that gets a value that is no `C` from
+a `ParamArray` ends the program of Visual Basic without a message; that cannot
+be recorded.

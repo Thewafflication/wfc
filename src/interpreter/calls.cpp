@@ -11,6 +11,11 @@ namespace wfc::detail {
 
 namespace {
 
+[[nodiscard]] bool is_object_value(const Value& value) {
+    return std::holds_alternative<ObjectInstance>(value) ||
+           std::holds_alternative<Nothing>(value);
+}
+
 // What the variable that an argument is takes back from the call.
 void mark_target_type(CallArgument& argument, const bool any_type) {
     const Value& held = *argument.byref_target;
@@ -342,6 +347,8 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                                  variable.scope == nullptr ||
                                      variable.scope->variant_variables.contains(
                                          *identifier));
+                // An argument of compiled code.
+                bare.unknown_target = identifier->starts_with("wfcarg");
                 if (variable.scope != nullptr) {
                     const auto declared =
                         variable.scope->object_class_names.find(*identifier);
@@ -1091,31 +1098,66 @@ std::optional<Value> Interpreter::invoke_definition(
         }
     }
 
-    // A typed variable given to a ByRef Variant parameter takes what the
-    // procedure left in it, converted to its own type (measured: statement
-    // probe, "args byref variant"); a value that does not convert is the error
-    // of an assignment.
-    const auto typed_back = [&](const CallArgument& argument, Value left) {
-        Value& target = *argument.byref_target;
-        if (std::holds_alternative<ArrayValue>(target) ||
-            std::holds_alternative<ObjectInstance>(target) ||
-            std::holds_alternative<Nothing>(target)) {
+    // What the procedure left in a parameter goes back to the variable given
+    // for it, as VB6 does (measured: statement probe, "args byref variant" and
+    // "args paramarray byref"; call-by-name probe).
+    const auto give_back = [&](CallArgument& argument, Value left,
+                               const bool is_variant) {
+        Value* const target = argument.byref_target;
+        if (target == nullptr || argument.lent_array) {
             return true;
         }
-        if (left.index() != target.index()) {
-            if (!coerce_numeric_value(left, target.index(),
-                                      identifier_offset)) {
-                return false;
+        const bool typed = argument.typed_target;
+        if (is_variant && (typed || argument.declared_target)) {
+            if (std::holds_alternative<ArrayValue>(*target)) {
+                return true;
             }
-            if (left.index() != target.index()) {
-                return raise_runtime(13, "Type mismatch", identifier_offset);
+            const bool from_object = is_object_value(left);
+            if (is_object_value(*target) != from_object) {
+                // A variable of a fixed type takes no object. A value for a
+                // variable that holds an object goes to the default member of
+                // that object.
+                if (from_object) {
+                    static_cast<void>(raise_runtime(
+                        13, vb_error_description(13), identifier_offset));
+                    return false;
+                }
+                return late_default_member(*target, kCallLet, {}, &left, true,
+                                           identifier_offset)
+                    .has_value();
             }
         }
-        fit_target(argument, left);
-        target = std::move(left);
+        if (is_variant && typed) {
+            // Converted to the type of the variable; a value that does not
+            // convert is the error of an assignment.
+            if (left.index() != target->index()) {
+                if (!coerce_numeric_value(left, target->index(),
+                                          identifier_offset)) {
+                    return false;
+                }
+                if (left.index() != target->index()) {
+                    static_cast<void>(
+                        raise_runtime(13, "Type mismatch", identifier_offset));
+                    return false;
+                }
+            }
+        }
+        if (typed) {
+            fit_target(argument, left);
+            *target = std::move(left);
+            return true;
+        }
+        // REQ-0228: the object the variable held ends first when this was its
+        // last reference, as with `Set`. A COM object goes back through the
+        // interface the variable is declared with (measured: error 13 when it
+        // lacks that one, and the variable keeps what it held).
+        if (!object_to_class(left, argument.target_class, identifier_offset) ||
+            !terminate_if_last_reference(*target)) {
+            return false;
+        }
+        *target = std::move(left);
         return true;
     };
-
     if (!ran_ok) {
         // A ByRef variable is the caller's own: what the procedure did to it
         // before the error stays (a handler of the caller may go on).
@@ -1134,8 +1176,12 @@ std::optional<Value> Interpreter::invoke_definition(
                     // The error is the one raised, whatever this does.
                     auto raised = snapshot_error();
                     static_cast<void>(
-                        typed_back(arguments[index], std::move(left)));
+                        give_back(arguments[index], std::move(left), true));
                     restore_error(std::move(raised));
+                    continue;
+                }
+                if (parameter.is_variant && arguments[index].declared_target &&
+                    !is_object_value(left)) {
                     continue;
                 }
                 fit_target(arguments[index], left);
@@ -1172,80 +1218,29 @@ std::optional<Value> Interpreter::invoke_definition(
     // argument to look up in the first place.
     bool write_back_ok = true;
     for (std::size_t index = 0U;
+         write_back_ok &&
          index < std::min(arguments.size(), fixed_and_optional_count);
          ++index) {
         const auto& parameter = parameters[index];
-        if (!parameter.by_val && arguments[index].byref_target != nullptr &&
-            parameter.is_variant && arguments[index].typed_target) {
-            if (!typed_back(arguments[index],
-                            scopes_.back().variables.at(parameter.name))) {
-                write_back_ok = false;
-                break;
-            }
-            continue;
-        }
-        if (!parameter.by_val && arguments[index].byref_target != nullptr &&
-            !arguments[index].lent_array &&
-            !(parameter.is_variant && arguments[index].typed_target)) {
-            // REQ-0228: an object-typed ByRef parameter makes this
-            // write-back reachable for an ObjectInstance for the first
-            // time -- terminate the caller's *old* value first (the
-            // same call `Set` already makes before overwriting a
-            // target elsewhere), so an instance the caller was still
-            // holding here does not silently skip `Class_Terminate`
-            // when this call replaces it. A no-op for every other
-            // value kind, the same as everywhere else this is called.
-            // A COM object goes back through the interface the variable is
-            // declared with (measured: error 13 when it lacks that one, and
-            // the variable keeps what it held).
-            Value left = scopes_.back().variables.at(parameter.name);
-            if (!object_to_class(left, arguments[index].target_class,
-                                 identifier_offset) ||
-                !terminate_if_last_reference(*arguments[index].byref_target)) {
-                write_back_ok = false;
-                break;
-            }
-            fit_target(arguments[index], left);
-            *arguments[index].byref_target = std::move(left);
+        if (!parameter.by_val) {
+            write_back_ok = give_back(
+                arguments[index], scopes_.back().variables.at(parameter.name),
+                parameter.is_variant);
         }
     }
-    // The elements of a ParamArray are the caller's variables too (measured:
-    // statement probe, "args paramarray byref"): what the procedure left in
-    // an element goes back to the variable it came from, converted to the
-    // type of a typed one.
-    if (write_back_ok && has_param_array) {
+    // The elements of a ParamArray are the caller's variables too.
+    if (write_back_ok && has_param_array && parameters.back().is_variant) {
         const auto held = scopes_.back().variables.find(parameters.back().name);
         const auto* list = held != scopes_.back().variables.end()
                                ? std::get_if<ArrayValue>(&held->second)
                                : nullptr;
         for (std::size_t index = fixed_and_optional_count;
-             list != nullptr && index < arguments.size(); ++index) {
-            const std::size_t at = index - fixed_and_optional_count;
-            Value* const target = arguments[index].byref_target;
-            if (target == nullptr || at >= list->elements.size() ||
-                std::holds_alternative<ArrayValue>(*target) ||
-                std::holds_alternative<ObjectInstance>(*target) ||
-                std::holds_alternative<Nothing>(*target)) {
-                continue;
-            }
-            Value left = list->elements[at];
-            if (std::holds_alternative<ArrayValue>(left) ||
-                std::holds_alternative<ObjectInstance>(left)) {
-                continue;
-            }
-            if (arguments[index].typed_target &&
-                left.index() != target->index()) {
-                if (!coerce_numeric_value(left, target->index(),
-                                          identifier_offset)) {
-                    write_back_ok = false;
-                    break;
-                }
-                if (left.index() != target->index()) {
-                    continue;
-                }
-            }
-            fit_target(arguments[index], left);
-            *target = std::move(left);
+             write_back_ok && list != nullptr && index < arguments.size() &&
+             index - fixed_and_optional_count < list->elements.size();
+             ++index) {
+            write_back_ok = give_back(
+                arguments[index],
+                list->elements[index - fixed_and_optional_count], true);
         }
     }
     // The return value and any ByRef write-backs above are already
@@ -1682,7 +1677,21 @@ std::optional<Value> Interpreter::parse_member_access_after_dot(
         }
     }
     if (with_list) {
-        if (class_def.methods.contains(*member_name)) {
+        const auto list_is_empty = [this] {
+            std::size_t at = offset_ + 1U;
+            while (at < source_.size() &&
+                   (source_[at] == ' ' || source_[at] == '\t')) {
+                ++at;
+            }
+            return at < source_.size() && source_[at] == ')';
+        };
+        // `obj.Items(1)` where the function Items takes no argument: the
+        // list is one for what it returns, as with a property below.
+        const auto method = class_def.methods.find(*member_name);
+        const bool through_method =
+            method != class_def.methods.end() && method->second.is_function &&
+            method->second.parameters.empty() && !list_is_empty();
+        if (method != class_def.methods.end() && !through_method) {
             return call_class_method(instance, class_def, *member_name,
                                      member_offset, require_function,
                                      dispatched_via_interface);
@@ -1692,8 +1701,9 @@ std::optional<Value> Interpreter::parse_member_access_after_dot(
         // a class cannot declare both a method and a property under the
         // same name (see scan_class_body's WFC0128 check).
         const auto indexed_getter_iterator =
-            class_def.property_get.find(*member_name);
-        if (indexed_getter_iterator != class_def.property_get.end()) {
+            through_method ? method : class_def.property_get.find(*member_name);
+        if (through_method ||
+            indexed_getter_iterator != class_def.property_get.end()) {
             if (!member_accessible(class_def,
                                    indexed_getter_iterator->second.is_private,
                                    dispatched_via_interface)) {

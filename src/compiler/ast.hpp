@@ -178,6 +178,7 @@ struct Stmt final {
     std::vector<CaseBlock> cases;
     bool preserve{};  // ReDim Preserve
     std::vector<ConstantDecl> constants;
+    bool error_statement{};  // `Error number`, read as Err.Raise
 };
 
 struct Parameter final {

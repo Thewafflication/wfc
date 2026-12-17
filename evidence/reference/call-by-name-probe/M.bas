@@ -1,12 +1,23 @@
 Attribute VB_Name = "M"
 Option Explicit
 Dim F As Integer
+Private Type RT
+  L As Long
+  I As Integer
+  V As Variant
+  O As Object
+  S As String
+  A(2) As Integer
+End Type
 Sub W(ByVal n As String, ByVal r As Variant)
   If IsObject(r) Then r = "obj " & TypeName(r)
   Print #F, n & ": " & TypeName(r) & ":" & r
 End Sub
 Sub E(ByVal n As String)
   Print #F, n & ": err " & Err.Number & " " & Err.Description & " [" & Err.Source & "]"
+End Sub
+Sub Two(V As Variant, ByVal x As Variant)
+  V = x
 End Sub
 Sub T0()
   Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
@@ -2840,6 +2851,3038 @@ Sub T353()
   W "353", R: Exit Sub
 h: E "353"
 End Sub
+Sub T354()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL 5, 7: R = "ok"
+  W "354", R: Exit Sub
+h: E "354"
+End Sub
+Sub T355()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL "5", 7: R = "ok"
+  W "355", R: Exit Sub
+h: E "355"
+End Sub
+Sub T356()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL "z", 7: R = "ok"
+  W "356", R: Exit Sub
+h: E "356"
+End Sub
+Sub T357()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL (v), 7: R = "ok"
+  W "357", R: Exit Sub
+h: E "357"
+End Sub
+Sub T358()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: i = 5: o.PutL (i), 7: R = "ok"
+  W "358", R: Exit Sub
+h: E "358"
+End Sub
+Sub T359()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: i = 5: o.PutL i + 1, 7: R = "ok"
+  W "359", R: Exit Sub
+h: E "359"
+End Sub
+Sub T360()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = Empty: o.PutL v, 7: R = v
+  W "360", R: Exit Sub
+h: E "360"
+End Sub
+Sub T361()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = 5&: o.PutL v, 7: R = v
+  W "361", R: Exit Sub
+h: E "361"
+End Sub
+Sub T362()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = Null: o.PutL v, 7: R = v
+  W "362", R: Exit Sub
+h: E "362"
+End Sub
+Sub T363()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Integer: o.PutL a(0), 7: R = a(0)
+  W "363", R: Exit Sub
+h: E "363"
+End Sub
+Sub T364()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Variant: a(0) = 5: o.PutL a(0), 7: R = a(0)
+  W "364", R: Exit Sub
+h: E "364"
+End Sub
+Sub T365()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Variant: a(0) = 5&: o.PutL a(0), 7: R = a(0)
+  W "365", R: Exit Sub
+h: E "365"
+End Sub
+Sub T366()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Long: o.PutL a(0), 7: R = a(0)
+  W "366", R: Exit Sub
+h: E "366"
+End Sub
+Sub T367()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = 5: o.PutL o.Fld, 7: R = o.Fld
+  W "367", R: Exit Sub
+h: E "367"
+End Sub
+Sub T368()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = "5": o.PutL s, 7: R = s
+  W "368", R: Exit Sub
+h: E "368"
+End Sub
+Sub T369()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim b As Byte: b = 5: o.PutL b, 7: R = b
+  W "369", R: Exit Sub
+h: E "369"
+End Sub
+Sub T370()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim b As VbMsgBoxResult: b = 5: o.PutL b, 7: R = b
+  W "370", R: Exit Sub
+h: E "370"
+End Sub
+Sub T371()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim b As Boolean: o.PutL b, 7: R = b
+  W "371", R: Exit Sub
+h: E "371"
+End Sub
+Sub T372()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim g As Double: o.PutL g, 7: R = g
+  W "372", R: Exit Sub
+h: E "372"
+End Sub
+Sub T373()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutI n, 7: R = n
+  W "373", R: Exit Sub
+h: E "373"
+End Sub
+Sub T374()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutI 5, 7: R = "ok"
+  W "374", R: Exit Sub
+h: E "374"
+End Sub
+Sub T375()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutI 70000, 7: R = "ok"
+  W "375", R: Exit Sub
+h: E "375"
+End Sub
+Sub T376()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.PutI i, 7: R = i
+  W "376", R: Exit Sub
+h: E "376"
+End Sub
+Sub T377()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutD n, 7: R = n
+  W "377", R: Exit Sub
+h: E "377"
+End Sub
+Sub T378()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim g As Single: o.PutD g, 7: R = g
+  W "378", R: Exit Sub
+h: E "378"
+End Sub
+Sub T379()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim g As Double: o.PutD g, 7: R = g
+  W "379", R: Exit Sub
+h: E "379"
+End Sub
+Sub T380()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutS n, 7: R = n
+  W "380", R: Exit Sub
+h: E "380"
+End Sub
+Sub T381()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: o.PutS s, 7: R = s
+  W "381", R: Exit Sub
+h: E "381"
+End Sub
+Sub T382()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = "a": o.PutS v, 7: R = v
+  W "382", R: Exit Sub
+h: E "382"
+End Sub
+Sub T383()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = 5: o.PutS v, 7: R = v
+  W "383", R: Exit Sub
+h: E "383"
+End Sub
+Sub T384()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutB n, 7: R = n
+  W "384", R: Exit Sub
+h: E "384"
+End Sub
+Sub T385()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim b As Boolean: o.PutB b, 7: R = b
+  W "385", R: Exit Sub
+h: E "385"
+End Sub
+Sub T386()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As Date: o.PutT t, 7: R = t
+  W "386", R: Exit Sub
+h: E "386"
+End Sub
+Sub T387()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutT n, 7: R = n
+  W "387", R: Exit Sub
+h: E "387"
+End Sub
+Sub T388()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim y As Currency: o.PutC y, 7: R = y
+  W "388", R: Exit Sub
+h: E "388"
+End Sub
+Sub T389()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutC n, 7: R = n
+  W "389", R: Exit Sub
+h: E "389"
+End Sub
+Sub T390()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutO x, d: R = TypeName(x)
+  W "390", R: Exit Sub
+h: E "390"
+End Sub
+Sub T391()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutO v, d: R = TypeName(v)
+  W "391", R: Exit Sub
+h: E "391"
+End Sub
+Sub T392()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = Empty: o.PutO v, d: R = TypeName(v)
+  W "392", R: Exit Sub
+h: E "392"
+End Sub
+Sub T393()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: o.PutO v, d: R = TypeName(v)
+  W "393", R: Exit Sub
+h: E "393"
+End Sub
+Sub T394()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As C: o.PutO k, o: R = TypeName(k)
+  W "394", R: Exit Sub
+h: E "394"
+End Sub
+Sub T395()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New C: o.PutO k, o: R = TypeName(k)
+  W "395", R: Exit Sub
+h: E "395"
+End Sub
+Sub T396()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As C: o.PutO k, d: R = TypeName(k)
+  W "396", R: Exit Sub
+h: E "396"
+End Sub
+Sub T397()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As C: o.PutK k, o: R = TypeName(k)
+  W "397", R: Exit Sub
+h: E "397"
+End Sub
+Sub T398()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutK x, o: R = TypeName(x)
+  W "398", R: Exit Sub
+h: E "398"
+End Sub
+Sub T399()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = d: o.PutK x, o: R = TypeName(x)
+  W "399", R: Exit Sub
+h: E "399"
+End Sub
+Sub T400()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = o: o.PutK x, o: R = TypeName(x)
+  W "400", R: Exit Sub
+h: E "400"
+End Sub
+Sub T401()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutK n, o: R = TypeName(n)
+  W "401", R: Exit Sub
+h: E "401"
+End Sub
+Sub T402()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: R = o.Ref(i)
+  W "402", R: Exit Sub
+h: E "402"
+End Sub
+Sub T403()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o.Ref(n) & n
+  W "403", R: Exit Sub
+h: E "403"
+End Sub
+Sub T404()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.Ref(i) = 4: R = o.P
+  W "404", R: Exit Sub
+h: E "404"
+End Sub
+Sub T405()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Ref(n) = 4: R = o.P
+  W "405", R: Exit Sub
+h: E "405"
+End Sub
+Sub T406()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = 5: o.Ref(v) = 4: R = o.P
+  W "406", R: Exit Sub
+h: E "406"
+End Sub
+Sub T407()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CallByName(o, "Ref", VbGet, v)
+  W "407", R: Exit Sub
+h: E "407"
+End Sub
+Sub T408()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = 5: CallByName o, "Ref", VbLet, v, 4: R = o.P
+  W "408", R: Exit Sub
+h: E "408"
+End Sub
+Sub T409()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.PutL N:=i, x:=5: R = i
+  W "409", R: Exit Sub
+h: E "409"
+End Sub
+Sub T410()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.Bump i, v: R = i
+  W "410", R: Exit Sub
+h: E "410"
+End Sub
+Sub T411()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.Bump v:=v, N:=i: R = i
+  W "411", R: Exit Sub
+h: E "411"
+End Sub
+Sub T412()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = "a": Set x = New D: x.Val = "dv": o.Store s, x: R = s
+  W "412", R: Exit Sub
+h: E "412"
+End Sub
+Sub T413()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = "a": o.Store s, o: R = s
+  W "413", R: Exit Sub
+h: E "413"
+End Sub
+Sub T414()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = "a": o.Store s, Null: R = s
+  W "414", R: Exit Sub
+h: E "414"
+End Sub
+Sub T415()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New D: k.Val = 7: o.Store n, k: R = n
+  W "415", R: Exit Sub
+h: E "415"
+End Sub
+Sub T416()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Store n, o: R = n
+  W "416", R: Exit Sub
+h: E "416"
+End Sub
+Sub T417()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Store n, d: R = n
+  W "417", R: Exit Sub
+h: E "417"
+End Sub
+Sub T418()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, s As String: c.Store s, d: R = s
+  W "418", R: Exit Sub
+h: E "418"
+End Sub
+Sub T419()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, s As String: c.Store s, o: R = s
+  W "419", R: Exit Sub
+h: E "419"
+End Sub
+Sub T420()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Store n, "x": R = n
+  W "420", R: Exit Sub
+h: E "420"
+End Sub
+Sub T421()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Store x, 5: R = TypeName(x)
+  W "421", R: Exit Sub
+h: E "421"
+End Sub
+Sub T422()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: Set x = New D: c.Store x, 5: R = TypeName(x) & x
+  W "422", R: Exit Sub
+h: E "422"
+End Sub
+Sub T423()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: Set x = o: c.Store x, 5: R = TypeName(x)
+  W "423", R: Exit Sub
+h: E "423"
+End Sub
+Sub T424()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: Set x = d: c.Store x, 5: R = TypeName(x)
+  W "424", R: Exit Sub
+h: E "424"
+End Sub
+Sub T425()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New D: o.Store x, 5: R = TypeName(x) & x
+  W "425", R: Exit Sub
+h: E "425"
+End Sub
+Sub T426()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = o: o.Store x, 5: R = TypeName(x)
+  W "426", R: Exit Sub
+h: E "426"
+End Sub
+Sub T427()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = d: o.Store x, 5: R = TypeName(x)
+  W "427", R: Exit Sub
+h: E "427"
+End Sub
+Sub T428()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = o: o.Store v, 5: R = TypeName(v)
+  W "428", R: Exit Sub
+h: E "428"
+End Sub
+Sub T429()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = New D: o.Store v, 5: R = TypeName(v)
+  W "429", R: Exit Sub
+h: E "429"
+End Sub
+Sub T430()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: o.Store v, 5: R = TypeName(v)
+  W "430", R: Exit Sub
+h: E "430"
+End Sub
+Sub T431()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As C: o.Store k, 5: R = TypeName(k)
+  W "431", R: Exit Sub
+h: E "431"
+End Sub
+Sub T432()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New D: o.Store k, 5: R = TypeName(k) & k
+  W "432", R: Exit Sub
+h: E "432"
+End Sub
+Sub T433()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New C: o.Store k, d: R = TypeName(k)
+  W "433", R: Exit Sub
+h: E "433"
+End Sub
+Sub T434()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New C: o.Store k, Nothing: R = TypeName(k)
+  W "434", R: Exit Sub
+h: E "434"
+End Sub
+Sub T435()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  On Error Resume Next: o.Two x, 5: R = Err.Number & o.P
+  W "435", R: Exit Sub
+h: E "435"
+End Sub
+Sub T436()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As Collection: Set k = New Collection: R = k.Item(9)
+  W "436", R: Exit Sub
+h: E "436"
+End Sub
+Sub T437()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As Collection: Set k = New Collection: R = k(1)
+  W "437", R: Exit Sub
+h: E "437"
+End Sub
+Sub T438()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As Collection: Set k = New Collection: k.Remove 3
+  W "438", R: Exit Sub
+h: E "438"
+End Sub
+Sub T439()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As Collection: Set k = New Collection: R = k("z")
+  W "439", R: Exit Sub
+h: E "439"
+End Sub
+Sub T440()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: R = x("z")
+  W "440", R: Exit Sub
+h: E "440"
+End Sub
+Sub T441()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Remove "z"
+  W "441", R: Exit Sub
+h: E "441"
+End Sub
+Sub T442()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = New Collection: R = v(1)
+  W "442", R: Exit Sub
+h: E "442"
+End Sub
+Sub T443()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = New Collection: R = v.Item(0)
+  W "443", R: Exit Sub
+h: E "443"
+End Sub
+Sub T444()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1, , 5
+  W "444", R: Exit Sub
+h: E "444"
+End Sub
+Sub T445()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1, "a": x.Add 2, "a"
+  W "445", R: Exit Sub
+h: E "445"
+End Sub
+Sub T446()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: R = x(1) & x.Item(1) & x.Count
+  W "446", R: Exit Sub
+h: E "446"
+End Sub
+Sub T447()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As Collection: Set k = New Collection: k.Add 1, , 5
+  W "447", R: Exit Sub
+h: E "447"
+End Sub
+Sub T448()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o.Bag(5)
+  W "448", R: Exit Sub
+h: E "448"
+End Sub
+Sub T449()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o.Bag(1)
+  W "449", R: Exit Sub
+h: E "449"
+End Sub
+Sub T450()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o.Bag.Item(5)
+  W "450", R: Exit Sub
+h: E "450"
+End Sub
+Sub T451()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: R = c.Bag(5)
+  W "451", R: Exit Sub
+h: E "451"
+End Sub
+Sub T452()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: R = c.Bag.Item(5)
+  W "452", R: Exit Sub
+h: E "452"
+End Sub
+Sub T453()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: With x: R = .Item(4): End With
+  W "453", R: Exit Sub
+h: E "453"
+End Sub
+Sub T454()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise 70000, "S", "T"
+  W "454", R: Exit Sub
+h: E "454"
+End Sub
+Sub T455()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise 65536, "S", "T"
+  W "455", R: Exit Sub
+h: E "455"
+End Sub
+Sub T456()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise 65535, "S", "T"
+  W "456", R: Exit Sub
+h: E "456"
+End Sub
+Sub T457()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise -1, "S", "T"
+  W "457", R: Exit Sub
+h: E "457"
+End Sub
+Sub T458()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise &H800A0009, "S", "T"
+  W "458", R: Exit Sub
+h: E "458"
+End Sub
+Sub T459()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise &H80070005, "S", "T"
+  W "459", R: Exit Sub
+h: E "459"
+End Sub
+Sub T460()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise &H800A0009
+  W "460", R: Exit Sub
+h: E "460"
+End Sub
+Sub T461()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise &H80070005
+  W "461", R: Exit Sub
+h: E "461"
+End Sub
+Sub T462()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Raise 0
+  W "462", R: Exit Sub
+h: E "462"
+End Sub
+Sub T463()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Fld = &H800A0009: c.Fail
+  W "463", R: Exit Sub
+h: E "463"
+End Sub
+Sub T464()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Fld = &H80070005: c.Fail
+  W "464", R: Exit Sub
+h: E "464"
+End Sub
+Sub T465()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Fld = 70000: c.Fail
+  W "465", R: Exit Sub
+h: E "465"
+End Sub
+Sub T466()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H80004005: o.Fail
+  W "466", R: Exit Sub
+h: E "466"
+End Sub
+Sub T467()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H80040009: o.Fail
+  W "467", R: Exit Sub
+h: E "467"
+End Sub
+Sub T468()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H800A0009: o.Fail
+  W "468", R: Exit Sub
+h: E "468"
+End Sub
+Sub T469()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H800A0400: o.Fail
+  W "469", R: Exit Sub
+h: E "469"
+End Sub
+Sub T470()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H80070005: o.Fail
+  W "470", R: Exit Sub
+h: E "470"
+End Sub
+Sub T471()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H80030002: o.Fail
+  W "471", R: Exit Sub
+h: E "471"
+End Sub
+Sub T472()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H80020006: o.Fail
+  W "472", R: Exit Sub
+h: E "472"
+End Sub
+Sub T473()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H8002000B: o.Fail
+  W "473", R: Exit Sub
+h: E "473"
+End Sub
+Sub T474()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fld = &H80040154: o.Fail
+  W "474", R: Exit Sub
+h: E "474"
+End Sub
+Sub T475()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As C: R = "a" & k
+  W "475", R: Exit Sub
+h: E "475"
+End Sub
+Sub T476()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New C: R = "a" & k
+  W "476", R: Exit Sub
+h: E "476"
+End Sub
+Sub T477()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New C: R = k & "a"
+  W "477", R: Exit Sub
+h: E "477"
+End Sub
+Sub T478()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o & "a"
+  W "478", R: Exit Sub
+h: E "478"
+End Sub
+Sub T479()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o & o
+  W "479", R: Exit Sub
+h: E "479"
+End Sub
+Sub T480()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = "a" + o
+  W "480", R: Exit Sub
+h: E "480"
+End Sub
+Sub T481()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = 1 + o
+  W "481", R: Exit Sub
+h: E "481"
+End Sub
+Sub T482()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = -o
+  W "482", R: Exit Sub
+h: E "482"
+End Sub
+Sub T483()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Not o
+  W "483", R: Exit Sub
+h: E "483"
+End Sub
+Sub T484()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = (o = 1)
+  W "484", R: Exit Sub
+h: E "484"
+End Sub
+Sub T485()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = (x = 1)
+  W "485", R: Exit Sub
+h: E "485"
+End Sub
+Sub T486()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = 1 + x
+  W "486", R: Exit Sub
+h: E "486"
+End Sub
+Sub T487()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As C: R = 1 + k
+  W "487", R: Exit Sub
+h: E "487"
+End Sub
+Sub T488()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New C: R = (k = 1)
+  W "488", R: Exit Sub
+h: E "488"
+End Sub
+Sub T489()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  If o Then R = 1
+  W "489", R: Exit Sub
+h: E "489"
+End Sub
+Sub T490()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  If x Then R = 1
+  W "490", R: Exit Sub
+h: E "490"
+End Sub
+Sub T491()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = o
+  W "491", R: Exit Sub
+h: E "491"
+End Sub
+Sub T492()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = x
+  W "492", R: Exit Sub
+h: E "492"
+End Sub
+Sub T493()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  n = o
+  W "493", R: Exit Sub
+h: E "493"
+End Sub
+Sub T494()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  n = x
+  W "494", R: Exit Sub
+h: E "494"
+End Sub
+Sub T495()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = o
+  W "495", R: Exit Sub
+h: E "495"
+End Sub
+Sub T496()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = x
+  W "496", R: Exit Sub
+h: E "496"
+End Sub
+Sub T497()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As New C: n = k
+  W "497", R: Exit Sub
+h: E "497"
+End Sub
+Sub T498()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As C: n = k
+  W "498", R: Exit Sub
+h: E "498"
+End Sub
+Sub T499()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim k As C: Dim s As String: s = k
+  W "499", R: Exit Sub
+h: E "499"
+End Sub
+Sub T500()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CStr(o)
+  W "500", R: Exit Sub
+h: E "500"
+End Sub
+Sub T501()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CStr(x)
+  W "501", R: Exit Sub
+h: E "501"
+End Sub
+Sub T502()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CLng(o)
+  W "502", R: Exit Sub
+h: E "502"
+End Sub
+Sub T503()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CLng(x)
+  W "503", R: Exit Sub
+h: E "503"
+End Sub
+Sub T504()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Len(o)
+  W "504", R: Exit Sub
+h: E "504"
+End Sub
+Sub T505()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Len(x)
+  W "505", R: Exit Sub
+h: E "505"
+End Sub
+Sub T506()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Left(o, 1)
+  W "506", R: Exit Sub
+h: E "506"
+End Sub
+Sub T507()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Left(x, 1)
+  W "507", R: Exit Sub
+h: E "507"
+End Sub
+Sub T508()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = UCase(o)
+  W "508", R: Exit Sub
+h: E "508"
+End Sub
+Sub T509()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Array(1, 2)(o)
+  W "509", R: Exit Sub
+h: E "509"
+End Sub
+Sub T510()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(3) As Long: R = a(o)
+  W "510", R: Exit Sub
+h: E "510"
+End Sub
+Sub T511()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(3) As Long: R = a(x)
+  W "511", R: Exit Sub
+h: E "511"
+End Sub
+Sub T512()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = o: R = "a" & v
+  W "512", R: Exit Sub
+h: E "512"
+End Sub
+Sub T513()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = "a" & v
+  W "513", R: Exit Sub
+h: E "513"
+End Sub
+Sub T514()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = o: R = 1 + v
+  W "514", R: Exit Sub
+h: E "514"
+End Sub
+Sub T515()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = 1 + v
+  W "515", R: Exit Sub
+h: E "515"
+End Sub
+Sub T516()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = "a" & d
+  W "516", R: Exit Sub
+h: E "516"
+End Sub
+Sub T517()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = 1 + d
+  W "517", R: Exit Sub
+h: E "517"
+End Sub
+Sub T518()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = (d = 1)
+  W "518", R: Exit Sub
+h: E "518"
+End Sub
+Sub T519()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  n = d
+  W "519", R: Exit Sub
+h: E "519"
+End Sub
+Sub T520()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: R = "a" & x
+  W "520", R: Exit Sub
+h: E "520"
+End Sub
+Sub T521()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: n = x
+  W "521", R: Exit Sub
+h: E "521"
+End Sub
+Sub T522()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Select Case o: Case 1: R = 1: End Select
+  W "522", R: Exit Sub
+h: E "522"
+End Sub
+Sub T523()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Select Case x: Case 1: R = 1: End Select
+  W "523", R: Exit Sub
+h: E "523"
+End Sub
+Sub T524()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Long: For i = o To 3: Next
+  W "524", R: Exit Sub
+h: E "524"
+End Sub
+Sub T525()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Print #F, o;
+  W "525", R: Exit Sub
+h: E "525"
+End Sub
+Sub T526()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Print #F, x;
+  W "526", R: Exit Sub
+h: E "526"
+End Sub
+Sub T527()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Chr(o)
+  W "527", R: Exit Sub
+h: E "527"
+End Sub
+Sub T528()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Asc(o)
+  W "528", R: Exit Sub
+h: E "528"
+End Sub
+Sub T529()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New D: x.Val = 3: R = "a" & x
+  W "529", R: Exit Sub
+h: E "529"
+End Sub
+Sub T530()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New D: x.Val = 3: R = 1 + x
+  W "530", R: Exit Sub
+h: E "530"
+End Sub
+Sub T531()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New D: Set v = x: x.Val = 3: R = v * v
+  W "531", R: Exit Sub
+h: E "531"
+End Sub
+Sub T532()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New D: R = "a" & x
+  W "532", R: Exit Sub
+h: E "532"
+End Sub
+Sub T533()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New D: x.Val = Null: R = "a" & x
+  W "533", R: Exit Sub
+h: E "533"
+End Sub
+Sub T534()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: Set x = a(1): R = TypeName(x)
+  W "534", R: Exit Sub
+h: E "534"
+End Sub
+Sub T535()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: R = TypeName(a(1))
+  W "535", R: Exit Sub
+h: E "535"
+End Sub
+Sub T536()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a() As Object: ReDim a(2): Set v = a(2): R = TypeName(v)
+  W "536", R: Exit Sub
+h: E "536"
+End Sub
+Sub T537()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a() As Object: ReDim a(2): Set a(0) = d: ReDim Preserve a(4): Set v = a(4): R = TypeName(v) & TypeName(a(0))
+  W "537", R: Exit Sub
+h: E "537"
+End Sub
+Sub T538()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: Set a(0) = d: Erase a: Set v = a(0): R = TypeName(v)
+  W "538", R: Exit Sub
+h: E "538"
+End Sub
+Sub T539()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: R = VarType(a(1)) & IsObject(a(1)) & (a(1) Is Nothing) & IsEmpty(a(1))
+  W "539", R: Exit Sub
+h: E "539"
+End Sub
+Sub T540()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: a(1).Foo
+  W "540", R: Exit Sub
+h: E "540"
+End Sub
+Sub T541()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: R = "a" & a(1)
+  W "541", R: Exit Sub
+h: E "541"
+End Sub
+Sub T542()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object, q: For Each q In a: R = R & TypeName(q): Next
+  W "542", R: Exit Sub
+h: E "542"
+End Sub
+Sub T543()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: v = a: R = TypeName(v) & TypeName(v(1))
+  W "543", R: Exit Sub
+h: E "543"
+End Sub
+Sub T544()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: o.Store v, a(1): R = TypeName(v)
+  W "544", R: Exit Sub
+h: E "544"
+End Sub
+Sub T545()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: o.PutO a(1), d: R = TypeName(a(1))
+  W "545", R: Exit Sub
+h: E "545"
+End Sub
+Sub T546()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As C: o.Store v, a(1): R = TypeName(v)
+  W "546", R: Exit Sub
+h: E "546"
+End Sub
+Sub T547()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Collection: Set x = a(1): R = TypeName(x) & TypeName(a(0))
+  W "547", R: Exit Sub
+h: E "547"
+End Sub
+Sub T548()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: R = x.Item(9)
+  W "548", R: Exit Sub
+h: E "548"
+End Sub
+Sub T549()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: R = x.Item(0)
+  W "549", R: Exit Sub
+h: E "549"
+End Sub
+Sub T550()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: R = x.Item(-1)
+  W "550", R: Exit Sub
+h: E "550"
+End Sub
+Sub T551()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: x.Remove 3
+  W "551", R: Exit Sub
+h: E "551"
+End Sub
+Sub T552()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: x.Remove 0
+  W "552", R: Exit Sub
+h: E "552"
+End Sub
+Sub T553()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: x.Add 1, , 5
+  W "553", R: Exit Sub
+h: E "553"
+End Sub
+Sub T554()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: x.Add 1, , , 5
+  W "554", R: Exit Sub
+h: E "554"
+End Sub
+Sub T555()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: x.Add 1, , 0
+  W "555", R: Exit Sub
+h: E "555"
+End Sub
+Sub T556()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: R = x("z")
+  W "556", R: Exit Sub
+h: E "556"
+End Sub
+Sub T557()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: x.Remove 1: R = x(1)
+  W "557", R: Exit Sub
+h: E "557"
+End Sub
+Sub T558()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: R = CallByName(x, "Item", VbMethod, 9)
+  W "558", R: Exit Sub
+h: E "558"
+End Sub
+Sub T559()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: R = CallByName(x, "Item", VbMethod, 9)
+  W "559", R: Exit Sub
+h: E "559"
+End Sub
+Sub T560()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: CallByName x, "Remove", VbMethod, 9
+  W "560", R: Exit Sub
+h: E "560"
+End Sub
+Sub T561()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: x.Add 1: R = x(Null)
+  W "561", R: Exit Sub
+h: E "561"
+End Sub
+Sub T562()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: R = x(Null)
+  W "562", R: Exit Sub
+h: E "562"
+End Sub
+Sub T563()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set x = New Collection: R = x(o)
+  W "563", R: Exit Sub
+h: E "563"
+End Sub
+Sub T564()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = "a": On Error Resume Next: o.Store s, o: R = s & Err.Number
+  W "564", R: Exit Sub
+h: E "564"
+End Sub
+Sub T565()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  On Error Resume Next: Err.Number = 70000: R = Err.Number
+  W "565", R: Exit Sub
+h: E "565"
+End Sub
+Sub T566()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  On Error Resume Next: Err.Number = &H800A0009: R = Err.Number & Err.Description
+  W "566", R: Exit Sub
+h: E "566"
+End Sub
+Sub T567()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Error &H800A0009
+  W "567", R: Exit Sub
+h: E "567"
+End Sub
+Sub T568()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Error 70000
+  W "568", R: Exit Sub
+h: E "568"
+End Sub
+Sub T569()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: n = o.Many(i, n, v)
+  W "569", R: Exit Sub
+h: E "569"
+End Sub
+Sub T570()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.Hid i
+  W "570", R: Exit Sub
+h: E "570"
+End Sub
+Sub T571()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.PutL i
+  W "571", R: Exit Sub
+h: E "571"
+End Sub
+Sub T572()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o.Ref(n): R = R & n
+  W "572", R: Exit Sub
+h: E "572"
+End Sub
+Sub T573()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: R = c.Ref(n) & n
+  W "573", R: Exit Sub
+h: E "573"
+End Sub
+Sub T574()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: R = c.Ref(n): R = R & n
+  W "574", R: Exit Sub
+h: E "574"
+End Sub
+Sub T575()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: R = n & c.Ref(n) & n
+  W "575", R: Exit Sub
+h: E "575"
+End Sub
+Sub T576()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Two n, 7: R = n & o.P
+  W "576", R: Exit Sub
+h: E "576"
+End Sub
+Sub T577()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = (v = 1)
+  W "577", R: Exit Sub
+h: E "577"
+End Sub
+Sub T578()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: n = v
+  W "578", R: Exit Sub
+h: E "578"
+End Sub
+Sub T579()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: Dim s As String: s = v
+  W "579", R: Exit Sub
+h: E "579"
+End Sub
+Sub T580()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = Len(v)
+  W "580", R: Exit Sub
+h: E "580"
+End Sub
+Sub T581()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = CStr(v)
+  W "581", R: Exit Sub
+h: E "581"
+End Sub
+Sub T582()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = UCase(v)
+  W "582", R: Exit Sub
+h: E "582"
+End Sub
+Sub T583()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = v
+  W "583", R: Exit Sub
+h: E "583"
+End Sub
+Sub T584()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: If v Then R = 1
+  W "584", R: Exit Sub
+h: E "584"
+End Sub
+Sub T585()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = -v
+  W "585", R: Exit Sub
+h: E "585"
+End Sub
+Sub T586()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = o: R = CStr(v)
+  W "586", R: Exit Sub
+h: E "586"
+End Sub
+Sub T587()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = o: n = v
+  W "587", R: Exit Sub
+h: E "587"
+End Sub
+Sub T588()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = o: R = Len(v)
+  W "588", R: Exit Sub
+h: E "588"
+End Sub
+Sub T589()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = o: R = v
+  W "589", R: Exit Sub
+h: E "589"
+End Sub
+Sub T590()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = o: R = (v = 1)
+  W "590", R: Exit Sub
+h: E "590"
+End Sub
+Sub T591()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = d: R = "a" & v
+  W "591", R: Exit Sub
+h: E "591"
+End Sub
+Sub T592()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = d: n = v
+  W "592", R: Exit Sub
+h: E "592"
+End Sub
+Sub T593()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = New D: R = Len(v)
+  W "593", R: Exit Sub
+h: E "593"
+End Sub
+Sub T594()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o.Bump(n, v) & n
+  W "594", R: Exit Sub
+h: E "594"
+End Sub
+Sub T595()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Array(o)(0) & "a"
+  W "595", R: Exit Sub
+h: E "595"
+End Sub
+Sub T596()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Variant: Set a(0) = o: R = "a" & a(0)
+  W "596", R: Exit Sub
+h: E "596"
+End Sub
+Sub T597()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Variant: Set a(0) = Nothing: R = "a" & a(0)
+  W "597", R: Exit Sub
+h: E "597"
+End Sub
+Sub T598()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL (n), 7: R = n
+  W "598", R: Exit Sub
+h: E "598"
+End Sub
+Sub T599()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL (n) + 1, 7: R = n
+  W "599", R: Exit Sub
+h: E "599"
+End Sub
+Sub T600()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL ((n)), 7: R = n
+  W "600", R: Exit Sub
+h: E "600"
+End Sub
+Sub T601()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL (n), (7): R = n
+  W "601", R: Exit Sub
+h: E "601"
+End Sub
+Sub T602()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Bump (n): R = n
+  W "602", R: Exit Sub
+h: E "602"
+End Sub
+Sub T603()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Bump (n), v: R = n & v
+  W "603", R: Exit Sub
+h: E "603"
+End Sub
+Sub T604()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.PutL (n), 7: R = n
+  W "604", R: Exit Sub
+h: E "604"
+End Sub
+Sub T605()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.PutL (n) + 1, 7: R = n
+  W "605", R: Exit Sub
+h: E "605"
+End Sub
+Sub T606()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, i As Integer: c.PutL (i), 7: R = i
+  W "606", R: Exit Sub
+h: E "606"
+End Sub
+Sub T607()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutL n:=(n), x:=7: R = n
+  W "607", R: Exit Sub
+h: E "607"
+End Sub
+Sub T608()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = IsNumeric(o)
+  W "608", R: Exit Sub
+h: E "608"
+End Sub
+Sub T609()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = IsNumeric(x)
+  W "609", R: Exit Sub
+h: E "609"
+End Sub
+Sub T610()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = IsDate(o)
+  W "610", R: Exit Sub
+h: E "610"
+End Sub
+Sub T611()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = IsDate(x)
+  W "611", R: Exit Sub
+h: E "611"
+End Sub
+Sub T612()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Format(o)
+  W "612", R: Exit Sub
+h: E "612"
+End Sub
+Sub T613()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Format(x)
+  W "613", R: Exit Sub
+h: E "613"
+End Sub
+Sub T614()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Str(o)
+  W "614", R: Exit Sub
+h: E "614"
+End Sub
+Sub T615()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Val(o)
+  W "615", R: Exit Sub
+h: E "615"
+End Sub
+Sub T616()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Trim(x)
+  W "616", R: Exit Sub
+h: E "616"
+End Sub
+Sub T617()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Hex(o)
+  W "617", R: Exit Sub
+h: E "617"
+End Sub
+Sub T618()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Abs(o)
+  W "618", R: Exit Sub
+h: E "618"
+End Sub
+Sub T619()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Abs(x)
+  W "619", R: Exit Sub
+h: E "619"
+End Sub
+Sub T620()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Int(x)
+  W "620", R: Exit Sub
+h: E "620"
+End Sub
+Sub T621()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = InStr(o, "a")
+  W "621", R: Exit Sub
+h: E "621"
+End Sub
+Sub T622()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = InStr("a", x)
+  W "622", R: Exit Sub
+h: E "622"
+End Sub
+Sub T623()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Replace(o, "a", "b")
+  W "623", R: Exit Sub
+h: E "623"
+End Sub
+Sub T624()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Choose(o, 1, 2)
+  W "624", R: Exit Sub
+h: E "624"
+End Sub
+Sub T625()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = IIf(x, 1, 2)
+  W "625", R: Exit Sub
+h: E "625"
+End Sub
+Sub T626()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CBool(o)
+  W "626", R: Exit Sub
+h: E "626"
+End Sub
+Sub T627()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CDate(x)
+  W "627", R: Exit Sub
+h: E "627"
+End Sub
+Sub T628()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CVar(o)
+  W "628", R: Exit Sub
+h: E "628"
+End Sub
+Sub T629()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = CVar(x)
+  W "629", R: Exit Sub
+h: E "629"
+End Sub
+Sub T630()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = IsNull(o) & IsEmpty(o) & IsArray(o) & IsError(o) & IsMissing(o)
+  W "630", R: Exit Sub
+h: E "630"
+End Sub
+Sub T631()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = IsNull(x) & IsEmpty(x) & IsArray(x) & IsError(x) & IsMissing(x)
+  W "631", R: Exit Sub
+h: E "631"
+End Sub
+Sub T632()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = IsNumeric(v)
+  W "632", R: Exit Sub
+h: E "632"
+End Sub
+Sub T633()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = Abs(v)
+  W "633", R: Exit Sub
+h: E "633"
+End Sub
+Sub T634()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = v And 1
+  W "634", R: Exit Sub
+h: E "634"
+End Sub
+Sub T635()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = Not v
+  W "635", R: Exit Sub
+h: E "635"
+End Sub
+Sub T636()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = (v > "a")
+  W "636", R: Exit Sub
+h: E "636"
+End Sub
+Sub T637()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Set v = Nothing: R = v * 2
+  W "637", R: Exit Sub
+h: E "637"
+End Sub
+Sub T638()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = x Like "a"
+  W "638", R: Exit Sub
+h: E "638"
+End Sub
+Sub T639()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o Like "a"
+  W "639", R: Exit Sub
+h: E "639"
+End Sub
+Sub T640()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = x And 1
+  W "640", R: Exit Sub
+h: E "640"
+End Sub
+Sub T641()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o And 1
+  W "641", R: Exit Sub
+h: E "641"
+End Sub
+Sub T642()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = (x = "a")
+  W "642", R: Exit Sub
+h: E "642"
+End Sub
+Sub T643()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = (x = o)
+  W "643", R: Exit Sub
+h: E "643"
+End Sub
+Sub T644()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = (x = Null)
+  W "644", R: Exit Sub
+h: E "644"
+End Sub
+Sub T645()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = x & Null
+  W "645", R: Exit Sub
+h: E "645"
+End Sub
+Sub T646()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Null & o
+  W "646", R: Exit Sub
+h: E "646"
+End Sub
+Sub T647()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = o * Null
+  W "647", R: Exit Sub
+h: E "647"
+End Sub
+Sub T648()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = Not x
+  W "648", R: Exit Sub
+h: E "648"
+End Sub
+Sub T649()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = -x
+  W "649", R: Exit Sub
+h: E "649"
+End Sub
+Sub T650()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  R = x ^ 2
+  W "650", R: Exit Sub
+h: E "650"
+End Sub
+Sub T651()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  While x: Wend
+  W "651", R: Exit Sub
+h: E "651"
+End Sub
+Sub T652()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Do Until o: Loop
+  W "652", R: Exit Sub
+h: E "652"
+End Sub
+Sub T653()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(3) As Variant: R = a(x)
+  W "653", R: Exit Sub
+h: E "653"
+End Sub
+Sub T654()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(3) As Long: a(1) = x
+  W "654", R: Exit Sub
+h: E "654"
+End Sub
+Sub T655()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(3) As Long: a(1) = o
+  W "655", R: Exit Sub
+h: E "655"
+End Sub
+Sub T656()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(3) As Variant: a(1) = x
+  W "656", R: Exit Sub
+h: E "656"
+End Sub
+Sub T657()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(3) As Variant: a(1) = o
+  W "657", R: Exit Sub
+h: E "657"
+End Sub
+Sub T658()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: Mid(s, 1) = o
+  W "658", R: Exit Sub
+h: E "658"
+End Sub
+Sub T659()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  n = n + x
+  W "659", R: Exit Sub
+h: E "659"
+End Sub
+Sub T660()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = s & x
+  W "660", R: Exit Sub
+h: E "660"
+End Sub
+Sub T661()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = s & o
+  W "661", R: Exit Sub
+h: E "661"
+End Sub
+Sub T662()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = "a" & "b" & o
+  W "662", R: Exit Sub
+h: E "662"
+End Sub
+Sub T663()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutO 5, d: R = "ok"
+  W "663", R: Exit Sub
+h: E "663"
+End Sub
+Sub T664()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutO (v), d: R = "ok"
+  W "664", R: Exit Sub
+h: E "664"
+End Sub
+Sub T665()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.PutO o.Fld, d: R = "ok"
+  W "665", R: Exit Sub
+h: E "665"
+End Sub
+Sub T666()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As RT: t.L = 1: o.PutL t.L, 7: R = t.L
+  W "666", R: Exit Sub
+h: E "666"
+End Sub
+Sub T667()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As RT: t.I = 1: o.PutL t.I, 7: R = t.I
+  W "667", R: Exit Sub
+h: E "667"
+End Sub
+Sub T668()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As RT: t.V = 1: o.PutL t.V, 7: R = t.V
+  W "668", R: Exit Sub
+h: E "668"
+End Sub
+Sub T669()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As RT: t.V = 1: o.Two t.V, 7: R = t.V
+  W "669", R: Exit Sub
+h: E "669"
+End Sub
+Sub T670()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As RT: o.Two t.I, 7: R = t.I
+  W "670", R: Exit Sub
+h: E "670"
+End Sub
+Sub T671()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As RT: o.PutO t.O, d: R = TypeName(t.O)
+  W "671", R: Exit Sub
+h: E "671"
+End Sub
+Sub T672()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As RT: o.Two t.S, 7: R = t.S
+  W "672", R: Exit Sub
+h: E "672"
+End Sub
+Sub T673()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim t As RT: o.Two t.A(1), 7: R = t.A(1)
+  W "673", R: Exit Sub
+h: E "673"
+End Sub
+Sub T674()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Two n, 7: R = n
+  W "674", R: Exit Sub
+h: E "674"
+End Sub
+Sub T675()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: v = "x": c.Two v, 7: R = v
+  W "675", R: Exit Sub
+h: E "675"
+End Sub
+Sub T676()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, i As Integer: c.Two i, 70000: R = i
+  W "676", R: Exit Sub
+h: E "676"
+End Sub
+Sub T677()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, i As Integer: c.Two i, 7: R = i
+  W "677", R: Exit Sub
+h: E "677"
+End Sub
+Sub T678()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, i As Integer: c.Two i, "z": R = i
+  W "678", R: Exit Sub
+h: E "678"
+End Sub
+Sub T679()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, a(1) As Integer: c.Two a(1), 7: R = a(1)
+  W "679", R: Exit Sub
+h: E "679"
+End Sub
+Sub T680()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, t As RT: c.Two t.I, 7: R = t.I
+  W "680", R: Exit Sub
+h: E "680"
+End Sub
+Sub T681()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, b As Date: c.Two b, 7: R = b
+  W "681", R: Exit Sub
+h: E "681"
+End Sub
+Sub T682()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Two n, 7: R = n
+  W "682", R: Exit Sub
+h: E "682"
+End Sub
+Sub T683()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: Two i, 7: R = i
+  W "683", R: Exit Sub
+h: E "683"
+End Sub
+Sub T684()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: Two i, 70000: R = i
+  W "684", R: Exit Sub
+h: E "684"
+End Sub
+Sub T685()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String * 3: Two s, "abcde": R = s
+  W "685", R: Exit Sub
+h: E "685"
+End Sub
+Sub T686()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As String: Two a(1), 7: R = a(1)
+  W "686", R: Exit Sub
+h: E "686"
+End Sub
+Sub T687()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Two x, 7: R = TypeName(x)
+  W "687", R: Exit Sub
+h: E "687"
+End Sub
+Sub T688()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As C: Two c, 7: R = TypeName(c)
+  W "688", R: Exit Sub
+h: E "688"
+End Sub
+Sub T689()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: Two (i), 7: R = i
+  W "689", R: Exit Sub
+h: E "689"
+End Sub
+Sub T690()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String * 3: o.PutS s, "wxyz": R = s
+  W "690", R: Exit Sub
+h: E "690"
+End Sub
+Sub T691()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, s As String * 3: c.PutS s, "wxyz": R = s
+  W "691", R: Exit Sub
+h: E "691"
+End Sub
+Sub T692()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String * 3: o.Two s, 7: R = s & "|"
+  W "692", R: Exit Sub
+h: E "692"
+End Sub
+Sub T693()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String * 3: o.Two s, o: R = s & "|"
+  W "693", R: Exit Sub
+h: E "693"
+End Sub
+Sub T694()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, t As RT: c.PutS t.S, "wxyz": R = t.S
+  W "694", R: Exit Sub
+h: E "694"
+End Sub
+Sub T695()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(2) As String * 3: Two a(1), "wxyz": R = a(1)
+  W "695", R: Exit Sub
+h: E "695"
+End Sub
+Sub T696()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(2) As String * 3: o.PutS a(1), "wxyz": R = a(1)
+  W "696", R: Exit Sub
+h: E "696"
+End Sub
+Sub T697()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object, q As Variant: q = a: Set q(1) = o: R = TypeName(q(1)) & TypeName(q(0)) & TypeName(a(1))
+  W "697", R: Exit Sub
+h: E "697"
+End Sub
+Sub T698()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: Two a(1), o: R = TypeName(a(1))
+  W "698", R: Exit Sub
+h: E "698"
+End Sub
+Sub T699()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: Set a(1) = d: Two a(1), 7: R = d.Val
+  W "699", R: Exit Sub
+h: E "699"
+End Sub
+Sub T700()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: Two a(1), 7: R = TypeName(a(1))
+  W "700", R: Exit Sub
+h: E "700"
+End Sub
+Sub T701()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.Fill 7.6, i: R = i
+  W "701", R: Exit Sub
+h: E "701"
+End Sub
+Sub T702()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, i As Integer: c.Fill 7.6, i: R = i
+  W "702", R: Exit Sub
+h: E "702"
+End Sub
+Sub T703()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.Fill 70000, i: R = i
+  W "703", R: Exit Sub
+h: E "703"
+End Sub
+Sub T704()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, i As Integer: c.Fill 70000, i: R = i
+  W "704", R: Exit Sub
+h: E "704"
+End Sub
+Sub T705()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, i As Integer: c.Fill "x", i: R = i
+  W "705", R: Exit Sub
+h: E "705"
+End Sub
+Sub T706()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim i As Integer: o.Fill o, i: R = i
+  W "706", R: Exit Sub
+h: E "706"
+End Sub
+Sub T707()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, i As Integer: c.Fill o, i: R = i
+  W "707", R: Exit Sub
+h: E "707"
+End Sub
+Sub T708()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fill 7, x: R = TypeName(x)
+  W "708", R: Exit Sub
+h: E "708"
+End Sub
+Sub T709()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Fill 7, x: R = TypeName(x)
+  W "709", R: Exit Sub
+h: E "709"
+End Sub
+Sub T710()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Fill 7, d: R = TypeName(d)
+  W "710", R: Exit Sub
+h: E "710"
+End Sub
+Sub T711()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Fill o, d: R = TypeName(d)
+  W "711", R: Exit Sub
+h: E "711"
+End Sub
+Sub T712()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  o.Fill o, d: R = TypeName(d)
+  W "712", R: Exit Sub
+h: E "712"
+End Sub
+Sub T713()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, s As String * 3: c.Fill "wxyz", s: R = s
+  W "713", R: Exit Sub
+h: E "713"
+End Sub
+Sub T714()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String * 3: o.Fill "wxyz", s: R = s
+  W "714", R: Exit Sub
+h: E "714"
+End Sub
+Sub T715()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, b As Date: c.Fill 7, b: R = b
+  W "715", R: Exit Sub
+h: E "715"
+End Sub
+Sub T716()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, a(2) As Integer: c.Fill 7, a(1): R = a(1)
+  W "716", R: Exit Sub
+h: E "716"
+End Sub
+Sub T717()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, t As RT: c.Fill 7, t.I: R = t.I
+  W "717", R: Exit Sub
+h: E "717"
+End Sub
+Sub T718()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Fill 7, (n): R = n
+  W "718", R: Exit Sub
+h: E "718"
+End Sub
+Sub T719()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C: c.Fill o, v: R = TypeName(v)
+  W "719", R: Exit Sub
+h: E "719"
+End Sub
+Sub T720()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, e As C: c.Fill o, e: R = TypeName(e)
+  W "720", R: Exit Sub
+h: E "720"
+End Sub
+Sub T721()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = "a": s = s & x: R = s
+  W "721", R: Exit Sub
+h: E "721"
+End Sub
+Sub T722()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String: s = "a": s = s & o: R = s
+  W "722", R: Exit Sub
+h: E "722"
+End Sub
+Sub T723()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim s As String, q As Variant: s = "a": Set q = Nothing: s = s & q: R = s
+  W "723", R: Exit Sub
+h: E "723"
+End Sub
+Sub T724()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  v = v & x: R = v
+  W "724", R: Exit Sub
+h: E "724"
+End Sub
+Sub T725()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Description = "D": Err.Source = "Z": Err.Raise 70000, "S", "T", "h.hlp", 77
+  W "725", R: Exit Sub
+h: E "725"
+End Sub
+Sub T726()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  On Error Resume Next: Err.Raise 5, "S", "T", "h.hlp", 77: Err.Raise 70000: R = Err.Number & Err.Description & Err.Source & Err.HelpFile & Err.HelpContext
+  W "726", R: Exit Sub
+h: E "726"
+End Sub
+Sub T727()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  On Error Resume Next: Err.Raise 70000, "S", "T", "h.hlp", 77: R = Err.Number & Err.Description
+  W "727", R: Exit Sub
+h: E "727"
+End Sub
+Sub T728()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Err.Description = "D": Err.Source = "Z": Err.Raise 0, "S", "T", "h.hlp", 77
+  W "728", R: Exit Sub
+h: E "728"
+End Sub
+Sub T729()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: a(1) = 5: R = "ok"
+  W "729", R: Exit Sub
+h: E "729"
+End Sub
+Sub T730()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Object: Set a(1) = New D: a(1) = 5: R = a(1).Val
+  W "730", R: Exit Sub
+h: E "730"
+End Sub
+Sub T731()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim a(1) As Date: a(1) = 5: R = a(1)
+  W "731", R: Exit Sub
+h: E "731"
+End Sub
+Sub T732()
+  Dim o As Object, d As Object, R As Variant, n As Long, v As Variant, x As Object
+  Set o = New C: Set d = CreateObject("Scripting.Dictionary"): n = 1: v = "v"
+  On Error GoTo h
+  Dim c As New C, b As Object: On Error Resume Next: c.PutI (n), "x": c.PutK c, o: R = Err.Number
+  W "732", R: Exit Sub
+h: E "732"
+End Sub
 Sub Main()
   F = FreeFile
   Open App.Path & "\probe.txt" For Output As #F
@@ -3197,5 +6240,384 @@ Sub Main()
   T351
   T352
   T353
+  T354
+  T355
+  T356
+  T357
+  T358
+  T359
+  T360
+  T361
+  T362
+  T363
+  T364
+  T365
+  T366
+  T367
+  T368
+  T369
+  T370
+  T371
+  T372
+  T373
+  T374
+  T375
+  T376
+  T377
+  T378
+  T379
+  T380
+  T381
+  T382
+  T383
+  T384
+  T385
+  T386
+  T387
+  T388
+  T389
+  T390
+  T391
+  T392
+  T393
+  T394
+  T395
+  T396
+  T397
+  T398
+  T399
+  T400
+  T401
+  T402
+  T403
+  T404
+  T405
+  T406
+  T407
+  T408
+  T409
+  T410
+  T411
+  T412
+  T413
+  T414
+  T415
+  T416
+  T417
+  T418
+  T419
+  T420
+  T421
+  T422
+  T423
+  T424
+  T425
+  T426
+  T427
+  T428
+  T429
+  T430
+  T431
+  T432
+  T433
+  T434
+  T435
+  T436
+  T437
+  T438
+  T439
+  T440
+  T441
+  T442
+  T443
+  T444
+  T445
+  T446
+  T447
+  T448
+  T449
+  T450
+  T451
+  T452
+  T453
+  T454
+  T455
+  T456
+  T457
+  T458
+  T459
+  T460
+  T461
+  T462
+  T463
+  T464
+  T465
+  T466
+  T467
+  T468
+  T469
+  T470
+  T471
+  T472
+  T473
+  T474
+  T475
+  T476
+  T477
+  T478
+  T479
+  T480
+  T481
+  T482
+  T483
+  T484
+  T485
+  T486
+  T487
+  T488
+  T489
+  T490
+  T491
+  T492
+  T493
+  T494
+  T495
+  T496
+  T497
+  T498
+  T499
+  T500
+  T501
+  T502
+  T503
+  T504
+  T505
+  T506
+  T507
+  T508
+  T509
+  T510
+  T511
+  T512
+  T513
+  T514
+  T515
+  T516
+  T517
+  T518
+  T519
+  T520
+  T521
+  T522
+  T523
+  T524
+  T525
+  T526
+  T527
+  T528
+  T529
+  T530
+  T531
+  T532
+  T533
+  T534
+  T535
+  T536
+  T537
+  T538
+  T539
+  T540
+  T541
+  T542
+  T543
+  T544
+  T545
+  T546
+  T547
+  T548
+  T549
+  T550
+  T551
+  T552
+  T553
+  T554
+  T555
+  T556
+  T557
+  T558
+  T559
+  T560
+  T561
+  T562
+  T563
+  T564
+  T565
+  T566
+  T567
+  T568
+  T569
+  T570
+  T571
+  T572
+  T573
+  T574
+  T575
+  T576
+  T577
+  T578
+  T579
+  T580
+  T581
+  T582
+  T583
+  T584
+  T585
+  T586
+  T587
+  T588
+  T589
+  T590
+  T591
+  T592
+  T593
+  T594
+  T595
+  T596
+  T597
+  T598
+  T599
+  T600
+  T601
+  T602
+  T603
+  T604
+  T605
+  T606
+  T607
+  T608
+  T609
+  T610
+  T611
+  T612
+  T613
+  T614
+  T615
+  T616
+  T617
+  T618
+  T619
+  T620
+  T621
+  T622
+  T623
+  T624
+  T625
+  T626
+  T627
+  T628
+  T629
+  T630
+  T631
+  T632
+  T633
+  T634
+  T635
+  T636
+  T637
+  T638
+  T639
+  T640
+  T641
+  T642
+  T643
+  T644
+  T645
+  T646
+  T647
+  T648
+  T649
+  T650
+  T651
+  T652
+  T653
+  T654
+  T655
+  T656
+  T657
+  T658
+  T659
+  T660
+  T661
+  T662
+  T663
+  T664
+  T665
+  T666
+  T667
+  T668
+  T669
+  T670
+  T671
+  T672
+  T673
+  T674
+  T675
+  T676
+  T677
+  T678
+  T679
+  T680
+  T681
+  T682
+  T683
+  T684
+  T685
+  T686
+  T687
+  T688
+  T689
+  T690
+  T691
+  T692
+  T693
+  T694
+  T695
+  T696
+  T697
+  T698
+  T699
+  T700
+  T701
+  T702
+  T703
+  T704
+  T705
+  T706
+  T707
+  T708
+  T709
+  T710
+  T711
+  T712
+  T713
+  T714
+  T715
+  T716
+  T717
+  T718
+  T719
+  T720
+  T721
+  T722
+  T723
+  T724
+  T725
+  T726
+  T727
+  T728
+  T729
+  T730
+  T731
+  T732
   Close #F
 End Sub

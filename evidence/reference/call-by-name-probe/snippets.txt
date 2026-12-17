@@ -352,3 +352,382 @@ R = "a" & x
 o.P = o: R = o.P
 o.P = d: R = o.P
 o.P = x: R = o.P
+o.PutL 5, 7: R = "ok"
+o.PutL "5", 7: R = "ok"
+o.PutL "z", 7: R = "ok"
+o.PutL (v), 7: R = "ok"
+Dim i As Integer: i = 5: o.PutL (i), 7: R = "ok"
+Dim i As Integer: i = 5: o.PutL i + 1, 7: R = "ok"
+v = Empty: o.PutL v, 7: R = v
+v = 5&: o.PutL v, 7: R = v
+v = Null: o.PutL v, 7: R = v
+Dim a(1) As Integer: o.PutL a(0), 7: R = a(0)
+Dim a(1) As Variant: a(0) = 5: o.PutL a(0), 7: R = a(0)
+Dim a(1) As Variant: a(0) = 5&: o.PutL a(0), 7: R = a(0)
+Dim a(1) As Long: o.PutL a(0), 7: R = a(0)
+o.Fld = 5: o.PutL o.Fld, 7: R = o.Fld
+Dim s As String: s = "5": o.PutL s, 7: R = s
+Dim b As Byte: b = 5: o.PutL b, 7: R = b
+Dim b As VbMsgBoxResult: b = 5: o.PutL b, 7: R = b
+Dim b As Boolean: o.PutL b, 7: R = b
+Dim g As Double: o.PutL g, 7: R = g
+o.PutI n, 7: R = n
+o.PutI 5, 7: R = "ok"
+o.PutI 70000, 7: R = "ok"
+Dim i As Integer: o.PutI i, 7: R = i
+o.PutD n, 7: R = n
+Dim g As Single: o.PutD g, 7: R = g
+Dim g As Double: o.PutD g, 7: R = g
+o.PutS n, 7: R = n
+Dim s As String: o.PutS s, 7: R = s
+v = "a": o.PutS v, 7: R = v
+v = 5: o.PutS v, 7: R = v
+o.PutB n, 7: R = n
+Dim b As Boolean: o.PutB b, 7: R = b
+Dim t As Date: o.PutT t, 7: R = t
+o.PutT n, 7: R = n
+Dim y As Currency: o.PutC y, 7: R = y
+o.PutC n, 7: R = n
+o.PutO x, d: R = TypeName(x)
+o.PutO v, d: R = TypeName(v)
+v = Empty: o.PutO v, d: R = TypeName(v)
+Set v = Nothing: o.PutO v, d: R = TypeName(v)
+Dim k As C: o.PutO k, o: R = TypeName(k)
+Dim k As New C: o.PutO k, o: R = TypeName(k)
+Dim k As C: o.PutO k, d: R = TypeName(k)
+Dim k As C: o.PutK k, o: R = TypeName(k)
+o.PutK x, o: R = TypeName(x)
+Set x = d: o.PutK x, o: R = TypeName(x)
+Set x = o: o.PutK x, o: R = TypeName(x)
+o.PutK n, o: R = TypeName(n)
+Dim i As Integer: R = o.Ref(i)
+R = o.Ref(n) & n
+Dim i As Integer: o.Ref(i) = 4: R = o.P
+o.Ref(n) = 4: R = o.P
+v = 5: o.Ref(v) = 4: R = o.P
+R = CallByName(o, "Ref", VbGet, v)
+v = 5: CallByName o, "Ref", VbLet, v, 4: R = o.P
+Dim i As Integer: o.PutL N:=i, x:=5: R = i
+Dim i As Integer: o.Bump i, v: R = i
+Dim i As Integer: o.Bump v:=v, N:=i: R = i
+Dim s As String: s = "a": Set x = New D: x.Val = "dv": o.Store s, x: R = s
+Dim s As String: s = "a": o.Store s, o: R = s
+Dim s As String: s = "a": o.Store s, Null: R = s
+Dim k As New D: k.Val = 7: o.Store n, k: R = n
+o.Store n, o: R = n
+o.Store n, d: R = n
+Dim c As New C, s As String: c.Store s, d: R = s
+Dim c As New C, s As String: c.Store s, o: R = s
+Dim c As New C: c.Store n, "x": R = n
+Dim c As New C: c.Store x, 5: R = TypeName(x)
+Dim c As New C: Set x = New D: c.Store x, 5: R = TypeName(x) & x
+Dim c As New C: Set x = o: c.Store x, 5: R = TypeName(x)
+Dim c As New C: Set x = d: c.Store x, 5: R = TypeName(x)
+Set x = New D: o.Store x, 5: R = TypeName(x) & x
+Set x = o: o.Store x, 5: R = TypeName(x)
+Set x = d: o.Store x, 5: R = TypeName(x)
+Set v = o: o.Store v, 5: R = TypeName(v)
+Set v = New D: o.Store v, 5: R = TypeName(v)
+Set v = Nothing: o.Store v, 5: R = TypeName(v)
+Dim k As C: o.Store k, 5: R = TypeName(k)
+Dim k As New D: o.Store k, 5: R = TypeName(k) & k
+Dim k As New C: o.Store k, d: R = TypeName(k)
+Dim k As New C: o.Store k, Nothing: R = TypeName(k)
+On Error Resume Next: o.Two x, 5: R = Err.Number & o.P
+Dim k As Collection: Set k = New Collection: R = k.Item(9)
+Dim k As Collection: Set k = New Collection: R = k(1)
+Dim k As Collection: Set k = New Collection: k.Remove 3
+Dim k As Collection: Set k = New Collection: R = k("z")
+Set x = New Collection: R = x("z")
+Set x = New Collection: x.Remove "z"
+Set v = New Collection: R = v(1)
+Set v = New Collection: R = v.Item(0)
+Set x = New Collection: x.Add 1, , 5
+Set x = New Collection: x.Add 1, "a": x.Add 2, "a"
+Set x = New Collection: x.Add 1: R = x(1) & x.Item(1) & x.Count
+Dim k As Collection: Set k = New Collection: k.Add 1, , 5
+R = o.Bag(5)
+R = o.Bag(1)
+R = o.Bag.Item(5)
+Dim c As New C: R = c.Bag(5)
+Dim c As New C: R = c.Bag.Item(5)
+Set x = New Collection: With x: R = .Item(4): End With
+Err.Raise 70000, "S", "T"
+Err.Raise 65536, "S", "T"
+Err.Raise 65535, "S", "T"
+Err.Raise -1, "S", "T"
+Err.Raise &H800A0009, "S", "T"
+Err.Raise &H80070005, "S", "T"
+Err.Raise &H800A0009
+Err.Raise &H80070005
+Err.Raise 0
+Dim c As New C: c.Fld = &H800A0009: c.Fail
+Dim c As New C: c.Fld = &H80070005: c.Fail
+Dim c As New C: c.Fld = 70000: c.Fail
+o.Fld = &H80004005: o.Fail
+o.Fld = &H80040009: o.Fail
+o.Fld = &H800A0009: o.Fail
+o.Fld = &H800A0400: o.Fail
+o.Fld = &H80070005: o.Fail
+o.Fld = &H80030002: o.Fail
+o.Fld = &H80020006: o.Fail
+o.Fld = &H8002000B: o.Fail
+o.Fld = &H80040154: o.Fail
+Dim k As C: R = "a" & k
+Dim k As New C: R = "a" & k
+Dim k As New C: R = k & "a"
+R = o & "a"
+R = o & o
+R = "a" + o
+R = 1 + o
+R = -o
+R = Not o
+R = (o = 1)
+R = (x = 1)
+R = 1 + x
+Dim k As C: R = 1 + k
+Dim k As New C: R = (k = 1)
+If o Then R = 1
+If x Then R = 1
+Dim s As String: s = o
+Dim s As String: s = x
+n = o
+n = x
+v = o
+v = x
+Dim k As New C: n = k
+Dim k As C: n = k
+Dim k As C: Dim s As String: s = k
+R = CStr(o)
+R = CStr(x)
+R = CLng(o)
+R = CLng(x)
+R = Len(o)
+R = Len(x)
+R = Left(o, 1)
+R = Left(x, 1)
+R = UCase(o)
+R = Array(1, 2)(o)
+Dim a(3) As Long: R = a(o)
+Dim a(3) As Long: R = a(x)
+Set v = o: R = "a" & v
+Set v = Nothing: R = "a" & v
+Set v = o: R = 1 + v
+Set v = Nothing: R = 1 + v
+R = "a" & d
+R = 1 + d
+R = (d = 1)
+n = d
+Set x = New Collection: R = "a" & x
+Set x = New Collection: n = x
+Select Case o: Case 1: R = 1: End Select
+Select Case x: Case 1: R = 1: End Select
+Dim i As Long: For i = o To 3: Next
+Print #F, o;
+Print #F, x;
+R = Chr(o)
+R = Asc(o)
+Set x = New D: x.Val = 3: R = "a" & x
+Set x = New D: x.Val = 3: R = 1 + x
+Set x = New D: Set v = x: x.Val = 3: R = v * v
+Set x = New D: R = "a" & x
+Set x = New D: x.Val = Null: R = "a" & x
+Dim a(1) As Object: Set x = a(1): R = TypeName(x)
+Dim a(1) As Object: R = TypeName(a(1))
+Dim a() As Object: ReDim a(2): Set v = a(2): R = TypeName(v)
+Dim a() As Object: ReDim a(2): Set a(0) = d: ReDim Preserve a(4): Set v = a(4): R = TypeName(v) & TypeName(a(0))
+Dim a(1) As Object: Set a(0) = d: Erase a: Set v = a(0): R = TypeName(v)
+Dim a(1) As Object: R = VarType(a(1)) & IsObject(a(1)) & (a(1) Is Nothing) & IsEmpty(a(1))
+Dim a(1) As Object: a(1).Foo
+Dim a(1) As Object: R = "a" & a(1)
+Dim a(1) As Object, q: For Each q In a: R = R & TypeName(q): Next
+Dim a(1) As Object: v = a: R = TypeName(v) & TypeName(v(1))
+Dim a(1) As Object: o.Store v, a(1): R = TypeName(v)
+Dim a(1) As Object: o.PutO a(1), d: R = TypeName(a(1))
+Dim a(1) As C: o.Store v, a(1): R = TypeName(v)
+Dim a(1) As Collection: Set x = a(1): R = TypeName(x) & TypeName(a(0))
+Set x = New Collection: x.Add 1: R = x.Item(9)
+Set x = New Collection: x.Add 1: R = x.Item(0)
+Set x = New Collection: x.Add 1: R = x.Item(-1)
+Set x = New Collection: x.Add 1: x.Remove 3
+Set x = New Collection: x.Add 1: x.Remove 0
+Set x = New Collection: x.Add 1: x.Add 1, , 5
+Set x = New Collection: x.Add 1: x.Add 1, , , 5
+Set x = New Collection: x.Add 1: x.Add 1, , 0
+Set x = New Collection: x.Add 1: R = x("z")
+Set x = New Collection: x.Add 1: x.Remove 1: R = x(1)
+Set x = New Collection: x.Add 1: R = CallByName(x, "Item", VbMethod, 9)
+Set x = New Collection: R = CallByName(x, "Item", VbMethod, 9)
+Set x = New Collection: x.Add 1: CallByName x, "Remove", VbMethod, 9
+Set x = New Collection: x.Add 1: R = x(Null)
+Set x = New Collection: R = x(Null)
+Set x = New Collection: R = x(o)
+Dim s As String: s = "a": On Error Resume Next: o.Store s, o: R = s & Err.Number
+On Error Resume Next: Err.Number = 70000: R = Err.Number
+On Error Resume Next: Err.Number = &H800A0009: R = Err.Number & Err.Description
+Error &H800A0009
+Error 70000
+Dim i As Integer: n = o.Many(i, n, v)
+Dim i As Integer: o.Hid i
+Dim i As Integer: o.PutL i
+R = o.Ref(n): R = R & n
+Dim c As New C: R = c.Ref(n) & n
+Dim c As New C: R = c.Ref(n): R = R & n
+Dim c As New C: R = n & c.Ref(n) & n
+o.Two n, 7: R = n & o.P
+Set v = Nothing: R = (v = 1)
+Set v = Nothing: n = v
+Set v = Nothing: Dim s As String: s = v
+Set v = Nothing: R = Len(v)
+Set v = Nothing: R = CStr(v)
+Set v = Nothing: R = UCase(v)
+Set v = Nothing: R = v
+Set v = Nothing: If v Then R = 1
+Set v = Nothing: R = -v
+Set v = o: R = CStr(v)
+Set v = o: n = v
+Set v = o: R = Len(v)
+Set v = o: R = v
+Set v = o: R = (v = 1)
+Set v = d: R = "a" & v
+Set v = d: n = v
+Set v = New D: R = Len(v)
+R = o.Bump(n, v) & n
+R = Array(o)(0) & "a"
+Dim a(1) As Variant: Set a(0) = o: R = "a" & a(0)
+Dim a(1) As Variant: Set a(0) = Nothing: R = "a" & a(0)
+o.PutL (n), 7: R = n
+o.PutL (n) + 1, 7: R = n
+o.PutL ((n)), 7: R = n
+o.PutL (n), (7): R = n
+o.Bump (n): R = n
+o.Bump (n), v: R = n & v
+Dim c As New C: c.PutL (n), 7: R = n
+Dim c As New C: c.PutL (n) + 1, 7: R = n
+Dim c As New C, i As Integer: c.PutL (i), 7: R = i
+o.PutL n:=(n), x:=7: R = n
+R = IsNumeric(o)
+R = IsNumeric(x)
+R = IsDate(o)
+R = IsDate(x)
+R = Format(o)
+R = Format(x)
+R = Str(o)
+R = Val(o)
+R = Trim(x)
+R = Hex(o)
+R = Abs(o)
+R = Abs(x)
+R = Int(x)
+R = InStr(o, "a")
+R = InStr("a", x)
+R = Replace(o, "a", "b")
+R = Choose(o, 1, 2)
+R = IIf(x, 1, 2)
+R = CBool(o)
+R = CDate(x)
+R = CVar(o)
+R = CVar(x)
+R = IsNull(o) & IsEmpty(o) & IsArray(o) & IsError(o) & IsMissing(o)
+R = IsNull(x) & IsEmpty(x) & IsArray(x) & IsError(x) & IsMissing(x)
+Set v = Nothing: R = IsNumeric(v)
+Set v = Nothing: R = Abs(v)
+Set v = Nothing: R = v And 1
+Set v = Nothing: R = Not v
+Set v = Nothing: R = (v > "a")
+Set v = Nothing: R = v * 2
+R = x Like "a"
+R = o Like "a"
+R = x And 1
+R = o And 1
+R = (x = "a")
+R = (x = o)
+R = (x = Null)
+R = x & Null
+R = Null & o
+R = o * Null
+R = Not x
+R = -x
+R = x ^ 2
+While x: Wend
+Do Until o: Loop
+Dim a(3) As Variant: R = a(x)
+Dim a(3) As Long: a(1) = x
+Dim a(3) As Long: a(1) = o
+Dim a(3) As Variant: a(1) = x
+Dim a(3) As Variant: a(1) = o
+Dim s As String: Mid(s, 1) = o
+n = n + x
+Dim s As String: s = s & x
+Dim s As String: s = s & o
+Dim s As String: s = "a" & "b" & o
+o.PutO 5, d: R = "ok"
+o.PutO (v), d: R = "ok"
+o.PutO o.Fld, d: R = "ok"
+Dim t As RT: t.L = 1: o.PutL t.L, 7: R = t.L
+Dim t As RT: t.I = 1: o.PutL t.I, 7: R = t.I
+Dim t As RT: t.V = 1: o.PutL t.V, 7: R = t.V
+Dim t As RT: t.V = 1: o.Two t.V, 7: R = t.V
+Dim t As RT: o.Two t.I, 7: R = t.I
+Dim t As RT: o.PutO t.O, d: R = TypeName(t.O)
+Dim t As RT: o.Two t.S, 7: R = t.S
+Dim t As RT: o.Two t.A(1), 7: R = t.A(1)
+Dim c As New C: c.Two n, 7: R = n
+Dim c As New C: v = "x": c.Two v, 7: R = v
+Dim c As New C, i As Integer: c.Two i, 70000: R = i
+Dim c As New C, i As Integer: c.Two i, 7: R = i
+Dim c As New C, i As Integer: c.Two i, "z": R = i
+Dim c As New C, a(1) As Integer: c.Two a(1), 7: R = a(1)
+Dim c As New C, t As RT: c.Two t.I, 7: R = t.I
+Dim c As New C, b As Date: c.Two b, 7: R = b
+Two n, 7: R = n
+Dim i As Integer: Two i, 7: R = i
+Dim i As Integer: Two i, 70000: R = i
+Dim s As String * 3: Two s, "abcde": R = s
+Dim a(1) As String: Two a(1), 7: R = a(1)
+Two x, 7: R = TypeName(x)
+Dim c As C: Two c, 7: R = TypeName(c)
+Dim i As Integer: Two (i), 7: R = i
+Dim s As String * 3: o.PutS s, "wxyz": R = s
+Dim c As New C, s As String * 3: c.PutS s, "wxyz": R = s
+Dim s As String * 3: o.Two s, 7: R = s & "|"
+Dim s As String * 3: o.Two s, o: R = s & "|"
+Dim c As New C, t As RT: c.PutS t.S, "wxyz": R = t.S
+Dim a(2) As String * 3: Two a(1), "wxyz": R = a(1)
+Dim a(2) As String * 3: o.PutS a(1), "wxyz": R = a(1)
+Dim a(1) As Object, q As Variant: q = a: Set q(1) = o: R = TypeName(q(1)) & TypeName(q(0)) & TypeName(a(1))
+Dim a(1) As Object: Two a(1), o: R = TypeName(a(1))
+Dim a(1) As Object: Set a(1) = d: Two a(1), 7: R = d.Val
+Dim a(1) As Object: Two a(1), 7: R = TypeName(a(1))
+Dim i As Integer: o.Fill 7.6, i: R = i
+Dim c As New C, i As Integer: c.Fill 7.6, i: R = i
+Dim i As Integer: o.Fill 70000, i: R = i
+Dim c As New C, i As Integer: c.Fill 70000, i: R = i
+Dim c As New C, i As Integer: c.Fill "x", i: R = i
+Dim i As Integer: o.Fill o, i: R = i
+Dim c As New C, i As Integer: c.Fill o, i: R = i
+o.Fill 7, x: R = TypeName(x)
+Dim c As New C: c.Fill 7, x: R = TypeName(x)
+Dim c As New C: c.Fill 7, d: R = TypeName(d)
+Dim c As New C: c.Fill o, d: R = TypeName(d)
+o.Fill o, d: R = TypeName(d)
+Dim c As New C, s As String * 3: c.Fill "wxyz", s: R = s
+Dim s As String * 3: o.Fill "wxyz", s: R = s
+Dim c As New C, b As Date: c.Fill 7, b: R = b
+Dim c As New C, a(2) As Integer: c.Fill 7, a(1): R = a(1)
+Dim c As New C, t As RT: c.Fill 7, t.I: R = t.I
+Dim c As New C: c.Fill 7, (n): R = n
+Dim c As New C: c.Fill o, v: R = TypeName(v)
+Dim c As New C, e As C: c.Fill o, e: R = TypeName(e)
+Dim s As String: s = "a": s = s & x: R = s
+Dim s As String: s = "a": s = s & o: R = s
+Dim s As String, q As Variant: s = "a": Set q = Nothing: s = s & q: R = s
+v = v & x: R = v
+Err.Description = "D": Err.Source = "Z": Err.Raise 70000, "S", "T", "h.hlp", 77
+On Error Resume Next: Err.Raise 5, "S", "T", "h.hlp", 77: Err.Raise 70000: R = Err.Number & Err.Description & Err.Source & Err.HelpFile & Err.HelpContext
+On Error Resume Next: Err.Raise 70000, "S", "T", "h.hlp", 77: R = Err.Number & Err.Description
+Err.Description = "D": Err.Source = "Z": Err.Raise 0, "S", "T", "h.hlp", 77
+Dim a(1) As Object: a(1) = 5: R = "ok"
+Dim a(1) As Object: Set a(1) = New D: a(1) = 5: R = a(1).Val
+Dim a(1) As Date: a(1) = 5: R = a(1)
+Dim c As New C, b As Object: On Error Resume Next: c.PutI (n), "x": c.PutK c, o: R = Err.Number

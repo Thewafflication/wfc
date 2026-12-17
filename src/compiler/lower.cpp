@@ -39,6 +39,9 @@ struct Value final {
     Operand operand;
     VbType type{VbType::none};
     int cls{-1};  // the class when type is object (-1: any, or Nothing)
+    // A Variant handle read from a variable declared as an object: as a value
+    // it is the default member of the object, and Nothing has none (error 91).
+    bool is_reference{};
 };
 
 struct Variable final {
@@ -71,6 +74,38 @@ struct Variable final {
     }
     // `As Object` and the classes of the runtime: held as a Variant.
     return type_name.empty() || type_name == "variant" ? '\0' : 'o';
+}
+
+// The letter of the type of a ByRef parameter in the class records: a variable
+// given to it must have that type ('\0': any will do).
+[[nodiscard]] char reference_letter(const Parameter& parameter) {
+    if (parameter.by_value || parameter.is_array || parameter.is_param_array) {
+        return '\0';
+    }
+    switch (parameter.type) {
+        case VbType::boolean:
+            return 'q';
+        case VbType::byte:
+            return 'b';
+        case VbType::integer:
+            return 'i';
+        case VbType::long_integer:
+            return 'l';
+        case VbType::single_precision:
+            return 'f';
+        case VbType::double_precision:
+            return 'd';
+        case VbType::string:
+            return 's';
+        case VbType::object:
+            return 'o';
+        case VbType::variant: {
+            const char kind = coerce_kind(parameter.type_name);
+            return kind == 'd' ? 't' : kind;
+        }
+        default:
+            return '\0';
+    }
 }
 
 // A field of a user-defined type or a class and where it lies.
@@ -303,6 +338,8 @@ public:
             case Service::array_bound:
             case Service::error_raise:
             case Service::error_raise_help:
+            case Service::error_assign:
+            case Service::variant_take_back:
                 return true;
             default:
                 return false;
@@ -828,9 +865,7 @@ private:
                     array->type, false, array->udt};
                 element.com_class = array->com_class;
                 element.fixed = array->fixed;
-                if (array->coerce != 'o') {
-                    element.coerce = array->coerce;
-                }
+                element.coerce = array->coerce;
                 return element;
             }
             case ExprKind::with_target: {
@@ -1149,9 +1184,7 @@ private:
                 declaration.is_new};
             if (declaration.type == VbType::variant) {
                 variable.com_class = com_class_of(declaration.type_name);
-                if (!declaration.is_array) {
-                    variable.coerce = coerce_kind(declaration.type_name);
-                }
+                variable.coerce = coerce_kind(declaration.type_name);
             }
             globals_[declaration.name] = variable;
             global_spellings_[declaration.name] = declaration.spelling;
@@ -1370,9 +1403,7 @@ private:
                 entry.with_events = declaration.with_events;
                 if (declaration.type == VbType::variant) {
                     entry.com_class = com_class_of(declaration.type_name);
-                    if (!declaration.is_array) {
-                        entry.coerce = coerce_kind(declaration.type_name);
-                    }
+                    entry.coerce = coerce_kind(declaration.type_name);
                 }
                 std::int64_t size = 4;
                 int kind = -1;
@@ -1552,7 +1583,9 @@ private:
         }
         // The members and their parameters, which a call by name is checked
         // against: "call:add(name,price?,qty~?)" (`~` marks a Variant, `?` an
-        // Optional one, `*` a ParamArray, which no name reaches). A `-` before
+        // Optional one, `*` a ParamArray, which no name reaches, `&l` a ByRef
+        // one of a fixed type, see reference_letter, `&O` an object by value).
+        // A `-` before
         // it: not Public. "field:obj(o)" is a variable: an object, a Variant
         // (`v`) or of another type (`t`). "default:item()" names the default
         // member.
@@ -1600,6 +1633,15 @@ private:
                                    parameter.type_name == "variant"))
                              ? "~"
                              : "";
+                if (const char letter = reference_letter(parameter);
+                    letter != '\0') {
+                    shape += '&';
+                    shape += letter;
+                } else if (parameter.by_value &&
+                           declares_object(parameter.type,
+                                           parameter.type_name)) {
+                    shape += "&O";
+                }
                 shape += parameter.is_optional ? "?" : "";
             }
             shapes.push_back(shape + ")");
@@ -1769,10 +1811,8 @@ private:
             if (parameter.type == VbType::variant) {
                 locals_[parameter.name].com_class =
                     com_class_of(parameter.type_name);
-                if (!parameter.is_array) {
-                    locals_[parameter.name].coerce =
-                        coerce_kind(parameter.type_name);
-                }
+                locals_[parameter.name].coerce =
+                    coerce_kind(parameter.type_name);
             }
             if (parameter.by_value && is_handle(parameter.type)) {
                 // The callee owns its copy of a handle parameter.
@@ -2299,6 +2339,14 @@ private:
         std::vector<Operand> arguments;
         const auto number = lower_expression(*statement.items[0]);
         arguments.push_back(to_long(number, statement.at).operand);
+        if (statement.error_statement) {
+            // `Error number`, which the runtime knows by the help context.
+            const Operand none = ir::immediate(0);
+            arguments.insert(arguments.end(),
+                             {none, none, none, ir::immediate(-2)});
+            builder_->runtime(Service::error_raise_help, std::move(arguments));
+            return;
+        }
         for (std::size_t i = 1; i < 3U; ++i) {
             if (i < statement.items.size() && statement.items[i]) {
                 const auto text = lower_expression(*statement.items[i]);
@@ -2665,6 +2713,13 @@ private:
             return declare_implicit(name);
         }
         fail("'" + name + "' is not declared", at);
+    }
+
+    // Whether the name is a procedure of the program: a variable of the
+    // running procedure or a field of its class with that name hides it.
+    [[nodiscard]] bool names_procedure(const std::string& name) const {
+        return signatures_.contains(name) && !locals_.contains(name) &&
+               !fields_.contains(name);
     }
 
     // Whether the name is a variable, a field or the result of the procedure.
@@ -3272,15 +3327,22 @@ private:
                 Variable{element_address(target, statement.items, statement.at),
                          target.type, false, target.udt};
             target.fixed = element_fixed;
-            if (element_coerce != 'o') {
-                target.coerce = element_coerce;
-            }
+            target.coerce = element_coerce;
         } else if (target.is_array) {
             fail("the array '" + statement.text + "' needs an index",
                  statement.at);
         }
-        store_value(target, let_value(target, value, statement.at),
-                    statement.at);
+        const auto given = let_value(target, value, statement.at);
+        if (!statement.items.empty() && target.type == VbType::variant &&
+            target.coerce == 'o') {
+            // An element that is an object: its default member is set.
+            builder_->runtime(
+                Service::variant_take_back,
+                {read_handle(target), to_variant(given, statement.at).operand},
+                new_owned_variant(), true);
+            return;
+        }
+        store_value(target, given, statement.at);
     }
 
     // Whether the expression names a whole array: a variable, or a dynamic
@@ -3335,10 +3397,9 @@ private:
                 {handle, ir::literal(record_descriptor(array.udt))},
                 whole.operand, true);
         } else {
-            builder_->runtime(
-                Service::array_to_variant,
-                {handle, ir::immediate(array_type_code(array.type))},
-                whole.operand, true);
+            builder_->runtime(Service::array_to_variant,
+                              {handle, ir::immediate(array_type_code(array))},
+                              whole.operand, true);
         }
         return whole;
     }
@@ -3516,6 +3577,11 @@ private:
                 return default_value(value, at);
             }
         }
+        return taken_value(value, at);
+    }
+
+    // The default member of an object that is found at run time.
+    [[nodiscard]] Value taken_value(const Value& value, const Position at) {
         Value taken;
         taken.type = VbType::variant;
         taken.operand = new_owned_variant();
@@ -4115,10 +4181,11 @@ private:
         }
         if (is_handle(array.type)) {
             // A handle is read through a slot.
-            const auto copy = builder_->new_temp();
-            builder_->move_wide(copy, operand);
-            return Value{copy, array.type,
-                         array.type == VbType::object ? array.udt : -1};
+            Variable element{operand, array.type};
+            element.coerce = array.coerce;
+            return Value{read_handle(element), array.type,
+                         array.type == VbType::object ? array.udt : -1,
+                         array.coerce == 'o'};
         }
         return Value{operand, array.type};
     }
@@ -4293,11 +4360,17 @@ private:
         Variable variable;
     };
     std::vector<ObjectBack> object_backs_;
-    // The same for typed variables given to a ByRef Variant parameter.
+
+    // A variable passed to a ByRef Variant parameter (or a `String * n` to one
+    // that is a String) through a copy: what the procedure leaves in that goes
+    // back, converted. The elements of a ParamArray do too.
     struct ValueBack final {
-        Operand slot;
-        VbType type{};  // of the parameter: Variant, or String for `String * n`
+        Operand slot;     // the copy, or the ParamArray
+        int element{-1};  // of the ParamArray
+        Operand before;   // the object an object variable held
         Variable variable;
+        bool is_string{};      // a String parameter
+        bool after_success{};  // not when the procedure failed
     };
     std::vector<ValueBack> value_backs_;
 
@@ -4455,7 +4528,8 @@ private:
 
     void lower_select(const Stmt& statement) {
         const bool subject_typed = is_typed_variant(*statement.expr);
-        auto subject = lower_expression(*statement.expr);
+        auto subject =
+            default_value(lower_expression(*statement.expr), statement.at);
         if (subject.type == VbType::string) {
             // The subject is read by every test: keep it in a slot of its own.
             const auto slot = reserve_owned_slot();
@@ -5103,7 +5177,7 @@ private:
                     whole.operand = new_owned_variant();
                     builder_->runtime(
                         Service::array_to_variant,
-                        {handle, ir::immediate(array_type_code(variable.type))},
+                        {handle, ir::immediate(array_type_code(variable))},
                         whole.operand, true);
                     array_arguments.push_back(
                         ArrayArgument{list.size(), variable});
@@ -5624,6 +5698,7 @@ private:
         }
         std::vector<Operand> passed;
         std::uint32_t double_args = 0;
+        std::optional<std::pair<Operand, Operand>> thunk_rest;
         const std::size_t shift = me.has_value() ? 1U : 0U;
         if (me.has_value()) {
             passed.push_back(
@@ -5648,6 +5723,10 @@ private:
                                       made, true);
                     pending_.push_back(Owned{made, Service::array_release});
                     passed.push_back(address_of(made));
+                    const auto first = builder_->new_temp();
+                    builder_->emit(Opcode::sub, first, ir::immediate(-1),
+                                   index.operand);
+                    thunk_rest = {first, made};
                     continue;
                 }
                 passed.push_back(rest_array(rest, at));
@@ -5730,22 +5809,17 @@ private:
         if (value_backs_.size() > values_before) {
             // What a procedure that failed did to its arguments stays too.
             for (std::size_t k = values_before; k < value_backs_.size(); ++k) {
-                const auto& back = value_backs_[k];
-                const auto left = builder_->new_temp();
-                builder_->move_wide(left, back.slot);
-                if (back.type == VbType::string) {
-                    store_value(back.variable, Value{left, VbType::string}, at);
-                    continue;
+                if (!value_backs_[k].after_success) {
+                    take_value_back(value_backs_[k], at);
                 }
-                builder_->runtime(Service::variant_store,
-                                  {address_of(back.variable.operand),
-                                   ir::immediate(store_kind(back.variable) |
-                                                 (back.variable.fixed << 8)),
-                                   left});
             }
-            value_backs_.resize(values_before);
             builder_->defer_checks(false);
             builder_->check_error();
+        }
+        if (thunk_rest.has_value()) {
+            // The elements of a ParamArray go back to the caller.
+            builder_->runtime(Service::thunk_store,
+                              {thunk_rest->first, thunk_rest->second});
         }
         for (std::size_t k = backs_before; k < array_backs_.size(); ++k) {
             Variable array = array_backs_[k].elements;
@@ -5773,28 +5847,80 @@ private:
         interface_backs_.resize(interfaces_before);
         for (std::size_t k = objects_before; k < object_backs_.size(); ++k) {
             const auto back = object_backs_[k];
-            Value left{builder_->new_temp(), back.type, back.cls};
+            const Value left{builder_->new_temp(), back.type, back.cls};
             builder_->move_wide(left.operand, back.slot);
-            if (back.variable.type != VbType::object) {
-                assign_object(back.variable, left, at);
-                continue;
-            }
-            if (left.type == VbType::variant) {
-                left = from_variant(left, VbType::object, at);
-            }
-            // A variable the procedure left alone stays as it is. (What the
-            // branch skips must not make temporaries of the statement.)
-            const auto now = builder_->new_temp();
-            builder_->move_wide(now, back.variable.operand);
-            const auto same = builder_->new_temp();
-            builder_->runtime(Service::object_is, {left.operand, now}, same);
-            const int done = builder_->new_label();
-            builder_->branch(Opcode::branch_nonzero, same, done);
-            assign_object(back.variable, left, at);
-            builder_->place(done);
+            take_object_back(back.variable, left, at);
         }
         object_backs_.resize(objects_before);
+        const std::vector<ValueBack> values(
+            value_backs_.begin() + static_cast<std::ptrdiff_t>(values_before),
+            value_backs_.end());
+        value_backs_.resize(values_before);
+        for (const auto& back : values) {
+            if (back.after_success) {
+                take_value_back(back, at);
+            }
+        }
         return result;
+    }
+
+    void take_value_back(const ValueBack& back, const Position at) {
+        const auto& variable = back.variable;
+        Value after{builder_->new_temp(),
+                    back.is_string ? VbType::string : VbType::variant};
+        if (back.element < 0) {
+            builder_->move_wide(after.operand, back.slot);
+        } else {
+            const auto where = builder_->new_temp();
+            builder_->runtime(Service::array_element1,
+                              {back.slot, ir::immediate(back.element)}, where,
+                              true);
+            builder_->move_wide(after.operand, ir::indirect(where.value));
+        }
+        if (back.is_string ||
+            (variable.type == VbType::variant && variable.coerce == '\0')) {
+            store_value(variable, after, at);
+            return;
+        }
+        if (!is_object_variable(variable)) {
+            builder_->runtime(
+                Service::variant_store,
+                {address_of(variable.operand),
+                 ir::immediate(store_kind(variable) | (variable.fixed << 8)),
+                 after.operand});
+            return;
+        }
+        Value taken{new_owned_variant(), VbType::variant};
+        builder_->runtime(Service::variant_take_back,
+                          {back.before, after.operand}, taken.operand, true);
+        take_object_back(variable, taken, at);
+    }
+
+    [[nodiscard]] static bool is_object_variable(const Variable& variable) {
+        return variable.type == VbType::object || variable.coerce == 'o';
+    }
+
+    // The object that a procedure left in a ByRef argument goes back to the
+    // variable.
+    void take_object_back(const Variable& variable, Value left,
+                          const Position at) {
+        if (variable.type != VbType::object) {
+            assign_object(variable, left, at);
+            return;
+        }
+        if (left.type == VbType::variant) {
+            left = from_variant(left, VbType::object, at);
+        }
+        // A variable the procedure left alone stays as it is. (What the
+        // branch skips must not make temporaries of the statement.)
+        const auto now = builder_->new_temp();
+        builder_->move_wide(now, variable.operand);
+        const auto same = builder_->new_temp();
+        builder_->runtime(Service::object_is, {left.operand, now}, same);
+        const int done = builder_->new_label();
+        builder_->branch(Opcode::branch_nonzero, same, done);
+        assign_object(variable, left, at);
+        builder_->place(done);
     }
 
     // The ByRef argument of a parameter of a class of a type library. A
@@ -5866,7 +5992,20 @@ private:
             if (rest[k] == nullptr) {
                 fail("an omitted argument is not compiled here yet", at);
             }
-            const auto value = to_variant(lower_expression(*rest[k]), at);
+            const auto place = variable_given(*rest[k]);
+            const auto value =
+                to_variant(place.has_value() ? value_in(*place)
+                                             : lower_expression(*rest[k]),
+                           at);
+            if (place.has_value()) {
+                ValueBack back;
+                back.slot = slot;
+                back.element = static_cast<int>(k);
+                back.before = held(value).operand;
+                back.variable = *place;
+                back.after_success = true;
+                value_backs_.push_back(back);
+            }
             const auto element = builder_->new_temp();
             builder_->runtime(
                 Service::array_element1,
@@ -5897,7 +6036,7 @@ private:
         return (type == VbType::object || type == VbType::variant) &&
                !names_array(argument) &&
                (argument.kind != ExprKind::name ||
-                (!signatures_.contains(argument.text) &&
+                (!names_procedure(argument.text) &&
                  !find_array(argument.text).has_value()));
     }
 
@@ -5955,7 +6094,7 @@ private:
             return false;
         }
         if (argument.kind == ExprKind::name
-                ? signatures_.contains(argument.text) ||
+                ? names_procedure(argument.text) ||
                       find_array(argument.text).has_value()
                 : argument.kind == ExprKind::call &&
                       argument.operands.empty()) {
@@ -5987,6 +6126,28 @@ private:
             }
             return struct_pointer(place);
         }
+        if (type == VbType::variant && !as_object) {
+            if (const auto place = variable_given(argument);
+                place.has_value()) {
+                return place->type == VbType::variant && place->coerce == '\0'
+                           ? address_of(place->operand)
+                           : value_reference(*place, argument.at);
+            }
+        }
+        if (type == VbType::string && is_fixed_string(argument)) {
+            // So does a String of fixed length, cut or filled to it.
+            if (const auto place = variable_given(argument);
+                place.has_value()) {
+                ValueBack back;
+                back.slot = builder_->new_temp();
+                back.variable = *place;
+                back.is_string = true;
+                const auto address = reference_to_value(
+                    value_in(*place), type, -1, argument.at, &back.slot);
+                value_backs_.push_back(back);
+                return address;
+            }
+        }
         const bool is_element =
             argument.kind == ExprKind::call && find_array(argument.text);
         // Anything but a Variant place goes to a Variant parameter through a
@@ -6017,29 +6178,6 @@ private:
                        ? object_reference(place, type, cls, argument.at)
                        : address_of(place.operand);
         }
-        if ((type == VbType::variant ||
-             (type == VbType::string &&
-              place_type_of(argument) == VbType::string)) &&
-            is_typed_place(argument)) {
-            hold_field_owner_ = true;
-            const auto place = lower_place(argument);
-            hold_field_owner_ = false;
-            if (place.type != type || place.fixed > 0 || place.coerce == 'd' ||
-                place.coerce == 'c' || place.coerce == 'm') {
-                // A copy for the call, which goes back converted.
-                Value current{place.operand, place.type};
-                if (is_handle(place.type)) {
-                    current.operand = builder_->new_temp();
-                    builder_->move_wide(current.operand, place.operand);
-                }
-                const auto temp = builder_->new_temp();
-                const auto address =
-                    reference_to_value(current, type, cls, argument.at, &temp);
-                value_backs_.push_back(ValueBack{temp, type, place});
-                return address;
-            }
-            return address_of(place.operand);
-        }
         if (!argument.parenthesized && !through_temporary && !member_is_value &&
             (argument.kind == ExprKind::member || record_member ||
              is_element)) {
@@ -6059,8 +6197,7 @@ private:
         }
         if (!argument.parenthesized && !through_temporary &&
             argument.kind == ExprKind::name &&
-            !signatures_.contains(argument.text) &&
-            has_variable(argument.text)) {
+            !names_procedure(argument.text) && has_variable(argument.text)) {
             const auto variable = find_variable(argument.text, argument.at);
             if (type == VbType::object && variable.type == VbType::variant &&
                 !variable.is_array && variable.coerce == 'o') {
@@ -6082,6 +6219,101 @@ private:
         // An expression is passed by reference through a temporary.
         return reference_to_value(lower_expression(argument), type, cls,
                                   argument.at);
+    }
+
+    // Whether the argument is a variable, an element or a field declared as
+    // `String * n`.
+    [[nodiscard]] bool is_fixed_string(const Expr& argument) {
+        if (argument.kind == ExprKind::name) {
+            return has_variable(argument.text) &&
+                   find_variable(argument.text, argument.at).fixed > 0;
+        }
+        if (argument.kind == ExprKind::call) {
+            const auto array = find_array(argument.text);
+            return array.has_value() && array->fixed > 0;
+        }
+        int udt = -1;
+        int cls = -1;
+        if (argument.kind != ExprKind::member ||
+            object_class_of(*argument.operands[0], cls) ||
+            !base_udt_of(*argument.operands[0], udt) || udt < 0) {
+            return false;
+        }
+        const auto& fields = udts_[static_cast<std::size_t>(udt)].fields;
+        return std::any_of(fields.begin(), fields.end(), [&](const auto& one) {
+            return one.name == argument.text && !one.is_array && one.fixed > 0;
+        });
+    }
+
+    // The variable, the element of an array or the field of a record that the
+    // argument is: what a procedure can give another value.
+    [[nodiscard]] std::optional<Variable> variable_given(const Expr& argument) {
+        if (argument.parenthesized || is_member_of_object(argument) ||
+            called_record(argument) >= 0) {
+            return std::nullopt;
+        }
+        switch (argument.kind) {
+            case ExprKind::name: {
+                if (names_procedure(argument.text) ||
+                    !has_variable(argument.text)) {
+                    return std::nullopt;
+                }
+                break;
+            }
+            case ExprKind::call:
+                if (!find_array(argument.text).has_value()) {
+                    return std::nullopt;
+                }
+                break;
+            case ExprKind::member:
+            case ExprKind::member_call: {
+                int cls = -1;
+                if (object_class_of(*argument.operands[0], cls)) {
+                    return std::nullopt;
+                }
+                break;
+            }
+            default:
+                return std::nullopt;
+        }
+        const auto type = place_type_of(argument);
+        if (type == VbType::none || type == VbType::record ||
+            names_array(argument)) {
+            return std::nullopt;
+        }
+        hold_field_owner_ = true;
+        const auto place = lower_place(argument);
+        hold_field_owner_ = false;
+        return place.is_array ? std::nullopt : std::optional<Variable>(place);
+    }
+
+    // The value in a place.
+    [[nodiscard]] Value value_in(const Variable& place) {
+        if (place.type == VbType::object && place.auto_new) {
+            ensure_object(place);  // `As New`: made when referenced
+        }
+        return Value{is_handle(place.type) ? read_handle(place) : place.operand,
+                     place.type, place.type == VbType::object ? place.udt : -1};
+    }
+
+    // The ByRef argument of a Variant parameter from a variable of a fixed
+    // type: a Variant with its value, which goes back after the call.
+    [[nodiscard]] Operand value_reference(const Variable& place,
+                                          const Position at) {
+        ValueBack back;
+        back.slot = builder_->new_temp();
+        back.variable = place;
+        const auto address = reference_to_value(
+            value_in(place), VbType::variant, -1, at, &back.slot);
+        if (is_object_variable(place)) {
+            // Held: the procedure may give the copy another value.
+            Value before{builder_->new_temp(), VbType::variant};
+            builder_->move_wide(before.operand, back.slot);
+            back.before = held(before).operand;
+            back.after_success = true;
+        }
+        value_backs_.push_back(back);
+        return address;
     }
 
     // The ByRef argument of an object parameter (of the class `cls`, or a
@@ -6352,9 +6584,10 @@ private:
                           true);
         Value element{ir::indirect(address.value), array->type};
         if (is_handle(array->type)) {
-            const auto copy = builder_->new_temp();
-            builder_->move_wide(copy, element.operand);
-            element.operand = copy;
+            Variable place{element.operand, array->type};
+            place.coerce = array->coerce;
+            element.operand = read_handle(place);
+            element.is_reference = array->coerce == 'o';
             if (array->type == VbType::object) {
                 element.cls = array->udt;
             }
@@ -6909,8 +7142,10 @@ private:
                             {ir::literal(record_descriptor(variable.udt)),
                              struct_pointer(variable), after});
                     }
-                } else if (!variable.is_array &&
-                           variable.type != VbType::object) {
+                } else if (target_kind(*argument) == 'o') {
+                    take_object_back(variable, Value{after, VbType::variant},
+                                     at);
+                } else if (!variable.is_array) {
                     store_value(
                         variable,
                         Value{slots[slots.size() - 1 - i], VbType::variant},
@@ -6937,33 +7172,91 @@ private:
                                    })) {
                 // An element of an array is a variable too.
                 const auto array = find_array(argument->text);
-                if (array.has_value() && array->fixed == 0 &&
-                    array->type != VbType::record &&
-                    array->type != VbType::object) {
-                    store_value(
-                        lower_place(*argument),
-                        Value{slots[slots.size() - 1 - i], VbType::variant},
-                        at);
+                if (array.has_value() && array->type != VbType::record) {
+                    const Value after{slots[slots.size() - 1 - i],
+                                      VbType::variant};
+                    if (target_kind(*argument) == 'o') {
+                        take_object_back(lower_place(*argument), after, at);
+                    } else {
+                        store_value(lower_place(*argument), after, at);
+                    }
                 }
             } else if (argument != nullptr &&
                        (argument->kind == ExprKind::member ||
-                        argument->kind == ExprKind::member_call) &&
-                       is_typed_place(*argument) && is_inert_field(*argument)) {
-                store_value(lower_place(*argument),
-                            Value{slots[slots.size() - 1 - i], VbType::variant},
-                            at);
+                        argument->kind == ExprKind::member_call)) {
+                // So is a field of a record.
+                const char kind = target_kind(*argument);
+                const Value after{slots[slots.size() - 1 - i], VbType::variant};
+                if (kind == 'o') {
+                    take_object_back(lower_place(*argument), after, at);
+                } else if (kind != '\0') {
+                    store_value(lower_place(*argument), after, at);
+                }
             }
         }
     }
 
-    // The member of a late-bound call with the names of its arguments, as
-    // the services read it: "add(,qty)" for `x.Add 1, Qty:=2`.
-    [[nodiscard]] static std::string with_argument_names(
+    // How the variable, the element of an array or the field of a record that
+    // the argument is, is declared: 'v' Variant, 'o' an object, 't' another
+    // type; '\0' for anything else, a record and a whole array too.
+    [[nodiscard]] char target_kind(const Expr& argument) {
+        if (argument.parenthesized) {
+            return '\0';
+        }
+        Variable variable;
+        if (argument.kind == ExprKind::name && has_variable(argument.text)) {
+            variable = find_variable(argument.text, argument.at);
+            if (variable.is_array) {
+                return '\0';
+            }
+        } else if (argument.kind == ExprKind::call) {
+            const auto array = find_array(argument.text);
+            if (!array.has_value()) {
+                return '\0';
+            }
+            variable = *array;
+        } else if (argument.kind == ExprKind::member ||
+                   argument.kind == ExprKind::member_call) {
+            int udt = -1;
+            if (is_member_of_object(argument) || !is_inert_field(argument) ||
+                !base_udt_of(*argument.operands[0], udt) || udt < 0) {
+                return '\0';
+            }
+            const auto& fields = udts_[static_cast<std::size_t>(udt)].fields;
+            const auto field = std::find_if(
+                fields.begin(), fields.end(),
+                [&](const auto& one) { return one.name == argument.text; });
+            if (field == fields.end() ||
+                (argument.kind == ExprKind::member && field->is_array)) {
+                return '\0';
+            }
+            variable.type = field->type;
+            variable.coerce = field->coerce;
+        } else {
+            return '\0';
+        }
+        if (variable.type == VbType::record) {
+            return '\0';
+        }
+        if (variable.type == VbType::object) {
+            return 'o';
+        }
+        return variable.type != VbType::variant || variable.coerce != '\0'
+                   ? (variable.coerce == 'o' ? 'o' : 't')
+                   : 'v';
+    }
+
+    // The member of a late-bound call with the names of its arguments and the
+    // kinds of the variables among them, as the services read it:
+    // "add(&v,qty)" for `x.Add v, Qty:=2`.
+    [[nodiscard]] std::string with_argument_names(
         const std::string& name, const std::vector<const Expr*>& arguments) {
-        if (std::none_of(
-                arguments.begin(), arguments.end(), [](const Expr* argument) {
-                    return argument != nullptr && !argument->arg_name.empty();
-                })) {
+        if (std::none_of(arguments.begin(), arguments.end(),
+                         [this](const Expr* argument) {
+                             return argument != nullptr &&
+                                    (!argument->arg_name.empty() ||
+                                     target_kind(*argument) != '\0');
+                         })) {
             return name;
         }
         std::string text = name;
@@ -6971,7 +7264,14 @@ private:
         for (const Expr* argument : arguments) {
             text += separator;
             separator = ',';
-            text += argument != nullptr ? argument->arg_name : std::string{};
+            if (argument == nullptr) {
+                continue;
+            }
+            text += argument->arg_name;
+            if (const char kind = target_kind(*argument); kind != '\0') {
+                text += '&';
+                text += kind;
+            }
         }
         return text + ")";
     }
@@ -7367,6 +7667,12 @@ private:
     }
 
     // The element type of an array handed to the runtime as a Variant.
+    [[nodiscard]] static int array_type_code(const Variable& array) {
+        return array.type == VbType::variant && array.coerce == 'o'
+                   ? 4
+                   : array_type_code(array.type);
+    }
+
     [[nodiscard]] static int array_type_code(const VbType type) {
         return type == VbType::byte      ? 2
                : type == VbType::integer ? 1
@@ -7448,7 +7754,8 @@ private:
             }
             const int cls = place.type == VbType::object ? place.udt : -1;
             if (is_handle(place.type)) {
-                return Value{read_handle(place), place.type, cls};
+                return Value{read_handle(place), place.type, cls,
+                             place.coerce == 'o'};
             }
             return Value{place.operand, place.type, cls};
         }
@@ -7830,7 +8137,8 @@ private:
             if (!holder.is_array &&
                 (holder.type == VbType::variant ||
                  (holder.type == VbType::object && holder.udt < 0))) {
-                // `Set d("key") = obj` on an object of the runtime.
+                // `Set d("key") = obj` on an object of the runtime, or on the
+                // array a Variant holds, which then gets that array back.
                 std::string text = "Set wfcarg1(";
                 std::vector<EngineArgument> list;
                 Expr self;
@@ -7838,7 +8146,11 @@ private:
                 self.text = target.text;
                 self.at = target.at;
                 list.push_back(EngineArgument{nullptr, 'i'});
-                list.push_back(EngineArgument{&self, 'i'});
+                list.push_back(EngineArgument{
+                    &self,
+                    holder.type == VbType::variant && holder.coerce == '\0'
+                        ? 'b'
+                        : 'i'});
                 for (std::size_t i = 0; i < target.operands.size(); ++i) {
                     if (!target.operands[i]) {
                         fail("an index cannot be omitted", statement.at);
@@ -8677,9 +8989,11 @@ private:
                 if (is_handle(variable.type) &&
                     variable.operand.kind != OperandKind::slot) {
                     // Handles are read through a slot.
-                    return Value{read_handle(variable), variable.type, cls};
+                    return Value{read_handle(variable), variable.type, cls,
+                                 variable.coerce == 'o'};
                 }
-                return Value{variable.operand, variable.type, cls};
+                return Value{variable.operand, variable.type, cls,
+                             variable.coerce == 'o'};
             }
             case ExprKind::call:
                 if (const auto called = lower_default_call(expression)) {
@@ -8843,7 +9157,8 @@ private:
             return Value{ir::immediate(-expression.operands[0]->number),
                          VbType::integer};
         }
-        auto operand = lower_expression(*expression.operands[0]);
+        auto operand = default_value(lower_expression(*expression.operands[0]),
+                                     expression.at);
         if (operand.type == VbType::string) {
             operand = to_variant(operand, expression.at);
         }
@@ -9015,14 +9330,25 @@ private:
         return Value{result, VbType::boolean};
     }
 
-    // An object used as a value is its default member (`If v > 9`).
+    // An object used as a value is its default member (`If v > 9`). The
+    // runtime gives the error of one that has none, or that is Nothing.
     [[nodiscard]] Value default_value(const Value& value, const Position at) {
-        if (value.type != VbType::object || value.cls < 0) {
-            return value;
+        if (value.type != VbType::object) {
+            return value.is_reference && !in_thunk_ ? taken_value(value, at)
+                                                    : value;
+        }
+        if (value.cls < 0) {
+            return taken_value(value, at);
         }
         const auto& info = classes_[static_cast<std::size_t>(value.cls)];
-        if (info.default_member.empty()) {
-            return value;
+        const Signature* const own =
+            info.default_member.empty()
+                ? nullptr
+                : member_signature(info, info.default_member);
+        if (info.default_member.empty() ||
+            (own != nullptr && !own->parameters.empty() &&
+             !own->parameters.front().is_optional)) {
+            return taken_value(value, at);
         }
         builder_->runtime(Service::object_check, {value.operand});
         for (const auto& field : info.layout.fields) {
