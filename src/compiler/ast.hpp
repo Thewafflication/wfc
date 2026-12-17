@@ -192,6 +192,16 @@ struct Parameter final {
     bool is_param_array{};  // `ParamArray name() As Variant`: the rest
 };
 
+// Whether a declaration is an object: `As Object` and the classes of the
+// runtime are held as a Variant that keeps the name of the type.
+[[nodiscard]] inline bool declares_object(const VbType type,
+                                          const std::string& type_name) {
+    return type == VbType::object ||
+           (type == VbType::variant && !type_name.empty() &&
+            type_name != "variant" && type_name != "date" &&
+            type_name != "currency" && type_name != "decimal");
+}
+
 // Property Get, Let or Set; none for a Sub or a Function.
 enum class PropertyKind { none, get, let, set };
 
@@ -203,6 +213,7 @@ struct Procedure final {
     bool is_default{};  // `Attribute Name.VB_UserMemId = 0`: the default member
     bool is_function{};
     bool is_public{true};
+    bool is_friend{};  // not reached by name at run time
     VbType return_type{VbType::none};
     std::string return_type_name;  // the class, when the type is an object
     bool returns_array{};  // `As Item()`: a Variant that holds the array

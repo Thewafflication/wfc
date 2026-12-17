@@ -116,3 +116,239 @@ R = d.Exists(Nope:=1)
 d.Nope(Key:=1) = 3
 Set d("k") = o: Set d.Item(Key:="k") = d: Set R = d("k")
 R = CallByName(o, "P", "x")
+o.Store n, "5": R = n & TypeName(n)
+o.Store n, "x": R = n
+o.Store n, 2.5: R = n
+Dim s As String: s = "a": o.Store s, 5: R = s
+Dim s As String: s = "a": o.Store s, d: R = s
+o.Store v, d: R = TypeName(v)
+o.Store v, Empty: R = TypeName(v)
+o.Store v, Null: R = TypeName(v)
+o.Store v, Array(1, 2): R = TypeName(v) & v(1)
+o.Store x, 5: R = TypeName(x)
+Set x = d: o.Store x, o: R = TypeName(x)
+Dim i As Integer: o.PutL i, 5: R = i & TypeName(i)
+Dim i As Integer: o.PutL i, 100000: R = i & TypeName(i)
+v = "7": o.PutL v, 8: R = TypeName(v) & v
+v = 7: o.PutL v, 100000: R = TypeName(v) & v
+v = "z": o.PutL v, 8: R = TypeName(v) & v
+CallByName o, "Store", VbMethod, n, "5": R = n & TypeName(n)
+CallByName o, "Store", VbMethod, n, "x": R = n
+CallByName o, "Store", VbMethod, v, d: R = TypeName(v)
+v = 7: CallByName o, "PutL", VbMethod, v, 100000: R = TypeName(v) & v
+Dim a(1) As Variant: a(0) = 5: o.Store a(0), "x": R = a(0)
+Dim a(1) As Long: a(0) = 5: o.Store a(0), "6": R = a(0)
+Dim c As New C: c.VF = 5: o.Store c.VF, "x": R = c.VF
+Dim b As Boolean: o.Store b, 5: R = b
+Dim t As Date: o.Store t, 1.5: R = t
+Dim y As Currency: o.Store y, "1.25": R = y
+o.Bump , v: R = n
+o.Bump n: R = n
+o.Bump: R = n
+R = o.Add()
+R = o.Cell
+R = o.Cell(1)
+R = o.Cell(, 2)
+o.Cell(1) = "q"
+o.Cell(, 2) = "q"
+o.Cell = "q"
+R = o.Add("y", 2, 3, 4)
+R = o.P(1)
+o.P(1) = 2
+o.RO = 5
+R = o.WO
+o.WO = 3: R = o.P
+CallByName o, "WO", VbLet, 3: R = o.P
+CallByName o, "WO", VbSet, d: R = o.P
+R = CallByName(o, "WO", VbGet)
+R = CallByName(o, "WO", VbMethod)
+CallByName o, "SO", VbSet, d: R = o.P
+CallByName o, "SO", VbLet, d: R = o.P
+R = CallByName(o, "SO", VbGet)
+R = CallByName(o, "Hid", VbMethod)
+R = CallByName(o, "Fr", VbMethod)
+R = o.Hid
+R = CallByName(o, "Many", VbMethod, 1, 2)
+R = CallByName(o, "Many", VbMethod)
+R = CallByName(o, "Many", VbGet, 1)
+d.Add
+d.Add 1
+d.Add , 1
+d.Add 1, 2, 3
+R = d.Exists
+R = d.Item
+d.Remove
+R = d.Count(1)
+R = d("a", "b")
+d.Item("k", 2) = 3
+d.Item = 3
+d.Count = 3
+d.Add "a", 1: d.Key("a") = "b": R = d("b")
+d.Add "a", 1: CallByName d, "Key", VbLet, "a", "b": R = d("b")
+R = CallByName(d, "Key", VbGet, "a")
+R = CallByName(d, "Key", VbMethod, "a")
+CallByName o, "VF", VbSet, 5: R = o.VF
+CallByName o, "VF", VbSet, d: R = TypeName(o.VF)
+CallByName o, "VF", VbLet, d: R = TypeName(o.VF)
+CallByName o, "SF", VbLet, 5: R = o.SF
+CallByName o, "Fld", VbLet, "x": R = o.Fld
+CallByName o, "Fld", VbLet, 1, 2: R = o.Fld
+R = CallByName(o, "Fld", VbGet, 1)
+CallByName o, "Fld", VbLet
+R = CallByName(o, "Fld", VbMethod Or VbGet)
+CallByName o, "Fld", VbLet Or VbSet, 5: R = o.Fld
+CallByName o, "Obj", VbLet Or VbSet, d: R = TypeName(o.Obj)
+CallByName o, "P", VbLet Or VbSet, 5: R = o.P
+CallByName o, "P", VbLet Or VbSet, d: R = o.P
+CallByName o, "P", VbGet Or VbLet, 5: R = o.P
+R = CallByName(o, "P", VbGet Or VbLet)
+R = CallByName(o, "Add", VbMethod Or VbLet, "y")
+R = CallByName(o, "P", 7)
+R = CallByName(o, "Add", 15, "y")
+CallByName o, "Obj", VbSet, 5: R = TypeName(o.Obj)
+CallByName o, "Obj", VbSet, Nothing: R = TypeName(o.Obj)
+CallByName o, "Obj", VbLet, 5: R = TypeName(o.Obj)
+CallByName o, "Obj", VbLet, Nothing: R = TypeName(o.Obj)
+Set o.Obj = d: CallByName o, "Obj", VbLet, 5: R = TypeName(o.Obj)
+CallByName o, "P", VbSet, Nothing: R = o.P
+CallByName o, "P", VbLet, Nothing: R = o.P
+CallByName o, "Fld", VbSet, Nothing: R = o.Fld
+CallByName o, "RO", VbSet, 5
+CallByName o, "RO", VbLet
+CallByName o, "Nope", VbLet
+R = CallByName(o, "Nope", 0)
+CallByName o, "Add", VbSet, "y"
+CallByName o, "Add", VbLet
+CallByName o, "Bump", VbMethod, "x", v
+CallByName o, "Cell", VbLet, "z"
+CallByName o, "Cell", VbLet, 1, "z"
+CallByName o, "Cell", VbLet, 1, 2, 3, "z"
+CallByName o, "Cell", VbSet, 1, 2, "z"
+R = CallByName(o, "Cell", VbGet, 1)
+R = CallByName(o, "Cell", VbGet, 1, 2, 3)
+R = CallByName(o, "Cell", VbMethod, 1, 2)
+R = CallByName(o, "RO", VbGet, 1)
+R = CallByName(o, "P", VbGet, 1)
+CallByName o, "P", VbLet, 1, 2
+Set x = New Collection: x.Add 1: R = CallByName(x, "Count", VbGet)
+Set x = New Collection: x.Add 1: R = CallByName(x, "Count", VbMethod)
+Set x = New Collection: x.Add 1: R = CallByName(x, "Item", VbGet, 1)
+Set x = New Collection: x.Add 1: R = CallByName(x, "Item", VbMethod, 1)
+Set x = New Collection: CallByName x, "Add", VbMethod, 5, "k": R = x("k")
+Set x = New Collection: CallByName x, "Add", VbGet, 5
+Set x = New Collection: CallByName x, "Add", VbMethod
+Set x = New Collection: CallByName x, "Add", VbMethod, 1, 2, 3, 4, 5
+Set x = New Collection: R = CallByName(x, "Item", VbMethod, 9)
+Set x = New Collection: R = CallByName(x, "Item", VbMethod, "zz")
+Set x = New Collection: CallByName x, "Count", VbLet, 3
+Set x = New Collection: CallByName x, "Count", VbLet
+Set x = New Collection: R = CallByName(x, "Nope", VbMethod)
+Set x = New Collection: R = CallByName(x, "Item", VbMethod)
+Set x = New Collection: CallByName x, "Item", VbLet, 1, 2
+Set x = New Collection: x.Add
+Set x = New Collection: R = x.Item
+Set x = New Collection: x.Add , "k"
+Set x = New Collection: x.Count = 3
+Set x = New Collection: x.Remove
+Set x = New Collection: R = x.Count(1)
+Set x = CreateObject("Scripting.FileSystemObject"): R = CallByName(x, "FolderExists", VbGet, ".")
+Set x = CreateObject("Scripting.FileSystemObject"): R = TypeName(CallByName(x, "Drives", VbMethod))
+Set x = CreateObject("Scripting.FileSystemObject"): R = CallByName(x, "GetFile", VbMethod)
+Set x = CreateObject("Scripting.FileSystemObject"): R = CallByName(x, "BuildPath", VbMethod, "a")
+Set x = CreateObject("Scripting.FileSystemObject"): R = x.BuildPath("a")
+Set x = CreateObject("Scripting.FileSystemObject"): R = x.BuildPath(, "a")
+Set x = CreateObject("Scripting.FileSystemObject"): R = x.BuildPath
+Set x = CreateObject("VBScript.RegExp"): CallByName x, "Pattern", VbLet, "a": R = CallByName(x, "Pattern", VbGet)
+Set x = CreateObject("VBScript.RegExp"): CallByName x, "Pattern", VbSet, "a": R = x.Pattern
+Set x = CreateObject("VBScript.RegExp"): R = CallByName(x, "Pattern", VbMethod)
+Set x = CreateObject("VBScript.RegExp"): R = CallByName(x, "Test", VbGet, "a")
+Set x = CreateObject("VBScript.RegExp"): R = CallByName(x, "Test", VbMethod)
+Set x = CreateObject("VBScript.RegExp"): R = x.Test
+Set x = CreateObject("VBScript.RegExp"): R = x.Test("a", 2)
+o.Fld = 483: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 31001: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 520: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 32811: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 65535: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 70000: R = CallByName(o, "Fail", VbMethod)
+o.Fld = &H800A0009: R = CallByName(o, "Fail", VbMethod)
+o.Fld = &H800A03E8: R = CallByName(o, "Fail", VbMethod)
+o.Fld = -1: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 440: R = CallByName(o, "Fail", VbMethod)
+o.Fld = &H80070005: R = CallByName(o, "Fail", VbMethod)
+o.Fld = &H80020005: R = CallByName(o, "Fail", VbMethod)
+o.Fld = &H80020009: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 438: R = CallByName(o, "Fail", VbMethod)
+o.Fld = 449: R = o.Fail
+o.Fld = 5: CallByName d, "Add", VbMethod, "k", o: R = CallByName(d("k"), "Fail", VbMethod)
+d.Add "k", 7: Set o.Obj = d: R = CallByName(o, "Obj", VbGet, "k")
+R = CallByName(o, "Obj", VbGet, "k")
+d.Add "k", 7: Set o.Obj = d: R = o.Obj("k")
+Set o.Obj = d: CallByName o, "Obj", VbLet, "k", 5: R = d("k")
+Set o.Obj = d: CallByName o, "Obj", VbSet, "k", o: R = TypeName(d("k"))
+d.Add "k", 7: Set o.VF = d: R = CallByName(o, "VF", VbGet, "k")
+Set o.VF = d: CallByName o, "VF", VbLet, 5: R = o.VF
+Set o.VF = d: CallByName o, "VF", VbLet, "k", 5: R = d("k")
+CallByName o, "VF", VbLet, 1, 2
+Set x = New Collection: R = x.Item(9)
+Set x = New Collection: R = x("zz")
+Set x = New Collection: R = x(1)
+Set x = New Collection: x.Remove 3
+R = CallByName(o, "Add", VbMethod, "y", 2, 3, 4)
+R = CallByName(o, "", VbGet)
+CallByName o, "Fld", VbLet, 99999999999#: R = o.Fld
+CallByName o, "Fld", VbLet, Null: R = o.Fld
+CallByName o, "Fld", VbLet, d: R = o.Fld
+CallByName o, "Fld", VbLet, "12": R = o.Fld
+CallByName o, "SF", VbSet, "a": R = o.SF
+CallByName o, "RO", VbLet, 5, 6
+R = CallByName(o, "Class_Initialize", VbMethod)
+Dim q, t As String: On Error Resume Next: For Each q In Array(&H80004001, &H80004002, &H80004003, &H80004004, &H80004005, &H8000FFFF, &H80020001, &H80020003, &H80020004, &H80020006, &H80020007, &H80020008, &H8002000A, &H8002000B, &H8002000C, &H8002000D, &H8002000E, &H8002000F, &H80020010, &H80020011): o.Fld = q: Err.Clear: CallByName o, "Fail", VbMethod: t = t & Hex(q) & "=" & Err.Number & " ": Next: R = t
+Dim q, t As String: On Error Resume Next: For Each q In Array(&H80030001, &H80030002, &H80030003, &H80030004, &H80030005, &H80030006, &H80030008, &H80030009, &H80030012, &H80030013, &H80030019, &H8003001D, &H8003001E, &H80030020, &H80030021, &H80030050, &H80030057, &H80030070, &H800300FA, &H800300FB, &H800300FC, &H800300FD, &H80030100, &H80030101, &H80030102, &H80030103): o.Fld = q: Err.Clear: CallByName o, "Fail", VbMethod: t = t & Hex(q) & "=" & Err.Number & " ": Next: R = t
+Dim q, t As String: On Error Resume Next: For Each q In Array(&H80070002, &H80070003, &H80070005, &H8007000E, &H80070020, &H80070057, &H800706BA, &H800706BE, &H80010108, &H80040154, &H80040110, &H80040111, &H800401E3, &H800401EA, &H800401F0, &H800401F3, &H800401E4, &H800401E5, &H800401E6, &H800401EC, &H80080005, &H80028018, &H80028CA0, &H8002802B, &H80029C4A, &H80029C83, &H800AFFFF, &H800B0001): o.Fld = q: Err.Clear: CallByName o, "Fail", VbMethod: t = t & Hex(q) & "=" & Err.Number & " ": Next: R = t
+Dim q, t As String: On Error Resume Next: For Each q In Array(&H80004001, &H80070005, &H80020005, &H80004005, &H800A0009, 70000, -1, 65535): o.Fld = q: Err.Clear: o.Fail: t = t & Hex(q) & "=" & Err.Number & "/" & Err.Description & " ": Next: R = t
+d.Add "k", 7: Set o.Obj = d: R = o.GetObj("k")
+d.Add "k", 7: Set o.Obj = d: R = CallByName(o, "GetObj", VbMethod, "k")
+R = o.GetObj("k")
+R = o.Zero(1)
+R = CallByName(o, "Zero", VbMethod, 1)
+CallByName o, "Obj", VbLet, "k", 5
+CallByName o, "Obj", VbSet, "k", o
+Set o.Obj = d: CallByName o, "RObj", VbLet, "k", 5: R = d("k")
+Set o.Obj = d: o.RObj("k") = 5: R = d("k")
+Set o.Obj = d: CallByName o, "RObj", VbLet, 5
+CallByName o, "RObj", VbLet, 5
+Set o.Obj = d: Set o.RObj = o
+Set o.Obj = d: Set o.RObj("k") = o: R = TypeName(d("k"))
+d.Add "k", 7: Set o.Obj = d: R = o.RObj("k")
+d.Add "k", 7: Set o.Obj = d: R = CallByName(o, "RObj", VbGet, "k")
+R = o.RObj("k")
+R = o.Bump(n, v)
+R = CallByName(o, "Bump", VbMethod, n, v)
+o.Obj = 5
+Set o.Obj = d: o.Obj = 5
+o.VF = Array(4, 5): R = o.VF(1)
+o.VF = Array(4, 5): R = CallByName(o, "VF", VbGet, 1)
+o.VF = Array(4, 5): CallByName o, "VF", VbLet, 1, 6: R = o.VF(1)
+o.P = 3: R = o.P(1, 2)
+o.Add = 5
+Set o.Add = d
+Set o.RO = d
+Set o.Fld = d
+o.Nope = 5
+Set o.Nope = d
+Set o.VF = New C: CallByName o, "VF", VbLet, "k", 5
+Set o.VF = New Collection: o.VF.Add 8: R = CallByName(o, "VF", VbGet, 1)
+Set o.VF = New Collection: CallByName o, "VF", VbLet, 1, 5
+CallByName o, "ByRefP", VbLet, 3: R = o.P
+CallByName o, "ByRefP", VbLet, "x": R = o.P
+CallByName o, "Text", VbLet, d: R = o.P
+CallByName o, "Text", VbLet, Null: R = o.P
+CallByName o, "Ob", VbSet, 5: R = o.P
+CallByName o, "Ob", VbSet, Nothing: R = o.P
+R = "a" & o
+R = "a" & d
+R = "a" & x
+o.P = o: R = o.P
+o.P = d: R = o.P
+o.P = x: R = o.P

@@ -481,7 +481,7 @@ Sub Main()
     R "Interaction.GetSetting"
     v = GetAllSettings("WFC VBA surface", "s")
     R "Interaction.GetAllSettings"
-    v = CallByName(c, "Count", VbGet)
+    v = CallByName(c, "Count", VbMethod)
     R "Interaction.CallByName"
     v = Abs(1)
     R "Math.Abs"

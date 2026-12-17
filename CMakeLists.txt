@@ -132,6 +132,8 @@ target_sources(
     src/interpreter/callbacks.cpp
     src/interpreter/resources.cpp
     src/interpreter/com_automation.cpp
+    src/interpreter/member_call.cpp
+    src/interpreter/member_call.hpp
     src/interpreter/com_values.hpp
     src/interpreter/format.cpp
     src/interpreter/format_picture.cpp

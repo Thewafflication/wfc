@@ -1542,14 +1542,33 @@ private:
             put(-1);
             blob += member.key;
         }
-        // The parameters of the members, for arguments given by name:
-        // "call:add(name,price?,qty?)" (`?` marks an Optional one, `*` a
-        // ParamArray, which no name reaches).
+        // The members and their parameters, which a call by name is checked
+        // against: "call:add(name,price?,qty~?)" (`~` marks a Variant, `?` an
+        // Optional one, `*` a ParamArray, which no name reaches). A `-` before
+        // it: not Public. "field:obj(o)" is a variable: an object, a Variant
+        // (`v`) or of another type (`t`). "default:item()" names the default
+        // member.
         std::vector<std::string> shapes;
-        for (const auto& procedure : info.module->procedures) {
-            if (procedure.name.rfind(prefix, 0) == 0 ||
-                procedure.parameters.empty()) {
+        std::string default_member = info.module->default_member;
+        for (const auto& field : info.module->globals) {
+            if (!field.is_public || field.is_array ||
+                field.type == VbType::record ||
+                !info.methods.contains(prefix + "get_" + field.name)) {
                 continue;
+            }
+            shapes.push_back(
+                "field:" + field.name +
+                (declares_object(field.type, field.type_name) ? "(o)"
+                 : field.type == VbType::variant && field.type_name.empty()
+                     ? "(v)"
+                     : "(t)"));
+        }
+        for (const auto& procedure : info.module->procedures) {
+            if (procedure.name.rfind(prefix, 0) == 0) {
+                continue;
+            }
+            if (procedure.is_default) {
+                default_member = procedure.name;
             }
             const std::string kind =
                 procedure.property == PropertyKind::get   ? "get"
@@ -1559,15 +1578,26 @@ private:
             if (!info.methods.contains(prefix + kind + "_" + procedure.name)) {
                 continue;
             }
-            std::string shape = kind + ":" + procedure.name;
-            char separator = '(';
+            std::string shape =
+                procedure.is_public && !procedure.is_friend ? "" : "-";
+            shape += kind + ":" + procedure.name + "(";
             for (const auto& parameter : procedure.parameters) {
-                shape += separator;
-                separator = ',';
+                if (shape.back() != '(') {
+                    shape += ',';
+                }
                 shape += parameter.is_param_array ? "*" : parameter.name;
+                shape += parameter.type == VbType::none ||
+                                 (parameter.type == VbType::variant &&
+                                  (parameter.type_name.empty() ||
+                                   parameter.type_name == "variant"))
+                             ? "~"
+                             : "";
                 shape += parameter.is_optional ? "?" : "";
             }
             shapes.push_back(shape + ")");
+        }
+        if (!default_member.empty()) {
+            shapes.push_back("default:" + default_member + "()");
         }
         put(static_cast<std::int32_t>(shapes.size()));
         for (const auto& shape : shapes) {
@@ -1754,6 +1784,10 @@ private:
             function.result_wide = is_handle(procedure.return_type);
             function.result_double = is_float(procedure.return_type);
             zero(result, procedure.return_type);
+            if (procedure.return_type == VbType::variant &&
+                coerce_kind(procedure.return_type_name) == 'o') {
+                builder.runtime(Service::variant_nothing, {}, result, true);
+            }
             result_variable_ = Variable{result, procedure.return_type, false,
                                         signature.return_cls};
             if (procedure.return_type == VbType::variant) {
@@ -2467,7 +2501,8 @@ private:
             }
         } else if (declaration.type == VbType::variant) {
             owned_slots_.push_back(Owned{slot, Service::variant_release});
-            if (declaration.type_name == "object" && !declaration.is_new) {
+            if (coerce_kind(declaration.type_name) == 'o' &&
+                !declaration.is_new) {
                 // An Object variable starts as Nothing.
                 builder_->runtime(Service::variant_nothing, {}, slot, true);
             }
@@ -5578,8 +5613,8 @@ private:
                 for (std::size_t k = i; k < arguments.size(); ++k) {
                     rest.push_back(arguments[k]);
                 }
-                if (options_.library && rest.size() == 1U &&
-                    rest[0] != nullptr && rest[0]->kind == ExprKind::call &&
+                if (rest.size() == 1U && rest[0] != nullptr &&
+                    rest[0]->kind == ExprKind::call &&
                     rest[0]->text == "wfcrest") {
                     // A thunk: the rest of the arguments of the caller.
                     const auto index =
@@ -6763,6 +6798,25 @@ private:
                                            ? 7
                                            : element_kind(array->type))});
                 }
+            } else if (argument != nullptr &&
+                       argument->kind == ExprKind::call &&
+                       !argument->parenthesized &&
+                       !argument->operands.empty() &&
+                       std::all_of(argument->operands.begin(),
+                                   argument->operands.end(),
+                                   [&](const ExprPtr& index) {
+                                       return index && is_inert(index.get());
+                                   })) {
+                // An element of an array is a variable too.
+                const auto array = find_array(argument->text);
+                if (array.has_value() && array->fixed == 0 &&
+                    array->type != VbType::record &&
+                    array->type != VbType::object) {
+                    store_value(
+                        lower_place(*argument),
+                        Value{slots[slots.size() - 1 - i], VbType::variant},
+                        at);
+                }
             }
         }
     }
@@ -7136,7 +7190,26 @@ private:
         Variable place{ir::indirect(where.value), field.type, field.is_array,
                        field.udt, field.auto_new};
         place.com_class = field.com_class;
+        if (field.coerce == 'o') {
+            place.coerce = 'o';
+        }
         return place;
+    }
+
+    // The handle in a place, read through a slot. An `As Object` variable that
+    // was never set has none yet: it reads as Nothing.
+    [[nodiscard]] Operand read_handle(const Variable& place) {
+        const auto copy = builder_->new_temp();
+        builder_->move_wide(copy, place.operand);
+        if (place.type == VbType::variant && place.coerce == 'o') {
+            const auto empty = builder_->new_temp();
+            builder_->runtime(Service::object_is_null, {copy}, empty);
+            const int done = builder_->new_label();
+            builder_->branch(Opcode::branch_zero, empty, done);
+            builder_->runtime(Service::variant_nothing, {}, copy, true);
+            builder_->place(done);
+        }
+        return copy;
     }
 
     // The place of a field of an object.
@@ -7240,9 +7313,7 @@ private:
             }
             const int cls = place.type == VbType::object ? place.udt : -1;
             if (is_handle(place.type)) {
-                const auto copy = builder_->new_temp();
-                builder_->move_wide(copy, place.operand);
-                return Value{copy, place.type, cls};
+                return Value{read_handle(place), place.type, cls};
             }
             return Value{place.operand, place.type, cls};
         }
@@ -8446,9 +8517,7 @@ private:
                 if (is_handle(variable.type) &&
                     variable.operand.kind != OperandKind::slot) {
                     // Handles are read through a slot.
-                    const auto copy = builder_->new_temp();
-                    builder_->move_wide(copy, variable.operand);
-                    return Value{copy, variable.type, cls};
+                    return Value{read_handle(variable), variable.type, cls};
                 }
                 return Value{variable.operand, variable.type, cls};
             }
@@ -8565,9 +8634,7 @@ private:
                     return record_value(place);
                 }
                 if (is_handle(place.type)) {
-                    const auto copy = builder_->new_temp();
-                    builder_->move_wide(copy, place.operand);
-                    return Value{copy, place.type};
+                    return Value{read_handle(place), place.type};
                 }
                 return Value{place.operand, place.type};
             }
@@ -8583,9 +8650,7 @@ private:
                     return record_value(place);
                 }
                 if (is_handle(place.type)) {
-                    const auto copy = builder_->new_temp();
-                    builder_->move_wide(copy, place.operand);
-                    return Value{copy, place.type};
+                    return Value{read_handle(place), place.type};
                 }
                 return Value{place.operand, place.type};
             }
@@ -8804,9 +8869,7 @@ private:
             if (field.name == info.default_member) {
                 const auto place = field_place(value, field, at);
                 if (is_handle(place.type)) {
-                    const auto copy = builder_->new_temp();
-                    builder_->move_wide(copy, place.operand);
-                    return Value{copy, place.type};
+                    return Value{read_handle(place), place.type};
                 }
                 return Value{place.operand, place.type};
             }

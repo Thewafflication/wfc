@@ -116,3 +116,239 @@
 115: err 438 Object doesn't support this property or method [P]
 116: String:obj Dictionary
 117: err 13 Type mismatch [P]
+118: String:5Long
+119: err 13 Type mismatch [P]
+120: Long:2
+121: String:5
+122: err 13 Type mismatch [P]
+123: String:Dictionary
+124: String:Empty
+125: String:Null
+126: String:Variant()2
+127: err 91 Object variable or With block variable not set [P]
+128: String:C
+129: err 13 Type mismatch [P]
+130: err 13 Type mismatch [P]
+131: err 13 Type mismatch [P]
+132: err 13 Type mismatch [P]
+133: err 13 Type mismatch [P]
+134: String:5Long
+135: err 13 Type mismatch [P]
+136: String:Dictionary
+137: err 13 Type mismatch [P]
+138: String:x
+139: Long:6
+140: Integer:5
+141: Boolean:True
+142: Date:12/31/1899 12:00:00 PM
+143: Currency:1.25
+144: err 449 Argument not optional [P]
+145: err 449 Argument not optional [P]
+146: err 449 Argument not optional [P]
+147: err 449 Argument not optional [P]
+148: err 449 Argument not optional [P]
+149: err 449 Argument not optional [P]
+150: err 449 Argument not optional [P]
+151: err 449 Argument not optional [P]
+152: err 449 Argument not optional [P]
+153: err 449 Argument not optional [P]
+154: err 450 Wrong number of arguments or invalid property assignment [P]
+155: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+156: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+157: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+158: err 450 Wrong number of arguments or invalid property assignment [P]
+159: String:wo 3
+160: String:wo 3
+161: err 450 Wrong number of arguments or invalid property assignment [P]
+162: err 450 Wrong number of arguments or invalid property assignment [P]
+163: err 450 Wrong number of arguments or invalid property assignment [P]
+164: String:so Dictionary
+165: err 450 Wrong number of arguments or invalid property assignment [P]
+166: err 450 Wrong number of arguments or invalid property assignment [P]
+167: err 438 Object doesn't support this property or method [P]
+168: err 438 Object doesn't support this property or method [P]
+169: err 438 Object doesn't support this property or method [P]
+170: Long:1
+171: Long:-1
+172: err 450 Wrong number of arguments or invalid property assignment [P]
+173: err 450 Wrong number of arguments or invalid property assignment [P]
+174: err 450 Wrong number of arguments or invalid property assignment [P]
+175: Empty:
+176: err 450 Wrong number of arguments or invalid property assignment [P]
+177: err 450 Wrong number of arguments or invalid property assignment [P]
+178: err 450 Wrong number of arguments or invalid property assignment [P]
+179: err 450 Wrong number of arguments or invalid property assignment [P]
+180: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+181: err 450 Wrong number of arguments or invalid property assignment [P]
+182: err 450 Wrong number of arguments or invalid property assignment [P]
+183: err 450 Wrong number of arguments or invalid property assignment [P]
+184: err 450 Wrong number of arguments or invalid property assignment [P]
+185: Integer:1
+186: Integer:1
+187: err 438 Object doesn't support this property or method [P]
+188: err 438 Object doesn't support this property or method [P]
+189: err 13 Type mismatch [P]
+190: String:Dictionary
+191: err 450 Wrong number of arguments or invalid property assignment [P]
+192: String:5
+193: err 13 Type mismatch [P]
+194: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+195: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+196: err 446 Object doesn't support named arguments [P]
+197: Long:0
+198: err 438 Object doesn't support this property or method [P]
+199: err 438 Object doesn't support this property or method [P]
+200: err 438 Object doesn't support this property or method [P]
+201: err 438 Object doesn't support this property or method [P]
+202: err 438 Object doesn't support this property or method [P]
+203: err 438 Object doesn't support this property or method [P]
+204: err 438 Object doesn't support this property or method [P]
+205: err 438 Object doesn't support this property or method [P]
+206: err 438 Object doesn't support this property or method [P]
+207: err 13 Type mismatch [P]
+208: String:Nothing
+209: err 91 Object variable or With block variable not set [P]
+210: err 91 Object variable or With block variable not set [P]
+211: err 450 Wrong number of arguments or invalid property assignment [P]
+212: String:set Nothing
+213: err 13 Type mismatch [P]
+214: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+215: err 450 Wrong number of arguments or invalid property assignment [P]
+216: err 446 Object doesn't support named arguments [P]
+217: err 446 Object doesn't support named arguments [P]
+218: err 438 Object doesn't support this property or method [P]
+219: err 450 Wrong number of arguments or invalid property assignment [P]
+220: err 446 Object doesn't support named arguments [P]
+221: err 13 Type mismatch [P]
+222: err 449 Argument not optional [P]
+223: err 449 Argument not optional [P]
+224: err 450 Wrong number of arguments or invalid property assignment [P]
+225: err 450 Wrong number of arguments or invalid property assignment [P]
+226: err 449 Argument not optional [P]
+227: err 450 Wrong number of arguments or invalid property assignment [P]
+228: err 450 Wrong number of arguments or invalid property assignment [P]
+229: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+230: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+231: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+232: err 438 Object doesn't support this property or method [P]
+233: Long:1
+234: err 438 Object doesn't support this property or method [P]
+235: Integer:1
+236: Integer:5
+237: err 438 Object doesn't support this property or method [P]
+238: err 450 Wrong number of arguments or invalid property assignment [P]
+239: err 450 Wrong number of arguments or invalid property assignment [P]
+240: err 5 Invalid procedure call or argument [P]
+241: err 5 Invalid procedure call or argument [P]
+242: err 438 Object doesn't support this property or method [P]
+243: err 446 Object doesn't support named arguments [P]
+244: err 438 Object doesn't support this property or method [P]
+245: err 450 Wrong number of arguments or invalid property assignment [P]
+246: err 438 Object doesn't support this property or method [P]
+247: err 450 Wrong number of arguments or invalid property assignment [P]
+248: err 450 Wrong number of arguments or invalid property assignment [P]
+249: Empty:
+250: err 438 Object doesn't support this property or method [P]
+251: err 450 Wrong number of arguments or invalid property assignment [P]
+252: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+253: err 438 Object doesn't support this property or method [P]
+254: err 438 Object doesn't support this property or method [P]
+255: err 450 Wrong number of arguments or invalid property assignment [P]
+256: err 450 Wrong number of arguments or invalid property assignment [P]
+257: err 450 Wrong number of arguments or invalid property assignment [P]
+258: err 449 Argument not optional [P]
+259: err 450 Wrong number of arguments or invalid property assignment [P]
+260: String:a
+261: err 438 Object doesn't support this property or method [P]
+262: err 438 Object doesn't support this property or method [P]
+263: err 438 Object doesn't support this property or method [P]
+264: err 450 Wrong number of arguments or invalid property assignment [P]
+265: err 450 Wrong number of arguments or invalid property assignment [P]
+266: err 450 Wrong number of arguments or invalid property assignment [P]
+267: err 483 Application-defined or object-defined error [P]
+268: err 31001 Application-defined or object-defined error [P]
+269: err 520 Application-defined or object-defined error [P]
+270: err 32811 Application-defined or object-defined error [P]
+271: err 65535 Application-defined or object-defined error [P]
+272: err 5 Invalid procedure call or argument [P]
+273: err 9 Subscript out of range [P]
+274: err 1000 Application-defined or object-defined error [P]
+275: err 440 Automation error [P]
+276: err 440 Automation error [P]
+277: err 70 Permission denied [P]
+278: err 13 Type mismatch [P]
+279: err 440 Automation error [P]
+280: err 438 Object doesn't support this property or method [P]
+281: err 449 Txt [Src]
+282: err 5 Invalid procedure call or argument [P]
+283: Integer:7
+284: err 438 Object doesn't support this property or method [P]
+285: Integer:7
+286: Integer:5
+287: String:C
+288: Integer:7
+289: Integer:5
+290: Integer:5
+291: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+292: err 5 Invalid procedure call or argument [P]
+293: err 5 Invalid procedure call or argument [P]
+294: err 5 Invalid procedure call or argument [P]
+295: err 5 Invalid procedure call or argument [P]
+296: err 450 Wrong number of arguments or invalid property assignment [P]
+297: err 438 Object doesn't support this property or method [P]
+298: err 6 Overflow [P]
+299: err 13 Type mismatch [P]
+300: err 13 Type mismatch [P]
+301: Long:12
+302: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+303: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+304: err 438 Object doesn't support this property or method [P]
+305: String:80004001=445 80004002=430 80004003=440 80004004=287 80004005=440 8000FFFF=440 80020001=438 80020003=438 80020004=448 80020006=438 80020007=446 80020008=458 8002000A=6 8002000B=9 8002000C=447 8002000D=10 8002000E=450 8002000F=449 80020010=440 80020011=451 
+306: String:80030001=440 80030002=432 80030003=76 80030004=67 80030005=70 80030006=440 80030008=7 80030009=440 80030012=67 80030013=70 80030019=440 8003001D=440 8003001E=440 80030020=75 80030021=70 80030050=58 80030057=440 80030070=61 800300FA=440 800300FB=440 800300FC=53 800300FD=440 80030100=70 80030101=70 80030102=440 80030103=57 
+307: String:80070002=440 80070003=440 80070005=70 8007000E=7 80070020=440 80070057=5 800706BA=462 800706BE=440 80010108=440 80040154=429 80040110=440 80040111=440 800401E3=429 800401EA=432 800401F0=440 800401F3=429 800401E4=440 800401E5=440 800401E6=432 800401EC=440 80080005=429 80028018=440 80028CA0=13 8002802B=440 80029C4A=48 80029C83=440 800AFFFF=65535 800B0001=440 
+308: String:80004001=445/Txt 80070005=70/Txt 80020005=13/Txt 80004005=-2147467259/Txt 800A0009=9/Txt 11170=5/Invalid procedure call or argument FFFF=-1/Txt FFFF=65535/Txt 
+309: Integer:7
+310: err 450 Wrong number of arguments or invalid property assignment [P]
+311: err 438 Object doesn't support this property or method [P]
+312: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+313: err 450 Wrong number of arguments or invalid property assignment [P]
+314: err 438 Object doesn't support this property or method [P]
+315: err 438 Object doesn't support this property or method [P]
+316: Integer:5
+317: Integer:5
+318: err 450 Wrong number of arguments or invalid property assignment [P]
+319: err 438 Object doesn't support this property or method [P]
+320: err 450 Wrong number of arguments or invalid property assignment [P]
+321: err 450 Wrong number of arguments or invalid property assignment [P]
+322: Integer:7
+323: Integer:7
+324: err 438 Object doesn't support this property or method [P]
+325: Empty:
+326: Empty:
+327: err 91 Object variable or With block variable not set [P]
+328: err 450 Wrong number of arguments or invalid property assignment [P]
+329: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+330: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+331: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+332: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+333: err 450 Wrong number of arguments or invalid property assignment [P]
+334: err 450 Wrong number of arguments or invalid property assignment [P]
+335: err 450 Wrong number of arguments or invalid property assignment [P]
+336: err 451 Property let procedure not defined and property get procedure did not return an object [P]
+337: err 438 Object doesn't support this property or method [P]
+338: err 438 Object doesn't support this property or method [P]
+339: err 438 Object doesn't support this property or method [P]
+340: err 438 Object doesn't support this property or method [P]
+341: err 438 Object doesn't support this property or method [P]
+342: String:ref 3
+343: err 13 Type mismatch [P]
+344: err 13 Type mismatch [P]
+345: err 13 Type mismatch [P]
+346: err 13 Type mismatch [P]
+347: String:ob Nothing
+348: err 438 Object doesn't support this property or method [P]
+349: err 450 Wrong number of arguments or invalid property assignment [P]
+350: err 91 Object variable or With block variable not set [P]
+351: err 438 Object doesn't support this property or method [P]
+352: err 450 Wrong number of arguments or invalid property assignment [P]
+353: err 13 Type mismatch [P]

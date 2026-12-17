@@ -19,5 +19,58 @@ y/1.5/False/3
 438 Object doesn't support this property or method
 448 Named argument not found
 5 Invalid procedure call or argument
+Add 1: y/1.5/True
+Text 1: 450 Wrong number of arguments or invalid property assignment
+Level 1: 450 Wrong number of arguments or invalid property assignment
+Add 2: 450 Wrong number of arguments or invalid property assignment
+Text 2: 451 Property let procedure not defined and property get procedure did not return an object
+Level 2: 7
+Add 3: y/1.5/True
+Text 3: 451 Property let procedure not defined and property get procedure did not return an object
+Level 3: 7
+Add 4: 450 Wrong number of arguments or invalid property assignment
+Text 4: 
+Level 4: 446 Object doesn't support named arguments
+Add 8: 450 Wrong number of arguments or invalid property assignment
+Text 8: 450 Wrong number of arguments or invalid property assignment
+Level 8: 446 Object doesn't support named arguments
+Add 0: 438 Object doesn't support this property or method
+Text 0: 438 Object doesn't support this property or method
+Level 0: 438 Object doesn't support this property or method
+Add 16: 438 Object doesn't support this property or method
+Text 16: 438 Object doesn't support this property or method
+Level 16: 438 Object doesn't support this property or method
+no value: 446 Object doesn't support named arguments
+none: 449 Argument not optional
+omitted: 449 Argument not optional
+omitted, named: 449 Argument not optional
+by name: 449 Argument not optional
+too many: 450 Wrong number of arguments or invalid property assignment
+private: 438 Object doesn't support this property or method
+friend: 438 Object doesn't support this property or method
+ParamArray: 3
+plain: 1000 own text
+1000: 1000 Application-defined or object-defined error
+9: 9 Subscript out of range
+Automation: 440 Automation error
+Null: 13 Type mismatch
+object: 13 Type mismatch
+Add: 1
+Add again: 457 This key is already associated with an element of this collection
+Add nothing: 450 Wrong number of arguments or invalid property assignment
+Count: 438 Object doesn't support this property or method
+Count =: 450 Wrong number of arguments or invalid property assignment
+Item: 5
+Item: 5
+Other: True
+Made: True
+Other =: 91 Object variable or With block variable not set
+Set Other: 13 Type mismatch
+Set Other: True
+Variant: x
+Variant: Thing
+Long: 6
+Long: 13 Type mismatch
+element: y
 it
 a\bFalse

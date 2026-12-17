@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "interpreter.hpp"
+#include "member_call.hpp"
 #include "program_context.hpp"
 
 #ifdef _WIN32
@@ -1161,8 +1162,11 @@ struct InvokeOutcome {
         for (std::size_t k = 0; k < positional.size(); ++k) {
             const std::size_t at = slot_of_argument[positional[k]];
             if (by_reference[at] && k < types.size()) {
-                given_types[at] = reference_copies[at].vt;
+                const VARTYPE given = reference_copies[at].vt;
                 fit_reference(types[k], storage[at], reference_copies[at]);
+                if (storage[at].vt != (VT_BYREF | VT_VARIANT)) {
+                    given_types[at] = given;
+                }
             }
         }
     }
@@ -1190,19 +1194,32 @@ struct InvokeOutcome {
         return outcome;
     }
     // Copy ByRef results back to the caller's variables.
+    bool fits = true;
     if (!is_put) {
         for (std::size_t i = 0; i < arguments.size(); ++i) {
             const std::size_t at = slot_of_argument[i];
             if (by_reference[at] && arguments[i].byref_target != nullptr) {
-                // Write back an [out] result without changing the declared
-                // type of a typed variable.
+                // A Variant takes a result of any type; a typed variable
+                // gets it converted to its own.
                 VARIANT& left = reference_copies[at];
                 if (given_types[at] != VT_EMPTY && left.vt != given_types[at]) {
                     static_cast<void>(
                         VariantChangeType(&left, &left, 0, given_types[at]));
                 }
-                Value updated = variant_to_value(left);
                 Value& target = *arguments[i].byref_target;
+                if (arguments[i].typed_target) {
+                    VARIANT own;
+                    VariantInit(&own);
+                    static_cast<void>(value_to_variant(target, own));
+                    const VARTYPE type = own.vt;
+                    VariantClear(&own);
+                    if (left.vt != type &&
+                        FAILED(VariantChangeType(&left, &left, 0, type))) {
+                        fits = false;
+                        continue;
+                    }
+                }
+                Value updated = variant_to_value(left);
                 if (const auto* const held =
                         std::get_if<ObjectInstance>(&target);
                     held != nullptr &&
@@ -1210,14 +1227,24 @@ struct InvokeOutcome {
                     same_object(*held, std::get<ObjectInstance>(updated))) {
                     continue;  // the variable keeps the interface it holds
                 }
-                if (updated.index() == target.index() ||
-                    std::holds_alternative<Empty>(target)) {
-                    target = std::move(updated);
+                const bool is_object =
+                    std::holds_alternative<ObjectInstance>(updated) ||
+                    std::holds_alternative<Nothing>(updated);
+                if (arguments[i].declared_target &&
+                    updated.index() != target.index() &&
+                    (!is_object ||
+                     std::holds_alternative<ArrayValue>(target))) {
+                    fits = false;
+                    continue;
                 }
+                target = std::move(updated);
             }
         }
     }
-    outcome.ok = true;
+    outcome.ok = fits;
+    if (!fits) {
+        outcome.failure = failure_for(DISP_E_TYPEMISMATCH, EXCEPINFO{}, 0);
+    }
     outcome.result = is_put ? Value{Empty{}} : variant_to_value(returned);
     cleanup();
     VariantClear(&returned);
@@ -1501,12 +1528,9 @@ std::optional<Value> Interpreter::com_call_by_name(
         outcome = invoke_member(instance, member, flags, arguments, nullptr);
     }
     if (!outcome.ok) {
-        // An HRESULT that is no error of Visual Basic's is an Automation
-        // error.
-        const Integer number =
-            outcome.failure.number < 0 ? 440 : outcome.failure.number;
+        const Integer number = automation_error_number(outcome.failure.number);
         static_cast<void>(
-            raise_runtime(number, vb_error_description(number), offset));
+            raise_runtime(number, runtime_error_message(number), offset));
         return std::nullopt;
     }
     if (com_event_failed_) {
@@ -2553,30 +2577,31 @@ struct ComServerSupport {
         return field != definition.fields.end() && !field->second.is_private;
     }
 
-    // Runs `CallByName(object, name, kind, args...)`. On failure fills the
+    // Calls a member; `kind` is the call type, 4 for any assignment, whose
+    // value is the last argument. On failure fills the
     // VB error number and description and clears the interpreter's error.
     static bool call(Interpreter& in, const std::shared_ptr<InstanceData>& data,
                      const std::string& name, const int kind,
                      const std::vector<Value>& arguments, Value& result,
                      long& number, std::string& description) {
-        std::string member = name;
-        if (member.empty()) {
-            const auto found = in.class_definitions_.find(data->class_name);
-            if (found != in.class_definitions_.end()) {
-                member = found->second.default_member;
-            }
-        }
-        std::vector<Value> call_arguments{Value{ObjectInstance{data}},
-                                          Value{member},
-                                          Value{static_cast<Integer>(kind)}};
+        std::vector<CallArgument> call_arguments;
         for (const auto& argument : arguments) {
-            call_arguments.push_back(argument);
+            call_arguments.push_back(CallArgument{argument, nullptr});
+        }
+        const bool puts = kind == kCallLet && !call_arguments.empty();
+        Value assigned{Empty{}};
+        if (puts) {
+            assigned = std::move(call_arguments.back().value);
+            call_arguments.pop_back();
         }
         const auto saved_offset = in.offset_;
         const bool saved_execute = in.execute_;
         in.execute_ = true;
-        auto value = in.evaluate_misc_function("callbyname", call_arguments,
-                                               saved_offset);
+        auto value = in.late_member(
+            Value{ObjectInstance{data}}, name,
+            puts ? in.late_put_kind(*data, name, assigned) : kind,
+            std::move(call_arguments), puts ? &assigned : nullptr,
+            saved_offset);
         in.execute_ = saved_execute;
         in.offset_ = saved_offset;
         if (!value.has_value()) {
@@ -2731,11 +2756,11 @@ public:
         for (UINT i = params->cArgs; i > 0; --i) {
             arguments.push_back(variant_to_value(params->rgvarg[i - 1U]));
         }
-        int kind = 2;  // property get, falling back to a method
+        int kind = kCallRead;  // a property get or a method
         if (put) {
-            kind = (flags & DISPATCH_PROPERTYPUTREF) != 0 ? 8 : 4;
+            kind = kCallLet;
         } else if ((flags & DISPATCH_PROPERTYGET) == 0) {
-            kind = 1;  // method only
+            kind = kCallMethod;
         }
         const auto keep = data_;
         Value value{Empty{}};

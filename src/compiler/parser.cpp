@@ -461,6 +461,7 @@ private:
         bool saw_scope = false;
         bool saw_public = false;
         bool saw_static = false;
+        procedure_friend_ = false;
         while (is_word("private") || is_word("public") || is_word("friend") ||
                is_word("static")) {
             if (is_word("private")) {
@@ -472,6 +473,7 @@ private:
             if (is_word("static")) {
                 saw_static = true;
             }
+            procedure_friend_ = procedure_friend_ || is_word("friend");
             saw_scope = true;
             advance();
         }
@@ -707,6 +709,7 @@ private:
     void procedure(Module& module, const bool is_public) {
         Procedure result;
         result.is_public = is_public;
+        result.is_friend = procedure_friend_;
         result.is_function = is_word("function");
         const bool is_property = is_word("property");
         result.at = here();
@@ -2743,6 +2746,7 @@ private:
     DefType def_types_[26];
     std::vector<bool> with_err_;  // the With blocks that are on Err
     bool procedure_static_{};
+    bool procedure_friend_{};
     int closing_loops_{};
     Position next_at_;  // the last `Next` read  // loops still closed by an
                         // earlier `Next a, b`

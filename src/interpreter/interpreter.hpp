@@ -372,6 +372,8 @@ struct NativeStore {
 
 class Interpreter;
 struct CallArgument;
+struct MemberShape;
+enum class MemberAccess;
 struct FormRuntime;
 struct FormSupport;
 struct NativeSupport;
@@ -415,6 +417,26 @@ struct NativeObject {
     // The default member needs an index (a form, a collection).
     [[nodiscard]] virtual bool default_is_indexed() const { return false; }
     [[nodiscard]] virtual bool is_picture() const { return false; }
+    // What the object has under a name ("" is the default member); false when
+    // it does not say (member_call.hpp).
+    [[nodiscard]] virtual bool member_shape(const std::string& member,
+                                            MemberShape& shape) const {
+        static_cast<void>(member);
+        static_cast<void>(shape);
+        return false;
+    }
+    // Calls exactly the member that `member_shape` described.
+    [[nodiscard]] virtual bool call(Interpreter& interpreter,
+                                    const std::string& member,
+                                    MemberAccess access,
+                                    std::vector<CallArgument>& arguments,
+                                    const Value* assigned, Value& result,
+                                    NativeFailure& failure) {
+        static_cast<void>(access);
+        return assigned != nullptr
+                   ? put(interpreter, member, arguments, *assigned, failure)
+                   : get(interpreter, member, arguments, result, failure);
+    }
 };
 
 // The lower-cased type name of a native object (forms.cpp).
@@ -521,6 +543,9 @@ struct CallArgument {
     // The target is a variable declared with a fixed scalar type: a Variant
     // parameter does not write its value back to it.
     bool typed_target{};
+    // The target is declared as an object or an array: no Variant that
+    // holds one.
+    bool declared_target{};
     // `arr(i)`: the target is an element of this one-dimensional array, at
     // this position of `elements`. A routine of a DLL gets the address of
     // the element, so it reaches the elements after it as well (the VB6
@@ -1224,7 +1249,8 @@ private:
     struct LValue {
         Value* ptr{};
         std::size_t fixed{};
-        bool variant{};  // a Variant variable: Get/Put carry a type tag
+        bool variant{};   // a Variant variable: Get/Put carry a type tag
+        bool any_type{};  // a Variant, also as an element or a field
         std::string class_name{};  // the declared class of an object
     };
 
@@ -2320,6 +2346,54 @@ private:
     // arguments go to the member as the call has them, by reference too.
     [[nodiscard]] std::optional<Value> call_by_name(
         std::vector<CallArgument>& arguments, std::size_t offset);
+
+    // A member found by name at run time (member_call.cpp): `flags` is the
+    // call type, `assigned` the value of a Let or Set and an empty `member`
+    // the default one. The errors are those of Visual Basic.
+    [[nodiscard]] std::optional<Value> late_member(
+        const Value& object, std::string member, int flags,
+        std::vector<CallArgument> arguments, const Value* assigned,
+        std::size_t offset);
+    // The call type that assigns `value` to a member from outside the
+    // program, where a host does not say Let or Set.
+    [[nodiscard]] int late_put_kind(const InstanceData& instance,
+                                    const std::string& member,
+                                    const Value& value) const;
+    // The same for what a property, function or variable gave;
+    // `empty_field`: an Object variable that is assigned without Set.
+    [[nodiscard]] std::optional<Value> late_default_member(
+        const Value& holder, int flags, std::vector<CallArgument> arguments,
+        const Value* assigned, bool empty_field, std::size_t offset);
+    [[nodiscard]] std::optional<Value> late_field(InstanceData& instance,
+                                                  const std::string& member,
+                                                  const MemberShape& shape,
+                                                  int flags,
+                                                  const Value* assigned,
+                                                  std::size_t offset);
+    [[nodiscard]] std::optional<Value> late_element(
+        const ArrayValue& array, const std::vector<CallArgument>& arguments,
+        std::size_t offset);
+    // The value of a Let for a class of Visual Basic: an object gives its
+    // default value to a Variant and is a type mismatch for other types.
+    [[nodiscard]] bool late_value_fits(Value& value, bool to_variant,
+                                       std::size_t offset);
+    [[nodiscard]] MemberShape shape_of_member(const InstanceData& instance,
+                                              const ClassDef& class_def,
+                                              const std::string& member,
+                                              bool own_class) const;
+    // `object.Name(...)` in the text: whether it is a call that only the
+    // object itself can check, and what it has under the name.
+    [[nodiscard]] bool is_late_member(const InstanceData& instance,
+                                      const ClassDef& class_def,
+                                      const std::string& member,
+                                      const std::string& declared_class,
+                                      MemberShape& shape);
+    // Whether `= value` follows, behind an argument list or not.
+    [[nodiscard]] bool assignment_follows() const;
+    // The rest of `object.Name(...) = value`, with or without Set.
+    [[nodiscard]] bool parse_late_assignment(const Value& object,
+                                             const std::string& member,
+                                             int flags, std::size_t offset);
 
     [[nodiscard]] static bool is_date_function_name(
         const std::string_view name);

@@ -5,6 +5,7 @@ END
 Attribute VB_Name = "Thing"
 Option Explicit
 Implements IFace
+Public Other As Object
 Private mText As String
 Public Function Add(ByVal Name As String, Optional ByVal Price As Double = 1.5, Optional Qty As Variant) As String
     Add = Name & "/" & Price & "/" & IsMissing(Qty)
@@ -28,3 +29,27 @@ End Property
 Private Property Let IFace_Spot(ByVal P As Long, ByVal Q As Long, ByVal R As String)
     mText = P & ";" & Q & "=" & R
 End Property
+Public Property Get Text() As String
+    Text = mText
+End Property
+Public Property Let Text(ByVal T As String)
+    mText = T
+End Property
+Public Property Get Level() As Long
+    Level = 7
+End Property
+Public Function Made() As Object
+End Function
+Public Function Count(ParamArray All() As Variant) As Long
+    Count = UBound(All) + 1
+End Function
+Public Sub Store(V As Variant, ByVal X As Variant)
+    If IsObject(X) Then Set V = X Else V = X
+End Sub
+Public Sub Fail(ByVal Number As Long)
+    Err.Raise Number, "Thing", "own text"
+End Sub
+Private Sub Hidden()
+End Sub
+Friend Sub Inside()
+End Sub

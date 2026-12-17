@@ -25,14 +25,19 @@ intentionally not provided.
 
 ## Addendum (REQ-0263): `CallByName`
 
-`CallByName(obj, name, callType, args...)` (function or statement) dispatches
-`vbMethod` (1), `vbGet` (2), `vbLet` (4) and `vbSet` (8) against a class
-instance's methods, properties and fields; an unknown member is error 438 and
-`Nothing` is error 5. Dispatch is by the member's declared name, honouring no
-`Private` restriction. Variables after the call type are passed by reference.
+`CallByName(obj, name, callType, args...)` (function or statement) calls the
+member `name` as `vbMethod` (1), `vbGet` (2), `vbLet` (4) or `vbSet` (8); 3 is a
+method or a Property Get, and any other call type is error 438. Variables after
+the call type are passed by reference. `Nothing` is error 5.
 
-On a COM object the call type is exact (a property is not found as a method),
-a Let or Set without a value is error 446, and an error the member raises keeps
-its number only: the text is Visual Basic's, and a number that is none of its
-own is error 440. Measured: `evidence/reference/call-by-name-probe`; verified by
+- A member that is not there, or is `Private` or `Friend`, is error 438. A call
+  type that does not fit the member is error 450 for a class of the program and
+  438 for a COM object and the classes of the runtime (a Dictionary).
+- A Let or Set without a value is error 446, a required argument left out 449,
+  one too many 450. Plain late-bound calls (`object.Name(...)`) give the same
+  numbers for their arguments.
+- An error the member raises keeps its number only: the text is Visual Basic's,
+  and an HRESULT that stands for none of its errors is error 440.
+
+Measured: `evidence/reference/call-by-name-probe`; verified by
 `TC-REQ0323-dll-registered` and `TC-MP0009-native-95-named-arguments`.

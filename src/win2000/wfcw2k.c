@@ -1669,6 +1669,11 @@ static RtVariant* variant_let(RtVariant* value) {
     return value;
 }
 
+/* The Nothing of an unset object: no Variant here holds an object. */
+static RtVariant* variant_nothing(void) {
+    return NULL;
+}
+
 /* Set: never an object here, so always the error of the target's type. */
 static RtVariant* variant_set(RtVariant* value, int32_t number) {
     (void)value;
@@ -3660,6 +3665,7 @@ static void fill_table(void) {
     g_table[115] = (void*)error_raise_help;
     g_table[116] = (void*)error_help_file;
     g_table[117] = (void*)error_help_context;
+    g_table[122] = (void*)variant_nothing;
     g_table[123] = (void*)end_program;      /* Stop: no debugger here */
     g_table[124] = (void*)assertion_failed; /* Debug.Assert: nothing */
     g_table[125] = (void*)error_assign;

@@ -228,7 +228,8 @@ void collect_enum_names(const std::string& source,
             return true;
         case VbType::none:
         case VbType::variant:
-            text = "Variant";
+            is_object = declares_object(parameter.type, parameter.type_name);
+            text = is_object ? "Object" : "Variant";
             return true;
         case VbType::object:
             text = parameter.type_name;
@@ -317,7 +318,7 @@ void collect_enum_names(const std::string& source,
                "() As Variant\nDim wfcp0 As " + type + "\n" + set +
                "wfcp0 = WfcArg(0)\n" + set + "Me." + field.name +
                " = wfcp0\nEnd Function\n";
-        if (library && type == "Variant") {
+        if (type == "Variant" && field.type_name.empty()) {
             out += "Public Function WfcThunk_set_" + field.name +
                    "() As Variant\nSet Me." + field.name +
                    " = WfcArg(0)\nEnd Function\n";
@@ -326,7 +327,7 @@ void collect_enum_names(const std::string& source,
     {
         // The default member, for `Print obj` and `obj(i)` of the runtime.
         std::string member = module.default_member;
-        VbType returns = VbType::variant;
+        bool returns_object = false;
         std::size_t most = 0;
         std::size_t fewest = 0;
         bool found = false;
@@ -339,7 +340,8 @@ void collect_enum_names(const std::string& source,
             if (procedure.is_default ||
                 (!member.empty() && procedure.name == member)) {
                 member = procedure.spelling;
-                returns = procedure.return_type;
+                returns_object = declares_object(procedure.return_type,
+                                                 procedure.return_type_name);
                 most = std::min<std::size_t>(procedure.parameters.size(), 3U);
                 for (const auto& parameter : procedure.parameters) {
                     if (!parameter.is_optional && !parameter.is_param_array) {
@@ -356,13 +358,14 @@ void collect_enum_names(const std::string& source,
             for (const auto& field : module.globals) {
                 if (field.name == member && field.is_public &&
                     !field.is_array && field.type != VbType::record) {
-                    returns = field.type;
+                    returns_object =
+                        declares_object(field.type, field.type_name);
                     found = true;
                 }
             }
         }
         if (found) {
-            const std::string set = returns == VbType::object ? "Set " : "";
+            const std::string set = returns_object ? "Set " : "";
             out +=
                 "Public Function WfcThunk_get__default() As Variant\n"
                 "Dim wfcn As Long\nwfcn = WfcArgCount()\n"
@@ -402,8 +405,8 @@ void collect_enum_names(const std::string& source,
             : procedure.property == PropertyKind::let ? "let"
             : procedure.property == PropertyKind::set ? "set"
                                                       : "call";
-        // An ActiveX DLL offers members with arrays and ParamArray too.
-        const bool has_rest = library && !procedure.parameters.empty() &&
+        // An ActiveX DLL offers members with arrays too.
+        const bool has_rest = !procedure.parameters.empty() &&
                               procedure.parameters.back().is_param_array;
         std::vector<std::string> types;
         std::vector<bool> objects;
@@ -412,7 +415,9 @@ void collect_enum_names(const std::string& source,
         for (const auto& parameter : procedure.parameters) {
             std::string text;
             bool is_object = false;
-            usable = usable && (!parameter.is_array || library) &&
+            usable = usable &&
+                     (!parameter.is_array || library ||
+                      (has_rest && parameter.is_param_array)) &&
                      thunk_type(parameter, text, is_object);
             types.push_back(text);
             objects.push_back(is_object && !parameter.is_array);
@@ -477,8 +482,8 @@ void collect_enum_names(const std::string& source,
             }
             if (procedure.is_function ||
                 procedure.property == PropertyKind::get) {
-                const bool object_result =
-                    procedure.return_type == VbType::object;
+                const bool object_result = declares_object(
+                    procedure.return_type, procedure.return_type_name);
                 return std::string(object_result ? "Set " : "") + name + " = " +
                        target + "\n";
             }
@@ -505,7 +510,8 @@ void collect_enum_names(const std::string& source,
         if (indexable) {
             // More arguments than parameters: the rest index the result
             // (`obj.Kids(1)` where Kids is a property without parameters).
-            const bool object_result = procedure.return_type == VbType::object;
+            const bool object_result = declares_object(
+                procedure.return_type, procedure.return_type_name);
             out += "Select Case wfcn - " + std::to_string(total) +
                    "\nCase 0\n" + call_with(total);
             for (std::size_t extra = 1; extra <= 3; ++extra) {

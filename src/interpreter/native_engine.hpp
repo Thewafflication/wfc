@@ -108,6 +108,12 @@ public:
     // A global object of the engine (a form by its predeclared name, Forms).
     [[nodiscard]] std::optional<Value> global(const std::string& name,
                                               NativeError& error);
+    // A member found by name, with the rules of member_call.hpp: `flags` is the
+    // call type, `assigned` the value of a Let or Set (null for a read).
+    [[nodiscard]] std::optional<Value> late_member(
+        const Value& object, const std::string& name, int flags,
+        std::vector<CallArgument> arguments, const Value* assigned,
+        NativeError& error);
     // `object.name(arguments)` read, called, and assigned (`Let` or `Set`).
     // By-reference arguments come back changed in `arguments`.
     [[nodiscard]] std::optional<Value> member_get(const Value& object,

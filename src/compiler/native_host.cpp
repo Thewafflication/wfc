@@ -20,6 +20,7 @@
 #include <memory>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #ifdef _WIN32
@@ -29,6 +30,7 @@
 #endif
 
 #include "../interpreter/interpreter.hpp"
+#include "../interpreter/member_call.hpp"
 #include "../interpreter/program_context.hpp"
 
 namespace wfc::compiler {
@@ -123,6 +125,8 @@ struct EventSink final {
 // unless it loads ActiveX DLLs that share this runtime library (ADR-0015):
 // then each DLL is a program of its own and `ProgramScope` says which one
 // runs.
+struct ClassShapes;
+
 struct ProgramState final : wfc::detail::ProgramContext {
     // The column of the output line the next character lands in (a comma in
     // a Print moves to the next zone of 14 columns).
@@ -150,6 +154,9 @@ struct ProgramState final : wfc::detail::ProgramContext {
     ThunkFrame* thunk = nullptr;
     // The forms of the engine get their code from compiled classes.
     std::unordered_map<std::string, const ClassRecord*> class_records;
+    // What the members of the classes take, read when it is first needed.
+    std::unordered_map<const ClassRecord*, std::shared_ptr<const ClassShapes>>
+        shapes;
     // The shapes of the AddressOf routines, and the object they run on.
     std::unordered_map<std::string, std::string> callback_shapes;
     RtObject* callbacks = nullptr;
@@ -1968,10 +1975,29 @@ RtArray* thunk_rest(const std::int32_t from) {
 
 RtVariant* variant_missing();
 
-// The parameters of the member with this key, as the record lists them behind
-// its members ("name", "price?" for an Optional one).
-[[nodiscard]] std::vector<std::string> parameters_of(const ClassRecord* record,
-                                                     const std::string& key) {
+// What the class records say about the members of a class (see lower.cpp):
+// the parameters by key ("call:add"), the variables and the default member.
+struct ClassShapes final {
+    std::unordered_map<std::string,
+                       std::vector<wfc::detail::ProcedureParameter>>
+        parameters;
+    std::unordered_map<std::string, wfc::detail::MemberShape::Field> fields;
+    std::unordered_set<std::string> hidden;  // keys that are not Public
+    std::string default_member;
+    bool library{};
+    bool methods_only{};
+};
+
+[[nodiscard]] const ClassShapes& shapes_of(const ClassRecord* record) {
+    using wfc::detail::MemberShape;
+    const auto [entry, is_new] = program().shapes.try_emplace(record);
+    if (!is_new) {
+        return *entry->second;
+    }
+    auto shapes = std::make_shared<ClassShapes>();
+    const std::string class_name = lower_text(class_name_of(record));
+    shapes->methods_only = class_name == "collection";
+    shapes->library = shapes->methods_only || class_name.rfind("wfc", 0) == 0;
     const char* at =
         reinterpret_cast<const char*>(&record->handles[2 * record->count]) +
         record->name_length;
@@ -1985,24 +2011,97 @@ RtVariant* variant_missing();
         const std::int32_t length = read();
         at += sizeof(std::int32_t) + length;
     }
-    std::vector<std::string> names;
-    const std::string start = key + "(";
     for (std::int32_t i = read(); i > 0; --i) {
         const auto length = static_cast<std::size_t>(read());
-        const std::string_view shape(at, length);
+        std::string_view shape(at, length);
         at += length;
-        if (shape.rfind(start, 0) != 0) {
+        const bool hidden = shape.front() == '-';
+        if (hidden) {
+            shape.remove_prefix(1U);
+        }
+        const auto open = shape.find('(');
+        const std::string key(shape.substr(0, open));
+        if (key.rfind("default:", 0) == 0) {
+            shapes->default_member = key.substr(8U);
             continue;
         }
-        std::string name;
-        for (const char c : shape.substr(start.size())) {
+        if (key.rfind("field:", 0) == 0) {
+            const char kind = shape.at(open + 1U);
+            shapes->fields[key.substr(6U)] =
+                kind == 'o'   ? MemberShape::Field::object
+                : kind == 'v' ? MemberShape::Field::variant
+                              : MemberShape::Field::typed;
+            continue;
+        }
+        if (hidden) {
+            shapes->hidden.insert(key);
+        }
+        auto& list = shapes->parameters[key];
+        wfc::detail::ProcedureParameter one;
+        for (const char c : shape.substr(open + 1U)) {
             if (c == ',' || c == ')') {
-                names.push_back(std::exchange(name, {}));
+                if (one.is_param_array || !one.name.empty()) {
+                    list.push_back(std::exchange(one, {}));
+                }
+            } else if (c == '*') {
+                one.is_param_array = true;
+            } else if (c == '~') {
+                one.is_variant = true;
+            } else if (c == '?') {
+                one.is_optional = true;
             } else {
-                name += c;
+                one.name += c;
             }
         }
-        break;
+    }
+    entry->second = std::move(shapes);
+    return *entry->second;
+}
+
+// What the class has under a name, for a call that is checked at run time;
+// false when the record does not list it.
+[[nodiscard]] bool shape_of(const ClassRecord* record, const std::string& name,
+                            wfc::detail::MemberShape& shape) {
+    const ClassShapes& shapes = shapes_of(record);
+    const std::string& member = name.empty() ? shapes.default_member : name;
+    bool hidden = false;
+    const auto parameters = [&](const char* kind)
+        -> const std::vector<wfc::detail::ProcedureParameter>* {
+        const std::string key = kind + member;
+        const auto found = shapes.parameters.find(key);
+        if (found == shapes.parameters.end()) {
+            return nullptr;
+        }
+        if (shapes.hidden.contains(key)) {
+            hidden = true;
+            return nullptr;
+        }
+        return &found->second;
+    };
+    shape.method = parameters("call:");
+    shape.get = parameters("get:");
+    shape.let = parameters("let:");
+    shape.set = parameters("set:");
+    if (const auto field = shapes.fields.find(member);
+        field != shapes.fields.end()) {
+        shape.field = field->second;
+    }
+    shape.library = shapes.library;
+    shape.methods_only = shapes.methods_only;
+    return hidden || shape.known();
+}
+
+// The parameters of the member with this key.
+[[nodiscard]] std::vector<std::string> parameters_of(const ClassRecord* record,
+                                                     const std::string& key) {
+    std::vector<std::string> names;
+    const ClassShapes& shapes = shapes_of(record);
+    if (const auto found = shapes.parameters.find(key);
+        found != shapes.parameters.end()) {
+        for (const auto& parameter : found->second) {
+            names.push_back((parameter.is_param_array ? "*" : parameter.name) +
+                            (parameter.is_optional ? "?" : ""));
+        }
     }
     return names;
 }
@@ -2143,6 +2242,32 @@ void call_thunk(RtObject* object, const std::string& key,
     return false;
 }
 
+// The key of the thunk for a way to reach the member.
+[[nodiscard]] std::string thunk_key(const wfc::detail::MemberAccess access,
+                                    const std::string& member,
+                                    const wfc::detail::Value* assigned) {
+    using wfc::detail::MemberAccess;
+    switch (access) {
+        case MemberAccess::method:
+            return "call:" + member;
+        case MemberAccess::get:
+            return "get:" + member;
+        case MemberAccess::let:
+            return "let:" + member;
+        case MemberAccess::set:
+            return "set:" + member;
+        case MemberAccess::field:
+            break;
+    }
+    if (assigned == nullptr) {
+        return "get:" + member;
+    }
+    const bool is_object =
+        std::holds_alternative<wfc::detail::ObjectInstance>(*assigned) ||
+        std::holds_alternative<wfc::detail::Nothing>(*assigned);
+    return (is_object ? "set:" : "let:") + member;
+}
+
 class CompiledObject final : public wfc::detail::NativeObject {
 public:
     explicit CompiledObject(RtObject* object) : object_(object) {
@@ -2233,6 +2358,30 @@ public:
         }
         return true;
     }
+    [[nodiscard]] bool member_shape(
+        const std::string& member,
+        wfc::detail::MemberShape& shape) const override {
+        return shape_of(object_->record, member, shape);
+    }
+    [[nodiscard]] bool call(wfc::detail::Interpreter&,
+                            const std::string& member,
+                            const wfc::detail::MemberAccess access,
+                            std::vector<wfc::detail::CallArgument>& arguments,
+                            const wfc::detail::Value* assigned,
+                            wfc::detail::Value& result,
+                            wfc::detail::NativeFailure& failure) override {
+        const std::string key = thunk_key(
+            access,
+            member.empty() ? shapes_of(object_->record).default_member : member,
+            assigned);
+        const auto offset = find_thunk(object_->record, key);
+        if (offset < 0) {
+            return false;
+        }
+        result = wfc::detail::Value{wfc::detail::Empty{}};
+        call_thunk(object_, key, offset, arguments, assigned, result, failure);
+        return true;
+    }
     // `For Each` over a compiled object that lists its items (a Collection).
     [[nodiscard]] bool enumerate(
         wfc::detail::Interpreter&,
@@ -2272,6 +2421,40 @@ private:
 
     RtObject* object_;
 };
+
+// How a late-bound call of the compiled object's member goes, when the class
+// lists it: `plan` for one that needs nothing else, else the engine does it.
+enum class LateRoute { unlisted, direct, engine, failed };
+
+[[nodiscard]] LateRoute late_route(
+    RtObject* object, const std::string& member, const int flags,
+    std::vector<wfc::detail::CallArgument>& arguments,
+    const wfc::detail::Value* assigned, std::string& key,
+    wfc::detail::NativeError& problem) {
+    using namespace wfc::detail;
+    MemberShape shape;
+    if (member.find('|') != std::string::npos ||
+        !shape_of(object->record, member, shape)) {
+        return LateRoute::unlisted;
+    }
+    MemberPlan plan;
+    if (const Integer number = plan_member_call(shape, flags, arguments, plan);
+        number != 0) {
+        problem.number = static_cast<int>(number);
+        problem.description =
+            standard_error_text(static_cast<std::int32_t>(number));
+        return LateRoute::failed;
+    }
+    const bool plain = assigned == nullptr ||
+                       !(std::holds_alternative<ObjectInstance>(*assigned) ||
+                         std::holds_alternative<Nothing>(*assigned) ||
+                         std::holds_alternative<Null>(*assigned));
+    if (plan.through || !plain || flags == kCallSet) {
+        return LateRoute::engine;
+    }
+    key = thunk_key(plan.access, member, assigned);
+    return LateRoute::direct;
+}
 
 class FormHooks final : public wfc::detail::NativeHooks {
 public:
@@ -2470,7 +2653,7 @@ RtVariant g_missing{1000000000, wfc::detail::Value{wfc::detail::Empty{}}};
 RtVariant g_nothing{1000000000, wfc::detail::Value{wfc::detail::Nothing{}}};
 
 RtVariant* variant_nothing() {
-    ++g_nothing.refs;
+    g_nothing.refs = 1000000000;  // never released
     return &g_nothing;
 }
 
@@ -3464,9 +3647,30 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
         auto call = member.arguments(arguments);
         wfc::detail::Value value{wfc::detail::Empty{}};
         wfc::detail::NativeFailure failure;
-        const bool found = call_member_by_name(compiled, member.name, false,
-                                               nullptr, call, value, failure);
-        if (!found) {
+        std::string key;
+        const std::string plain_name = lower_text(member.name);
+        const LateRoute route =
+            late_route(compiled, plain_name, wfc::detail::kCallRead, call,
+                       nullptr, key, problem);
+        bool found = route != LateRoute::unlisted;
+        std::int32_t thunk = -1;
+        if (route == LateRoute::direct) {
+            thunk = find_thunk(compiled->record, key);
+            found = thunk >= 0;
+        } else if (!found) {
+            found = call_member_by_name(compiled, member.name, false, nullptr,
+                                        call, value, failure);
+        }
+        if (thunk >= 0) {
+            call_thunk(compiled, key, thunk, call, nullptr, value, failure);
+        }
+        if (route == LateRoute::engine) {
+            result = engine().late_member(value_of(object), plain_name,
+                                          wfc::detail::kCallRead,
+                                          std::move(call), nullptr, problem);
+        } else if (route == LateRoute::failed) {
+            // `problem` has the error.
+        } else if (!found) {
             // A form of compiled code: the rest is the form of the engine.
             wfc::detail::NativeEngine::omit_arguments(member.omitted,
                                                       member.names);
@@ -3512,8 +3716,36 @@ void variant_member_put(const RtVariant* object, const RtString* name,
         wfc::detail::Value ignored;
         wfc::detail::NativeFailure failure;
         const wfc::detail::Value assigned = value_of(value);
-        const bool found = call_member_by_name(
-            compiled, member.name, true, &assigned, call, ignored, failure);
+        std::string key;
+        const std::string plain_name = lower_text(member.name);
+        const int flags =
+            is_set != 0 ? wfc::detail::kCallSet : wfc::detail::kCallLet;
+        const LateRoute route = late_route(compiled, plain_name, flags, call,
+                                           &assigned, key, problem);
+        if (route == LateRoute::failed ||
+            (route == LateRoute::engine &&
+             !engine()
+                  .late_member(value_of(object), plain_name, flags,
+                               std::move(call), &assigned, problem)
+                  .has_value())) {
+            raise_engine_error(problem);
+            return;
+        }
+        if (route == LateRoute::engine) {
+            return;
+        }
+        bool found = false;
+        if (route == LateRoute::direct) {
+            if (const auto thunk = find_thunk(compiled->record, key);
+                thunk >= 0) {
+                found = true;
+                call_thunk(compiled, key, thunk, call, &assigned, ignored,
+                           failure);
+            }
+        } else {
+            found = call_member_by_name(compiled, member.name, true, &assigned,
+                                        call, ignored, failure);
+        }
         if (!found) {
             wfc::detail::NativeEngine::omit_arguments(member.omitted,
                                                       member.names);

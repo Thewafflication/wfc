@@ -4,6 +4,7 @@
 
 #include "forms.hpp"
 #include "interpreter.hpp"
+#include "member_call.hpp"
 
 namespace wfc::detail {
 
@@ -190,6 +191,7 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
     }
     result.ptr = variable.value;
     result.variant = variable.scope->variant_variables.contains(*name);
+    result.any_type = result.variant;
     if (const auto fixed = variable.scope->fixed_string_lengths.find(*name);
         fixed != variable.scope->fixed_string_lengths.end()) {
         result.fixed = fixed->second;
@@ -231,6 +233,7 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                 result.ptr = &array.elements[*flat_offset];
                 result.fixed = 0;
                 result.variant = false;
+                result.any_type = array.is_variant_element;
                 result.class_name = array.element_class_name;
             } else {
                 result.ptr = nullptr;
@@ -271,6 +274,8 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
             result.class_name =
                 declared_class(instance->data->fields, *field_name);
             result.ptr = &field->second;
+            result.any_type =
+                instance->data->fields.variant_variables.contains(*field_name);
             const auto fixed =
                 instance->data->fields.fixed_string_lengths.find(*field_name);
             result.fixed =
@@ -953,6 +958,16 @@ bool Interpreter::parse_member_set_assignment(
     }
     const auto class_iterator = class_definitions_.find(instance.class_name);
     const ClassDef& class_def = class_iterator->second;
+    if (MemberShape shape; is_late_member(instance, class_def, *member_name,
+                                          via_interface_class, shape) &&
+                           assignment_follows()) {
+        skip_horizontal_whitespace();
+        if (shape.field == MemberShape::Field::none ||
+            shape.field == MemberShape::Field::typed || current() == '(') {
+            return parse_late_assignment(base, *member_name, kCallSet,
+                                         member_offset);
+        }
+    }
     // Through an interface-typed reference the implementing class's
     // `Interface_Member` accessor is the target (REQ-0233).
     if (!via_interface_class.empty() &&
@@ -1456,6 +1471,24 @@ bool Interpreter::parse_member_assignment(
             return false;
         }
         offset_ = after_member;
+    }
+
+    if (MemberShape shape; is_late_member(instance, class_def, *member_name,
+                                          via_interface_class, shape) &&
+                           assignment_follows()) {
+        // The object itself checks the assignment. A variable of the class is
+        // written below, unless the value goes to the object that it holds.
+        bool to_member = shape.field == MemberShape::Field::none;
+        if (shape.field == MemberShape::Field::object) {
+            const auto declared =
+                instance.fields.object_class_names.find(*member_name);
+            to_member = declared == instance.fields.object_class_names.end() ||
+                        !is_udt_class(declared->second);
+        }
+        if (to_member) {
+            return parse_late_assignment(base, *member_name, kCallLet,
+                                         member_offset);
+        }
     }
 
     // REQ-0233: through an interface-typed reference the implementing

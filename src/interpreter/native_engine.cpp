@@ -454,6 +454,7 @@ struct NativeSupport {
     }
 
     // Binds the values to wfcarg0.. in the module scope while `body` runs.
+    // They are Variants: the compiled code converts what comes back.
     template <typename Body>
     static auto with_arguments(Interpreter& in, std::vector<Value>& values,
                                Body&& body) {
@@ -463,9 +464,7 @@ struct NativeSupport {
         for (std::size_t i = 0; i < values.size(); ++i) {
             const std::string name = "wfcarg" + std::to_string(i);
             scope.variables[name] = values[i];
-            if (std::holds_alternative<Empty>(values[i])) {
-                scope.variant_variables.insert(name);
-            }
+            scope.variant_variables.insert(name);
         }
         auto result = body();
         for (std::size_t i = 0; i < values.size(); ++i) {
@@ -598,6 +597,21 @@ struct NativeSupport {
             return false;
         }
         return true;
+    }
+
+    static std::optional<Value> late_member(
+        Interpreter& in, const Value& object, const std::string& name,
+        const int flags, std::vector<CallArgument> arguments,
+        const Value* assigned, NativeError& error) {
+        in.error_ = wfc::Evaluation{};
+        in.execute_ = true;
+        in.offset_ = 0;
+        auto result = in.late_member(object, name, flags, std::move(arguments),
+                                     assigned, 0);
+        if (!result.has_value()) {
+            take_error(in, error);
+        }
+        return result;
     }
 
     static std::optional<Value> member_get(Interpreter& in, const Value& object,
@@ -1255,6 +1269,14 @@ void NativeEngine::omit_arguments(const std::uint32_t mask,
 std::optional<Value> NativeEngine::call_by_name(
     std::vector<CallArgument>& arguments, NativeError& error) {
     return NativeSupport::call_by_name(*interpreter_, arguments, error);
+}
+
+std::optional<Value> NativeEngine::late_member(
+    const Value& object, const std::string& name, const int flags,
+    std::vector<CallArgument> arguments, const Value* assigned,
+    NativeError& error) {
+    return NativeSupport::late_member(*interpreter_, object, name, flags,
+                                      std::move(arguments), assigned, error);
 }
 
 std::optional<Value> NativeEngine::member_get(const Value& object,

@@ -37,6 +37,7 @@
 #include <wfc/mswinsck/winsock_io.hpp>
 #include "../ui/control_tables.hpp"
 #include "../ui/printer_device.hpp"
+#include "member_call.hpp"
 #include "pictures.hpp"
 #include "program_context.hpp"
 #ifdef _WIN32
@@ -905,15 +906,9 @@ struct FormSupport {
                                                     result, failure);
             }
             // An in-project UserControl: its public members by name.
-            std::vector<Value> call{
-                self.inner,
-                Value{member == "_default" ? std::string{} : member},
-                Value{Integer{2}}};
-            for (const auto& argument : arguments) {
-                call.push_back(argument.value);
-            }
-            auto value =
-                in.evaluate_misc_function("callbyname", call, in.offset_);
+            auto value = in.late_member(
+                self.inner, member == "_default" ? std::string{} : member,
+                kCallRead, arguments, nullptr, in.offset_);
             if (!value.has_value()) {
                 failure = reported();
                 return true;
@@ -950,16 +945,11 @@ struct FormSupport {
                 return current_program().hooks->put(*keep, member, arguments,
                                                     value, failure);
             }
-            const bool object = std::holds_alternative<ObjectInstance>(value);
-            std::vector<Value> call{
-                self.inner,
-                Value{member == "_default" ? std::string{} : member},
-                Value{Integer{object ? 8 : 4}}};
-            for (const auto& argument : arguments) {
-                call.push_back(argument.value);
-            }
-            call.push_back(value);
-            if (!in.evaluate_misc_function("callbyname", call, in.offset_)
+            const std::string name =
+                member == "_default" ? std::string{} : member;
+            if (!in.late_member(self.inner, name,
+                                in.late_put_kind(*keep, name, value), arguments,
+                                &value, in.offset_)
                      .has_value()) {
                 failure = reported();
             }

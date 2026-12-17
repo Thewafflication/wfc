@@ -4,9 +4,24 @@
 
 #include "forms.hpp"
 #include "interpreter.hpp"
+#include "member_call.hpp"
 #include "pictures.hpp"
 
 namespace wfc::detail {
+
+namespace {
+
+// What the variable that an argument is takes back from the call.
+void mark_target_type(CallArgument& argument, const bool any_type) {
+    const Value& held = *argument.byref_target;
+    argument.declared_target =
+        !any_type && (std::holds_alternative<ObjectInstance>(held) ||
+                      std::holds_alternative<Nothing>(held) ||
+                      std::holds_alternative<ArrayValue>(held));
+    argument.typed_target = !any_type && !argument.declared_target;
+}
+
+}  // namespace
 
 bool Interpreter::parse_raise_event_statement(
     const std::size_t statement_offset) {
@@ -313,11 +328,10 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
             }
             if (variable.value != nullptr) {
                 CallArgument bare{*variable.value, variable.value};
-                bare.typed_target =
-                    variable.scope != nullptr &&
-                    !variable.scope->variant_variables.contains(*identifier) &&
-                    !std::holds_alternative<ObjectInstance>(*variable.value) &&
-                    !std::holds_alternative<ArrayValue>(*variable.value);
+                mark_target_type(bare,
+                                 variable.scope == nullptr ||
+                                     variable.scope->variant_variables.contains(
+                                         *identifier));
                 if (variable.scope != nullptr) {
                     const auto declared =
                         variable.scope->object_class_names.find(*identifier);
@@ -349,6 +363,7 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                          current() == ')')) {
                         CallArgument element{*target.ptr, target.ptr};
                         element.target_class = target.class_name;
+                        mark_target_type(element, target.any_type);
                         auto* const array =
                             std::get_if<ArrayValue>(variable.value);
                         if (array != nullptr && array->dimensions.empty() &&
@@ -1607,7 +1622,27 @@ std::optional<Value> Interpreter::parse_member_access_after_dot(
     }
 
     skip_horizontal_whitespace();
-    if (!at_end() && current() == '(') {
+    const bool with_list = !at_end() && current() == '(';
+    if (MemberShape shape; is_late_member(instance, class_def, *member_name,
+                                          via_interface_class, shape)) {
+        // The object itself checks the call. A variable without arguments and
+        // an array of the class are read below.
+        const bool only_field =
+            shape.field != MemberShape::Field::none &&
+            (!with_list || (shape.field == MemberShape::Field::typed &&
+                            std::holds_alternative<ArrayValue>(
+                                instance.fields.variables.at(*member_name))));
+        if (!only_field) {
+            defer_array_arguments_ = true;
+            auto arguments = parse_call_argument_list();
+            if (!arguments.has_value()) {
+                return std::nullopt;
+            }
+            return late_member(base, *member_name, kCallRead,
+                               std::move(*arguments), nullptr, member_offset);
+        }
+    }
+    if (with_list) {
         if (class_def.methods.contains(*member_name)) {
             return call_class_method(instance, class_def, *member_name,
                                      member_offset, require_function,
