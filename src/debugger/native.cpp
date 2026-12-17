@@ -526,6 +526,31 @@ std::vector<Frame> NativeDebugger::walk(const void* start) {
                (code[at - 5U] == 0xE8 ||
                 (code[at - 6U] == 0xFF && code[at - 5U] == 0x93));
     };
+    // Whether a frame of generated code lies at `fp`. The stack holds old
+    // return addresses too (an earlier walk leaves some), and the frame
+    // computed from one of those has no return address where one must be.
+    const auto is_frame = [&](const std::uintptr_t frame) {
+        if (frame + 8U > stack_top) {
+            return false;
+        }
+        const auto back = read<std::uint32_t>(
+            reinterpret_cast<const std::uint8_t*>(frame + 4U));
+        if (back >= base && back < base + size) {
+            const auto at = static_cast<std::size_t>(back - base);
+            return at >= 6U &&
+                   (code[at - 5U] == 0xE8 ||
+                    (code[at - 6U] == 0xFF && code[at - 5U] == 0x93));
+        }
+        // Called by the runtime (the program itself, a method, an event).
+        constexpr DWORD executable = PAGE_EXECUTE | PAGE_EXECUTE_READ |
+                                     PAGE_EXECUTE_READWRITE |
+                                     PAGE_EXECUTE_WRITECOPY;
+        MEMORY_BASIC_INFORMATION info{};
+        return VirtualQuery(reinterpret_cast<const void*>(
+                                static_cast<std::uintptr_t>(back)),
+                            &info, sizeof(info)) != 0 &&
+               info.State == MEM_COMMIT && (info.Protect & executable) != 0U;
+    };
     std::uintptr_t pc = context->Eip;
     std::uintptr_t fp = context->Ebp;
     std::uintptr_t sp = context->Esp;
@@ -560,9 +585,14 @@ std::vector<Frame> NativeDebugger::walk(const void* start) {
                        code[at + 1U] == 0xC4) {
                 pushed = code[at + 2U];
             }
+            const auto place =
+                slot + 4U + pushed + static_cast<std::uintptr_t>(frame);
+            if (!is_frame(place)) {
+                continue;
+            }
             pc = value;
             sp = slot + 4U;
-            fp = sp + pushed + static_cast<std::uintptr_t>(frame);
+            fp = place;
             found = true;
             break;
         }
