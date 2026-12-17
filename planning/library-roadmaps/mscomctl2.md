@@ -17,8 +17,8 @@ reconciliation. See [compatibility](../../lib/wfc-mscomctl2/COMPATIBILITY.md),
    each member, event, hosting path and existing test by evidence.
 2. **Reference:** probe the target control for defaults, errors, event order,
    persistence and appearance; record environment and differential results.
-3. **Close gaps:** address flat FlatScrollBar drawing and multiple MonthView
-   months, then buddy interactions, DTPicker callbacks, Animation and hosted
+3. **Close gaps:** the flat FlatScrollBar drawing and several MonthView months
+   are done; next are buddy interactions, DTPicker callbacks, Animation and hosted
    control events according to probe results. Coordinate with MP-0010 WP-6.
 4. **Interoperability:** exercise a Microsoft-typelib client, registration and
    restoration, COM activation and WFC corpus cases.

@@ -306,6 +306,9 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                 // Not copied: a ByRef array parameter borrows the elements.
                 CallArgument lent{Value{Empty{}}, variable.value};
                 lent.lent_array = true;
+                lent.array_target =
+                    variable.scope == nullptr ||
+                    !variable.scope->variant_variables.contains(*identifier);
                 return lent;
             }
             if (variable.value != nullptr) {
@@ -322,6 +325,10 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                         bare.target_class = declared->second;
                     }
                 }
+                bare.array_target =
+                    std::holds_alternative<ArrayValue>(*variable.value) &&
+                    (variable.scope == nullptr ||
+                     !variable.scope->variant_variables.contains(*identifier));
                 return bare;
             }
         } else if (type_character == '\0' && execute_ && !at_end() &&

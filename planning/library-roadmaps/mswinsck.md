@@ -19,8 +19,8 @@ provide actual sockets. See
    state and error to evidence or an explicit gap.
 2. **Reference:** compare TCP and UDP connection, data, state transitions,
    event order, errors and edge cases against the Microsoft control.
-3. **Close gaps:** prioritize byte-array GetData/SendData, asynchronous name
-   resolution and states, SendProgress and socket options based on probes.
+3. **Close gaps:** byte arrays, name resolution and its states, SendProgress and
+   the order of the events are done (`control-probe-7`); socket options remain.
    Implement socket and event behavior for the supported COM hosting scope.
 4. **Interoperability:** test a Microsoft-compiled client, activation and
    registration restoration, WFC programs and loopback regression cases.

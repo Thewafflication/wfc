@@ -1,0 +1,18 @@
+ends | send and close | bytes
+errors | refused | event
+errors | unknown name | event
+get | string variable, type bytes
+get | type 1 of 8
+get | type 10 of 8
+get | type 13 of 8
+get | type 14 of 8
+get | type 8194 of 8
+get | type 8200 of 8
+get | type 8204 of 8
+get | type 9 of 8
+limit | peek type 8 most -1
+limit | type 8 most -1
+udp | a byte read | first
+udp | a byte read | second
+udp | two bytes read | first
+udp | two bytes read | second

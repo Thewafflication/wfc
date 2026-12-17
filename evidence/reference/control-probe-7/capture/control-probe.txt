@@ -1,0 +1,180 @@
+closed | getdata variant = err40006, Empty:
+closed | peekdata variant = err40006, Empty:
+closed | getdata string = err40006, String:6B656570
+closed | senddata bytes = err40006, Wrong protocol or connection state for the requested transaction or request
+closed | accept = err10038, The descriptor is not a socket
+closed | connect no host = ok, 
+send | byte array = ok, Byte():0 to 3:0041C8FF
+send | fixed byte array = ok, Byte():0 to 2:010203
+send | byte array not set = ok, Byte():0 to -1:
+send | byte array of two dimensions = ok, Byte():0 to 1:0102
+send | integer array = err40018, Unsupported variant types
+send | long array = err40018, Unsupported variant types
+send | string array = err40018, Unsupported variant types
+send | variant array = err40018, Unsupported variant types
+send | string = ok, Byte():0 to 2:416263
+send | string with high characters = ok, Byte():0 to 3:4100E980
+send | empty string = ok, Byte():0 to -1:
+send | byte = ok, Byte():0 to 0:C8
+send | integer = ok, Byte():0 to 1:0201
+send | long = ok, Byte():0 to 3:03020100
+send | single = ok, Byte():0 to 3:0000C03F
+send | double = ok, Byte():0 to 7:000000000000F83F
+send | currency = ok, Byte():0 to 7:983A000000000000
+send | date = ok, Byte():0 to 7:00000000E0D5E140
+send | true = ok, Byte():0 to 1:FFFF
+send | decimal = err40018, Unsupported variant types
+send | empty = err40018, Unsupported variant types
+send | null = ok, Byte():0 to -1:
+send | error = ok, Byte():0 to 3:05000A80
+send | variant of bytes = ok, Byte():0 to 3:0041C8FF
+get | peek variant = ok, Byte():0 to 7:020100000000F83F, left 8
+get | variant = ok, Byte():0 to 7:020100000000F83F, left 0
+get | variant with a long = ok, Long:258
+get | variant with a text = ok, String:020100000000F83F
+get | string variable = ok, String:020100000000F83F, left 0
+get | byte array variable = ok, Byte():0 to 7:020100000000F83F, left 0
+get | fixed byte array variable = ok, Byte():1 to 3:000000
+get | integer variable = ok, 258, left 6
+get | long variable = ok, 258, left 4
+get | single variable = ok, 3.61535E-43
+get | double variable = ok, 1.50000000000006
+get | currency variable = ok, 460943421861370.2914
+get | date variable = ok, 1.50000000000006
+get | boolean variable = ok, True
+get | byte variable = ok, 2, left 7
+get | string variable, type bytes = ok, String:020100000000F83F
+get | byte array variable, type string = ok, Byte():0 to 7:020100000000F83F
+get | long variable, type integer = ok, 258
+get | type 0 of 8 = err40018 Unsupported variant types, Empty:, left 8
+get | type 1 of 8 = err40018 Unsupported variant types, Null:, left 8
+get | type 2 of 8 = ok, Integer:258, left 6
+get | type 3 of 8 = ok, Long:258, left 4
+get | type 4 of 8 = ok, Single:3.61535E-43, left 4
+get | type 5 of 8 = ok, Double:1.50000000000006, left 0
+get | type 6 of 8 = ok, Currency:460943421861370.2914, left 0
+get | type 7 of 8 = ok, Date:1.50000000000006, left 0
+get | type 8 of 8 = ok, String:020100000000F83F, left 0
+get | type 9 of 8 = err40018 Unsupported variant types, Nothing:, left 8
+get | type 10 of 8 = ok, Error:Error 0, left 4
+get | type 11 of 8 = ok, Boolean:True, left 6
+get | type 12 of 8 = err40018 Unsupported variant types, Empty:, left 8
+get | type 13 of 8 = err40018 Unsupported variant types, Nothing:, left 8
+get | type 14 of 8 = err40018 Unsupported variant types, Decimal:0, left 8
+get | type 17 of 8 = ok, Byte:2, left 7
+get | type 8194 of 8 = err40018 Unsupported variant types, Integer():unset, left 8
+get | type 8200 of 8 = err40018 Unsupported variant types, String():unset, left 8
+get | type 8204 of 8 = err40018 Unsupported variant types, Variant():unset, left 8
+get | type 8209 of 8 = ok, Byte():0 to 7:020100000000F83F, left 0
+short | type 2 of 0 = ok, Integer:0, left 0
+short | type 2 of 1 = ok, Integer:0, left 1
+short | type 3 of 0 = ok, Long:0, left 0
+short | type 3 of 1 = ok, Long:0, left 1
+short | type 5 of 0 = ok, Double:0, left 0
+short | type 5 of 1 = ok, Double:0, left 1
+short | type 6 of 0 = ok, Currency:0, left 0
+short | type 6 of 1 = ok, Currency:0, left 1
+short | type 8 of 0 = ok, String:, left 0
+short | type 8 of 1 = ok, String:41, left 0
+short | type 11 of 0 = ok, Boolean:False, left 0
+short | type 11 of 1 = ok, Boolean:False, left 1
+short | type 17 of 0 = ok, Byte:0, left 0
+short | type 17 of 1 = ok, Byte:65, left 0
+short | type 8209 of 0 = ok, Byte():0 to -1:, left 0
+short | type 8209 of 1 = ok, Byte():0 to 0:41, left 0
+short | variant, empty buffer = ok, Byte():0 to -1:
+limit | peek type 8 most 3 = ok, String:414243, left 8
+limit | type 8 most 3 = ok, String:414243, left 5
+limit | peek type 8 most 0 = ok, String:, left 8
+limit | type 8 most 0 = ok, String:, left 8
+limit | peek type 8 most -1 = err10014, String:, left 8
+limit | type 8 most -1 = err10014Invalid argument, String:, left 8
+limit | peek type 8 most 20 = ok, String:4142434445464748, left 8
+limit | type 8 most 20 = ok, String:4142434445464748, left 0
+limit | peek type 8209 most 3 = ok, Byte():0 to 2:414243, left 8
+limit | type 8209 most 3 = ok, Byte():0 to 2:414243, left 5
+limit | peek type 8209 most 0 = ok, Byte():0 to -1:, left 8
+limit | type 8209 most 0 = ok, Byte():0 to -1:, left 8
+limit | peek type 8209 most 20 = ok, Byte():0 to 7:4142434445464748, left 8
+limit | type 8209 most 20 = ok, Byte():0 to 7:4142434445464748, left 0
+limit | peek type 3 most 2 = ok, Long:0, left 8
+limit | type 3 most 2 = ok, Long:0, left 8
+limit | variant, most 3 = ok, Byte():0 to 2:414243
+limit | string, most 2 = ok, String:4445, left 3
+progress | 0 | events during the call = 0, 0
+progress | 0 | progress = 
+progress | 0 | sent, arrived, complete = 0, 0, 0
+progress | 1 | events during the call = 0, 0
+progress | 1 | progress = [client SendProgress bytesSent=1 bytesRemaining=0 state 7][client SendComplete state 7]
+progress | 1 | sent, arrived, complete = 1, 1, 1
+progress | 100 | events during the call = 0, 0
+progress | 100 | progress = [client SendProgress bytesSent=100 bytesRemaining=0 state 7][client SendComplete state 7]
+progress | 100 | sent, arrived, complete = 100, 100, 1
+progress | 8191 | events during the call = 0, 0
+progress | 8191 | progress = [client SendProgress bytesSent=8191 bytesRemaining=0 state 7][client SendComplete state 7]
+progress | 8191 | sent, arrived, complete = 8191, 8191, 1
+progress | 8192 | events during the call = 0, 0
+progress | 8192 | progress = [client SendProgress bytesSent=8192 bytesRemaining=0 state 7][client SendComplete state 7]
+progress | 8192 | sent, arrived, complete = 8192, 8192, 1
+progress | 8193 | events during the call = 0, 0
+progress | 8193 | progress = [client SendProgress bytesSent=8193 bytesRemaining=0 state 7][client SendComplete state 7]
+progress | 8193 | sent, arrived, complete = 8193, 8193, 1
+progress | 20000 | events during the call = 0, 0
+progress | 20000 | progress = [client SendProgress bytesSent=20000 bytesRemaining=0 state 7][client SendComplete state 7]
+progress | 20000 | sent, arrived, complete = 20000, 20000, 1
+progress | 100000 | events during the call = 0, 0
+progress | 100000 | progress = [client SendProgress bytesSent=100000 bytesRemaining=0 state 7][client SendComplete state 7]
+progress | 100000 | sent, arrived, complete = 100000, 100000, 1
+events | state after bind = 1
+events | state after listen = 2
+events | state after connect = 6
+events | client remote host = 127.0.0.1, 127.0.0.1
+events | server remote host = , 127.0.0.1
+events | server remote port is the client's = True
+events | server local port is the listener's = True
+events | client after the peer closed = 8
+events | client after close = 0
+events | events = [listener ConnectionRequest][accepted 7][client Connect state 7][client Close state 8]
+events | nobody accepts | state = 8
+events | state after connect by name = 4
+ends | two sends | client = [client SendProgress bytesSent=8 bytesRemaining=0 state 7][client SendComplete state 7]
+ends | two sends | bytes = 8
+ends | part | left = 6
+ends | part | events = 
+ends | peer closed | events = [server Close]
+ends | peer closed | state, bytes = 8, 6
+ends | peer closed | read = err40006, Empty:
+ends | peer closed | send = err40006, Wrong protocol or connection state for the requested transaction or request
+ends | closed | read = err40006
+ends | send and close | client = 
+ends | send and close | bytes = 0
+errors | refused | state = 9
+errors | refused | event = [client Error Number=10061 Description=Connection is forcefully rejected Scode=-2146818227 Source=C:\WINDOWS\System32\MSWINSCK.OCX HelpFile= HelpContext=0 CancelDisplay=True state 9]
+errors | refused | address = 127.0.0.1
+errors | unknown name | state = 9
+errors | unknown name | event = [client Error Number=11001 Description=Authoritative answer: Host not found Scode=-2146817287 Source=C:\WINDOWS\System32\MSWINSCK.OCX HelpFile= HelpContext=0 CancelDisplay=True state 9]
+errors | unknown name | address = 127.0.0.1
+errors | listen twice = ok, 
+errors | port in use = err10048, Address in use
+errors | local port while open = err40020, Invalid operation at current state
+errors | protocol while open = err40020, Invalid operation at current state
+errors | remote host while open = err40020, Invalid operation at current state
+errors | remote port while open = err40020, Invalid operation at current state
+errors | send while listening = err40006, Wrong protocol or connection state for the requested transaction or request
+udp | state = 1
+udp | not read | first = ok, [server DataArrival bytesTotal=3], left 0
+udp | not read | second = [server DataArrival bytesTotal=6], left 0
+udp | not read | after = ok, Empty:
+udp | read | first = ok, [server DataArrival bytesTotal=3][got ok Byte():0 to 2:0100FF], left 0
+udp | read | second = [server DataArrival bytesTotal=6][got ok Byte():0 to 5:7365636F6E64], left 0
+udp | read | after = ok, Empty:
+udp | read as text | first = ok, [server DataArrival bytesTotal=3][got ok String:0100FF], left 0
+udp | read as text | second = [server DataArrival bytesTotal=6][got ok String:7365636F6E64], left 0
+udp | read as text | after = ok, Empty:
+udp | two bytes read | first = ok, [server DataArrival bytesTotal=3][got err10040The datagram is too large to fit into the buffer and is truncated Byte():0 to 1:0100], left 0
+udp | two bytes read | second = [server DataArrival bytesTotal=6][got err10040The datagram is too large to fit into the buffer and is truncated Byte():0 to 1:7365], left 0
+udp | two bytes read | after = ok, Empty:
+udp | a byte read | first = ok, [server DataArrival bytesTotal=3][got err10040The datagram is too large to fit into the buffer and is truncated Byte:1], left 0
+udp | a byte read | second = [server DataArrival bytesTotal=6][got err10040The datagram is too large to fit into the buffer and is truncated Byte:115], left 0
+udp | a byte read | after = ok, Empty:
+udp | remote = , 127.0.0.1, True

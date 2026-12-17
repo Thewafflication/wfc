@@ -2315,6 +2315,9 @@ public:
         });
     }
 
+    bool make(const std::string& class_name,
+              wfc::detail::Value& result) override;
+
     bool has(wfc::detail::InstanceData& form,
              const std::string& name) override {
         auto* object = static_cast<RtObject*>(form.compiled.get());
@@ -2399,6 +2402,25 @@ FormHooks g_form_hooks;
     data->native = std::make_shared<CompiledObject>(object);
     program().wrappers[object] = data;
     return Value{ObjectInstance{std::move(data)}};
+}
+
+bool FormHooks::make(const std::string& class_name,
+                     wfc::detail::Value& result) {
+    const auto found = program().class_records.find(class_name);
+    const auto made = found != program().class_records.end()
+                          ? find_thunk(found->second, "new:")
+                          : -1;
+    if (made < 0) {
+        return false;
+    }
+    auto* object =
+        reinterpret_cast<RtObject* (*)()>(program().image_base + made)();
+    if (object == nullptr) {
+        return false;
+    }
+    result = wrap_object(object);
+    object_release(object);  // the Value keeps it
+    return true;
 }
 
 // The compiled object a Value stands for (null for Nothing and Empty).
@@ -2625,9 +2647,25 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
 
 // `words = Split(text)`: the array a Variant holds becomes the array of the
 // variable (element kind 0 whole numbers, 1 fractions, 2 Strings, 4 Variants;
-// 6 a Byte array, which also takes the bytes of a String).
+// 6 a Byte array, which also takes the bytes of a String, 7 one that takes the
+// ANSI characters of a String).
 void array_from_variant(RtArray** variable, const RtVariant* source,
                         std::int32_t kind) {
+    if (kind == 7) {
+        // A control gave text to a Byte array: its ANSI characters.
+        kind = 0;
+        if (const auto* text = std::get_if<std::string>(&value_of(source))) {
+            wfc::detail::ArrayValue bytes{};
+            for (const char byte : wfc::detail::text_to_ansi_bytes(*text)) {
+                bytes.elements.emplace_back(
+                    static_cast<wfc::detail::Byte>(byte));
+            }
+            const RtVariant* made = box(wfc::detail::Value{std::move(bytes)});
+            array_from_variant(variable, made, 0);
+            variant_release(const_cast<RtVariant*>(made));
+            return;
+        }
+    }
     if (kind == 6) {
         kind = 0;
         if (const auto* text = std::get_if<std::string>(&value_of(source))) {
@@ -2647,13 +2685,18 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
         raise_error(13);
         return;
     }
-    if (kind == 3 && !held->is_allocated) {
-        array_release(*variable);
+    if (!held->is_allocated && (kind == 3 || held->is_dynamic)) {
+        array_release(*variable);  // an array without elements yet
         *variable = nullptr;
         return;
     }
     const auto count = static_cast<std::int32_t>(held->elements.size());
+    const bool fixed = *variable != nullptr && (*variable)->fixed != 0;
+    if (fixed && (*variable)->count != count) {
+        return;  // an array of fixed size does not take another size
+    }
     RtArray header{};
+    header.fixed = fixed ? (*variable)->fixed : 0;
     header.kind = kind;
     header.dims = 1;
     header.size = kind == 0 ? 4 : 8;
@@ -2849,6 +2892,17 @@ RtString* string_from_array(const RtArray* array) {
 // holds (element kinds as for array_from_variant).
 [[nodiscard]] std::optional<wfc::detail::Value> array_value(
     const RtArray* array, const std::int32_t type, const RecordShape* shape) {
+    if (array == nullptr && type != 0) {
+        // `Dim b() As Byte` without elements: the type is known.
+        using namespace wfc::detail;
+        ArrayValue unset{};
+        unset.is_dynamic = true;
+        unset.is_allocated = false;
+        unset.element_type_index = type == 2   ? Value{Byte{}}.index()
+                                   : type == 1 ? Value{Int16{}}.index()
+                                               : Value{false}.index();
+        return Value{std::move(unset)};
+    }
     if (array == nullptr || array->dims < 1 || array->dims > 3 ||
         (array->kind == 3) != (shape != nullptr)) {
         raise_error(13);

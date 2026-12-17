@@ -533,6 +533,9 @@ struct CallArgument {
     // The class the target is declared with, when it has one: a COM object
     // that comes back goes into it through that interface.
     std::string target_class{};
+    // The target is an array variable (`Dim b() As Byte`), not a Variant that
+    // holds an array.
+    bool array_target{};
 };
 
 // What a native program gives the forms of the engine: the code of a form is
@@ -551,6 +554,10 @@ struct NativeHooks {
     virtual bool put(InstanceData& form, const std::string& name,
                      std::vector<CallArgument>& arguments, const Value& value,
                      NativeFailure& failure) = 0;
+    // Makes an object of a compiled class; false when the program has none
+    // of this (lower-case) name. The engine hands such an object to a
+    // compiled handler that declares the class.
+    virtual bool make(const std::string& class_name, Value& result) = 0;
 };
 
 // `AddressOf` (callbacks.cpp): a stdcall routine of `arity` whole-number

@@ -29,7 +29,9 @@
   `Info.EventParameters` lists `EventParameter` objects (`Name`, `Value`) from
   0, by position or name, and with `For Each`. A value assigned goes back to a
   `ByRef` parameter. Errors are those of VB6: -2147352565 for a position,
-  -2147352572 for a name, -2147352571 for a value of another type.
+  -2147352572 for a name, -2147352571 for a value of another type. The
+  controls WFC provides raise it as well where their events go through the
+  extender (Winsock), interpreted and compiled.
 - **Control arrays and dynamic controls.** ActiveX controls may be control
   array elements (`Index`, `Load`, `Unload`). `Controls.Add(ProgID, Name[,
   Container])` accepts the ProgID or CLSID of a registered control (the control
@@ -57,7 +59,8 @@ WebBrowser) are not implemented.
 
 ## Verification
 
-`TC-MP0002-corpus-270-object-event`, interpreted and compiled.
+`TC-MP0002-corpus-270-object-event`, interpreted and compiled;
+`TC-MP0010-control-probe-7-native` for a compiled handler.
 `TC-MP0002-corpus-177-form-activex`, `-178-form-controls-add-activex`, `-179-form-activex-array`, `-186-form-ole` (headless, `MSXML2.DOMDocument60` as the
 hosted object with its events) and `TC-MP0005-gui-activex` (a hosted
 `SHDocVw.WebBrowser` raising `DocumentComplete` in a real window).

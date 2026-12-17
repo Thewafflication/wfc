@@ -590,9 +590,26 @@ CompileResult compile_project(const std::string_view raw_source,
                                    return lower_case(item.name) == name;
                                });
         };
-        if (!defined("collection") && mentions_word(text, "collection")) {
+        // What ObjectEvent of a VBControlExtender hands to its handler.
+        const bool extender_events =
+            (mentions_word(text, "vbcontrolextender") ||
+             mentions_word(text, "eventinfo")) &&
+            !defined("eventinfo") && !defined("eventparameters") &&
+            !defined("eventparameter");
+        if (!defined("collection") &&
+            (extender_events || mentions_word(text, "collection"))) {
             all.push_back(ClassSource{
                 "Collection", std::string(wfc::detail::kCollectionSource)});
+        }
+        if (extender_events) {
+            all.push_back(
+                ClassSource{"EventParameter",
+                            std::string(wfc::detail::kEventParameterSource)});
+            all.push_back(
+                ClassSource{"EventParameters",
+                            std::string(wfc::detail::kEventParametersSource)});
+            all.push_back(ClassSource{
+                "EventInfo", std::string(wfc::detail::kEventInfoSource)});
         }
         if (!defined("wfcscreen") && mentions_object(text, "screen")) {
             all.push_back(ClassSource{"WfcScreen",

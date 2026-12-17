@@ -1303,7 +1303,12 @@ struct FormSupport {
             !in.class_definitions_.contains("eventinfo")) {
             return true;
         }
-        auto info = in.instantiate_class("eventinfo", offset);
+        // A compiled handler takes an object of its own class.
+        std::optional<Value> info{Value{Nothing{}}};
+        auto* const hooks = current_program().hooks;
+        if (hooks == nullptr || !hooks->make("eventinfo", *info)) {
+            info = in.instantiate_class("eventinfo", offset);
+        }
         if (!info.has_value()) {
             return false;
         }

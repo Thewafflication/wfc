@@ -274,6 +274,7 @@ public:
             case Service::thunk_arg:
             case Service::host_new:
             case Service::host_global:
+            case Service::array_from_variant:
             case Service::variant_member_get:
             case Service::variant_member_put:
             case Service::variant_items:
@@ -6751,6 +6752,16 @@ private:
                         variable,
                         Value{slots[slots.size() - 1 - i], VbType::variant},
                         at);
+                }
+                // `ws.GetData bytes`: the array takes what the member left.
+                if (const auto array = whole_array_of(*argument, at)) {
+                    builder_->runtime(
+                        Service::array_from_variant,
+                        {address_of(array->operand),
+                         slots[slots.size() - 1 - i],
+                         ir::immediate(array->type == VbType::byte
+                                           ? 7
+                                           : element_kind(array->type))});
                 }
             }
         }
