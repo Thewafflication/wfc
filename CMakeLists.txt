@@ -3799,7 +3799,16 @@ Print v.x & q.x]=]
     )
   endforeach()
 
-  # MonthView: ranges, errors, bold days, clicks, drags and keys.
+  # Runs a program on a desktop of its own.
+  add_executable(wfc_private_desktop tests/private_desktop.cpp)
+  target_compile_features(wfc_private_desktop PRIVATE cxx_std_20)
+  target_link_libraries(wfc_private_desktop PRIVATE user32)
+  wfc_enable_strict_warnings(wfc_private_desktop)
+  wsp_enable_hardening(wfc_private_desktop)
+
+  # MonthView: ranges, errors, bold days, clicks, drags, keys and presses that
+  # Windows breaks off. On its own desktop: elsewhere the windows of the other
+  # tests would break off more of them.
   set(
     control9_dir
     "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/control-probe-9"
@@ -3813,15 +3822,13 @@ Print v.x & q.x]=]
         "-DKNOWN=${control9_dir}/known-differences.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/control-probe-9-${control_mode}"
         "-DPROJECT=ControlProbe9.vbp" "-DOUTPUT=control-probe.txt"
-        "-DMODE=${control_mode}" -DGUI=ON -P
+        "-DMODE=${control_mode}" -DGUI=ON
+        "-DDESKTOP=$<TARGET_FILE:wfc_private_desktop>" -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
     )
     set_tests_properties(
       TC-MP0010-control-probe-9-${control_mode}
-      PROPERTIES
-        RESOURCE_LOCK desktop
-        LABELS "integration;windows;mp-0010;control"
-        TIMEOUT 600
+      PROPERTIES LABELS "integration;windows;mp-0010;control" TIMEOUT 600
     )
   endforeach()
   set(

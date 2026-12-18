@@ -32,6 +32,7 @@ Option Explicit
 Private Declare Function GetCapture Lib "user32" () As Long
 Private Declare Function GetForegroundWindow Lib "user32" () As Long
 Private Declare Function PostMessageA Lib "user32" (ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Private Declare Function SendMessageA Lib "user32" (ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
 
 Private WithEvents Mv As VBControlExtender
 Private mGroup As String
@@ -67,6 +68,7 @@ Private Sub Form_Load()
     RunGroup "cancel"
     RunGroup "title"
     RunGroup "keys"
+    RunGroup "interrupt"
     Unload Me
 End Sub
 
@@ -107,6 +109,7 @@ Private Sub TryGroup(ByVal Name As String)
         Case "cancel": Cancels
         Case "title": Titles
         Case "keys": Keys
+        Case "interrupt": Interrupts
     End Select
     Drop
 End Sub
@@ -1048,4 +1051,80 @@ Private Sub Keys()
     PressKey "left again", 37
     mCancel = True
     PressKey "right cancelled", 39
+End Sub
+
+' What the calendar did, and whether it still holds the mouse.
+Private Function Held() As String
+    Held = Sel & " " & Took & IIf(GetCapture() = Mv.object.hWnd, " held", " free")
+End Function
+
+' Windows sends WM_CANCELMODE to the window that holds the mouse when the
+' window of another program comes to the front.
+Private Sub Interrupt(ByVal Label As String, ByVal Down As Long, ByVal Keys As Long, ByVal At As Long, ByVal Last As Long)
+    Dim S As String
+    Took
+    Mouse Down, Keys, At
+    If Last <> At Then Mouse &H200, Keys, Last
+    S = "down " & Held
+    SendMessageA Mv.object.hWnd, &H1F, 0, 0
+    DoEvents
+    S = S & " cancel " & Held
+    Quiet IIf(Keys = 2, &H205, &H202), 0, Last
+    Rec Label, S & " up " & Held
+End Sub
+
+' A message that is meant to raise nothing: only another window taking over
+' runs the group again.
+Private Sub Quiet(ByVal Msg As Long, ByVal Keys As Long, ByVal Where As Long)
+    Dim Lost As Boolean
+    Lost = mLost
+    mHeld = False
+    Mouse Msg, Keys, Where
+    mLost = Lost Or GetForegroundWindow <> mFront
+End Sub
+
+' Both buttons, pressed left first and let go in the order given.
+Private Sub Both(ByVal Label As String, ByVal At As Long, ByVal First As Long, ByVal Left As Long, ByVal Second As Long)
+    Dim S As String
+    Took
+    Mouse &H201, 1, At
+    Mouse &H204, 3, At
+    S = "down " & Held
+    Mouse First, Left, At
+    S = S & " up " & Held
+    Mouse Second, 0, At
+    Rec Label, S & " up " & Held
+End Sub
+
+Private Sub Interrupts()
+    Dim Multi As Integer
+    Dim T As String
+    Dim S As String
+    Dim A As Long
+    Dim B As Long
+    On Error Resume Next
+    For Multi = 0 To 1
+        T = IIf(Multi = 1, " with MultiSelect", "")
+        NewMonth Multi = 1
+        A = Cell(DateSerial(2026, 3, 18))
+        B = Cell(DateSerial(2026, 3, 20))
+        Interrupt "another day" & T, &H201, 1, A, A
+        Interrupt "the same day" & T, &H201, 1, A, A
+        Interrupt "a drag" & T, &H201, 1, A, B
+        Mouse &H201, 1, B
+        S = "down " & Held
+        Mouse &H202, 0, B
+        Rec "a click after it" & T, S & " up " & Held
+        Interrupt "a double click" & T, &H203, 1, B, B
+        Interrupt "the right button" & T, &H204, 2, A, A
+        SendMessageA Mv.object.hWnd, &H1F, 0, 0
+        DoEvents
+        Rec "nothing pressed" & T, Held
+        Quiet &H202, 0, A
+        Rec "only a release" & T, Held
+        Quiet &H205, 0, A
+        Rec "only a release of the right button" & T, Held
+        Both "the right button let go first" & T, A, &H205, 1, &H202
+        Both "the left button let go first" & T, A, &H202, 2, &H205
+    Next Multi
 End Sub

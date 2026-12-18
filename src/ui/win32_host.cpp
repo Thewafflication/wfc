@@ -176,6 +176,8 @@ struct Win32Host::Entry {
     std::string bold_asked;    // MonthView range GetDayBold was last asked for
     int month_press{0};        // MonthView: 1 a day, 2 a title button is held
     bool month_again{false};   // the press was the second of a double click
+    bool month_day{false};     // the press was on a day
+    long month_buttons{0};     // MonthView: the mouse buttons held on it
     std::string month_scroll;  // the month the user scrolled to, not yet told
     std::string month_start;   // the date selected when a button went down
     void* small_images{nullptr};
@@ -464,6 +466,13 @@ struct Win32Support {
                 }
                 return DefSubclassProc(hwnd, message, wparam, lparam);
             }
+            case WM_CANCELMODE:
+                if (auto* own =
+                        host != nullptr ? host->find(id_of(hwnd)) : nullptr;
+                    own != nullptr && own->kind == "MonthView") {
+                    host->month_broken_off(*own);
+                }
+                return DefSubclassProc(hwnd, message, wparam, lparam);
             case WM_LBUTTONDBLCLK: {
                 const auto* own =
                     host != nullptr ? host->find(id_of(hwnd)) : nullptr;
@@ -488,24 +497,6 @@ struct Win32Support {
                 down = true;
                 break;
             case WM_LBUTTONUP:
-                if (auto* own =
-                        host != nullptr ? host->find(id_of(hwnd)) : nullptr;
-                    own != nullptr && own->kind == "MonthView" &&
-                    host->drag_source_ == kNoWindow &&
-                    (static_cast<DWORD>(lparam) == 0xFFFFFFFFU ||
-                     host->press_target_ == kNoWindow)) {
-                    // When another window takes over, the calendar ends the
-                    // press with a release outside of every window. The
-                    // original tells neither that nor the real release.
-                    const LRESULT answer =
-                        DefSubclassProc(hwnd, message, wparam, lparam);
-                    if (own = host->find(id_of(hwnd)); own != nullptr) {
-                        host->press_target_ = kNoWindow;
-                        own->month_press = 0;
-                        own->month_again = false;
-                    }
-                    return answer;
-                }
                 button = 1;
                 up = true;
                 break;
@@ -543,6 +534,29 @@ struct Win32Support {
             if (auto* own = host->find(window);
                 own != nullptr && own->button_down.shown != nullptr) {
                 show_button_image(*own, down);
+            }
+        }
+        if (down || up) {
+            if (auto* own = host->find(window);
+                own != nullptr && own->kind == "MonthView") {
+                if (up && (own->month_buttons & button) == 0 &&
+                    host->drag_source_ == kNoWindow) {
+                    // Not pressed here, or the press was broken off.
+                    const bool last = own->month_buttons == 0;
+                    const LRESULT result =
+                        DefSubclassProc(hwnd, message, wparam, lparam);
+                    if (last) {
+                        hold_mouse(hwnd, false);
+                    }
+                    return result;
+                }
+                own->month_buttons = down ? own->month_buttons | button
+                                          : own->month_buttons & ~button;
+                if (button == 2 || message == WM_LBUTTONDBLCLK) {
+                    // The original holds the mouse here too; the system
+                    // calendar only does for the first press.
+                    hold_mouse(hwnd, down || own->month_buttons != 0);
+                }
             }
         }
         const auto to_twips = [&](const int pixels, const int dpi) {
@@ -700,9 +714,23 @@ struct Win32Support {
             if (auto* own = host->find(window); own != nullptr) {
                 own->arrow = 0;
                 host->month_released(*own);
+                if (own->kind == "MonthView" && own->month_buttons == 0) {
+                    hold_mouse(hwnd, false);
+                }
             }
         }
         return result;
+    }
+
+    static void hold_mouse(HWND hwnd, const bool hold) {
+        if (hold == (GetCapture() == hwnd)) {
+            return;
+        }
+        if (hold) {
+            SetCapture(hwnd);
+        } else {
+            ReleaseCapture();
+        }
     }
 
     // OLEDragMode = Automatic: a press and a move start a drag. On a text box

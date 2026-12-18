@@ -203,6 +203,7 @@ private:
     // another window when MultiSelect changes.
     void month_pressed(Entry& entry, int x, int y, bool again);
     void month_released(Entry& entry);
+    void month_broken_off(Entry& entry);
     HWND__* replace_calendar(Entry& entry, bool multi_select);
     std::map<HWND__*, class Win32DropTarget*> drop_targets_;
     bool ole_ready_{false};

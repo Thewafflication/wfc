@@ -15,6 +15,8 @@
 # probe of MSCOMCT2). With -DSOURCE=<folder> instead of -DPWSH and -DGENERATOR
 # the project is copied from there. With -DGUI=ON it runs with real windows.
 # A folder `clips` in <folder> goes along.
+# With -DDESKTOP=<wfc_private_desktop> it runs on a desktop of its own, where
+# no window of another program can break off a press of the mouse.
 # -DSEPARATOR=<text> is what ends a label instead of " = ".
 
 # Preserve empty list entries and enable IN_LIST in script mode.
@@ -61,7 +63,8 @@ if(MODE STREQUAL "interpret")
   set(interpret_option --interpret)
 endif()
 execute_process(
-  COMMAND "${WFC}" ${interpret_option} "${WORK}/${PROJECT}" ${gui_option}
+  COMMAND
+    ${DESKTOP} "${WFC}" ${interpret_option} "${WORK}/${PROJECT}" ${gui_option}
   RESULT_VARIABLE ran
   OUTPUT_VARIABLE output
   ERROR_VARIABLE errors

@@ -133,6 +133,7 @@ void Win32Host::month_pressed(Entry& entry, const int x, const int y,
     const bool day = (info.uHit & 0xFFFFFFU) == MCHT_CALENDARDATE;
     entry.month_press = scroll ? 2 : 1;
     entry.month_scroll.clear();
+    entry.month_day = day;
     entry.month_again = again && day;
     SYSTEMTIME selected[2] = {};
     month_selection(entry.hwnd, selected);
@@ -157,6 +158,28 @@ void Win32Host::month_released(Entry& entry) {
                           {"selchange", start + " " + start + " click"}});
         }
         queue(UiEvent{entry.id, "ComctlInput", {"dateclick", start}});
+    }
+    entry.month_press = 0;
+    entry.month_again = false;
+}
+
+// Windows broke off the press on a calendar, as when the window of another
+// program comes to the front. The system calendar posts itself a release of the
+// button then, which is none for the program: as in Visual Basic 6 there is no
+// MouseUp and no Click, only the DateClick of a range.
+void Win32Host::month_broken_off(Entry& entry) {
+    const long held = std::exchange(entry.month_buttons, 0);
+    if (held == 0) {
+        return;
+    }
+    press_target_ = kNoWindow;
+    swallow_click_ = false;
+    if ((held & 1) != 0 && entry.month_press == 1 && entry.month_day &&
+        (GetWindowLongPtrW(entry.hwnd, GWL_STYLE) & MCS_MULTISELECT) != 0) {
+        SYSTEMTIME selected[2] = {};
+        month_selection(entry.hwnd, selected);
+        queue(UiEvent{
+            entry.id, "ComctlInput", {"dateclick", date_text(selected[0])}});
     }
     entry.month_press = 0;
     entry.month_again = false;
@@ -990,6 +1013,8 @@ HWND__* Win32Host::replace_calendar(Entry& entry, const bool multi_select) {
     const bool focused = GetFocus() == old;
     entry.hwnd = made;
     entry.month_press = 0;
+    entry.month_again = false;
+    entry.month_buttons = 0;
     entry.month_scroll.clear();
     if (focused) {
         SetFocus(made);

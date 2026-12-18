@@ -15,7 +15,7 @@
       "size": 1436032
     }
   },
-  "captured_at_utc": "2026-12-17T15:39:01+00:00",
+  "captured_at_utc": "2026-12-18T01:43:28+00:00",
   "mode": "vb6-make-compile",
   "project": {
     "name": "ControlProbe9.vbp",
@@ -24,8 +24,8 @@
   },
   "result": {
     "name": "control-probe.txt",
-    "sha256": "dbdc0b6455d9c3c3f1ccf2ed04a4e0576c9295732f1e3f3df98aeac70be7826d",
-    "size": 30454
+    "sha256": "3e13802daee2334d4d312bfd9e7408a1cfd112d0f95240667884c2dede39c700",
+    "size": 35197
   },
   "schema_version": 1,
   "windows": {

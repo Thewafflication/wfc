@@ -9,7 +9,7 @@ is made by `Controls.Add` and answers through `ObjectEvent`, so the project
 references no OCX and builds without elevation. The mouse and the keys are
 window messages to the control of the probe itself.
 
-`capture/control-probe.txt` is the answer of Visual Basic 6 (291 lines) and
+`capture/control-probe.txt` is the answer of Visual Basic 6 (313 lines) and
 `control-probe.txt.provenance.json` next to it records how it was made.
 
 ```powershell
@@ -60,7 +60,10 @@ The sources need CRLF line endings for Visual Basic 6 to read them.
   `SelChange`. `ScrollRate` is the number of months.
 - **A cancelled press**, which happens when another window takes over while the
   button is held, ends without `MouseUp` and `Click`, and so does the real
-  release. Without `MultiSelect` nothing is selected.
+  release. Without `MultiSelect` nothing is selected; with it the days reached
+  stay and `DateClick` follows. A release without a press raises nothing, and
+  each button counts for itself: the right button and the second press of a
+  double click hold the mouse too (the `interrupt` group).
 - **Keys** raise `SelChange`, never `DateClick`. Return and Space do nothing.
 
 ## Where WFC differs
@@ -74,7 +77,8 @@ The program of another window can take over while the probe runs, as happens on
 a CI machine. The probe notices that (the foreground window changed, the press
 does not hold the mouse, or a release raised no `MouseUp`) and runs the group of
 lines again, up to ten times. It remembers where the days are, so that a try
-is short.
+is short. The tests also run it on a desktop of its own
+(`tests/private_desktop.cpp`), where no other window can take over.
 
 A title button that stays pressed scrolls again by a timer, in both. The probe
 presses and releases it at once so the answer does not depend on the time.
