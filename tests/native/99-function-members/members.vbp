@@ -1,0 +1,6 @@
+Type=Exe
+Module=MainMod; Main.bas
+Class=Box; Box.cls
+Startup="Sub Main"
+ExeName32="Members.exe"
+Name="Members"

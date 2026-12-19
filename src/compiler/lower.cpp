@@ -984,11 +984,7 @@ private:
             case ExprKind::name:
             case ExprKind::call: {
                 // `Deep(n + 1)` in Deep calls it; alone it is its result.
-                const bool again = expression.kind == ExprKind::call &&
-                                   !expression.operands.empty() &&
-                                   result_variable_ &&
-                                   expression.text == current_->name &&
-                                   !locals_.contains(expression.text);
+                const bool again = calls_itself(expression);
                 if (has_variable(expression.text) && !again) {
                     return -1;
                 }
@@ -4988,10 +4984,10 @@ private:
                                    const char suffix = '\0') {
         const Signature* own = own_member(name);
         if (own == nullptr && current_class_ >= 0 && result_variable_ &&
-            name == current_->name && !arguments.empty() &&
-            !result_variable_->is_array) {
-            // `Deep = Deep(n + 1)`: with arguments the name of the function
-            // calls it again; alone it is the variable of its result.
+            name == current_->name && !result_variable_->is_array) {
+            // `Deep = Deep(n + 1)`, `Deep().Add 1`: with a list the name of
+            // the function calls it again; alone it is the variable of its
+            // result.
             own = member_signature(
                 classes_[static_cast<std::size_t>(current_class_)], name);
         }
@@ -7904,10 +7900,20 @@ private:
                          at);
     }
 
+    // Whether the expression is `Name(...)` inside the function Name: with a
+    // list, `Name()` too, the name calls the function again; alone it is the
+    // variable of its result (measured in VB6).
+    [[nodiscard]] bool calls_itself(const Expr& expression) const {
+        return expression.kind == ExprKind::call && result_variable_ &&
+               current_ != nullptr && expression.text == current_->name &&
+               !locals_.contains(expression.text) &&
+               (!expression.operands.empty() || !result_variable_->is_array);
+    }
+
     // `x(args)` where x is an object whose class has a default member.
     [[nodiscard]] std::optional<Value> lower_default_call(
         const Expr& expression) {
-        if (!has_variable(expression.text) ||
+        if (!has_variable(expression.text) || calls_itself(expression) ||
             find_array(expression.text).has_value()) {
             return std::nullopt;
         }
@@ -9041,6 +9047,7 @@ private:
                                          expression.at);
                 }
                 if (has_variable(expression.text) &&
+                    !calls_itself(expression) &&
                     (find_variable(expression.text, expression.at).type ==
                          VbType::variant ||
                      (find_variable(expression.text, expression.at).type ==

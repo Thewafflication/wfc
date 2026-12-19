@@ -1554,6 +1554,31 @@ private:
 
     std::size_t chain_counter_{};
 
+    // Whether `identifier` is the name of the function (or Property Get)
+    // running now: bare, it is the result the function returns; with a list,
+    // `Name(...)`, it calls the function again, as in VB6.
+    [[nodiscard]] bool is_own_function_name(const std::string& identifier);
+
+    // Whether `identifier`, just read and not a variable, names a function
+    // of the program (or of the class running) whose result the statement
+    // goes on to use: `Made.Add 5`, `Made(1).Prop = x`.
+    [[nodiscard]] bool starts_function_member_chain(
+        const std::string& identifier);
+
+    // `Made.Add 5` / `Made(1).Prop = x` / `Let Made.Prop = x`: calls the
+    // function that starts at `identifier_offset`, then runs the rest of the
+    // statement on the object it returned. Nothing when the statement has
+    // another shape.
+    [[nodiscard]] std::optional<bool> parse_function_member_statement(
+        const std::string& identifier, std::size_t identifier_offset,
+        char type_character);
+
+    // Calls the function that starts at `identifier_offset` and leaves the
+    // source at the '.' after the call; the object it returned (Nothing when
+    // the code does not run).
+    [[nodiscard]] std::optional<Value> function_member_base(
+        std::size_t identifier_offset);
+
     [[nodiscard]] bool parse_assignment(std::string identifier,
                                         const char type_character = '\0');
 

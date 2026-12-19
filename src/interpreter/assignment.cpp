@@ -451,6 +451,104 @@ bool Interpreter::paren_followed_by_dot(
     return false;
 }
 
+bool Interpreter::is_own_function_name(const std::string& identifier) {
+    if (current_procedure_def_ == nullptr || !in_procedure() ||
+        !current_scope().is_function_frame) {
+        return false;
+    }
+    if (const auto procedure = procedures_.find(identifier);
+        procedure != procedures_.end() &&
+        &procedure->second == current_procedure_def_) {
+        return true;
+    }
+    if (current_instance() == nullptr) {
+        return false;
+    }
+    const auto* const class_def = current_class_def();
+    if (class_def == nullptr) {
+        return false;
+    }
+    const auto method = class_def->methods.find(identifier);
+    if (method != class_def->methods.end() &&
+        &method->second == current_procedure_def_) {
+        return true;
+    }
+    const auto getter = class_def->property_get.find(identifier);
+    return getter != class_def->property_get.end() &&
+           &getter->second == current_procedure_def_;
+}
+
+bool Interpreter::starts_function_member_chain(const std::string& identifier) {
+    if (find_variable(identifier).value != nullptr) {
+        // Inside the function its own name is the result it returns.
+        return false;
+    }
+    bool is_function = procedures_.contains(identifier);
+    if (!is_function && current_instance() != nullptr) {
+        if (const auto* const class_def = current_class_def()) {
+            is_function = class_def->methods.contains(identifier) ||
+                          class_def->property_get.contains(identifier);
+        }
+    }
+    if (!is_function) {
+        return false;
+    }
+    std::size_t look = offset_;
+    while (look < source_.size() &&
+           (source_[look] == ' ' || source_[look] == '\t')) {
+        ++look;
+    }
+    if (look >= source_.size()) {
+        return false;
+    }
+    if (source_[look] == '.') {
+        // `Name .Member` after a space, inside a With block, passes the
+        // member of the With object to the procedure.
+        return look == offset_ || with_names_.empty();
+    }
+    return source_[look] == '(' && paren_followed_by_dot(look);
+}
+
+std::optional<Value> Interpreter::function_member_base(
+    const std::size_t identifier_offset) {
+    offset_ = identifier_offset;
+    auto base = parse_primary_base();
+    if (!base.has_value()) {
+        return std::nullopt;
+    }
+    skip_horizontal_whitespace();
+    if (at_end() || current() != '.') {
+        set_error("WFC0004", "unexpected trailing input", offset_);
+        return std::nullopt;
+    }
+    if (!execute_ || !std::holds_alternative<ObjectInstance>(*base)) {
+        if (execute_ && !std::holds_alternative<Nothing>(*base)) {
+            set_error("WFC0136", "member access requires an object reference",
+                      identifier_offset);
+            return std::nullopt;
+        }
+        return Value{Nothing{}};
+    }
+    return base;
+}
+
+std::optional<bool> Interpreter::parse_function_member_statement(
+    const std::string& identifier, const std::size_t identifier_offset,
+    const char type_character) {
+    if (type_character != '\0' || !starts_function_member_chain(identifier)) {
+        return std::nullopt;
+    }
+    auto base = function_member_base(identifier_offset);
+    if (!base.has_value()) {
+        return false;
+    }
+    const std::string temp_name = "wfcchain" + std::to_string(chain_counter_++);
+    current_scope().variables.insert_or_assign(temp_name, std::move(*base));
+    const bool chained_ok = parse_assignment_or_array_element(temp_name, '\0');
+    current_scope().variables.erase(temp_name);
+    return chained_ok;
+}
+
 // REQ-0265: without Option Explicit a name used as an assignment target or
 // loop variable declares itself (a Variant, or the suffix's type).
 bool Interpreter::declare_implicit(const std::string& identifier,
@@ -1170,6 +1268,17 @@ bool Interpreter::parse_set_statement() {
             (source_[look] == '.' || source_[look] == '(')) {
             variable = find_variable(*identifier);
         }
+    }
+    if (variable.value == nullptr && type_character == '\0' &&
+        starts_function_member_chain(*identifier)) {
+        // `Set Made.Prop = x` / `Set Made(1).Prop = x`: a member of the
+        // object a function returns.
+        auto base = function_member_base(identifier_offset);
+        if (!base.has_value()) {
+            return false;
+        }
+        advance();
+        return parse_member_set_assignment(*base, identifier_offset);
     }
     if (variable.value == nullptr) {
         // An unqualified `Set Prop = expr` for a sibling Property Set

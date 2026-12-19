@@ -1486,6 +1486,10 @@ bool Interpreter::parse_identifier_statement(
     // arg2` (with arguments) remains unsupported, avoiding the classic
     // ambiguity that form has with other statement shapes; see
     // REQ-0217's Scope.
+    if (const auto handled = parse_function_member_statement(
+            *identifier, identifier_offset, type_character)) {
+        return *handled;
+    }
     if (const auto handled = parse_bare_call(*identifier, identifier_offset,
                                              type_character, has_let)) {
         return *handled;
@@ -3957,6 +3961,10 @@ bool Interpreter::parse_inline_statement_core() {
                   statement_offset);
         return false;
     }
+    if (const auto handled = parse_function_member_statement(
+            *identifier, inline_identifier_offset, type_character)) {
+        return *handled;
+    }
     if (const auto handled = parse_bare_call(
             *identifier, inline_identifier_offset, type_character, has_let)) {
         return *handled;
@@ -4033,6 +4041,21 @@ bool Interpreter::parse_call_statement() {
         }
     }
     offset_ = after_identifier_offset;
+    if (starts_function_member_chain(*identifier)) {
+        // `Call Made.Add(x)` / `Call Made(1).Run(x)`: a method of the object
+        // a function returns.
+        auto base = function_member_base(identifier_offset);
+        if (!base.has_value()) {
+            return false;
+        }
+        std::optional<Value> result = std::move(base);
+        while (result.has_value() && !at_end() && current() == '.') {
+            advance();
+            result = parse_member_access_after_dot(*result, identifier_offset,
+                                                   /*require_function=*/false);
+        }
+        return result.has_value();
+    }
     if (!procedures_.contains(*identifier)) {
         // An unqualified `Call Method(args)` for a sibling method of
         // the class currently executing (see current_instance/

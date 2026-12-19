@@ -1510,7 +1510,8 @@ std::optional<Value> Interpreter::parse_primary_base() {
                 }
                 return parse_array_index(*array_variable.value);
             }
-            if (array_variable.value != nullptr && type_character == '\0') {
+            if (array_variable.value != nullptr && type_character == '\0' &&
+                !is_own_function_name(*identifier)) {
                 // REQ-0253/0257: a class's default member, `obj(1)`.
                 if (const auto* holder =
                         std::get_if<ObjectInstance>(array_variable.value)) {
