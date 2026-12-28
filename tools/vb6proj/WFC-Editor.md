@@ -45,11 +45,16 @@ and list data from the companion `.frx`. Nonvisual components appear below the
 form. Unsupported controls show their name and class without loading the
 component. Preview content added by application code only appears at run time.
 
-Drag the toolbar's dotted grip or a pane's header to float it. Drag it
-back to its dock edge to snap it in. Double-click the grip or header to
-switch between floating and docked.
-The native Tools toolbar groups Open and Save separately from Run, Build,
-and Debug. Its command availability follows the menu bar.
+The toolbar works as in Word 2003. Its buttons light up under the pointer and
+their tooltips name the keys. Drag the dotted grip along an edge of the window,
+to another edge, or away from the edges to float it; hold Ctrl to keep it from
+docking. Double-click the grip to float it. When the window is too narrow, the
+chevron at its end lists the buttons that do not fit, and **Add or Remove
+Buttons** there chooses which buttons the toolbar has. The icons come from
+Windows.
+
+Drag a pane's header to float it. Drag it back to its dock edge to snap it in.
+Double-click the header to switch between floating and docked.
 Use a pane's close button to hide it. Restore it from **Window** or by
 right-clicking the menu bar. The console records editor activity and
 streams standard output and errors from builds. The editor remembers its choices in `%APPDATA%\WFC\wfceditor.ini`. See the

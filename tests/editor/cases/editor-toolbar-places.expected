@@ -1,0 +1,17 @@
+frmEditor.picTools.left = 0
+frmEditor.picTools.top = 900
+frmEditor.picTools.width = 390
+frmEditor.picTools.height = 3930
+frmEditor.lblWorkspace.left = 510
+frmEditor.picTools.tooltiptext = Open (Ctrl+O)
+frmEditor.picTools.tooltiptext = Run (Ctrl+F5)
+frmEditor.picTools.left = 0
+frmEditor.picTools.top = 0
+frmEditor.picTools.height = 390
+frmEditor.lblWorkspace.left = 120
+frmEditor.picTools.tooltiptext = Open (Ctrl+O)
+frmEditor.picTools.visible = False
+frmEditor.picTools.visible = True
+
+contains ../settings.ini Standard=float,900,left,
+contains ../settings.ini ,1,save build

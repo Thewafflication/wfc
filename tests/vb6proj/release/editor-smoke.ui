@@ -1,6 +1,7 @@
 get frmEditor.mnuSave enabled
 answer open @WORK@/Sample.vbp
-ui frmEditor.barTools button open
+mousedown frmEditor.picTools 1 330 195
+mouseup frmEditor.picTools 1 330 195
 get frmEditor.lstFiles listcount
 get frmEditor caption
 get frmEditor.mnuSave enabled

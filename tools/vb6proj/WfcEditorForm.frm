@@ -3,13 +3,17 @@ Object = "{F9043C88-F6F2-101A-A3C9-08002B2F49FB}#1.2#0"; "comdlg32.ocx"
 Object = "{831FDD16-0C5C-11D2-A9FC-0000F8754DA1}#2.0#0"; "MSCOMCTL.OCX"
 Begin VB.Form frmEditor
    Caption         =   "WFC Editor"
-   Icon            =   "WfcEditorForm.frx":104A
+   Icon            =   "WfcEditorForm.frx":0000
    ClientHeight    =   10350
    ClientWidth     =   13200
    ScaleHeight     =   10350
    ScaleWidth      =   13200
    StartUpPosition =   2
    Begin VB.Timer tmrDockDrag
+      Interval        =   30
+      Enabled         =   0
+   End
+   Begin VB.Timer tmrTools
       Interval        =   30
       Enabled         =   0
    End
@@ -33,71 +37,15 @@ Begin VB.Form frmEditor
       TabIndex        =   0
       Caption         =   "File"
    End
-   Begin VB.PictureBox paneToolbar
-      Left            =   120
-      Top             =   540
-      Width           =   12930
-      Height          =   540
+   Begin VB.PictureBox picTools
+      Left            =   0
+      Top             =   0
+      Width           =   4650
+      Height          =   390
       BorderStyle     =   0
+      ScaleMode       =   3
+      AutoRedraw      =   -1
       TabStop         =   0
-      Begin VB.PictureBox gripToolbar
-         Left            =   0
-         Top             =   0
-         Width           =   180
-         Height          =   510
-         BorderStyle     =   0
-         BackColor       =   &H00E4DDD1&
-         AutoRedraw      =   -1
-         TabStop         =   0
-      End
-      Begin MSComctlLib.Toolbar barTools
-         Left            =   180
-         Top             =   0
-         Width           =   12420
-         Height          =   510
-         Style           =   1
-         TextAlignment   =   1
-         Wrappable       =   0
-      End
-      Begin VB.CommandButton closeTools
-         Caption         =   "x"
-         Left            =   12600
-         Top             =   45
-         Width           =   270
-         Height          =   255
-         TabStop         =   0
-         ToolTipText     =   "Hide Tools"
-      End
-   End
-   Begin MSComctlLib.ImageList icoTools
-      Left            =   12540
-      Top             =   7470
-      _Version        =   393216
-      ImageWidth      =   16
-      ImageHeight     =   16
-      BeginProperty Images {2C247F25-8591-11D1-B16A-00C0F0283628}
-         NumListImages   =   5
-         BeginProperty ListImage1 {2C247F27-8591-11D1-B16A-00C0F0283628}
-            Picture         =   "WfcEditorForm.frx":0000
-            Key             =   "open"
-         EndProperty
-         BeginProperty ListImage2 {2C247F27-8591-11D1-B16A-00C0F0283628}
-            Picture         =   "WfcEditorForm.frx":0342
-            Key             =   "save"
-         EndProperty
-         BeginProperty ListImage3 {2C247F27-8591-11D1-B16A-00C0F0283628}
-            Picture         =   "WfcEditorForm.frx":0684
-            Key             =   "run"
-         EndProperty
-         BeginProperty ListImage4 {2C247F27-8591-11D1-B16A-00C0F0283628}
-            Picture         =   "WfcEditorForm.frx":09C6
-            Key             =   "build"
-         EndProperty
-         BeginProperty ListImage5 {2C247F27-8591-11D1-B16A-00C0F0283628}
-            Picture         =   "WfcEditorForm.frx":0D08
-            Key             =   "debug"
-         EndProperty
-      EndProperty
    End
    Begin VB.PictureBox paneFiles
       Left            =   120
@@ -684,7 +632,7 @@ Begin VB.Form frmEditor
          Caption         =   "-"
       End
       Begin VB.Menu mnuToolsPane
-         Caption         =   "&Tools"
+         Caption         =   "&Toolbar"
       End
       Begin VB.Menu mnuFilesPane
          Caption         =   "&Project Files"
@@ -722,7 +670,7 @@ Private dragging As Boolean
 Private startX As Single
 Private startY As Single
 Private Const Margin As Long = 210
-Private toolsDock As WfcDockPane
+Private WithEvents toolBar As WfcCommandBar
 Private filesDock As WfcDockPane
 Private inspectorDock As WfcDockPane
 Private consoleDock As WfcDockPane
@@ -757,17 +705,15 @@ Private showingSource As Boolean
 
 Private Sub Form_Load()
     Dim path As String
-    Set toolsDock = New WfcDockPane
+    Set toolBar = New WfcCommandBar
     Set filesDock = New WfcDockPane
     Set inspectorDock = New WfcDockPane
     Set consoleDock = New WfcDockPane
     Set watchDock = New WfcDockPane
     Set editorConsole = New WfcConsole
-    toolsDock.Attach Me, paneToolbar, gripToolbar, "Tools", "top", 5850, 1320
     filesDock.Attach Me, paneFiles, gripFiles, "Project files", "left", 2700, 5400
     inspectorDock.Attach Me, paneInspector, gripInspector, "Properties", "right", 2800, 6180
     consoleDock.Attach Me, paneConsole, gripConsole, "Console", "bottom", 7200, 3120
-    toolsDock.SetChrome closeTools, True
     filesDock.SetChrome closeFiles, False
     inspectorDock.SetChrome closeProperties, False
     consoleDock.SetChrome closeConsole, False
@@ -779,14 +725,22 @@ Private Sub Form_Load()
     lvwWatch.ColumnHeaders.Add , "type", "Type", 800
     editorConsole.Attach txtConsole
     editorConsole.WriteLine "WFC Editor"
-    Set barTools.ImageList = icoTools
-    barTools.Buttons.Add , "open", "Open...", , "open"
-    barTools.Buttons.Add , "save", "Save", , "save"
-    barTools.Buttons.Add , "separator", , tbrSeparator
-    barTools.Buttons.Add , "run", "Run", , "run"
-    barTools.Buttons.Add , "build", "Build...", , "build"
-    barTools.Buttons.Add , "debug", "Debug", , "debug"
-    barTools.Buttons.Add , "end", "End"
+    toolBar.Attach Me, picTools, "Standard"
+    toolBar.AddButton "open", "Open (Ctrl+O)", "open"
+    toolBar.AddButton "save", "Save (Ctrl+S)", "save"
+    toolBar.AddSeparator
+    toolBar.AddButton "run", "Run (Ctrl+F5)", "run"
+    toolBar.AddButton "build", "Build", "build"
+    toolBar.AddButton "debug", "Start (F5)", "debug"
+    toolBar.AddButton "end", "End", "end"
+    toolBar.AddSeparator
+    toolBar.AddButton "into", "Step Into (F8)", "into"
+    toolBar.AddButton "over", "Step Over (Shift+F8)", "over"
+    toolBar.AddButton "out", "Step Out (Ctrl+Shift+F8)", "out"
+    toolBar.AddSeparator
+    toolBar.AddButton "breakpoint", "Toggle Breakpoint (F9)", "breakpoint"
+    toolBar.AddButton "watch", "Watches", "watch"
+    toolBar.Restore EditorSetting("Toolbar", "Standard", "")
     lineNumbers = EditorNumber("View", "LineNumbers", 1) <> 0
     panesReady = True
     SetEditorIcon Me.hwnd
@@ -823,6 +777,7 @@ End Sub
 Public Sub ArrangeEditor()
     Dim w As Long, h As Long, sideX As Long, workX As Long, workTop As Long
     Dim workBottom As Long, contentWidth As Long, consoleHeight As Long
+    Dim x As Long, y As Long
     If Not panesReady Then Exit Sub
     w = Me.ScaleWidth
     h = Me.ScaleHeight
@@ -832,24 +787,40 @@ Public Sub ArrangeEditor()
     If w > stsEditor.Panels("mode").Width Then
         stsEditor.Panels("message").Width = w - stsEditor.Panels("mode").Width
     End If
-    txtWorkspace.Width = w - txtWorkspace.Left - 150
-    workTop = 1050
-    If toolsDock.Docked And toolsDock.Visible Then
-        toolsDock.DockBounds 120, 540, w - 240, 540
-        workTop = 1605
-    End If
-    workBottom = h - 1005
+    ' The toolbar takes a strip of its edge; the rest lies in x to w, y to h.
+    h = h - stsEditor.Height
+    Select Case toolBar.DockEdge
+    Case "top"
+        toolBar.Place 0, 0, w
+        y = toolBar.Thickness
+    Case "bottom"
+        h = h - toolBar.Thickness
+        toolBar.Place 0, h, w
+    Case "left"
+        toolBar.Place 0, 0, h
+        x = toolBar.Thickness
+    Case "right"
+        w = w - toolBar.Thickness
+        toolBar.Place w, 0, h
+    End Select
+    lblWorkspace.Move x + 120, y + 185
+    txtWorkspace.Move x + 1035, y + 120, w - x - 1185
+    workTop = y + 1050
+    lblWfc.Move x + 120, h - 480
+    txtWfc.Move x + 1035, h - 540
+    cmdWfc.Move x + 5940, h - 540
+    workBottom = h - 675
     If consoleDock.Docked And consoleDock.Visible Then
         consoleHeight = h \ 6
         If consoleHeight > 1470 Then consoleHeight = 1470
-        consoleDock.DockBounds 120, workBottom - consoleHeight, w - 240, consoleHeight
+        consoleDock.DockBounds x + 120, workBottom - consoleHeight, w - x - 240, consoleHeight
         workBottom = workBottom - consoleHeight - 120
     End If
     If workBottom < workTop + 240 Then workBottom = workTop + 240
-    workX = 120
+    workX = x + 120
     If filesDock.Docked And filesDock.Visible Then
-        filesDock.DockBounds 120, workTop, 2115, workBottom - workTop
-        workX = 2355
+        filesDock.DockBounds workX, workTop, 2115, workBottom - workTop
+        workX = workX + 2235
     End If
     sideX = w - 120
     If watchDock.Docked And watchDock.Visible Then
@@ -870,9 +841,6 @@ Public Sub ArrangeEditor()
     lblDocument.Move workX + 3780, cmdDesign.Top + 60
     PlaceSource workX, workTop, contentWidth, workBottom - workTop
     picLayout.Move workX, workTop, contentWidth, workBottom - workTop
-    txtWfc.Top = h - 870
-    lblWfc.Top = txtWfc.Top + 60
-    cmdWfc.Top = txtWfc.Top
     SizeDockContents
     SyncWindowMenus
     If designing Then DrawLayout
@@ -881,9 +849,6 @@ End Sub
 Public Sub SizeDockContents()
     Dim room As Long, width As Long, y As Long, listHeight As Long
     If Not panesReady Then Exit Sub
-    width = paneToolbar.ScaleWidth - barTools.Left - 30
-    If closeTools.Visible Then width = width - closeTools.Width - 30
-    If width > 60 Then barTools.Width = width
     width = paneFiles.ScaleWidth
     room = paneFiles.ScaleHeight
     If room > 1000 And width > 600 Then
@@ -955,7 +920,7 @@ Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
     End If
     If panesReady Then
         panesReady = False
-        toolsDock.Shutdown
+        toolBar.Shutdown
         filesDock.Shutdown
         inspectorDock.Shutdown
         consoleDock.Shutdown
@@ -964,7 +929,7 @@ Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
 End Sub
 
 Private Sub SyncWindowMenus()
-    mnuToolsPane.Checked = toolsDock.Visible
+    mnuToolsPane.Checked = toolBar.Visible
     mnuFilesPane.Checked = filesDock.Visible
     mnuPropertiesPane.Checked = inspectorDock.Visible
     mnuPropertiesPane.Enabled = ExtensionOf(activePath) = "frm"
@@ -974,7 +939,7 @@ End Sub
 
 Private Sub TogglePane(ByVal id As Long)
     Select Case id
-    Case 1: toolsDock.SetOpen Not toolsDock.Visible
+    Case 1: toolBar.SetOpen Not toolBar.Visible
     Case 2: filesDock.SetOpen Not filesDock.Visible
     Case 3
         If ExtensionOf(activePath) <> "frm" Then Exit Sub
@@ -992,7 +957,11 @@ End Sub
 
 Private Sub Form_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
     If Button <> 2 Or Y >= 0 Or Not panesReady Then Exit Sub
-    TogglePane PaneContextMenu(Me.hwnd, toolsDock.Visible, filesDock.Visible, _
+    ChoosePanes
+End Sub
+
+Private Sub ChoosePanes()
+    TogglePane PaneContextMenu(Me.hwnd, toolBar.Visible, filesDock.Visible, _
                               inspectorDock.Visible, consoleDock.Visible, _
                               watchDock.Visible)
 End Sub
@@ -1021,10 +990,6 @@ Private Sub closeWatch_Click()
     OpenWatches False
 End Sub
 
-Private Sub closeTools_Click()
-    toolsDock.SetOpen False
-End Sub
-
 Private Sub closeFiles_Click()
     filesDock.SetOpen False
 End Sub
@@ -1037,16 +1002,44 @@ Private Sub closeConsole_Click()
     consoleDock.SetOpen False
 End Sub
 
-Private Sub gripToolbar_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    If toolsDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
+' ---- The toolbar draws itself and says what the mouse did.
+
+Private Sub picTools_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    toolBar.MouseDown Button, CLng(X), CLng(Y)
+    tmrTools.Enabled = toolBar.NeedsPoll
 End Sub
 
-Private Sub gripToolbar_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    toolsDock.EndDrag
+Private Sub picTools_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    toolBar.MouseMove CLng(X), CLng(Y)
+    tmrTools.Enabled = toolBar.NeedsPoll
 End Sub
 
-Private Sub gripToolbar_DblClick()
-    toolsDock.Toggle
+Private Sub picTools_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    toolBar.MouseUp Button, CLng(X), CLng(Y)
+End Sub
+
+Private Sub picTools_DblClick()
+    toolBar.DoubleClick
+    tmrTools.Enabled = toolBar.NeedsPoll
+End Sub
+
+Private Sub tmrTools_Timer()
+    If Not panesReady Then Exit Sub
+    toolBar.Poll
+    tmrTools.Enabled = toolBar.NeedsPoll
+End Sub
+
+Private Sub toolBar_Moved()
+    ArrangeEditor
+    tmrTools.Enabled = toolBar.NeedsPoll
+End Sub
+
+Private Sub toolBar_Placed()
+    KeepEditorSetting "Toolbar", "Standard", toolBar.State
+End Sub
+
+Private Sub toolBar_ContextMenu()
+    ChoosePanes
 End Sub
 
 Private Sub gripFiles_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
@@ -1099,7 +1092,7 @@ End Sub
 
 Private Sub tmrDockDrag_Timer()
     If Not panesReady Then Exit Sub
-    tmrDockDrag.Enabled = toolsDock.PollDrag() Or filesDock.PollDrag() Or _
+    tmrDockDrag.Enabled = filesDock.PollDrag() Or _
                           inspectorDock.PollDrag() Or consoleDock.PollDrag() Or _
                           watchDock.PollDrag()
 End Sub
@@ -1140,11 +1133,16 @@ Private Sub SyncCommands()
     mnuLineNumbers.Checked = lineNumbers
     ' The debugger names lines of the source it started with.
     txtSource.Locked = Len(activePath) = 0 Or toolMode = "debug"
-    barTools.Buttons("save").Enabled = mnuSave.Enabled
-    barTools.Buttons("run").Enabled = mnuRun.Enabled
-    barTools.Buttons("build").Enabled = mnuBuild.Enabled
-    barTools.Buttons("debug").Enabled = mnuDebug.Enabled
-    barTools.Buttons("end").Enabled = mnuEnd.Enabled
+    toolBar.SetEnabled "save", mnuSave.Enabled
+    toolBar.SetEnabled "run", mnuRun.Enabled
+    toolBar.SetEnabled "build", mnuBuild.Enabled
+    toolBar.SetEnabled "debug", mnuDebug.Enabled
+    toolBar.SetTip "debug", IIf(debugPaused, "Continue (F5)", "Start (F5)")
+    toolBar.SetEnabled "end", mnuEnd.Enabled
+    toolBar.SetEnabled "into", mnuStepInto.Enabled
+    toolBar.SetEnabled "over", mnuStepOver.Enabled
+    toolBar.SetEnabled "out", mnuStepOut.Enabled
+    toolBar.SetEnabled "breakpoint", mnuBreakpoint.Enabled
     ShowModeCaption
 End Sub
 
@@ -1266,14 +1264,19 @@ Private Sub mnuDebug_Click()
     DebugProject
 End Sub
 
-Private Sub barTools_ButtonClick(ByVal Button As MSComctlLib.Button)
-    Select Case Button.Key
+Private Sub toolBar_ButtonClick(ByVal Key As String)
+    Select Case Key
     Case "open": OpenFromDialog
     Case "save": SaveActiveFile
     Case "run": RunProject
     Case "build": BuildProject
     Case "debug": DebugProject
     Case "end": EndProgram
+    Case "into": mnuStepInto_Click
+    Case "over": mnuStepOver_Click
+    Case "out": mnuStepOut_Click
+    Case "breakpoint": ToggleBreakpoint
+    Case "watch": OpenWatches Not watchDock.Visible
     End Select
 End Sub
 

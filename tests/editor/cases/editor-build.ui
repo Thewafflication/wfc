@@ -5,7 +5,8 @@ wait 200
 # The editor sees the end of the build two seconds later, so that its state
 # during the build can be read on a busy machine too.
 let frmEditor.tmrBuild interval 2000
-ui frmEditor.barTools button build
+mousedown frmEditor.picTools 1 1530 195
+mouseup frmEditor.picTools 1 1530 195
 get frmEditor.mnuBuild enabled
 get frmEditor.mnuRun enabled
 get frmEditor.mnuDebug enabled

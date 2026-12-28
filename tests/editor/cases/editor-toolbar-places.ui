@@ -1,0 +1,36 @@
+project Steps.vbp
+setting [Toolbar]
+setting Standard=left,900,left,300,250,1,save build
+# The toolbar comes back where it was left, here upright at the left edge
+# without two of its buttons. A double click on its gripper floats it.
+# (Holding a button down and leaving it presses nothing.)
+wait 200
+get frmEditor.picTools left
+get frmEditor.picTools top
+get frmEditor.picTools width
+get frmEditor.picTools height
+get frmEditor.lblWorkspace left
+mousedown frmEditor.picTools 1 195 330
+get frmEditor.picTools tooltiptext
+mouseup frmEditor.picTools 1 9000 9000
+mousedown frmEditor.picTools 1 195 810
+get frmEditor.picTools tooltiptext
+mouseup frmEditor.picTools 1 9000 9000
+mousedown frmEditor.picTools 1 195 60
+mouseup frmEditor.picTools 1 195 60
+dblclick frmEditor.picTools
+wait 300
+get frmEditor.picTools left
+get frmEditor.picTools top
+get frmEditor.picTools height
+get frmEditor.lblWorkspace left
+mousedown frmEditor.picTools 1 195 195
+get frmEditor.picTools tooltiptext
+mouseup frmEditor.picTools 1 9000 9000
+click frmEditor.mnuToolsPane
+get frmEditor.picTools visible
+click frmEditor.mnuToolsPane
+get frmEditor.picTools visible
+close frmEditor
+contains ../settings.ini Standard=float,900,left,
+contains ../settings.ini ,1,save build

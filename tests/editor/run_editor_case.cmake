@@ -7,13 +7,15 @@
 #   -P run_editor_case.cmake
 # The case's first line, `project <file>`, names the file the editor opens.
 # @WORK@ stands for the copy of the fixtures; it also replaces that folder in
-# what the editor prints. Lines checked after the run:
+# what the editor prints. `setting <line>` writes a line of the settings file
+# the editor starts with. Lines checked after the run:
 #   exists <file>             the file was made
 #   missing <file>            the file was not made
 #   contains <file> <text>    the file holds the text
 #   lines <file> <n>          the file has n lines
 #   gone <window title>       no window of that title is left (an ended
 #                             program does not keep running)
+#   ended <text>              no process has the text in its command line
 # The editor runs the wfc beside it (WFC), so the commands use this build.
 set(work "${SCRATCH}/My Apps")
 file(REMOVE_RECURSE "${SCRATCH}")
@@ -25,10 +27,13 @@ file(STRINGS "${CASE}" lines)
 set(script "")
 set(checks "")
 set(project "")
+set(settings "")
 foreach(line IN LISTS lines)
   if(line MATCHES "^project (.+)$")
     set(project "${native_work}\\${CMAKE_MATCH_1}")
-  elseif(line MATCHES "^(exists|missing|contains|lines|gone) ")
+  elseif(line MATCHES "^setting (.+)$")
+    string(APPEND settings "${CMAKE_MATCH_1}\n")
+  elseif(line MATCHES "^(exists|missing|contains|lines|gone|ended) ")
     list(APPEND checks "${line}")
   else()
     string(REPLACE [[@WORK@]] "${native_work}" line "${line}")
@@ -36,6 +41,9 @@ foreach(line IN LISTS lines)
   endif()
 endforeach()
 file(WRITE "${SCRATCH}/case.ui" "${script}")
+if(NOT settings STREQUAL "")
+  file(WRITE "${SCRATCH}/settings.ini" "${settings}")
+endif()
 
 # The editor keeps its settings (panes, toolbar, line numbers) in this file
 # instead of the user's; `contains ../settings.ini <text>` looks into it.
@@ -71,13 +79,13 @@ string(REPLACE "\r\n" "\n" printed "${printed}")
 string(REPLACE "${native_work}" "@WORK@" printed "${printed}")
 string(REPLACE "${work}" "@WORK@" printed "${printed}")
 string(
-  REGEX REPLACE "(^|\n)  (Tools|Project files|Properties|Console|Watches)(\n|$)"
+  REGEX REPLACE "(^|\n)  (Project files|Properties|Console|Watches)(\n|$)"
   "\\1"
   printed
   "${printed}"
 )
 string(
-  REGEX REPLACE "(^|\n)  (Tools|Project files|Properties|Console|Watches)(\n|$)"
+  REGEX REPLACE "(^|\n)  (Project files|Properties|Console|Watches)(\n|$)"
   "\\1"
   printed
   "${printed}"
@@ -134,6 +142,23 @@ foreach(check IN LISTS checks)
       )
     else()
       string(APPEND actual "\ngone ${title}")
+    endif()
+  elseif(check MATCHES "^ended (.+)$")
+    # (PowerShell's own command line has the text too.)
+    set(text "${CMAKE_MATCH_1}")
+    set(query "@(Get-CimInstance Win32_Process | Where-Object {")
+    string(APPEND query " $_.CommandLine -like '*${text}*' -and")
+    string(APPEND query " $_.ProcessId -ne $PID }).Count")
+    execute_process(
+      COMMAND powershell -NoProfile -Command "${query}"
+      OUTPUT_VARIABLE left
+      ERROR_VARIABLE left
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(left STREQUAL "0")
+      string(APPEND actual "\nended ${text}")
+    else()
+      string(APPEND actual "\nstill running: ${text} (${left})")
     endif()
   endif()
 endforeach()

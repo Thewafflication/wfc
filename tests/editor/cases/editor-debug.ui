@@ -8,7 +8,8 @@ select frmEditor.lstFiles 1
 get frmEditor.lblDocument caption
 let frmEditor.txtSource selstart 101
 click frmEditor.mnuBreakpoint
-ui frmEditor.barTools button debug
+mousedown frmEditor.picTools 1 1890 195
+mouseup frmEditor.picTools 1 1890 195
 waitfor frmEditor caption Steps - WFC Editor [break]
 get frmEditor caption
 get frmEditor.mnuRun enabled
@@ -17,7 +18,8 @@ get frmEditor.mnuDebug caption
 get frmEditor.mnuStepInto enabled
 get frmEditor.mnuEnd enabled
 get frmEditor.txtSource seltext
-ui frmEditor.barTools button debug
+mousedown frmEditor.picTools 1 1890 195
+mouseup frmEditor.picTools 1 1890 195
 wait 1500
 waitfor frmEditor caption Steps - WFC Editor [break]
 focus frmEditor.txtCommand

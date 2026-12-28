@@ -40,6 +40,20 @@ It debugs with `wfc debug` (ADR-0013).
   - The pane can be floated, sized and hidden, and that choice is remembered.
   - The editor asks with the debugger command `evaluate NAME EXPR`, whose
     answer is one line that a front end can tell from the program's output.
+- **Toolbar.** The toolbar behaves as in Word 2003.
+  - Its buttons are flat and light up under the pointer. Tooltips have the
+    command and its key. A command that cannot be used is grayed.
+  - The gripper drags it along an edge, to any edge of the window, or away to
+    float in a tool window. Ctrl keeps it from docking. A double click on the
+    gripper floats it, and a floating bar moved to an edge docks there.
+  - Buttons that do not fit are in the menu of the chevron, which also adds
+    and removes buttons.
+  - The place, whether it is shown and the buttons removed are remembered.
+- **Icons.** The icons come from Windows at run time, at the size they are
+  shown: stock icons of the shell, and Segoe Fluent Icons or Segoe MDL2
+  Assets. The editor draws those Windows has no picture for, and all of them
+  on a Windows without these fonts. No image of Microsoft is in the
+  repository.
 - **Settings.** What the editor remembers is in `%APPDATA%\WFC\wfceditor.ini`,
   or in the file `WFC_EDITOR_SETTINGS` names.
 
@@ -53,6 +67,8 @@ with its own settings file:
 - `editor-run-to-cursor`: Run To Cursor and Show Next Statement.
 - `editor-watch`: values at each stop, an expression without a value, adding,
   changing and removing. `TC-ADR0013-debugger-09-evaluate` covers `evaluate`.
+- `editor-toolbar`, `editor-toolbar-places`: buttons, tooltips, a narrow
+  window, hiding, floating, and a remembered place and choice of buttons.
 - `editor-debug`, `editor-debug-end`, `editor-commands`: stepping, End and
   unavailable commands.
 - `breakpoints-unit`: where breakpoints go for each kind of edit.

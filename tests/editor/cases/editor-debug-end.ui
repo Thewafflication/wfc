@@ -7,7 +7,8 @@ click frmEditor.mnuDebug
 waitfor frmEditor caption Fails - WFC Editor [break]
 get frmEditor caption
 get frmEditor.txtSource seltext
-ui frmEditor.barTools button end
+mousedown frmEditor.picTools 1 2250 195
+mouseup frmEditor.picTools 1 2250 195
 waitfor frmEditor caption Fails - WFC Editor
 get frmEditor caption
 get frmEditor.mnuEnd enabled

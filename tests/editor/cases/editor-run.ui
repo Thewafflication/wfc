@@ -8,14 +8,16 @@ get frmEditor.mnuEnd enabled
 # The editor looks every five seconds whether the program has ended, so that
 # its run mode can be read on a busy machine too.
 let frmEditor.tmrBuild interval 5000
-ui frmEditor.barTools button run
+mousedown frmEditor.picTools 1 1170 195
+mouseup frmEditor.picTools 1 1170 195
 waitfor frmEditor caption Hello - WFC Editor [run]
 get frmEditor caption
 get frmEditor.mnuRun enabled
 get frmEditor.mnuBuild enabled
 get frmEditor.mnuDebug enabled
 get frmEditor.mnuEnd enabled
-ui frmEditor.barTools button run
+mousedown frmEditor.picTools 1 1170 195
+mouseup frmEditor.picTools 1 1170 195
 click frmEditor.mnuRun
 click frmEditor.mnuDebug
 waitfor frmEditor caption Hello - WFC Editor

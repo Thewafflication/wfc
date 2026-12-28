@@ -7,9 +7,12 @@ get frmEditor.mnuBuild enabled
 get frmEditor.mnuDebug enabled
 get frmEditor.mnuEnd enabled
 get frmEditor.mnuStepInto enabled
-ui frmEditor.barTools button run
-ui frmEditor.barTools button build
-ui frmEditor.barTools button debug
+mousedown frmEditor.picTools 1 1170 195
+mouseup frmEditor.picTools 1 1170 195
+mousedown frmEditor.picTools 1 1530 195
+mouseup frmEditor.picTools 1 1530 195
+mousedown frmEditor.picTools 1 1890 195
+mouseup frmEditor.picTools 1 1890 195
 click frmEditor.mnuRun
 click frmEditor.mnuDebug
 wait 300

@@ -13,6 +13,8 @@ Private Type WinPoint
     Y As Long
 End Type
 
+Private Declare Function CreateFontIndirect Lib "gdi32" Alias "CreateFontIndirectA" ( _
+    request As Byte) As Long
 Private Declare Function GetClientRect Lib "user32" ( _
     ByVal window As Long, area As WinRect) As Long
 Private Declare Function GetCursorPos Lib "user32" (at As WinPoint) As Long
@@ -136,7 +138,7 @@ Public Function PaneContextMenu(ByVal window As Long, ByVal tools As Boolean, _
     If GetCursorPos(position) = 0 Then Exit Function
     menu = CreatePopupMenu()
     If menu = 0 Then Exit Function
-    Call AppendMenu(menu, IIf(tools, 8, 0), 1, "&Tools")
+    Call AppendMenu(menu, IIf(tools, 8, 0), 1, "&Toolbar")
     Call AppendMenu(menu, IIf(files, 8, 0), 2, "&Project Files")
     Call AppendMenu(menu, IIf(properties, 8, 0), 3, "&Properties")
     Call AppendMenu(menu, IIf(console, 8, 0), 4, "&Console")
@@ -257,7 +259,7 @@ End Function
 ' top of the first one, the distance between lines (0 when there is only
 ' one line) and the bottom of the view.
 Public Sub SourceView(ByVal window As Long, ByVal margin As Long, _
-    first As Long, count As Long, top As Long, step As Long, bottom As Long)
+    first As Long, count As Long, top As Long, pitch As Long, bottom As Long)
     Dim here As WinPoint, there As WinPoint, area As WinRect
     Dim at As Long, y As Long, other As Long
     If window = 0 Or margin = 0 Then Exit Sub
@@ -272,9 +274,9 @@ Public Sub SourceView(ByVal window As Long, ByVal margin As Long, _
     bottom = area.Bottom + here.Y - there.Y
     If first < count Then
         other = SourceLineTop(window, at + 1)
-        step = other - y
+        pitch = other - y
     ElseIf first > 1 Then
-        step = y - SourceLineTop(window, at - 1)
+        pitch = y - SourceLineTop(window, at - 1)
     End If
 End Sub
 
@@ -289,4 +291,24 @@ Private Function SourceLineTop(ByVal window As Long, ByVal row As Long) As Long
         above = SourceLineTop(window, row - 1)
         SourceLineTop = 2 * above - SourceLineTop(window, row - 2)
     End If
+End Function
+
+' A font `size` pixels high for GDI; the caller deletes it. `quality` is 4 for
+' smooth edges, 5 for ClearType.
+Public Function EditorFont(ByVal face As String, ByVal size As Long, _
+                           ByVal quality As Long) As Long
+    ' A LOGFONT: height at 0, weight at 16, character set, quality, name.
+    Dim request(0 To 59) As Byte, i As Long
+    request(0) = (-size) And 255
+    request(1) = ((-size) And &HFF00&) \ 256
+    request(2) = 255
+    request(3) = 255
+    request(16) = 400 And 255
+    request(17) = 400 \ 256
+    request(23) = 1
+    request(26) = quality
+    For i = 1 To Len(face)
+        request(27 + i) = Asc(Mid$(face, i, 1))
+    Next i
+    EditorFont = CreateFontIndirect(request(0))
 End Function

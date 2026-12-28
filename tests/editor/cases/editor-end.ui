@@ -1,10 +1,12 @@
 project Forever.vbp
 # End stops a program that does not end by itself; Run works again after it.
 wait 200
-ui frmEditor.barTools button run
+mousedown frmEditor.picTools 1 1170 195
+mouseup frmEditor.picTools 1 1170 195
 waitfor frmEditor caption Forever - WFC Editor [run]
 wait 1500
-ui frmEditor.barTools button end
+mousedown frmEditor.picTools 1 2250 195
+mouseup frmEditor.picTools 1 2250 195
 waitfor frmEditor caption Forever - WFC Editor
 get frmEditor caption
 get frmEditor.mnuRun enabled

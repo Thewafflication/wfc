@@ -1,0 +1,52 @@
+project Steps.vbp
+# The toolbar's buttons work by the mouse, a disabled one does nothing, and
+# the bar keeps to its size: in a narrow window the chevron takes the rest.
+# (Holding a button down and leaving it presses nothing.)
+wait 200
+get frmEditor.picTools width
+get frmEditor.picTools height
+get frmEditor.picTools top
+mousedown frmEditor.picTools 1 690 195
+get frmEditor.picTools tooltiptext
+mouseup frmEditor.picTools 1 9000 9000
+mousedown frmEditor.picTools 1 1890 195
+get frmEditor.picTools tooltiptext
+mouseup frmEditor.picTools 1 9000 9000
+select frmEditor.lstFiles 1
+let frmEditor.txtSource selstart 111
+mousedown frmEditor.picTools 1 2730 195
+mouseup frmEditor.picTools 1 2730 195
+mousedown frmEditor.picTools 1 3930 195
+mouseup frmEditor.picTools 1 3930 195
+mousedown frmEditor.picTools 1 4290 195
+mouseup frmEditor.picTools 1 4290 195
+wait 100
+get frmEditor.paneWatch visible
+mousedown frmEditor.picTools 1 1890 195
+mouseup frmEditor.picTools 1 1890 195
+waitfor frmEditor caption Steps - WFC Editor [break]
+mousedown frmEditor.picTools 1 1890 195
+get frmEditor.picTools tooltiptext
+mouseup frmEditor.picTools 1 9000 9000
+mousedown frmEditor.picTools 1 3090 195
+mouseup frmEditor.picTools 1 3090 195
+waitfor frmEditor.txtSource selstart 128
+get frmEditor.txtSource seltext
+mousedown frmEditor.picTools 1 2250 195
+mouseup frmEditor.picTools 1 2250 195
+waitfor frmEditor caption Steps - WFC Editor
+let frmEditor width 4500
+wait 200
+get frmEditor.picTools width
+let frmEditor width 13320
+wait 200
+get frmEditor.picTools width
+click frmEditor.mnuToolsPane
+wait 100
+get frmEditor.picTools visible
+get frmEditor.mnuToolsPane checked
+get frmEditor.lblWorkspace top
+click frmEditor.mnuToolsPane
+get frmEditor.picTools visible
+get frmEditor.lblWorkspace top
+contains ../settings.ini Standard=top,0,top,
