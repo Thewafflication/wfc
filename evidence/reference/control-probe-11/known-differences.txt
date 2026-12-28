@@ -1,0 +1,3 @@
+peer | type empty
+udp | a closed port | events
+udp | no port | events

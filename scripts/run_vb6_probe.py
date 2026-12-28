@@ -1,9 +1,11 @@
 """Runs a Visual Basic 6 project in the VB6 IDE and waits for its output file.
 
-With --make the project is compiled with `VB6.EXE /make` into a temporary
-folder instead and the executable runs there (no IDE window, no keyboard; the
-compile needs elevation only when the project references an OCX); the file it
-writes next to itself is copied to the output path. A folder `clips` next to the
+With --make the project is compiled with `VB6.EXE /make` into the folder
+`vb6probe/<project>` of the temporary folder instead, and the executable runs
+there (no IDE window, no keyboard; the compile needs elevation only when the
+project references an OCX); the file it writes next to itself is copied to the
+output path. The folder is the same for every run, so that Windows asks about
+its firewall only once for a probe that listens. A folder `clips` next to the
 project goes along with the executable.
 
 The probes of evidence/reference write a text file next to the project. This
@@ -30,6 +32,7 @@ Example (generate the project first with scripts/New-SelectCaseProbe.ps1):
 """
 
 import argparse
+import contextlib
 import ctypes
 import os
 import shutil
@@ -228,6 +231,19 @@ def run(project, output, timeout, vb6):
         print("dialog:", line)
 
 
+@contextlib.contextmanager
+def probe_folder(name):
+    """An empty folder with the same path for every run of the project."""
+    folder = os.path.join(tempfile.gettempdir(), "vb6probe", name)
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)  # fails while another run of the probe is on
+    os.makedirs(folder)
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def run_make(project, output, timeout, vb6):
     """Compiles the project with /make, runs the executable and copies the
     file it wrote (the name of `output`) to `output`."""
@@ -235,7 +251,8 @@ def run_make(project, output, timeout, vb6):
     output = os.path.abspath(output)
     if os.path.exists(output):
         os.remove(output)
-    with tempfile.TemporaryDirectory(prefix="vb6probe-") as folder:
+    name = os.path.splitext(os.path.basename(project))[0]
+    with probe_folder(name) as folder:
         log = os.path.join(folder, "make.log")
         try:
             subprocess.run([vb6, "/make", project, "/outdir", folder,

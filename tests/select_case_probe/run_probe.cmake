@@ -17,6 +17,10 @@
 # A folder `clips` in <folder> goes along.
 # With -DDESKTOP=<wfc_private_desktop> it runs on a desktop of its own, where
 # no window of another program can break off a press of the mouse.
+# With -DLOOPBACK=ON its sockets use the loopback address only
+# (WFC_LAN_ADDRESS), for a socket that listens on every address makes Windows
+# ask about its firewall for each new path of wfc. The lines that need another
+# address are listed in <folder>/loopback-differences.txt, if there is one.
 # -DSEPARATOR=<text> is what ends a label instead of " = ".
 
 # Preserve empty list entries and enable IN_LIST in script mode.
@@ -62,6 +66,9 @@ set(interpret_option "")
 if(MODE STREQUAL "interpret")
   set(interpret_option --interpret)
 endif()
+if(LOOPBACK)
+  set(ENV{WFC_LAN_ADDRESS} 127.0.0.1)
+endif()
 execute_process(
   COMMAND
     ${DESKTOP} "${WFC}" ${interpret_option} "${WORK}/${PROJECT}" ${gui_option}
@@ -89,6 +96,10 @@ endif()
 set(known "")
 if(DEFINED KNOWN)
   file(STRINGS "${KNOWN}" known)
+endif()
+if(LOOPBACK AND EXISTS "${SOURCE}/loopback-differences.txt")
+  file(STRINGS "${SOURCE}/loopback-differences.txt" loopback)
+  list(APPEND known ${loopback})
 endif()
 if(NOT DEFINED SEPARATOR)
   set(SEPARATOR " = ")

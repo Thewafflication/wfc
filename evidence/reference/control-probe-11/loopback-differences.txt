@@ -1,0 +1,12 @@
+ports | Connect to '', later
+use | tcp, any and one | bind
+use | tcp, any and one | bind another
+use | tcp, one and any | bind
+use | tcp, one and any | bind another
+use | udp, any and one | bind
+use | udp, any and one | bind another
+use | connect from that port
+udp | by name | events
+udp | no host
+udp | no host | events
+udp | a name nobody has

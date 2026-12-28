@@ -33,8 +33,7 @@
 #include <wfc/mscomctl2/monthview.hpp>
 #include <wfc/mscomctl2/scrollbar.hpp>
 #include <wfc/mscomctl2/updown.hpp>
-#include <wfc/mswinsck/states.hpp>
-#include <wfc/mswinsck/winsock_io.hpp>
+#include <wfc/mswinsck/engine.hpp>
 #include "../ui/control_tables.hpp"
 #include "../ui/printer_device.hpp"
 #include "member_call.hpp"
@@ -750,6 +749,13 @@ public:
                                    bool comctl_enums = false);
 
 }  // namespace
+
+// Sets a property the control libraries handle by themselves; false when it is
+// none of theirs (ocx_dispatch.inc).
+[[nodiscard]] bool ocx_put(Interpreter& in, ControlObject& self,
+                           const std::string& member,
+                           std::vector<CallArgument>& arguments,
+                           const Value& value, NativeFailure& failure);
 
 struct ComctlSupport {
     static void init(ControlObject& control);
@@ -9349,6 +9355,10 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
     if (is_activex() && FormSupport::activex_forwards(*this, member)) {
         return FormSupport::activex_put(in, *this, member, arguments, value,
                                         failure);
+    }
+    if (class_key == "winsock" &&
+        ocx_put(in, *this, member, arguments, value, failure)) {
+        return true;  // the control checks the values by itself
     }
     if (comctl != nullptr &&
         ComctlSupport::put(in, *this, member, arguments, value, failure)) {
