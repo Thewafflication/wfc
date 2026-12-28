@@ -1,0 +1,12 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#..\..\Windows\SysWOW64\stdole2.tlb#OLE Automation
+Startup="Sub Main"
+Module=Probe; Probe.bas
+Module=Helpers; Helpers.bas
+Module=ByteFns; ByteFns.bas
+Class=ByteBox; ByteBox.cls
+Module=Bytes1; Bytes1.bas
+Module=Bytes2; Bytes2.bas
+Module=Bytes3; Bytes3.bas
+Name="ByteArrayProbe"
+Title="Byte array probe"

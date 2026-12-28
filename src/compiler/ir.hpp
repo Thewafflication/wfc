@@ -249,9 +249,11 @@ enum class Service : int {
     // runtime and read back (descriptor literal, record address[, value]).
     udt_to_engine = 110,
     udt_from_engine = 111,
-    print_tab = 112,         // (column) Tab(n) in Print
-    print_spc = 113,         // (count) Spc(n) in Print
-    array_to_variant = 114,  // (array) -> new handle: the array as a Variant
+    print_tab = 112,  // (column) Tab(n) in Print
+    print_spc = 113,  // (count) Spc(n) in Print
+    // (array, type code | kArrayShapeOnly) -> new handle: the array as a
+    // Variant.
+    array_to_variant = 114,
     // Err.Raise with a help file and context, and Err.HelpFile/HelpContext.
     error_raise_help = 115,    // (number, source, description, file, context)
     error_help_file = 116,     // () -> new handle
@@ -303,7 +305,13 @@ enum class Service : int {
     // The zero of a Date (1), Currency (2) or Decimal (3) that was never
     // stored: (kind) -> handle the runtime keeps.
     variant_zero = 136,
-    count = 137,
+    // What a function declared `As Byte()` keeps when a value is assigned to
+    // its name: (value, ArrayResult) -> new handle of the array; error 13 when
+    // the value is no array of that type. With `kArrayResultStart` it is the
+    // array without elements that the function starts with, and there is no
+    // value.
+    array_result = 137,
+    count = 138,
 };
 
 struct Instruction final {
@@ -360,6 +368,27 @@ struct Class final {
     int terminate{-1};  // the function of Class_Terminate
     std::vector<ClassMember> members;
 };
+
+// The element type of the array that a function gives (`array_result`).
+enum class ArrayResult : int {
+    other = 0,  // records, objects of a class: any array will do
+    integer = 1,
+    byte = 2,
+    boolean = 3,
+    object = 4,
+    long_integer = 5,
+    single_precision = 6,
+    double_precision = 7,
+    string = 8,
+    variant = 9,
+    date = 10,
+    currency = 11,
+};
+inline constexpr int kArrayResultStart = 0x100;
+
+// Added to the type code of `array_to_variant`: the Variant gets the type and
+// the bounds of the array but no elements (for `TypeName(bytes)`).
+inline constexpr int kArrayShapeOnly = 0x100;
 
 // The operator of the `variant_binary` service.
 enum class VariantOp : int {

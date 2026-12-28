@@ -218,6 +218,8 @@ struct Procedure final {
     VbType return_type{VbType::none};
     std::string return_type_name;  // the class, when the type is an object
     bool returns_array{};  // `As Item()`: a Variant that holds the array
+    VbType element_type{VbType::none};  // of that array,
+    std::string element_type_name;      // and its class or record
     std::vector<Parameter> parameters;
     std::vector<StmtPtr> body;
 };

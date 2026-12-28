@@ -339,6 +339,21 @@ inline void fit_to_units(std::string& text, const std::size_t units) {
     return from_utf16_units(units);
 }
 
+// The String that a Byte array stands for; nothing for another array.
+[[nodiscard]] inline std::optional<std::string> byte_array_text(
+    const ArrayValue& array) {
+    if (!byte_array_size(array).has_value()) {
+        return std::nullopt;
+    }
+    std::string bytes;
+    bytes.reserve(array.elements.size());
+    for (const auto& element : array.elements) {
+        const auto* byte = std::get_if<Byte>(&element);
+        bytes.push_back(byte != nullptr ? static_cast<char>(*byte) : '\0');
+    }
+    return bytes_to_string(bytes);
+}
+
 // After `text` was extended past `left_size` bytes: two half units that now
 // touch merge into one real unit.
 inline void merge_byte_halves(std::string& text, const std::size_t left_size) {

@@ -94,7 +94,7 @@ public:
     // Calls a function of the VBA library (Format, IIf, Now, ...) with
     // evaluated arguments; the name is lower case.
     [[nodiscard]] std::optional<Value> call_function(
-        std::string_view name, const std::vector<Value>& arguments,
+        std::string_view name, std::vector<Value> arguments,
         NativeError& error);
     // `CallByName(object, name, call type, arguments...)`.
     [[nodiscard]] std::optional<Value> call_by_name(

@@ -573,6 +573,10 @@ struct CallArgument {
     // The target is an array variable (`Dim b() As Byte`), not a Variant that
     // holds an array.
     bool array_target{};
+    // An array of compiled code, passed without a copy to a member of
+    // compiled code: `value` is its shape (array_shape), and this is the
+    // `LentVariant` of native_host.cpp that holds it.
+    void* lent_variant{};
 };
 
 // What a native program gives the forms of the engine: the code of a form is
@@ -654,6 +658,9 @@ public:
     // an enclosing caller's locals, matching VB6's module/procedure
     // two-level scoping.
     [[nodiscard]] VariableLookup find_variable(const std::string& name);
+    // The next argument of a call when it is just the name of a variable that
+    // holds an array: its shape (array_shape), and the text is consumed.
+    [[nodiscard]] std::optional<Value> parse_array_shape_argument();
 
     [[nodiscard]] VariableLookup find_variable_raw(const std::string& name);
 

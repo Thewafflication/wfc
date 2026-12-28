@@ -796,6 +796,14 @@ std::optional<Value> Interpreter::parse_concatenation() {
             !operand_value(*right, operator_offset, right_variant)) {
             return std::nullopt;
         }
+        for (auto* const operand : {&*left, &*right}) {
+            // A Byte array is the String of its bytes.
+            if (const auto* array = std::get_if<ArrayValue>(operand)) {
+                if (auto text = byte_array_text(*array)) {
+                    *operand = Value{std::move(*text)};
+                }
+            }
+        }
         left_variant = left_variant || right_variant;
         // Two Nulls give Null; a single Null operand concatenates as an
         // empty string (measured under VB6 6.00.8176: Null & "x" = "x").
@@ -1829,6 +1837,32 @@ std::optional<Value> Interpreter::parse_primary_base() {
     }
 
     set_error("WFC0002", "expected expression", offset_);
+    return std::nullopt;
+}
+
+std::optional<Value> Interpreter::parse_array_shape_argument() {
+    if (!execute_ || !allow_identifiers_ || constant_expression_ || at_end() ||
+        !is_identifier_start(current())) {
+        return std::nullopt;
+    }
+    const auto saved_offset = offset_;
+    char type_character{};
+    const auto identifier = parse_identifier(&type_character);
+    skip_horizontal_whitespace();
+    if (identifier.has_value() && type_character == '\0' && !at_end() &&
+        (current() == ',' || current() == ')')) {
+        const auto variable = find_variable(*identifier);
+        const auto* array = variable.value != nullptr
+                                ? std::get_if<ArrayValue>(variable.value)
+                                : nullptr;
+        if (array != nullptr) {
+            if (variable.scope->variant_variables.contains(*identifier)) {
+                note_variant_value(*variable.value);
+            }
+            return Value{array_shape(*array)};
+        }
+    }
+    offset_ = saved_offset;
     return std::nullopt;
 }
 

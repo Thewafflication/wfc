@@ -2050,6 +2050,23 @@ struct ThunkFrame final {
     std::vector<bool> stored;
 };
 
+// An argument of a late-bound call that goes to compiled code as it is: the
+// handle of a Variant that holds an array, whose elements are not copied. A
+// handle that another holds as well is never changed, so both can have it.
+// `CallArgument::lent_variant` points to it.
+struct LentVariant final {
+    RtVariant* handle{};
+    bool stored{};  // the member left another value: `handle` holds it
+
+    explicit LentVariant(RtVariant* held) : handle(variant_retain(held)) {}
+    LentVariant(LentVariant&& other) noexcept
+        : handle(std::exchange(other.handle, nullptr)), stored(other.stored) {}
+    LentVariant(const LentVariant&) = delete;
+    LentVariant& operator=(const LentVariant&) = delete;
+    LentVariant& operator=(LentVariant&&) = delete;
+    ~LentVariant() { variant_release(handle); }
+};
+
 std::int32_t thunk_count() {
     return program().thunk == nullptr
                ? 0
@@ -2356,8 +2373,12 @@ void call_thunk(RtObject* object, const std::string& key,
     const auto& arguments = named ? ordered : given;
     ThunkFrame frame;
     for (const auto& argument : arguments) {
+        const auto* lent =
+            static_cast<const LentVariant*>(argument.lent_variant);
         frame.arguments.push_back(argument.omitted ? variant_missing()
-                                                   : box(argument.value));
+                                  : lent != nullptr
+                                      ? variant_retain(lent->handle)
+                                      : box(argument.value));
     }
     if (assigned != nullptr) {
         frame.arguments.push_back(box(*assigned));
@@ -2373,9 +2394,22 @@ void call_thunk(RtObject* object, const std::string& key,
         pass_failure(failure, program().error);
         *program().error.pending = 0;
     } else {
-        result = value_of(returned);
+        if (returned != nullptr && returned->refs == 1 &&
+            std::holds_alternative<wfc::detail::ArrayValue>(returned->value)) {
+            result = std::move(returned->value);  // nobody else has the array
+        } else {
+            result = value_of(returned);
+        }
         for (std::size_t i = 0; i < arguments.size(); ++i) {
-            if (frame.stored[i] && arguments[i].byref_target != nullptr) {
+            if (!frame.stored[i]) {
+                continue;
+            }
+            if (auto* lent =
+                    static_cast<LentVariant*>(arguments[i].lent_variant)) {
+                variant_release(lent->handle);
+                lent->handle = variant_retain(frame.arguments[i]);
+                lent->stored = true;
+            } else if (arguments[i].byref_target != nullptr) {
                 *arguments[i].byref_target = value_of(frame.arguments[i]);
             }
         }
@@ -3142,6 +3176,9 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
                 return;
             }
             std::memcpy(where, &*number, sizeof(double));
+        } else if (const auto* byte = std::get_if<wfc::detail::Byte>(&item)) {
+            const std::int32_t number = *byte;
+            std::memcpy(where, &number, sizeof(number));
         } else {
             const auto number = engine().to_long(item, problem);
             if (!number.has_value()) {
@@ -3175,39 +3212,9 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
 
 // `bytes = text`: the UTF-16 bytes of the text, one per element.
 void array_from_string(RtArray** variable, const RtString* text) {
-    std::vector<std::uint8_t> bytes;
-    const auto view = view_of(text);
-    for (std::size_t i = 0; i < view.size();) {
-        const auto lead = static_cast<unsigned char>(view[i]);
-        std::uint32_t point = lead;
-        std::size_t extra = 0;
-        if (lead >= 0xF0U) {
-            point = lead & 0x07U;
-            extra = 3;
-        } else if (lead >= 0xE0U) {
-            point = lead & 0x0FU;
-            extra = 2;
-        } else if (lead >= 0xC0U) {
-            point = lead & 0x1FU;
-            extra = 1;
-        }
-        for (std::size_t k = 1; k <= extra && i + k < view.size(); ++k) {
-            point = (point << 6U) |
-                    (static_cast<unsigned char>(view[i + k]) & 0x3FU);
-        }
-        i += extra + 1U;
-        const auto put_unit = [&](const std::uint32_t unit) {
-            bytes.push_back(static_cast<std::uint8_t>(unit & 0xFFU));
-            bytes.push_back(static_cast<std::uint8_t>((unit >> 8U) & 0xFFU));
-        };
-        if (point >= 0x10000U) {
-            point -= 0x10000U;
-            put_unit(0xD800U + (point >> 10U));
-            put_unit(0xDC00U + (point & 0x3FFU));
-        } else {
-            put_unit(point);
-        }
-    }
+    // A last lone byte (`StrConv("abc", vbFromUnicode)`) is one element.
+    const std::string bytes =
+        wfc::detail::string_to_bytes(std::string(view_of(text)));
     const auto count = static_cast<std::int32_t>(bytes.size());
     RtArray header{};
     header.kind = 0;
@@ -3223,7 +3230,8 @@ void array_from_string(RtArray** variable, const RtString* text) {
     }
     *array = header;
     for (std::int32_t i = 0; i < count; ++i) {
-        const std::int32_t value = bytes[static_cast<std::size_t>(i)];
+        const std::int32_t value =
+            static_cast<std::uint8_t>(bytes[static_cast<std::size_t>(i)]);
         std::memcpy(data_of(array) + static_cast<std::size_t>(i) * 4U, &value,
                     sizeof(value));
     }
@@ -3236,45 +3244,16 @@ RtString* string_from_array(const RtArray* array) {
     if (array == nullptr || array->dims != 1) {
         return make_string(std::string());
     }
-    std::vector<std::uint16_t> units;
     const char* base = reinterpret_cast<const char*>(array) + sizeof(RtArray);
-    std::vector<std::uint8_t> bytes;
+    std::string bytes;
+    bytes.reserve(static_cast<std::size_t>(array->count));
     for (std::int32_t i = 0; i < array->count; ++i) {
         std::int32_t value;
         std::memcpy(&value, base + static_cast<std::size_t>(i) * 4U,
                     sizeof(value));
-        bytes.push_back(static_cast<std::uint8_t>(value & 0xFF));
+        bytes.push_back(static_cast<char>(value & 0xFF));
     }
-    for (std::size_t i = 0; i + 1U < bytes.size(); i += 2U) {
-        units.push_back(
-            static_cast<std::uint16_t>(bytes[i] | (bytes[i + 1U] << 8U)));
-    }
-    std::string text;
-    for (std::size_t i = 0; i < units.size(); ++i) {
-        std::uint32_t point = units[i];
-        if (point >= 0xD800U && point < 0xDC00U && i + 1U < units.size() &&
-            units[i + 1U] >= 0xDC00U && units[i + 1U] < 0xE000U) {
-            point = 0x10000U + ((point - 0xD800U) << 10U) +
-                    (units[i + 1U] - 0xDC00U);
-            ++i;
-        }
-        if (point < 0x80U) {
-            text.push_back(static_cast<char>(point));
-        } else if (point < 0x800U) {
-            text.push_back(static_cast<char>(0xC0U | (point >> 6U)));
-            text.push_back(static_cast<char>(0x80U | (point & 0x3FU)));
-        } else if (point < 0x10000U) {
-            text.push_back(static_cast<char>(0xE0U | (point >> 12U)));
-            text.push_back(static_cast<char>(0x80U | ((point >> 6U) & 0x3FU)));
-            text.push_back(static_cast<char>(0x80U | (point & 0x3FU)));
-        } else {
-            text.push_back(static_cast<char>(0xF0U | (point >> 18U)));
-            text.push_back(static_cast<char>(0x80U | ((point >> 12U) & 0x3FU)));
-            text.push_back(static_cast<char>(0x80U | ((point >> 6U) & 0x3FU)));
-            text.push_back(static_cast<char>(0x80U | (point & 0x3FU)));
-        }
-    }
-    return make_string(text);
+    return make_string(wfc::detail::bytes_to_string(bytes));
 }
 
 [[nodiscard]] std::optional<wfc::detail::Value> record_value(
@@ -3285,7 +3264,8 @@ RtString* string_from_array(const RtArray* array) {
 // one kind apart: 1 Integer, 2 Byte, 3 Boolean, 4 Object, 5 Single; 6 is any
 // other, of an array that may have no elements yet).
 [[nodiscard]] std::optional<wfc::detail::Value> array_value(
-    const RtArray* array, const std::int32_t type, const RecordShape* shape) {
+    const RtArray* array, const std::int32_t type, const RecordShape* shape,
+    const bool with_elements = true) {
     if (array == nullptr && type != 0) {
         // `Dim b() As Byte` without elements: the type is known.
         using namespace wfc::detail;
@@ -3331,6 +3311,15 @@ RtString* string_from_array(const RtArray* array) {
         : type == 1        ? wfc::detail::Value{wfc::detail::Int16{}}.index()
         : type == 3        ? wfc::detail::Value{false}.index()
                            : wfc::detail::Value{wfc::detail::Integer{}}.index();
+    if (!with_elements) {
+        // As array_shape gives it.
+        if (held.dimensions.empty()) {
+            held.dimensions.emplace_back(array->bounds[0].lower,
+                                         array->bounds[0].upper);
+        }
+        return wfc::detail::Value{std::move(held)};
+    }
+    held.elements.reserve(static_cast<std::size_t>(array->count));
     const char* base = reinterpret_cast<const char*>(array) + sizeof(RtArray);
     for (std::int32_t i = 0; i < array->count; ++i) {
         const char* where = base + static_cast<std::size_t>(i) * array->size;
@@ -3383,8 +3372,81 @@ RtString* string_from_array(const RtArray* array) {
     return wfc::detail::Value{std::move(held)};
 }
 
+// `F = value` in a function declared `As Byte()`: the array becomes its
+// result. Its type is checked, and a String becomes its bytes.
+RtVariant* array_result(RtVariant* value, const std::int32_t code) {
+    using namespace wfc::detail;
+    using ir::ArrayResult;
+    const auto wanted =
+        static_cast<ArrayResult>(code & (ir::kArrayResultStart - 1));
+    const std::size_t element =
+        wanted == ArrayResult::integer            ? Value{Int16{}}.index()
+        : wanted == ArrayResult::byte             ? Value{Byte{}}.index()
+        : wanted == ArrayResult::boolean          ? Value{false}.index()
+        : wanted == ArrayResult::object           ? Value{Nothing{}}.index()
+        : wanted == ArrayResult::single_precision ? Value{0.0F}.index()
+        : wanted == ArrayResult::double_precision ? Value{0.0}.index()
+        : wanted == ArrayResult::string           ? Value{std::string{}}.index()
+        : wanted == ArrayResult::variant          ? Value{Empty{}}.index()
+        : wanted == ArrayResult::date             ? Value{DateValue{}}.index()
+        : wanted == ArrayResult::currency         ? Value{Currency{}}.index()
+                                                  : Value{Integer{}}.index();
+    if ((code & ir::kArrayResultStart) != 0) {
+        ArrayValue unset{};
+        unset.is_dynamic = true;
+        unset.is_allocated = false;
+        unset.is_object_element = wanted == ArrayResult::object;
+        unset.is_variant_element = wanted == ArrayResult::variant;
+        unset.element_type_index = element;
+        return box(Value{std::move(unset)});
+    }
+    const auto& given = value_of(value);
+    if (const auto* text = std::get_if<std::string>(&given);
+        text != nullptr && wanted == ArrayResult::byte) {
+        ArrayValue bytes{};
+        bytes.is_dynamic = true;
+        bytes.element_type_index = element;
+        const std::string units = string_to_bytes(*text);
+        bytes.elements.reserve(units.size());
+        for (const char byte : units) {
+            bytes.elements.emplace_back(static_cast<Byte>(byte));
+        }
+        return box(Value{std::move(bytes)});
+    }
+    const auto* array = std::get_if<ArrayValue>(&given);
+    bool fits = array != nullptr;
+    if (fits) {
+        const bool plain =
+            !array->is_variant_element && !array->is_object_element;
+        switch (wanted) {
+            case ArrayResult::integer:
+            case ArrayResult::byte:
+            case ArrayResult::boolean:
+            case ArrayResult::long_integer:
+            case ArrayResult::string:
+                fits = plain && array->element_type_index == element;
+                break;
+            case ArrayResult::single_precision:
+            case ArrayResult::double_precision:
+                // The arrays of compiled code hold a Single as a Double.
+                fits =
+                    plain && (array->element_type_index == Value{0.0}.index() ||
+                              array->element_type_index == Value{0.0F}.index());
+                break;
+            default:
+                break;
+        }
+    }
+    if (!fits) {
+        raise_error(13);
+        return nullptr;
+    }
+    return variant_retain(value);
+}
+
 RtVariant* array_to_variant(const RtArray* array, const std::int32_t type) {
-    auto value = array_value(array, type, nullptr);
+    auto value = array_value(array, type & (ir::kArrayShapeOnly - 1), nullptr,
+                             (type & ir::kArrayShapeOnly) == 0);
     return value.has_value() ? box(std::move(*value)) : nullptr;
 }
 
@@ -3843,6 +3905,28 @@ struct MemberCall final {
         }
     }
 
+    // The values of the block for a member of compiled code. An array stays
+    // where it is: `lent` holds it and the value is its shape.
+    [[nodiscard]] std::vector<wfc::detail::Value> lend_arrays(
+        const std::int32_t count, const char* block,
+        std::vector<std::optional<LentVariant>>& lent) const {
+        std::vector<wfc::detail::Value> values;
+        for (std::int32_t i = 0; i < count; ++i) {
+            RtVariant* handle;
+            std::memcpy(&handle, block + 8 * i, sizeof(handle));
+            const auto& value = value_of(handle);
+            const auto at = static_cast<std::size_t>(i);
+            const auto* array = std::get_if<wfc::detail::ArrayValue>(&value);
+            if (array == nullptr || (at < kinds.size() && kinds[at] == 'o')) {
+                values.push_back(value);
+                continue;
+            }
+            lent[at].emplace(handle);
+            values.emplace_back(wfc::detail::array_shape(*array));
+        }
+        return values;
+    }
+
     // The values as the arguments of the call; changes go back to them.
     [[nodiscard]] std::vector<wfc::detail::CallArgument> arguments(
         std::vector<wfc::detail::Value>& values) const {
@@ -3885,22 +3969,43 @@ struct MemberCall final {
 RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
                               const std::int32_t count, const char* block) {
     wfc::detail::NativeError problem;
-    auto arguments = block_values(count, block);
     const MemberCall member(name, count, block);
+    bool valid = false;
+    RtObject* const compiled = member.name == ir::kCallByNameMark
+                                   ? nullptr
+                                   : object_of(value_of(object), valid);
+    // The arrays that go to compiled code as they are, by argument.
+    std::vector<std::optional<LentVariant>> lent(
+        static_cast<std::size_t>(count));
+    auto arguments = valid && compiled != nullptr
+                         ? member.lend_arrays(count, block, lent)
+                         : block_values(count, block);
     const auto before = member.kinds.find('o') != std::string::npos
                             ? arguments
                             : std::vector<wfc::detail::Value>(arguments.size());
     std::optional<wfc::detail::Value> result;
-    bool valid = false;
     if (member.name == ir::kCallByNameMark) {
         auto call = member.arguments(arguments);
         call.insert(call.begin(),
                     wfc::detail::CallArgument{value_of(object), nullptr});
         result = engine().call_by_name(call, problem);
-    } else if (RtObject* compiled = object_of(value_of(object), valid);
-               valid && compiled != nullptr) {
+    } else if (valid && compiled != nullptr) {
         // An object of compiled code: its members are called directly.
         auto call = member.arguments(arguments);
+        for (auto& argument : call) {
+            auto& held = lent[static_cast<std::size_t>(argument.byref_target -
+                                                       arguments.data())];
+            argument.lent_variant = held.has_value() ? &*held : nullptr;
+        }
+        // The engine gets the arrays themselves.
+        const auto copy_lent = [&] {
+            for (std::size_t i = 0; i < lent.size(); ++i) {
+                if (lent[i].has_value()) {
+                    arguments[i] = value_of(lent[i]->handle);
+                    lent[i].reset();
+                }
+            }
+        };
         wfc::detail::Value value{wfc::detail::Empty{}};
         wfc::detail::NativeFailure failure;
         std::string key;
@@ -3921,6 +4026,13 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
             call_thunk(compiled, key, thunk, call, nullptr, value, failure);
         }
         if (route == LateRoute::engine) {
+            copy_lent();
+            for (auto& argument : call) {
+                if (argument.lent_variant != nullptr) {
+                    argument.lent_variant = nullptr;
+                    argument.value = *argument.byref_target;
+                }
+            }
             result = engine().late_member(value_of(object), plain_name,
                                           wfc::detail::kCallRead,
                                           std::move(call), nullptr, problem);
@@ -3928,6 +4040,7 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
             // `problem` has the error.
         } else if (!found) {
             // A form of compiled code: the rest is the form of the engine.
+            copy_lent();
             wfc::detail::NativeEngine::omit_arguments(member.omitted,
                                                       member.names);
             result = engine().member_get(
@@ -3942,6 +4055,14 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
         result = engine().member_get(value_of(object), member.name, arguments,
                                      problem);
     }
+    for (std::size_t i = 0; i < lent.size(); ++i) {
+        if (lent[i].has_value() && lent[i]->stored &&
+            !std::holds_alternative<wfc::detail::ArrayValue>(
+                value_of(lent[i]->handle))) {
+            arguments[i] = value_of(lent[i]->handle);
+            lent[i].reset();
+        }
+    }
     if (!result.has_value() || !member.take_back(before, arguments, problem)) {
         raise_engine_error(problem);
         return nullptr;
@@ -3951,7 +4072,9 @@ RtVariant* variant_member_get(const RtVariant* object, const RtString* name,
     for (std::int32_t i = 0; i < count; ++i) {
         RtVariant* old;
         std::memcpy(&old, slots + 8 * i, sizeof(old));
-        RtVariant* now = box(arguments[static_cast<std::size_t>(i)]);
+        const auto at = static_cast<std::size_t>(i);
+        RtVariant* now = lent[at].has_value() ? variant_retain(lent[at]->handle)
+                                              : box(std::move(arguments[at]));
         variant_release(old);
         std::memcpy(slots + 8 * i, &now, sizeof(now));
     }
@@ -3970,7 +4093,9 @@ void variant_member_put(const RtVariant* object, const RtString* name,
         auto call = member.arguments(arguments);
         wfc::detail::Value ignored;
         wfc::detail::NativeFailure failure;
-        const wfc::detail::Value assigned = value_of(value);
+        // The call may change the variable that holds the value.
+        const LentVariant kept(const_cast<RtVariant*>(value));
+        const wfc::detail::Value& assigned = value_of(value);
         std::string key;
         const std::string plain_name = lower_text(member.name);
         const int flags =
@@ -4077,9 +4202,105 @@ void run_forms() {
     return value;
 }
 
+// `v(i)` of a Variant that holds a one-dimensional array, where the engine has
+// nothing to add: the array is not copied to read one element. Null when the
+// engine has to do it (also to report an index that is out of range).
+[[nodiscard]] const wfc::detail::Value* plain_element(
+    const wfc::detail::Value& holder, const wfc::detail::Value& index) {
+    using namespace wfc::detail;
+    const auto* array = std::get_if<ArrayValue>(&holder);
+    if (array == nullptr || !array->is_allocated ||
+        array->dimensions.size() > 1U) {
+        return nullptr;
+    }
+    std::int64_t at = 0;
+    if (const auto* whole = std::get_if<Integer>(&index)) {
+        at = *whole;
+    } else if (const auto* small = std::get_if<Int16>(&index)) {
+        at = *small;
+    } else if (const auto* byte = std::get_if<Byte>(&index)) {
+        at = *byte;
+    } else {
+        return nullptr;
+    }
+    at -= array->dimensions.empty() ? array->lower_bound
+                                    : array->dimensions.front().first;
+    if (at < 0 || at >= static_cast<std::int64_t>(array->elements.size())) {
+        return nullptr;
+    }
+    const auto& element = array->elements[static_cast<std::size_t>(at)];
+    // An object may be a record, which the engine copies.
+    return std::holds_alternative<ObjectInstance>(element) ? nullptr : &element;
+}
+
+// `v(i) = value` of a Variant that alone holds a one-dimensional array: the
+// element is changed in place. False when the engine has to do it: another
+// Variant shares the array, the value needs a conversion that can fail, or an
+// object comes or goes.
+[[nodiscard]] bool store_plain_element(RtVariant* holder,
+                                       const wfc::detail::Value& index,
+                                       const wfc::detail::Value& value) {
+    using namespace wfc::detail;
+    if (holder == nullptr || holder->refs != 1 ||
+        plain_element(holder->value, index) == nullptr) {
+        return false;
+    }
+    auto& array = std::get<ArrayValue>(holder->value);
+    if (array.is_object_element || array.element_fixed_length != 0) {
+        return false;
+    }
+    Value stored = value;  // it may be this very array
+    if (array.is_variant_element) {
+        if (is_object_value(stored)) {
+            return false;
+        }
+    } else if (stored.index() != array.element_type_index) {
+        const auto* small = std::get_if<Int16>(&stored);
+        if (small == nullptr || *small < 0 || *small > 255 ||
+            array.element_type_index != Value{Byte{}}.index()) {
+            return false;
+        }
+        stored = Value{static_cast<Byte>(*small)};
+    }
+    const auto* place = plain_element(holder->value, index);
+    array.elements[static_cast<std::size_t>(place - array.elements.data())] =
+        std::move(stored);
+    return true;
+}
+
 void engine_statement(const RtString* text, const std::int32_t count,
                       const char* in_block, char* out_block,
                       const std::int32_t variant_mask) {
+    if (count == 4 && view_of(text) == "wfcarg1(wfcarg2) = wfcarg3") {
+        RtVariant* given[4];
+        for (std::int32_t i = 0; i < 4; ++i) {
+            std::memcpy(&given[i], in_block + 8 * i, sizeof(given[i]));
+        }
+        if (store_plain_element(given[1], value_of(given[2]),
+                                value_of(given[3]))) {
+            for (std::int32_t i = 0; i < 4; ++i) {
+                RtVariant* const same = variant_retain(given[i]);
+                std::memcpy(out_block + 8 * i, &same, sizeof(same));
+            }
+            return;
+        }
+    }
+    if (count == 3 && view_of(text) == "?wfcarg0 = wfcarg1(wfcarg2)") {
+        RtVariant* given[3];
+        for (std::int32_t i = 0; i < 3; ++i) {
+            std::memcpy(&given[i], in_block + 8 * i, sizeof(given[i]));
+        }
+        if (const auto* element =
+                plain_element(value_of(given[1]), value_of(given[2]))) {
+            RtVariant* const results[3] = {box(*element),
+                                           variant_retain(given[1]),
+                                           variant_retain(given[2])};
+            for (std::int32_t i = 0; i < 3; ++i) {
+                std::memcpy(out_block + 8 * i, &results[i], sizeof(results[i]));
+            }
+            return;
+        }
+    }
     std::vector<wfc::detail::Value> values;
     for (std::int32_t i = 0; i < count; ++i) {
         RtVariant* handle;
@@ -4101,16 +4322,31 @@ void engine_statement(const RtString* text, const std::int32_t count,
 
 RtVariant* variant_call(const RtString* name, const std::int32_t count,
                         const char* block) {
+    // A mark before the name tells the Option Compare of the calling module.
+    std::string_view function = view_of(name);
+    const bool marked = function.size() > 2U && function[0] == '\001';
+    const bool compare_text = marked && function[1] == 'T';
+    if (marked) {
+        function.remove_prefix(2U);
+    }
+    const bool shape_only = wfc::detail::reads_array_shape(function);
     std::vector<wfc::detail::Value> arguments;
     for (std::int32_t i = 0; i < count; ++i) {
         RtVariant* handle;
         std::memcpy(&handle, block + 8 * i, sizeof(handle));
-        arguments.push_back(value_of(handle));
+        const auto& value = value_of(handle);
+        const auto* array =
+            shape_only ? std::get_if<wfc::detail::ArrayValue>(&value) : nullptr;
+        if (array != nullptr) {
+            arguments.emplace_back(wfc::detail::array_shape(*array));
+        } else {
+            arguments.push_back(value);
+        }
     }
     // WfcStore works on the store of the object it is given: lend it.
     RtObject* lender = nullptr;
     std::shared_ptr<wfc::detail::InstanceData> lent;
-    if (view_of(name) == "wfcstore" && arguments.size() >= 2U) {
+    if (function == "wfcstore" && arguments.size() >= 2U) {
         bool valid = false;
         lender = object_of(arguments[1], valid);
         if (lender != nullptr) {
@@ -4120,15 +4356,12 @@ RtVariant* variant_call(const RtString* name, const std::int32_t count,
         }
     }
     wfc::detail::NativeError problem;
-    // A mark before the name tells the Option Compare of the calling module.
-    std::string_view function = view_of(name);
-    const bool marked = function.size() > 2U && function[0] == '\001';
     const bool program_mode = engine().text_compare();
     if (marked) {
-        engine().set_text_compare(function[1] == 'T');
-        function.remove_prefix(2U);
+        engine().set_text_compare(compare_text);
     }
-    auto result = engine().call_function(function, arguments, problem);
+    auto result =
+        engine().call_function(function, std::move(arguments), problem);
     if (marked) {
         engine().set_text_compare(program_mode);
     }
@@ -4490,6 +4723,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&variant_take_back),
         address_of(&rest_item),
         address_of(&typed_zero),
+        address_of(&array_result),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;

@@ -270,6 +270,14 @@ struct NativeSupport {
         if (!in.operand_value(a, 0U, true) || !in.operand_value(b, 0U, true)) {
             return std::nullopt;
         }
+        for (auto* const operand : {&a, &b}) {
+            // A Byte array is the String of its bytes.
+            if (const auto* array = std::get_if<ArrayValue>(operand)) {
+                if (auto text = byte_array_text(*array)) {
+                    *operand = Value{std::move(*text)};
+                }
+            }
+        }
         const bool left_null = is_null(a);
         const bool right_null = is_null(b);
         if (left_null && right_null) {
@@ -382,6 +390,11 @@ struct NativeSupport {
             take_error(in, error);
             return std::nullopt;
         }
+        if (const auto* array = std::get_if<ArrayValue>(&value)) {
+            if (auto text = byte_array_text(*array)) {
+                return text;  // a Byte array is the String of its bytes
+            }
+        }
         Value resolved = value;
         if (!in.operand_value(resolved, 0U)) {
             take_error(in, error);
@@ -465,6 +478,16 @@ struct NativeSupport {
         return *found.value;
     }
 
+    // Puts an argument in the variable that stands for it. An array moves
+    // there for the time of the call: its elements are not copied.
+    static void lend_value(Value& variable, Value& given) {
+        if (std::holds_alternative<ArrayValue>(given)) {
+            variable = std::move(given);
+        } else {
+            variable = given;
+        }
+    }
+
     // Binds the values to wfcarg0.. in the module scope while `body` runs.
     // They are Variants: the compiled code converts what comes back.
     template <typename Body>
@@ -475,7 +498,7 @@ struct NativeSupport {
         frame.keep_arguments(values.size());
         for (std::size_t i = 0; i < values.size(); ++i) {
             const std::string name = "wfcarg" + std::to_string(i);
-            scope.variables[name] = values[i];
+            lend_value(scope.variables[name], values[i]);
             scope.variant_variables.insert(name);
         }
         auto result = body();
@@ -483,7 +506,9 @@ struct NativeSupport {
             const std::string name = "wfcarg" + std::to_string(i);
             if (const auto found = scope.variables.find(name);
                 found != scope.variables.end()) {
-                values[i] = found->second;  // a by-reference argument
+                // A by-reference argument. The variable of an outer call gets
+                // its own value back when the frame ends.
+                values[i] = std::move(found->second);
             }
             if (!frame.kept(i)) {
                 scope.variables.erase(name);
@@ -656,7 +681,8 @@ struct NativeSupport {
             std::fprintf(stderr, "[engine member] %s\n", text.c_str());
         }
         std::vector<Value> bound{object};
-        bound.insert(bound.end(), arguments.begin(), arguments.end());
+        bound.insert(bound.end(), std::make_move_iterator(arguments.begin()),
+                     std::make_move_iterator(arguments.end()));
         auto result = with_arguments(in, bound, [&]() -> std::optional<Value> {
             in.source_ = text;
             in.main_source_ = text;
@@ -671,7 +697,8 @@ struct NativeSupport {
             return found;
         });
         for (std::size_t i = 0; i < arguments.size(); ++i) {
-            arguments[i] = bound[i + 1];  // by reference: the call changed it
+            // By reference: the call changed it.
+            arguments[i] = std::move(bound[i + 1]);
         }
         if (trace_enabled()) {
             std::fprintf(stderr, "    -> %s\n",
@@ -818,9 +845,11 @@ struct NativeSupport {
         auto& scope = in.module_scope();
         Frame frame(in);
         frame.keep_arguments(values.size());
+        std::vector<bool> lent(values.size());
         for (std::size_t i = 0; i < values.size(); ++i) {
             const std::string name = "wfcarg" + std::to_string(i);
-            scope.variables[name] = values[i];
+            lent[i] = std::holds_alternative<ArrayValue>(values[i]);
+            lend_value(scope.variables[name], values[i]);
             if (std::holds_alternative<Empty>(values[i]) ||
                 ((variant_mask >> i) & 1U) != 0U) {
                 scope.variant_variables.insert(name);
@@ -892,14 +921,17 @@ struct NativeSupport {
         if (self != nullptr) {
             in.instance_scopes_.pop_back();
         }
-        if (ok) {
-            for (std::size_t i = 0; i < values.size(); ++i) {
-                const std::string name = "wfcarg" + std::to_string(i);
-                if (const auto found = scope.variables.find(name);
-                    found != scope.variables.end()) {
-                    values[i] = found->second;
-                }
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            if (!ok && !lent[i]) {
+                continue;
             }
+            const std::string name = "wfcarg" + std::to_string(i);
+            if (const auto found = scope.variables.find(name);
+                found != scope.variables.end()) {
+                values[i] = std::move(found->second);
+            }
+        }
+        if (ok) {
             if (tracing && !values.empty()) {
                 std::fprintf(stderr, "    => %s",
                              type_name(in, values[0]).c_str());
@@ -1031,9 +1063,10 @@ struct NativeSupport {
         return result;
     }
 
-    static std::optional<Value> call_function(
-        Interpreter& in, const std::string_view name,
-        const std::vector<Value>& arguments, NativeError& error) {
+    static std::optional<Value> call_function(Interpreter& in,
+                                              const std::string_view name,
+                                              std::vector<Value> arguments,
+                                              NativeError& error) {
         if (name == "wfcsetas") {
             // `Set variable = object`, the variable of a class of a type
             // library or a form: the object (checked before) and the class.
@@ -1055,8 +1088,7 @@ struct NativeSupport {
             }
             return object;
         }
-        std::vector<Value> preset = arguments;
-        in.preset_arguments_ = &preset;
+        in.preset_arguments_ = &arguments;
         auto result = in.parse_function_call(name, 0U);
         in.preset_arguments_ = nullptr;
         if (!result.has_value()) {
@@ -1139,8 +1171,11 @@ struct NativeSupport {
         if (std::holds_alternative<ObjectInstance>(value) ||
             std::holds_alternative<ArrayValue>(value)) {
             NativeError ignored;
-            if (const auto name =
-                    call_function(in, "typename", {value}, ignored)) {
+            const auto* array = std::get_if<ArrayValue>(&value);
+            if (const auto name = call_function(
+                    in, "typename",
+                    {array != nullptr ? Value{array_shape(*array)} : value},
+                    ignored)) {
                 return render(*name);
             }
         }
@@ -1387,10 +1422,11 @@ bool NativeEngine::run_statement(const std::string& text,
                                         variant_mask, error);
 }
 
-std::optional<Value> NativeEngine::call_function(
-    const std::string_view name, const std::vector<Value>& arguments,
-    NativeError& error) {
-    return NativeSupport::call_function(*interpreter_, name, arguments, error);
+std::optional<Value> NativeEngine::call_function(const std::string_view name,
+                                                 std::vector<Value> arguments,
+                                                 NativeError& error) {
+    return NativeSupport::call_function(*interpreter_, name,
+                                        std::move(arguments), error);
 }
 
 std::string NativeEngine::take_output(bool& line_open) {

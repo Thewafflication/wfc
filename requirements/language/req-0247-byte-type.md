@@ -16,7 +16,17 @@ the result narrows back, with the range check, on assignment to a Byte
 variable. Byte arrays passed to `Get`/`Put`, `StrConv` byte conversions, and
 `For` with a Byte control variable are not covered.
 
+A Byte array and text convert into each other as in VB6: a String gives its
+bytes, an odd last byte included, to a Byte array, to a function or property
+declared `As Byte()` and back. A Variant that holds a Byte array of one
+dimension is text for the string functions, `&` and `String` parameters;
+`LenB` gives the number of its bytes and `Len` half of it. Arrays of other
+types are a type mismatch there. `UBound`, `LBound`, `TypeName`, `VarType`,
+`IsArray` and reading one element do not copy the array.
+
 ## Verification
 
-`tests/evaluator_tests.cpp`; `TC-MP0002-byte-cli`. The former test asserting
+`tests/evaluator_tests.cpp`; `TC-MP0002-byte-cli`;
+`TC-REQ0247-byte-array-probe-interpret` and `-native` (100 answers of VB6,
+`evidence/reference/byte-array-probe`). The former test asserting
 `Dim value As Byte` was rejected now uses an unknown type name.

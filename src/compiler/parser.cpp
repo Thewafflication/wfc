@@ -751,8 +751,10 @@ private:
                     // `As Item()`: the result is an array, held as a Variant.
                     advance();
                     advance();
-                    result.return_type = VbType::variant;
-                    result.return_type_name.clear();
+                    result.element_type =
+                        std::exchange(result.return_type, VbType::variant);
+                    result.element_type_name =
+                        std::exchange(result.return_type_name, {});
                     result.returns_array = true;
                 }
             }

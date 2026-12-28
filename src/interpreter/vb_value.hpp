@@ -177,6 +177,62 @@ struct ArrayValue {
     }
 };
 
+// The array without its elements, for a function that asks only for the type
+// or the bounds: they are not copied for it. `dimensions` holds the bounds of
+// a one-dimensional array too, since the elements no longer tell them.
+[[nodiscard]] inline ArrayValue array_shape(const ArrayValue& array) {
+    ArrayValue shape{};
+    shape.lower_bound = array.lower_bound;
+    shape.is_dynamic = array.is_dynamic;
+    shape.is_allocated = array.is_allocated;
+    shape.element_type_index = array.element_type_index;
+    shape.dimensions = array.dimensions;
+    shape.is_variant_element = array.is_variant_element;
+    shape.is_object_element = array.is_object_element;
+    shape.element_class_name = array.element_class_name;
+    shape.dynamic_dimension_count = array.dynamic_dimension_count;
+    shape.dimension_count_declared = array.dimension_count_declared;
+    shape.element_fixed_length = array.element_fixed_length;
+    if (array.is_allocated && array.dimensions.empty()) {
+        shape.dimensions.emplace_back(
+            array.lower_bound, array.lower_bound +
+                                   static_cast<Integer>(array.elements.size()) -
+                                   1);
+    }
+    return shape;
+}
+
+// The number of bytes of a one-dimensional Byte array (0 before its first
+// ReDim), also of its shape; nothing for another array. Such an array stands
+// for a String of these bytes where Visual Basic wants a String.
+[[nodiscard]] inline std::optional<std::size_t> byte_array_size(
+    const ArrayValue& array) {
+    if (array.element_type_index != Value{Byte{}}.index() ||
+        array.is_variant_element || array.is_object_element ||
+        array.dimensions.size() > 1U) {
+        return std::nullopt;
+    }
+    if (array.dimensions.empty()) {
+        return array.elements.size();
+    }
+    const auto& bound = array.dimensions.front();
+    return static_cast<std::size_t>(bound.second - bound.first + 1);
+}
+
+// Whether the function reads nothing of an array but its type and bounds
+// (`function` in lower case).
+[[nodiscard]] inline bool reads_array_shape(
+    const std::string_view function) noexcept {
+    for (const std::string_view name :
+         {"lbound", "ubound", "isarray", "typename", "vartype", "len", "lenb",
+          "isnull", "isempty", "isobject", "iserror"}) {
+        if (function == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The default (zero) value for one of the fixed scalar types a Dim'd
 // array's elements may hold, keyed by that type's `Value::index()`.
 // Mirrors the same seven-type list `parse_declaration`'s array branch

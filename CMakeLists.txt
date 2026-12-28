@@ -3570,6 +3570,29 @@ Print v.x & q.x]=]
     endforeach()
   endif()
 
+  # Byte arrays: functions that return them, odd numbers of bytes, LenB, their
+  # text, and copies that stay apart although WFC shares what it can (REQ-0247).
+  set(
+    byte_array_probe
+    "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/byte-array-probe"
+  )
+  foreach(probe_mode interpret native)
+    add_test(
+      NAME TC-REQ0247-byte-array-probe-${probe_mode}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DSOURCE=${byte_array_probe}"
+        "-DREFERENCE=${byte_array_probe}/vb6-reference.txt"
+        "-DWORK=${CMAKE_BINARY_DIR}/byte-array-probe-${probe_mode}"
+        "-DPROJECT=ByteArrayProbe.vbp" "-DOUTPUT=byte-array-probe.txt"
+        "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" -P "${probe_runner}"
+    )
+    set_tests_properties(
+      TC-REQ0247-byte-array-probe-${probe_mode}
+      PROPERTIES LABELS "integration;req-0247;library" TIMEOUT 300
+    )
+  endforeach()
+
   # Calls of members found at run time, what comes back in their arguments and
   # objects where a value is wanted follow Visual Basic 6 (REQ-0262), and so
   # does the source of an error.

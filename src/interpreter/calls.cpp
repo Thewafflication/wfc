@@ -883,6 +883,14 @@ std::optional<Value> Interpreter::invoke_definition(
                       identifier_offset);
             return std::nullopt;
         }
+        if (const auto* array = std::get_if<ArrayValue>(&argument.value);
+            array != nullptr &&
+            parameter.type_index == Value{std::string{}}.index()) {
+            // A Byte array for a String: its bytes.
+            if (auto text = byte_array_text(*array)) {
+                argument.value = Value{std::move(*text)};
+            }
+        }
         if (!coerce_numeric_value(argument.value, parameter.type_index,
                                   identifier_offset)) {
             return std::nullopt;
@@ -1285,9 +1293,13 @@ std::optional<Value> Interpreter::invoke_definition(
          ++index) {
         const auto& parameter = parameters[index];
         if (!parameter.by_val) {
-            write_back_ok = give_back(
-                arguments[index], scopes_.back().variables.at(parameter.name),
-                parameter.is_variant);
+            // The procedure has ended: an array moves back without a copy.
+            Value& held = scopes_.back().variables.at(parameter.name);
+            write_back_ok = give_back(arguments[index],
+                                      std::holds_alternative<ArrayValue>(held)
+                                          ? std::move(held)
+                                          : held,
+                                      parameter.is_variant);
         }
     }
     // The elements of a ParamArray are the caller's variables too.

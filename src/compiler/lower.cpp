@@ -58,6 +58,9 @@ struct Variable final {
                     // Decimal, 'o' an object
     std::string com_class{};  // its class, when com_class_of has that
     int object_cls{-1};       // an object held as a Variant: its declared class
+    // The result of a function declared `As Byte()`, held as a Variant: the
+    // type of the elements.
+    std::optional<ir::ArrayResult> array_result{};
 };
 
 // The type a Variant variable keeps: Date, Currency and Decimal values are
@@ -74,6 +77,41 @@ struct Variable final {
     }
     // `As Object` and the classes of the runtime: held as a Variant.
     return type_name.empty() || type_name == "variant" ? '\0' : 'o';
+}
+
+// The type of the elements of the array that the function gives.
+[[nodiscard]] ir::ArrayResult array_result_of(const Procedure& procedure) {
+    switch (procedure.element_type) {
+        case VbType::boolean:
+            return ir::ArrayResult::boolean;
+        case VbType::byte:
+            return ir::ArrayResult::byte;
+        case VbType::integer:
+            return ir::ArrayResult::integer;
+        case VbType::long_integer:
+            return ir::ArrayResult::long_integer;
+        case VbType::single_precision:
+            return ir::ArrayResult::single_precision;
+        case VbType::double_precision:
+            return ir::ArrayResult::double_precision;
+        case VbType::string:
+            return ir::ArrayResult::string;
+        case VbType::variant:
+            switch (coerce_kind(procedure.element_type_name)) {
+                case 'd':
+                    return ir::ArrayResult::date;
+                case 'c':
+                    return ir::ArrayResult::currency;
+                case '\0':
+                    return ir::ArrayResult::variant;
+                default:
+                    return procedure.element_type_name == "object"
+                               ? ir::ArrayResult::object
+                               : ir::ArrayResult::other;
+            }
+        default:
+            return ir::ArrayResult::other;
+    }
 }
 
 // The letter of the type of a ByRef parameter in the class records: a variable
@@ -312,6 +350,7 @@ public:
             case Service::host_new:
             case Service::host_global:
             case Service::array_from_variant:
+            case Service::array_result:
             case Service::variant_member_get:
             case Service::variant_member_put:
             case Service::variant_items:
@@ -1842,6 +1881,7 @@ private:
                     com_class_of(procedure.return_type_name);
                 if (procedure.returns_array) {
                     result_variable_->coerce = char{};
+                    result_variable_->array_result = array_result_of(procedure);
                 }
                 if (const int kind = zero_kind(result_variable_->coerce);
                     kind != 0) {
@@ -1858,6 +1898,17 @@ private:
         builder.set_error_label(end_label_);
         error_label_ = end_label_;
         leave_label_ = end_label_;
+        if (result_variable_ && result_variable_->array_result.has_value() &&
+            *result_variable_->array_result != ir::ArrayResult::other) {
+            // An array of the type declared, without elements yet.
+            builder.runtime(
+                Service::array_result,
+                {ir::immediate(0),
+                 ir::immediate(
+                     static_cast<int>(*result_variable_->array_result) |
+                     ir::kArrayResultStart)},
+                result_variable_->operand, true);
+        }
         entry_index_ = builder.position();
         if (options_.trace_calls) {
             program_.strings.push_back(
@@ -3364,6 +3415,19 @@ private:
                  statement.at);
         }
         const auto given = let_value(target, value, statement.at);
+        if (statement.items.empty() && target.array_result.has_value()) {
+            // `F = value` in a function declared `As Byte()`.
+            Value whole;
+            whole.type = VbType::variant;
+            whole.operand = new_owned_variant();
+            builder_->runtime(
+                Service::array_result,
+                {to_variant(given, statement.at).operand,
+                 ir::immediate(static_cast<int>(*target.array_result))},
+                whole.operand, true);
+            store_value(target, whole, statement.at);
+            return;
+        }
         if (!statement.items.empty() && target.type == VbType::variant &&
             target.coerce == 'o') {
             // An element that is an object: its default member is set.
@@ -3416,7 +3480,8 @@ private:
     }
 
     // A whole array as a value: the array a Variant holds.
-    [[nodiscard]] Value array_value(const Variable& array) {
+    [[nodiscard]] Value array_value(const Variable& array,
+                                    const bool with_elements = true) {
         const auto handle = builder_->new_temp();
         builder_->move_wide(handle, array.operand);
         Value whole;
@@ -3428,9 +3493,12 @@ private:
                 {handle, ir::literal(record_descriptor(array.udt))},
                 whole.operand, true);
         } else {
-            builder_->runtime(Service::array_to_variant,
-                              {handle, ir::immediate(array_type_code(array))},
-                              whole.operand, true);
+            builder_->runtime(
+                Service::array_to_variant,
+                {handle,
+                 ir::immediate(array_type_code(array) |
+                               (with_elements ? 0 : ir::kArrayShapeOnly))},
+                whole.operand, true);
         }
         return whole;
     }
@@ -5084,6 +5152,10 @@ private:
                 name == "wfcstorearg" || name == "wfcomitted" ||
                 name == "wfcdefault") {
                 return lower_thunk_intrinsic(name, arguments, at);
+            }
+            if (name == "isarray" && arguments.size() == 1U && arguments[0] &&
+                names_array(*arguments[0])) {
+                return Value{ir::immediate(-1), VbType::boolean};
             }
             if (name == "len" && arguments.size() == 1U && arguments[0] &&
                 place_type_of(*arguments[0]) == VbType::record) {
@@ -8919,7 +8991,11 @@ private:
     [[nodiscard]] Value lower_variant_function(const std::string& name,
                                                const Expr& argument,
                                                const Position at) {
-        const auto boxed = to_variant(lower_expression(argument), at);
+        // TypeName and the others read no elements of an array.
+        const auto boxed =
+            name != "cvar" && names_array(argument)
+                ? array_value(lower_place(argument), /*with_elements=*/false)
+                : to_variant(lower_expression(argument), at);
         if (name == "cvar") {
             return boxed;
         }

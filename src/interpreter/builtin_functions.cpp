@@ -265,7 +265,7 @@ std::optional<Value> Interpreter::parse_function_call_impl(
     std::vector<bool> argument_plain;
     std::vector<bool> argument_fixed;
     if (preset_arguments_ != nullptr) {
-        arguments = *preset_arguments_;
+        arguments = std::move(*std::exchange(preset_arguments_, nullptr));
     } else if (consume('(')) {
         skip_horizontal_whitespace();
         if (!consume(')')) {
@@ -398,7 +398,13 @@ std::optional<Value> Interpreter::parse_function_call_impl(
                 }
                 const bool enclosing_variant = take_variant_scope();
                 const auto argument_start = offset_;
-                auto argument = parse_expression();
+                std::optional<Value> argument;
+                if (arguments.empty() && reads_array_shape(identifier)) {
+                    argument = parse_array_shape_argument();
+                }
+                if (!argument.has_value()) {
+                    argument = parse_expression();
+                }
                 argument_variant.push_back(variant_operand_seen_);
                 {
                     // A plain name that is not a literal word.
@@ -493,6 +499,29 @@ std::optional<Value> Interpreter::parse_function_call_impl(
         if (refused) {
             set_error("WFC0104", "Invalid use of Null", identifier_offset);
             return std::nullopt;
+        }
+        // A Byte array in a Variant is the String of its bytes for the
+        // functions that take one (measured: byte array probe, "variant bytes
+        // ..."). `StrConv(bytes, vbUnicode)` reads the bytes themselves.
+        static const std::set<std::string, std::less<>> text_functions = {
+            "asc",     "ascb",  "ascw",   "left",       "left$",    "leftb",
+            "leftb$",  "right", "right$", "rightb",     "rightb$",  "mid",
+            "mid$",    "midb",  "midb$",  "trim",       "trim$",    "ltrim",
+            "ltrim$",  "rtrim", "rtrim$", "ucase",      "ucase$",   "lcase",
+            "lcase$",  "instr", "instrb", "strreverse", "instrrev", "strcomp",
+            "replace", "cstr",  "val",    "strconv"};
+        const auto* mode = is_strconv && arguments.size() == 2U
+                               ? std::get_if<Integer>(&arguments[1])
+                               : nullptr;
+        if (text_functions.contains(identifier) &&
+            !(mode != nullptr && *mode == 64)) {
+            for (auto& argument : arguments) {
+                if (const auto* array = std::get_if<ArrayValue>(&argument)) {
+                    if (auto text = byte_array_text(*array)) {
+                        argument = Value{std::move(*text)};
+                    }
+                }
+            }
         }
     }
     {
@@ -3020,6 +3049,14 @@ std::optional<Value> Interpreter::parse_function_call_impl(
     }
     if (is_len && execute_ && std::holds_alternative<Null>(arguments[0])) {
         return Value{Null{}};
+    }
+    if (is_len && execute_) {
+        if (const auto* array = std::get_if<ArrayValue>(&arguments[0])) {
+            if (const auto size = byte_array_size(*array)) {
+                return Value{static_cast<Integer>(
+                    identifier == "lenb" ? *size : *size / 2U)};
+            }
+        }
     }
     if (is_len && execute_ &&
         !std::holds_alternative<std::string>(arguments[0])) {

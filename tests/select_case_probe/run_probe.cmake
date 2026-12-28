@@ -21,6 +21,8 @@
 # (WFC_LAN_ADDRESS), for a socket that listens on every address makes Windows
 # ask about its firewall for each new path of wfc. The lines that need another
 # address are listed in <folder>/loopback-differences.txt, if there is one.
+# With -DREQUIRE_NATIVE=ON the native mode fails when the program cannot be
+# compiled; without it WFC falls back to the interpreter and says nothing.
 # -DSEPARATOR=<text> is what ends a label instead of " = ".
 
 # Preserve empty list entries and enable IN_LIST in script mode.
@@ -65,6 +67,8 @@ endif()
 set(interpret_option "")
 if(MODE STREQUAL "interpret")
   set(interpret_option --interpret)
+elseif(REQUIRE_NATIVE)
+  set(interpret_option run --native)
 endif()
 if(LOOPBACK)
   set(ENV{WFC_LAN_ADDRESS} 127.0.0.1)
