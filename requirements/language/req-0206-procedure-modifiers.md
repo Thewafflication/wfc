@@ -37,6 +37,17 @@ both module-level procedures (`REQ-0202`) and class members (`REQ-0203`):
   that specific procedure for the lifetime of the program. Scoped to
   scalar/`Variant` types only — no `Static` arrays and no `Static` object
   references (see Scope).
+  A call of the procedure that calls it again (directly, or through other
+  procedures) shares its `Static` variables with the inner call, as VB6
+  does: the inner call starts from what the outer one has written so far,
+  and the outer call goes on with what the inner one left. A `Static
+  Function`/`Sub`/`Property` (all locals static) and a `Property Get` behave
+  the same. A method's `Static` variables belong to each object: a call on
+  another object of the class has its own. Measured with VB6 (`VB6.EXE
+  /make`) in `tests/native/100-static-recursion`
+  (`TC-MP0009-native-100-static-recursion`), the same interpreted and
+  compiled. Compiled code allocates a fixed-size `Static` array once, when
+  the program starts.
 - **`Public`/`Private` visibility.** A class member (a field, a `Sub`/
   `Function` method, or a `Property` accessor) may be declared `Public` or
   `Private`; a bare `Dim` field is implicitly `Private`, matching real

@@ -2404,8 +2404,9 @@ private:
     // A Static variable keeps its value between calls: a cell of the globals
     // area that only this procedure names.
     void declare_static(const Declaration& declaration) {
-        if (declaration.is_array && !declaration.bounds.empty()) {
-            fail("a fixed-size Static array is not compiled yet",
+        if (declaration.is_array && !declaration.bounds.empty() &&
+            declaration.type == VbType::record) {
+            fail("a fixed-size Static array of records is not compiled yet",
                  declaration.at);
         }
         if (current_class_ >= 0 && !declaration.is_array &&
@@ -2437,11 +2438,24 @@ private:
         } else if (declaration.type == VbType::object) {
             record = class_of(declaration.type_name, declaration.at);
         }
-        locals_[declaration.name] = Variable{
+        auto variable = Variable{
             ir::global(static_cast<std::int64_t>(program_.globals.size())),
             declaration.type, declaration.is_array, record, declaration.is_new};
+        if (declaration.is_array) {
+            variable.fixed = declaration.fixed_length;
+            if (declaration.type == VbType::variant) {
+                variable.com_class = com_class_of(declaration.type_name);
+                variable.coerce = coerce_kind(declaration.type_name);
+            }
+        }
+        locals_[declaration.name] = variable;
         for (std::int64_t i = 0; i < cells; ++i) {
             program_.globals.push_back(ir::Global{declaration.name});
+        }
+        if (declaration.is_array && !declaration.bounds.empty()) {
+            // A fixed-size one is allocated once, when the program starts,
+            // as a module-level array is (its bounds are constants).
+            global_arrays_.push_back(GlobalArray{variable, &declaration});
         }
     }
 

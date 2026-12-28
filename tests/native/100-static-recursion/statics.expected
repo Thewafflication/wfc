@@ -1,0 +1,22 @@
+depth 5
+depth again 6
+walk 13
+walk 23
+walk 33
+fill 2 2 4 8
+fill 3 2 4 8
+fill 4 2 4 8
+fill 5 2 4 8
+count 422
+trail xxx-xxx-xxx
+level 12
+level again 13
+ping 6
+a deep 3
+a deep again 4
+b deep 3
+a cross 1:(1):1
+b cross (2)
+a size 6
+b size 6
+a size again 8

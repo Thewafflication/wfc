@@ -987,6 +987,34 @@ std::optional<Value> Interpreter::invoke_definition(
         }
     }
 
+    // REQ-0206: a call of this procedure (on this object) that is still
+    // running shares its Static variables with this one, as VB6 does: give
+    // its current values to the persistent storage this call reads, and
+    // take them back from there when this call ends (measured:
+    // tests/native/100-static-recursion).
+    frame.static_owner = &definition;
+    frame.static_instance = instance;
+    Scope& persistent_statics = instance != nullptr
+                                    ? instance->static_scopes[&definition]
+                                    : definition.statics;
+    std::size_t sharing_frame = scopes_.size();
+    for (std::size_t index = scopes_.size(); index-- > 0U;) {
+        if (scopes_[index].static_owner == &definition &&
+            scopes_[index].static_instance == instance) {
+            sharing_frame = index;
+            break;
+        }
+    }
+    if (sharing_frame < scopes_.size()) {
+        for (const auto& name : scopes_[sharing_frame].static_variable_names) {
+            auto& persistent = persistent_statics.variables[name];
+            if (!terminate_if_last_reference(persistent)) {
+                return std::nullopt;
+            }
+            persistent = scopes_[sharing_frame].variables.at(name);
+        }
+    }
+
     if (instance != nullptr && binding_name != "class_terminate") {
         hold_object(Value{ObjectInstance{instance->shared_from_this()}});
     }
@@ -1087,15 +1115,29 @@ std::optional<Value> Interpreter::invoke_definition(
             // silently drop that last reference without ever running
             // `Class_Terminate`, the same class of bug REQ-0228 fixed
             // for a ByRef parameter's own write-back.
-            auto& persistent =
-                (instance != nullptr ? instance->static_scopes[&definition]
-                                     : definition.statics)
-                    .variables[name];
+            auto& persistent = persistent_statics.variables[name];
             if (!terminate_if_last_reference(persistent)) {
                 statics_copy_back_ok = false;
                 break;
             }
             persistent = scopes_.back().variables.at(name);
+        }
+    }
+    // The call of this procedure that called this one again goes on with
+    // what this call left in the Static variables they share.
+    if (ran_ok && statics_copy_back_ok && sharing_frame + 1U < scopes_.size()) {
+        auto& sharing = scopes_[sharing_frame];
+        for (const auto& name : sharing.static_variable_names) {
+            const auto stored = persistent_statics.variables.find(name);
+            if (stored == persistent_statics.variables.end()) {
+                continue;
+            }
+            auto& slot = sharing.variables.at(name);
+            if (!terminate_if_last_reference(slot)) {
+                statics_copy_back_ok = false;
+                break;
+            }
+            slot = stored->second;
         }
     }
 

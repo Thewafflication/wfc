@@ -1,0 +1,6 @@
+Type=Exe
+Module=MainMod; Main.bas
+Class=Counter; Counter.cls
+Startup="Sub Main"
+ExeName32="Statics.exe"
+Name="Statics"

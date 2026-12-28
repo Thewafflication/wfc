@@ -66,6 +66,11 @@ struct Scope {
     // one's final value back into the owning ProcedureDef's persistent
     // `statics` scope just before this frame is discarded.
     std::unordered_set<std::string> static_variable_names;
+    // The procedure (and object, for a method) this call belongs to: a
+    // nested call of the same procedure on the same object shares its
+    // Static variables with this frame (REQ-0206).
+    const void* static_owner{};
+    const void* static_instance{};
     // REQ-0224: names of this call's own Optional Variant parameters,
     // with no explicit default, that the caller did not supply an
     // argument for (bound to Empty instead). Real VB6's `IsMissing` is
