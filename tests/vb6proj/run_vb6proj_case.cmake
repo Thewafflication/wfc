@@ -72,6 +72,8 @@ if(CASE MATCHES "\\.ui$")
     endif()
     set(program "${WFC}" "${FORM_PROJECT}")
   endif()
+  # WFC Editor: its own settings, not the user's.
+  set(ENV{WFC_EDITOR_SETTINGS} "${SCRATCH}/settings.ini")
   run_tool(--ui-script "${SCRATCH}/case.ui")
   foreach(name IN LISTS checks)
     file(SHA256 "${FIXTURES}/${name}" original)

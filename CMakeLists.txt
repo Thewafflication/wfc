@@ -54,6 +54,8 @@ target_sources(
     src/pe_file.hpp
     src/crash.cpp
     src/crash.hpp
+    src/console_host.cpp
+    src/console_host.hpp
     src/debugger/dap.cpp
     src/debugger/dap.hpp
     src/debugger/json.cpp
@@ -4041,6 +4043,22 @@ Print v.x & q.x]=]
           TIMEOUT 300
       )
     endforeach()
+    # The headless run that also checks the packages (Build-WpmPackage.ps1).
+    set(vb6proj_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj")
+    set(vb6proj_tools "${CMAKE_CURRENT_SOURCE_DIR}/tools/vb6proj")
+    add_test(
+      NAME TC-EDITOR-smoke
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DTOOL=${vb6proj_tools}/vb6proj.vbp"
+        "-DFORM_PROJECT=${vb6proj_tools}/wfceditor.vbp"
+        "-DFIXTURES=${vb6proj_tests}/fixtures"
+        "-DCASE=${vb6proj_tests}/release/editor-smoke.ui"
+        "-DEXPECTED=${vb6proj_tests}/release/editor-smoke.expected"
+        "-DSCRATCH=${CMAKE_BINARY_DIR}/editor-smoke" -P
+        "${vb6proj_tests}/run_vb6proj_case.cmake"
+    )
+    set_tests_properties(TC-EDITOR-smoke PROPERTIES LABELS "integration;editor")
     # Parts of the editor without its window: tests/editor/units/<name>.vbp
     # prints what <name>.expected holds.
     set(editor_units "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/units")

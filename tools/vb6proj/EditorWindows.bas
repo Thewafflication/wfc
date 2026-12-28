@@ -178,11 +178,16 @@ Public Function LaunchEditorTool(ByVal compiler As String, ByVal arguments As St
     If Len(folder) > 0 Then ChDir previous
     If task <= 0 Then Exit Function
     processId = CLng(task)
-    process = OpenProcess(&H101000, 0, processId)
+    process = OpenEditorProcess(processId)
     LaunchEditorTool = process <> 0
     Exit Function
 Failed:
     LaunchEditorTool = False
+End Function
+
+' A handle to wait on a process and to read its exit code; 0 when it is gone.
+Public Function OpenEditorProcess(ByVal processId As Long) As Long
+    OpenEditorProcess = OpenProcess(&H101000, 0, processId)
 End Function
 
 ' A file name in the temp folder that no other editor uses.

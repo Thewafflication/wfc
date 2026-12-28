@@ -1,0 +1,18 @@
+frmEditor.tabConsole.visible = True
+frmEditor.mnuShell(0).caption = Command Prompt
+frmEditor.mnuShellClose.enabled = False
+frmEditor.picShell.visible = True
+frmEditor.txtConsole.visible = False
+frmEditor.mnuShellClose.enabled = True
+frmEditor.picShell.visible = False
+frmEditor.txtConsole.visible = True
+frmEditor.picShell.visible = False
+frmEditor.txtConsole.text = WFC Editor
+Opened Steps.vbp
+Command Prompt ended.
+
+
+contains first.txt My Apps
+contains second.txt My Apps
+ended 127.0.0.81
+ended 127.0.0.82

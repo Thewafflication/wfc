@@ -6,6 +6,7 @@
 #include <iostream>
 
 #include "compiler/native_image.hpp"
+#include "console_host.hpp"
 #include "version_order.hpp"
 #include "wfc/version.hpp"
 
@@ -714,6 +715,10 @@ std::optional<int> dispatch(std::vector<std::string>& arguments) {
     if (first == "env") {
         print_environment();
         return 0;
+    }
+    if (first == "console-host") {
+        // WFC Editor starts this for a shell tab; not a command for people.
+        return run_console_host({arguments.begin() + 2, arguments.end()});
     }
 
     // `wfc run|check|build <input> [options]` is the long spelling; a file

@@ -1,0 +1,37 @@
+project Steps.vbp
+# A Command Prompt in a console tab: it starts in the project's folder, takes
+# keys, and stops with its tab, together with what it started. `exit` closes
+# the tab by itself, and closing the editor ends the shell left open.
+wait 200
+get frmEditor.tabConsole visible
+get frmEditor.mnuShell(0) caption
+get frmEditor.mnuShellClose enabled
+click frmEditor.mnuShell(0)
+waitfor frmEditor.picShell tag >
+get frmEditor.picShell visible
+get frmEditor.txtConsole visible
+get frmEditor.mnuShellClose enabled
+type frmEditor.picShell .\Hold 127.0.0.81 first.txt@ENTER@
+waitfor frmEditor.picShell tag ?
+wait 500
+click frmEditor.mnuShellClose
+wait 300
+get frmEditor.picShell visible
+get frmEditor.txtConsole visible
+click frmEditor.mnuShell(0)
+waitfor frmEditor.picShell tag >
+type frmEditor.picShell exit@ENTER@
+waitfor frmEditor.txtConsole visible True
+get frmEditor.picShell visible
+click frmEditor.mnuShell(0)
+waitfor frmEditor.picShell tag >
+type frmEditor.picShell .\Hold 127.0.0.82 second.txt@ENTER@
+waitfor frmEditor.picShell tag ?
+wait 500
+ui frmEditor.tabConsole select 1
+wait 100
+get frmEditor.txtConsole text
+contains first.txt My Apps
+contains second.txt My Apps
+ended 127.0.0.81
+ended 127.0.0.82

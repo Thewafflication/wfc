@@ -76,6 +76,11 @@ the layout of forms, and runs, builds and debugs projects
 
 ![WFC Editor with a form in Design view](evidence/screenshots/wfc-editor-design.png)
 
+It debugs with breakpoints, stepping and a watch list, and opens the installed
+shells in tabs:
+
+![WFC Editor at a breakpoint](evidence/screenshots/wfc-editor-debug.png)
+
 **Windows Common Controls**, from `lib/wfc-mscomctl`
 ([project](https://github.com/Thewafflication/wfc-mscomctl/tree/master/examples/common-controls)):
 

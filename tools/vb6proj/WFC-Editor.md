@@ -96,5 +96,17 @@ selected one, and **Quick Watch** (Shift+F9) prints the value of the selected
 text or the name at the caret in the console. **View → Watches** hides or
 shows the pane.
 
+The console's **Output** tab shows what the editor and the debugger print.
+**View → New Shell Tab**, or **+** beside the tabs, opens a Command Prompt,
+Windows PowerShell, PowerShell 7, Git Bash, WSL, MSYS2, or Cygwin in a tab of
+its own, in the folder of the project. Only the installed ones are listed. The
+tabs need Windows 10 version 1809 or later and are left out on an older
+Windows. Drag to select text and right-click to copy it; right-click without a
+selection, or press Ctrl+V, to paste. Shift+Page Up scrolls back. **View →
+Close Shell Tab**, **x**, or `exit` closes a tab. Closing a tab or the editor
+ends the shell and every program it started.
+
+![WFC Editor in break mode](../../evidence/screenshots/wfc-editor-debug.png)
+
 Type debugger commands such as `print total`, `info locals`, or
 `backtrace` in the line below the console and press Enter.

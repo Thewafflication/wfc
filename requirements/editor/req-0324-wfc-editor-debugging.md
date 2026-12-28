@@ -54,6 +54,18 @@ It debugs with `wfc debug` (ADR-0013).
   Assets. The editor draws those Windows has no picture for, and all of them
   on a Windows without these fonts. No image of Microsoft is in the
   repository.
+- **Shell tabs.** The console has a tab for its output and one for each shell
+  the user opens. None is opened by itself.
+  - Command Prompt, Windows PowerShell, PowerShell 7, Git Bash, WSL, MSYS2 and
+    Cygwin are offered when they are installed; WSL only when it has a
+    distribution. A Windows without pseudo consoles (before Windows 10 version
+    1809) offers none and shows no tabs.
+  - A shell starts in the project's folder. Its tab has colors, full-screen
+    programs, scrolling back, and copy and paste, and it takes the size of the
+    pane.
+  - Closing the tab, closing the editor, or an editor that ends in any other
+    way leaves no process of the shell: `wfc console-host` keeps them in a job
+    that ends with it. A shell that ends by itself closes its tab.
 - **Settings.** What the editor remembers is in `%APPDATA%\WFC\wfceditor.ini`,
   or in the file `WFC_EDITOR_SETTINGS` names.
 
@@ -69,6 +81,10 @@ with its own settings file:
   changing and removing. `TC-ADR0013-debugger-09-evaluate` covers `evaluate`.
 - `editor-toolbar`, `editor-toolbar-places`: buttons, tooltips, a narrow
   window, hiding, floating, and a remembered place and choice of buttons.
+- `editor-shell`: a Command Prompt opened, used and closed by its tab, by
+  `exit` and with the editor, with the programs it started gone.
 - `editor-debug`, `editor-debug-end`, `editor-commands`: stepping, End and
   unavailable commands.
+- `smoke`: opening, editing and saving without a window; the packages run it
+  too.
 - `breakpoints-unit`: where breakpoints go for each kind of edit.

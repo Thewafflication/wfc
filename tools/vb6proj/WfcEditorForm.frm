@@ -17,6 +17,10 @@ Begin VB.Form frmEditor
       Interval        =   30
       Enabled         =   0
    End
+   Begin VB.Timer tmrShells
+      Interval        =   30
+      Enabled         =   0
+   End
    Begin VB.Timer tmrMargin
       Interval        =   30
       Enabled         =   0
@@ -335,6 +339,52 @@ Begin VB.Form frmEditor
          AutoRedraw      =   -1
          TabStop         =   0
       End
+      Begin MSComctlLib.TabStrip tabConsole
+         Left            =   0
+         Top             =   330
+         Width           =   12000
+         Height          =   360
+         TabIndex        =   46
+         _Version        =   393216
+      End
+      Begin VB.CommandButton cmdShellNew
+         Caption         =   "+"
+         Left            =   12060
+         Top             =   345
+         Width           =   360
+         Height          =   300
+         TabIndex        =   47
+         ToolTipText     =   "New shell tab"
+      End
+      Begin VB.CommandButton cmdShellClose
+         Caption         =   "x"
+         Left            =   12450
+         Top             =   345
+         Width           =   360
+         Height          =   300
+         TabIndex        =   48
+         ToolTipText     =   "Close this shell tab"
+      End
+      Begin VB.PictureBox picShell
+         Left            =   0
+         Top             =   720
+         Width           =   12600
+         Height          =   700
+         BorderStyle     =   0
+         BackColor       =   &H003F3328&
+         ScaleMode       =   3
+         AutoRedraw      =   -1
+         TabIndex        =   49
+         Visible         =   0
+      End
+      Begin VB.VScrollBar vsbShell
+         Left            =   12600
+         Top             =   720
+         Width           =   255
+         Height          =   700
+         TabStop         =   0
+         Visible         =   0
+      End
       Begin VB.TextBox txtConsole
          Left            =   0
          Top             =   360
@@ -540,6 +590,19 @@ Begin VB.Form frmEditor
       Begin VB.Menu mnuLineNumbers
          Caption         =   "&Line Numbers"
       End
+      Begin VB.Menu mnuShellSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuShells
+         Caption         =   "New S&hell Tab"
+         Begin VB.Menu mnuShell
+            Caption         =   "Command Prompt"
+            Index           =   0
+         End
+      End
+      Begin VB.Menu mnuShellClose
+         Caption         =   "&Close Shell Tab"
+      End
    End
    Begin VB.Menu mnuProject
       Caption         =   "&Project"
@@ -676,6 +739,10 @@ Private inspectorDock As WfcDockPane
 Private consoleDock As WfcDockPane
 Private watchDock As WfcDockPane
 Private editorConsole As WfcConsole
+Private shells() As WfcTerminal
+Private openShells As Long
+Private frontShell As Long          ' in `shells`; -1 for the Output tab
+Private settingShells As Boolean
 Private panesReady As Boolean
 Private baseCaption As String
 Private toolMode As String
@@ -724,6 +791,8 @@ Private Sub Form_Load()
     lvwWatch.ColumnHeaders.Add , "value", "Value", 1150
     lvwWatch.ColumnHeaders.Add , "type", "Type", 800
     editorConsole.Attach txtConsole
+    frontShell = -1
+    PrepareShells
     editorConsole.WriteLine "WFC Editor"
     toolBar.Attach Me, picTools, "Standard"
     toolBar.AddButton "open", "Open (Ctrl+O)", "open"
@@ -813,6 +882,8 @@ Public Sub ArrangeEditor()
     If consoleDock.Docked And consoleDock.Visible Then
         consoleHeight = h \ 6
         If consoleHeight > 1470 Then consoleHeight = 1470
+        If tabConsole.Visible Then consoleHeight = consoleHeight + 360
+        If frontShell >= 0 Then consoleHeight = h \ 3
         consoleDock.DockBounds x + 120, workBottom - consoleHeight, w - x - 240, consoleHeight
         workBottom = workBottom - consoleHeight - 120
     End If
@@ -899,11 +970,24 @@ Public Sub SizeDockContents()
     End If
     width = paneConsole.ScaleWidth
     room = paneConsole.ScaleHeight
-    If room > 720 And width > 90 Then
-        txtConsole.Width = width
-        txtConsole.Height = room - txtConsole.Top - txtCommand.Height - 30
+    If room > 720 And width > 1200 Then
+        y = 360
+        If tabConsole.Visible Then
+            y = 720
+            tabConsole.Width = width - 840
+            cmdShellNew.Left = width - 780
+            cmdShellClose.Left = width - 390
+        End If
+        txtConsole.Move 0, y, width, room - y - txtCommand.Height - 30
         txtCommand.Width = width
         txtCommand.Top = room - txtCommand.Height
+        picShell.Move 0, y, width - vsbShell.Width, room - y
+        vsbShell.Move width - vsbShell.Width, y, vsbShell.Width, room - y
+        If frontShell >= 0 Then
+            shells(frontShell).FitTo
+            shells(frontShell).Repaint
+            SyncShellScroll
+        End If
     End If
 End Sub
 
@@ -918,6 +1002,7 @@ Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
         Cancel = 1
         Exit Sub
     End If
+    CloseAllShells
     If panesReady Then
         panesReady = False
         toolBar.Shutdown
@@ -2306,6 +2391,215 @@ End Sub
 
 Private Sub picMargin_DblClick()
     If marginLine > 0 Then ToggleBreakpointAt marginLine
+End Sub
+
+' ---- Shells: tabs of the console beside its output, one for each shell the
+' user opens.
+
+Private Sub PrepareShells()
+    Dim i As Long, some As Boolean
+    settingShells = True
+    tabConsole.Tabs.Clear
+    tabConsole.Tabs.Add , "output", "Output"
+    settingShells = False
+    some = ShellCount() > 0
+    For i = 0 To ShellCount() - 1
+        If i > 0 Then Load mnuShell(i)
+        mnuShell(i).Caption = ShellName(i)
+    Next i
+    tabConsole.Visible = some
+    cmdShellNew.Visible = some
+    cmdShellClose.Visible = some
+    mnuShells.Visible = some
+    mnuShellClose.Visible = some
+    mnuShellSeparator.Visible = some
+    SyncShellCommands
+End Sub
+
+Private Sub SyncShellCommands()
+    cmdShellClose.Enabled = frontShell >= 0
+    mnuShellClose.Enabled = frontShell >= 0
+End Sub
+
+Private Sub mnuShell_Click(Index As Integer)
+    OpenShell Index
+End Sub
+
+Private Sub cmdShellNew_Click()
+    PopupMenu mnuShells
+End Sub
+
+Private Sub cmdShellClose_Click()
+    If frontShell >= 0 Then CloseShell frontShell
+End Sub
+
+Private Sub mnuShellClose_Click()
+    If frontShell >= 0 Then CloseShell frontShell
+End Sub
+
+Private Sub OpenShell(ByVal index As Long)
+    Dim tool As String, folder As String, shell As WfcTerminal
+    If index >= ShellCount() Then Exit Sub
+    tool = ResolveCompiler(txtWfc.Text)
+    If Len(tool) = 0 Then
+        EditorStatus "Cannot find wfc.exe. Select it using Browse."
+        Exit Sub
+    End If
+    folder = FolderOf(workspacePath)
+    If Len(folder) = 0 Then folder = Environ$("USERPROFILE")
+    Set shell = New WfcTerminal
+    If Not shell.Start(tool, ShellName(index), ShellCommand(index), folder, 80, 12) Then
+        EditorStatus "Could not start " & ShellName(index) & "."
+        Exit Sub
+    End If
+    ReDim Preserve shells(0 To openShells)
+    Set shells(openShells) = shell
+    openShells = openShells + 1
+    settingShells = True
+    tabConsole.Tabs.Add , , ShellName(index)
+    settingShells = False
+    consoleDock.SetOpen True
+    ShowShell openShells - 1
+    tmrShells.Enabled = True
+End Sub
+
+' Brings a shell to the front, or the output (-1).
+Private Sub ShowShell(ByVal index As Long)
+    If frontShell >= 0 Then shells(frontShell).Detach
+    frontShell = index
+    picShell.Tag = ""
+    settingShells = True
+    Set tabConsole.SelectedItem = tabConsole.Tabs(index + 2)
+    settingShells = False
+    txtConsole.Visible = index < 0
+    txtCommand.Visible = index < 0
+    picShell.Visible = index >= 0
+    vsbShell.Visible = index >= 0
+    ArrangeEditor
+    If index >= 0 Then
+        shells(index).AttachTo picShell
+        SyncShellScroll
+        On Error Resume Next
+        picShell.SetFocus
+        On Error GoTo 0
+    End If
+    SyncShellCommands
+End Sub
+
+Private Sub CloseShell(ByVal index As Long)
+    Dim i As Long, front As Long
+    front = frontShell
+    If front >= 0 Then shells(front).Detach
+    frontShell = -1
+    shells(index).Shutdown
+    For i = index To openShells - 2
+        Set shells(i) = shells(i + 1)
+    Next i
+    openShells = openShells - 1
+    Set shells(openShells) = Nothing
+    settingShells = True
+    tabConsole.Tabs.Remove index + 2
+    settingShells = False
+    If front > index Or front >= openShells Then front = front - 1
+    ShowShell front
+    tmrShells.Enabled = openShells > 0
+End Sub
+
+Private Sub CloseAllShells()
+    Dim i As Long
+    tmrShells.Enabled = False
+    frontShell = -1
+    For i = 0 To openShells - 1
+        shells(i).Shutdown
+        Set shells(i) = Nothing
+    Next i
+    openShells = 0
+End Sub
+
+Private Sub tabConsole_Click()
+    If settingShells Then Exit Sub
+    If tabConsole.SelectedItem.Index - 2 <> frontShell Then
+        ShowShell tabConsole.SelectedItem.Index - 2
+    End If
+End Sub
+
+Private Sub tmrShells_Timer()
+    Dim i As Long
+    Do While i < openShells
+        If shells(i).Poll() And i = frontShell Then
+            SyncShellScroll
+            ' (The tests wait for a prompt by this.)
+            picShell.Tag = shells(i).BeforeCursor()
+        End If
+        If shells(i).Finished Then
+            ' `exit` closes its tab.
+            EditorStatus shells(i).Name & " ended."
+            CloseShell i
+        Else
+            i = i + 1
+        End If
+    Loop
+End Sub
+
+Private Sub SyncShellScroll()
+    Dim saved As Long
+    If frontShell < 0 Then Exit Sub
+    settingShells = True
+    saved = shells(frontShell).SavedRows
+    If vsbShell.Max <> saved Then vsbShell.Max = saved
+    If vsbShell.Value <> saved - shells(frontShell).ScrolledBack Then
+        vsbShell.Value = saved - shells(frontShell).ScrolledBack
+    End If
+    vsbShell.LargeChange = 10
+    vsbShell.Enabled = saved > 0
+    settingShells = False
+End Sub
+
+Private Sub vsbShell_Change()
+    If settingShells Or frontShell < 0 Then Exit Sub
+    shells(frontShell).ScrollBack vsbShell.Max - vsbShell.Value
+End Sub
+
+Private Sub vsbShell_Scroll()
+    vsbShell_Change
+End Sub
+
+Private Sub picShell_GotFocus()
+    If frontShell >= 0 Then shells(frontShell).SetFocus True
+End Sub
+
+Private Sub picShell_LostFocus()
+    If frontShell >= 0 Then shells(frontShell).SetFocus False
+End Sub
+
+Private Sub picShell_KeyDown(KeyCode As Integer, Shift As Integer)
+    If frontShell < 0 Then Exit Sub
+    If shells(frontShell).KeyDown(KeyCode, Shift) Then
+        KeyCode = 0
+        SyncShellScroll
+    End If
+End Sub
+
+Private Sub picShell_KeyPress(KeyAscii As Integer)
+    If frontShell < 0 Then Exit Sub
+    shells(frontShell).KeyPress KeyAscii
+    KeyAscii = 0
+    SyncShellScroll
+End Sub
+
+Private Sub picShell_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    On Error Resume Next
+    picShell.SetFocus
+    On Error GoTo 0
+    If frontShell >= 0 Then shells(frontShell).MouseDown Button, CLng(X), CLng(Y)
+End Sub
+
+Private Sub picShell_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    If frontShell >= 0 Then shells(frontShell).MouseMove Button, CLng(X), CLng(Y)
+End Sub
+
+Private Sub picShell_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    If frontShell >= 0 Then shells(frontShell).MouseUp
 End Sub
 
 ' ---- Watches: expressions whose values the debugger gives at each stop.

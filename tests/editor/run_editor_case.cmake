@@ -7,7 +7,9 @@
 #   -P run_editor_case.cmake
 # The case's first line, `project <file>`, names the file the editor opens.
 # @WORK@ stands for the copy of the fixtures; it also replaces that folder in
-# what the editor prints. `setting <line>` writes a line of the settings file
+# what the editor prints. @ENTER@ at the end of a `type` line presses Enter in
+# that control, whoever has the keyboard (`press Enter` needs the focus).
+# `setting <line>` writes a line of the settings file
 # the editor starts with. Lines checked after the run:
 #   exists <file>             the file was made
 #   missing <file>            the file was not made
@@ -24,6 +26,7 @@ file(COPY "${FIXTURES}/" DESTINATION "${work}")
 file(TO_NATIVE_PATH "${work}" native_work)
 
 file(STRINGS "${CASE}" lines)
+string(ASCII 13 enter)
 set(script "")
 set(checks "")
 set(project "")
@@ -37,6 +40,8 @@ foreach(line IN LISTS lines)
     list(APPEND checks "${line}")
   else()
     string(REPLACE [[@WORK@]] "${native_work}" line "${line}")
+    # (wfc takes one of the two off with the end of the line.)
+    string(REPLACE "@ENTER@" "${enter}${enter}" line "${line}")
     string(APPEND script "${line}\n")
   endif()
 endforeach()
