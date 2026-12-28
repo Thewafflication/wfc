@@ -71,13 +71,13 @@ string(REPLACE "\r\n" "\n" printed "${printed}")
 string(REPLACE "${native_work}" "@WORK@" printed "${printed}")
 string(REPLACE "${work}" "@WORK@" printed "${printed}")
 string(
-  REGEX REPLACE "(^|\n)  (Tools|Project files|Properties|Console)(\n|$)"
+  REGEX REPLACE "(^|\n)  (Tools|Project files|Properties|Console|Watches)(\n|$)"
   "\\1"
   printed
   "${printed}"
 )
 string(
-  REGEX REPLACE "(^|\n)  (Tools|Project files|Properties|Console)(\n|$)"
+  REGEX REPLACE "(^|\n)  (Tools|Project files|Properties|Console|Watches)(\n|$)"
   "\\1"
   printed
   "${printed}"

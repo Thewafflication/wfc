@@ -298,6 +298,78 @@ Begin VB.Form frmEditor
          Caption         =   "Add"
       End
    End
+   Begin VB.PictureBox paneWatch
+      Left            =   10560
+      Top             =   1785
+      Width           =   3000
+      Height          =   5940
+      BorderStyle     =   0
+      TabStop         =   0
+      Visible         =   0
+      Begin VB.PictureBox gripWatch
+         Left            =   0
+         Top             =   0
+         Width           =   3000
+         Height          =   300
+         BorderStyle     =   0
+         BackColor       =   &H00E4DDD1&
+         AutoRedraw      =   -1
+         TabStop         =   0
+      End
+      Begin VB.CommandButton closeWatch
+         Caption         =   "x"
+         Left            =   2700
+         Top             =   30
+         Width           =   270
+         Height          =   255
+         TabStop         =   0
+         ToolTipText     =   "Hide Watches"
+      End
+      Begin MSComctlLib.ListView lvwWatch
+         Left            =   0
+         Top             =   360
+         Width           =   3000
+         Height          =   4700
+         TabIndex        =   41
+         View            =   3
+         LabelEdit       =   1
+         HideSelection   =   0
+         FullRowSelect   =   -1
+         GridLines       =   -1
+      End
+      Begin VB.TextBox txtWatch
+         Left            =   0
+         Top             =   5160
+         Width           =   3000
+         Height          =   330
+         TabIndex        =   42
+         ToolTipText     =   "Expression to watch: type one and press Enter"
+      End
+      Begin VB.CommandButton cmdWatchAdd
+         Left            =   0
+         Top             =   5580
+         Width           =   900
+         Height          =   330
+         TabIndex        =   43
+         Caption         =   "Add"
+      End
+      Begin VB.CommandButton cmdWatchEdit
+         Left            =   960
+         Top             =   5580
+         Width           =   900
+         Height          =   330
+         TabIndex        =   44
+         Caption         =   "Edit"
+      End
+      Begin VB.CommandButton cmdWatchRemove
+         Left            =   1920
+         Top             =   5580
+         Width           =   900
+         Height          =   330
+         TabIndex        =   45
+         Caption         =   "Remove"
+      End
+   End
    Begin VB.PictureBox paneConsole
       Left            =   120
       Top             =   7875
@@ -571,6 +643,20 @@ Begin VB.Form frmEditor
          Caption         =   "&Run To Cursor	Ctrl+F8"
          Shortcut        =   ^{F8}
       End
+      Begin VB.Menu mnuWatchSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuAddWatch
+         Caption         =   "&Add Watch..."
+      End
+      Begin VB.Menu mnuEditWatch
+         Caption         =   "Ed&it Watch...	Ctrl+W"
+         Shortcut        =   ^W
+      End
+      Begin VB.Menu mnuQuickWatch
+         Caption         =   "&Quick Watch	Shift+F9"
+         Shortcut        =   +{F9}
+      End
       Begin VB.Menu mnuBreakSeparator
          Caption         =   "-"
       End
@@ -609,6 +695,9 @@ Begin VB.Form frmEditor
       Begin VB.Menu mnuConsolePane
          Caption         =   "&Console"
       End
+      Begin VB.Menu mnuWatchPane
+         Caption         =   "&Watches"
+      End
    End
 End
 Attribute VB_Name = "frmEditor"
@@ -637,6 +726,7 @@ Private toolsDock As WfcDockPane
 Private filesDock As WfcDockPane
 Private inspectorDock As WfcDockPane
 Private consoleDock As WfcDockPane
+Private watchDock As WfcDockPane
 Private editorConsole As WfcConsole
 Private panesReady As Boolean
 Private baseCaption As String
@@ -655,6 +745,10 @@ Private debugQueue As String
 Private debugFile As String
 Private debugLine As Long
 Private runToLine As String
+Private watchSerial As Long
+Private watchEditing As String
+Private heldReply As String
+Private quickWatch As String
 Private lineNumbers As Boolean
 Private marginShown As String
 Private marginLine As Long
@@ -667,6 +761,7 @@ Private Sub Form_Load()
     Set filesDock = New WfcDockPane
     Set inspectorDock = New WfcDockPane
     Set consoleDock = New WfcDockPane
+    Set watchDock = New WfcDockPane
     Set editorConsole = New WfcConsole
     toolsDock.Attach Me, paneToolbar, gripToolbar, "Tools", "top", 5850, 1320
     filesDock.Attach Me, paneFiles, gripFiles, "Project files", "left", 2700, 5400
@@ -676,6 +771,12 @@ Private Sub Form_Load()
     filesDock.SetChrome closeFiles, False
     inspectorDock.SetChrome closeProperties, False
     consoleDock.SetChrome closeConsole, False
+    watchDock.Attach Me, paneWatch, gripWatch, "Watches", "right", 4500, 5400
+    watchDock.SetChrome closeWatch, False
+    watchDock.SetOpen EditorNumber("View", "Watches", 0) <> 0
+    lvwWatch.ColumnHeaders.Add , "expression", "Expression", 1000
+    lvwWatch.ColumnHeaders.Add , "value", "Value", 1150
+    lvwWatch.ColumnHeaders.Add , "type", "Type", 800
     editorConsole.Attach txtConsole
     editorConsole.WriteLine "WFC Editor"
     Set barTools.ImageList = icoTools
@@ -751,8 +852,13 @@ Public Sub ArrangeEditor()
         workX = 2355
     End If
     sideX = w - 120
+    If watchDock.Docked And watchDock.Visible Then
+        sideX = w - 3120
+        watchDock.DockBounds sideX, workTop, 3000, workBottom - workTop
+        sideX = sideX - 120
+    End If
     If inspectorDock.Docked And inspectorDock.Visible Then
-        sideX = w - 2640
+        sideX = sideX - 2520
         inspectorDock.DockBounds sideX, workTop, 2520, workBottom - workTop
         sideX = sideX - 120
     End If
@@ -815,6 +921,17 @@ Public Sub SizeDockContents()
         txtCaption.Width = txtX.Width
         cmdApply.Width = width - 90
     End If
+    width = paneWatch.ScaleWidth
+    room = paneWatch.ScaleHeight
+    If room > 1800 And width > 900 Then
+        lvwWatch.Width = width
+        lvwWatch.Height = room - 1230
+        txtWatch.Width = width
+        txtWatch.Top = room - 780
+        cmdWatchAdd.Top = room - 360
+        cmdWatchEdit.Top = cmdWatchAdd.Top
+        cmdWatchRemove.Top = cmdWatchAdd.Top
+    End If
     width = paneConsole.ScaleWidth
     room = paneConsole.ScaleHeight
     If room > 720 And width > 90 Then
@@ -842,6 +959,7 @@ Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
         filesDock.Shutdown
         inspectorDock.Shutdown
         consoleDock.Shutdown
+        watchDock.Shutdown
     End If
 End Sub
 
@@ -851,6 +969,7 @@ Private Sub SyncWindowMenus()
     mnuPropertiesPane.Checked = inspectorDock.Visible
     mnuPropertiesPane.Enabled = ExtensionOf(activePath) = "frm"
     mnuConsolePane.Checked = consoleDock.Visible
+    mnuWatchPane.Checked = watchDock.Visible
 End Sub
 
 Private Sub TogglePane(ByVal id As Long)
@@ -867,13 +986,15 @@ Private Sub TogglePane(ByVal id As Long)
             inspectorDock.SetOpen Not inspectorDock.IsOpen
         End If
     Case 4: consoleDock.SetOpen Not consoleDock.Visible
+    Case 5: OpenWatches Not watchDock.Visible
     End Select
 End Sub
 
 Private Sub Form_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
     If Button <> 2 Or Y >= 0 Or Not panesReady Then Exit Sub
     TogglePane PaneContextMenu(Me.hwnd, toolsDock.Visible, filesDock.Visible, _
-                              inspectorDock.Visible, consoleDock.Visible)
+                              inspectorDock.Visible, consoleDock.Visible, _
+                              watchDock.Visible)
 End Sub
 
 Private Sub mnuToolsPane_Click()
@@ -890,6 +1011,14 @@ End Sub
 
 Private Sub mnuConsolePane_Click()
     TogglePane 4
+End Sub
+
+Private Sub mnuWatchPane_Click()
+    TogglePane 5
+End Sub
+
+Private Sub closeWatch_Click()
+    OpenWatches False
 End Sub
 
 Private Sub closeTools_Click()
@@ -956,10 +1085,23 @@ Private Sub gripConsole_DblClick()
     consoleDock.Toggle
 End Sub
 
+Private Sub gripWatch_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    If watchDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
+End Sub
+
+Private Sub gripWatch_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    watchDock.EndDrag
+End Sub
+
+Private Sub gripWatch_DblClick()
+    watchDock.Toggle
+End Sub
+
 Private Sub tmrDockDrag_Timer()
     If Not panesReady Then Exit Sub
     tmrDockDrag.Enabled = toolsDock.PollDrag() Or filesDock.PollDrag() Or _
-                          inspectorDock.PollDrag() Or consoleDock.PollDrag()
+                          inspectorDock.PollDrag() Or consoleDock.PollDrag() Or _
+                          watchDock.PollDrag()
 End Sub
 
 Private Sub EditorStatus(ByVal text As String)
@@ -993,6 +1135,8 @@ Private Sub SyncCommands()
     mnuClearBreakpoints.Enabled = BreakpointCount() > 0
     mnuRunToCursor.Enabled = mnuBreakpoint.Enabled And mnuDebug.Enabled
     mnuShowNext.Enabled = debugPaused
+    mnuQuickWatch.Enabled = debugPaused
+    SyncWatchCommands
     mnuLineNumbers.Checked = lineNumbers
     ' The debugger names lines of the source it started with.
     txtSource.Locked = Len(activePath) = 0 Or toolMode = "debug"
@@ -1867,6 +2011,7 @@ Private Function StartTool(ByVal mode As String, ByVal arguments As String) As B
     debugPaused = False
     debugTail = ""
     debugQueue = ""
+    heldReply = ""
     consoleDock.SetOpen True
     SyncCommands
     tmrBuild.Enabled = True
@@ -2160,6 +2305,245 @@ Private Sub picMargin_DblClick()
     If marginLine > 0 Then ToggleBreakpointAt marginLine
 End Sub
 
+' ---- Watches: expressions whose values the debugger gives at each stop.
+
+Private Sub OpenWatches(ByVal wanted As Boolean)
+    watchDock.SetOpen wanted
+    KeepEditorSetting "View", "Watches", IIf(wanted, "1", "0")
+End Sub
+
+Private Sub SyncWatchCommands()
+    Dim chosen As Boolean
+    chosen = Len(ChosenWatch()) > 0
+    mnuEditWatch.Enabled = chosen
+    cmdWatchEdit.Enabled = chosen
+    cmdWatchRemove.Enabled = chosen
+    cmdWatchAdd.Caption = IIf(Len(watchEditing) > 0, "Change", "Add")
+End Sub
+
+' The key of the watch selected in the list.
+Private Function ChosenWatch() As String
+    If lvwWatch.ListItems.Count = 0 Then Exit Function
+    If lvwWatch.SelectedItem Is Nothing Then Exit Function
+    ChosenWatch = lvwWatch.SelectedItem.Key
+End Function
+
+' What Add Watch and Quick Watch start with: the selected text, or the name
+' at the caret with the objects before it (`Me.Total`).
+Private Function ExpressionAtCaret() As String
+    Dim text As String, first As Long, last As Long
+    If designing Or Len(activePath) = 0 Then Exit Function
+    text = Trim$(txtSource.SelText)
+    If Len(text) > 0 Then
+        If InStr(text, vbLf) = 0 Then ExpressionAtCaret = text
+        Exit Function
+    End If
+    text = txtSource.Text
+    first = txtSource.SelStart + 1
+    last = first
+    Do While first > 1
+        If Not Mid$(text, first - 1, 1) Like "[A-Za-z0-9_.]" Then Exit Do
+        first = first - 1
+    Loop
+    Do While last <= Len(text)
+        If Not Mid$(text, last, 1) Like "[A-Za-z0-9_]" Then Exit Do
+        last = last + 1
+    Loop
+    ExpressionAtCaret = Mid$(text, first, last - first)
+End Function
+
+Private Sub mnuAddWatch_Click()
+    Dim expression As String
+    expression = ExpressionAtCaret()
+    OpenWatches True
+    watchEditing = ""
+    SyncWatchCommands
+    txtWatch.Text = expression
+    FocusWatchBox
+End Sub
+
+Private Sub mnuEditWatch_Click()
+    If Len(ChosenWatch()) = 0 Then Exit Sub
+    OpenWatches True
+    watchEditing = ChosenWatch()
+    txtWatch.Text = lvwWatch.ListItems(watchEditing).Text
+    SyncWatchCommands
+    FocusWatchBox
+End Sub
+
+Private Sub FocusWatchBox()
+    On Error Resume Next
+    txtWatch.SetFocus
+    txtWatch.SelStart = 0
+    txtWatch.SelLength = Len(txtWatch.Text)
+End Sub
+
+' Quick Watch: the value of the expression at the caret, in the console.
+Private Sub mnuQuickWatch_Click()
+    If Not debugPaused Then Exit Sub
+    quickWatch = ExpressionAtCaret()
+    If Len(quickWatch) = 0 Then
+        EditorStatus "Select an expression or put the caret on a name."
+    Else
+        SendDebugger "evaluate quick " & quickWatch
+    End If
+End Sub
+
+Private Sub cmdWatchAdd_Click()
+    Dim expression As String, item As MSComctlLib.ListItem
+    expression = Trim$(txtWatch.Text)
+    If Len(expression) = 0 Then
+        EditorStatus "Type an expression to watch."
+        Exit Sub
+    End If
+    If Len(watchEditing) > 0 Then
+        Set item = lvwWatch.ListItems(watchEditing)
+        item.Text = expression
+        watchEditing = ""
+    Else
+        watchSerial = watchSerial + 1
+        Set item = lvwWatch.ListItems.Add(, "w" & CStr(watchSerial), expression)
+    End If
+    txtWatch.Text = ""
+    ShowWatch item.Key, "", ""
+    AskWatch item
+    SyncWatchCommands
+End Sub
+
+Private Sub cmdWatchEdit_Click()
+    mnuEditWatch_Click
+End Sub
+
+Private Sub cmdWatchRemove_Click()
+    Dim key As String
+    key = ChosenWatch()
+    If Len(key) = 0 Then Exit Sub
+    lvwWatch.ListItems.Remove key
+    If key = watchEditing Then
+        watchEditing = ""
+        txtWatch.Text = ""
+    End If
+    SyncWatchCommands
+    ShowWholeWatch
+End Sub
+
+Private Sub txtWatch_KeyPress(KeyAscii As Integer)
+    If KeyAscii = 13 Then
+        KeyAscii = 0
+        cmdWatchAdd_Click
+    ElseIf KeyAscii = 27 Then
+        KeyAscii = 0
+        watchEditing = ""
+        txtWatch.Text = ""
+        SyncWatchCommands
+    End If
+End Sub
+
+Private Sub lvwWatch_DblClick()
+    mnuEditWatch_Click
+End Sub
+
+Private Sub lvwWatch_ItemClick(ByVal Item As MSComctlLib.ListItem)
+    SyncWatchCommands
+    ShowWholeWatch
+End Sub
+
+' The tooltip has the selected watch in full: a value may be wider than its
+' column.
+Private Sub ShowWholeWatch()
+    Dim text As String, item As MSComctlLib.ListItem
+    If Len(ChosenWatch()) > 0 Then
+        Set item = lvwWatch.SelectedItem
+        text = item.Text & " = " & item.SubItems(1)
+        If Len(item.SubItems(2)) > 0 Then text = text & " (" & item.SubItems(2) & ")"
+    End If
+    If lvwWatch.ToolTipText <> text Then lvwWatch.ToolTipText = text
+End Sub
+
+Private Sub lvwWatch_KeyDown(KeyCode As Integer, Shift As Integer)
+    If KeyCode = 46 Then cmdWatchRemove_Click
+End Sub
+
+' Outside break mode there is nothing to evaluate in: VB6 says so too.
+Private Sub AskWatch(ByVal item As MSComctlLib.ListItem)
+    If debugPaused Then
+        SendDebugger "evaluate " & item.Key & " " & item.Text
+    ElseIf toolMode <> "debug" Then
+        ShowWatch item.Key, "<Out of context>", "Empty"
+    End If
+End Sub
+
+Private Sub AskWatches()
+    Dim i As Long
+    For i = 1 To lvwWatch.ListItems.Count
+        AskWatch lvwWatch.ListItems(i)
+    Next i
+End Sub
+
+Private Sub ShowWatch(ByVal key As String, ByVal value As String, ByVal kind As String)
+    Dim i As Long, item As MSComctlLib.ListItem
+    For i = 1 To lvwWatch.ListItems.Count
+        If lvwWatch.ListItems(i).Key = key Then
+            Set item = lvwWatch.ListItems(i)
+            item.SubItems(1) = value
+            item.SubItems(2) = kind
+            item.ForeColor = IIf(kind = "Error", &HC0&, &H80000008)
+            ShowWholeWatch
+            Exit Sub
+        End If
+    Next i
+End Sub
+
+' An answer to `evaluate`: the watch's key, "=" and the type and value, or
+' "!" and why the expression has no value.
+Private Function TakeReply(ByVal text As String) As Boolean
+    Dim parts() As String, value As String
+    parts = Split(text, vbTab, 4)
+    If UBound(parts) < 2 Then Exit Function
+    If parts(1) = "=" And UBound(parts) = 3 Then
+        If parts(0) = "quick" Then
+            EditorStatus quickWatch & " = " & parts(3) & " (" & parts(2) & ")"
+        Else
+            ShowWatch parts(0), parts(3), parts(2)
+        End If
+    ElseIf parts(1) = "!" Then
+        value = Mid$(text, Len(parts(0)) + 4)
+        If parts(0) = "quick" Then
+            EditorStatus quickWatch & ": " & value
+        Else
+            ShowWatch parts(0), "<" & value & ">", "Error"
+        End If
+    Else
+        Exit Function
+    End If
+    TakeReply = True
+End Function
+
+' The debugger's output without its answers to `evaluate`, which begin with
+' the character 30 and may come in pieces.
+Private Function WithoutReplies(ByVal output As String) As String
+    Dim at As Long, lineEnd As Long, text As String
+    output = heldReply & output
+    heldReply = ""
+    at = InStr(output, Chr$(30))
+    Do While at > 0
+        WithoutReplies = WithoutReplies & Left$(output, at - 1)
+        output = Mid$(output, at)
+        lineEnd = InStr(output, vbLf)
+        If lineEnd = 0 Then
+            heldReply = output
+            Exit Function
+        End If
+        text = Replace(Mid$(output, 2, lineEnd - 2), vbCr, "")
+        If Not TakeReply(text) Then
+            WithoutReplies = WithoutReplies & Left$(output, lineEnd)
+        End If
+        output = Mid$(output, lineEnd + 1)
+        at = InStr(output, Chr$(30))
+    Loop
+    WithoutReplies = WithoutReplies & output
+End Function
+
 ' A command typed in the console's command line goes to the debugger.
 Private Sub txtCommand_KeyPress(KeyAscii As Integer)
     Dim command As String
@@ -2234,6 +2618,10 @@ Private Sub tmrBuild_Timer()
     If toolMode = "debug" Then FlushDebugger
     finished = EditorToolFinished(toolProcess, state)
     output = EditorLogChunk(toolLog, toolOffset)
+    If toolMode = "debug" Then
+        output = WithoutReplies(output)
+        If finished Then output = output & heldReply
+    End If
     If Len(output) > 0 Then
         editorConsole.Append output
         If InStr(output, "wfc: warning:") > 0 Then buildWarned = True
@@ -2242,6 +2630,7 @@ Private Sub tmrBuild_Timer()
         If debugPaused And Not wasPaused And Not finished Then
             SyncCommands
             ShowBreak
+            AskWatches
         End If
     End If
     If Not finished Then Exit Sub
@@ -2254,6 +2643,7 @@ Private Sub tmrBuild_Timer()
     tmrBuild.Enabled = False
     SyncCommands
     DrawMargin False
+    AskWatches
     If mode = "build" Then
         If state = 0 And FileExists(buildOutput) And buildWarned Then
             EditorStatus "Built " & buildOutput & " with warnings: see above."

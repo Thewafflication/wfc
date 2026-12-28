@@ -41,6 +41,35 @@ void split_command(const std::string& line, std::string& verb,
     }
 }
 
+// Begins the line that answers `evaluate`, so that a front end can tell it
+// from what the program prints.
+constexpr char kAnswer = '\x1e';
+
+// Text on one line: a value may hold line breaks.
+std::string one_line(const std::string& text) {
+    std::string shown;
+    for (const char c : text) {
+        if (c == '\r') {
+            shown += "\\r";
+        } else if (c == '\n') {
+            shown += "\\n";
+        } else {
+            shown.push_back(c == '\t' || c == kAnswer ? ' ' : c);
+        }
+    }
+    return shown;
+}
+
+// A message without the `WFCnnnn: ` before it.
+std::string plain_message(const std::string& text) {
+    const auto colon = text.find(": ");
+    if (colon == 7 && text.starts_with("WFC") &&
+        text.find_first_not_of("0123456789", 3) == colon) {
+        return text.substr(colon + 2);
+    }
+    return text;
+}
+
 std::string where_of(const Breakpoint& breakpoint) {
     if (!breakpoint.function.empty()) {
         return breakpoint.function;
@@ -64,7 +93,8 @@ constexpr const char* kHelp =
     "          ignore N COUNT, info break, catch error all|unhandled|none\n"
     "Stack:    backtrace (bt), frame N, up [N], down [N]\n"
     "Data:     print EXPR (p, ?), whatis EXPR, set var STATEMENT,\n"
-    "          info locals, info globals, display EXPR, undisplay [N]\n";
+    "          info locals, info globals, display EXPR, undisplay [N],\n"
+    "          evaluate NAME EXPR (an answer for front ends)\n";
 
 }  // namespace
 
@@ -231,12 +261,12 @@ bool Terminal::wait_for_run() {
         if (common_command(verb, rest)) {
             continue;
         }
-        if (is_any(
-                verb,
-                {"continue", "c",       "next",      "n",     "step", "s",
-                 "finish",   "bt",      "backtrace", "print", "p",    "?",
-                 "watch",    "frame",   "f",         "up",    "down", "whatis",
-                 "set",      "display", "info"})) {
+        if (is_any(verb,
+                   {"continue", "c",       "next",   "n",         "step",
+                    "s",        "finish",  "bt",     "backtrace", "print",
+                    "p",        "?",       "watch",  "frame",     "f",
+                    "up",       "down",    "whatis", "set",       "display",
+                    "info",     "evaluate"})) {
             out_ << "The program is not being run.\n";
         } else {
             out_ << "Undefined command: \"" << verb << "\".  Try \"help\".\n";
@@ -337,6 +367,26 @@ bool Terminal::inspect_command(Target& target,
     }
     if (is_any(verb, {"print", "p", "?", "inspect"})) {
         print_value(target, frame, rest);
+        return true;
+    }
+    if (verb == "evaluate") {
+        // For a front end's watch list: `evaluate NAME EXPR` answers with
+        // NAME, "=", the type and the value, or NAME, "!" and the reason
+        // there is no value, separated by tabs.
+        std::string name;
+        std::string expression;
+        split_command(rest, name, expression);
+        std::string shown;
+        std::string type;
+        const bool known = !expression.empty() &&
+                           target.evaluate(expression, shown, &frame, &type);
+        if (expression.empty()) {
+            shown = "Argument required (expression to compute).";
+        }
+        line_start();
+        out_ << kAnswer << name
+             << (known ? "\t=\t" + one_line(type) + '\t' : "\t!\t")
+             << one_line(known ? shown : plain_message(shown)) << '\n';
         return true;
     }
     if (verb == "whatis" || verb == "ptype") {

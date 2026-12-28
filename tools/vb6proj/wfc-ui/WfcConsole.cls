@@ -25,7 +25,8 @@ Public Sub Append(ByVal text As String)
     If Not view Is Nothing Then
         start = view.SelStart
         length = view.SelLength
-        tail = start >= Len(buffer)
+        ' (A caret set before the window exists is back at 0 in it.)
+        tail = start >= Len(buffer) Or (start = 0 And length = 0)
     End If
     buffer = buffer & text
     If Len(buffer) > Limit Then

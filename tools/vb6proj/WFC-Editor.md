@@ -83,5 +83,13 @@ and **Clear All Breakpoints** (Ctrl+Shift+F9) clears them all. Breakpoints
 move with their lines while you edit. **View → Line Numbers** hides or shows
 the numbers; breakpoints stay set either way.
 
+**Debug → Add Watch…** opens the **Watches** pane with the name at the caret.
+Type any expression and choose **Add**. The pane shows each value and type
+when the program stops. An expression that has no value shows why in angle
+brackets, such as `<Division by zero>`. **Edit Watch…** (Ctrl+W) changes the
+selected one, and **Quick Watch** (Shift+F9) prints the value of the selected
+text or the name at the caret in the console. **View → Watches** hides or
+shows the pane.
+
 Type debugger commands such as `print total`, `info locals`, or
 `backtrace` in the line below the console and press Enter.

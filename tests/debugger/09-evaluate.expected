@@ -1,0 +1,14 @@
+The program is not being run.
+half a line
+
+Program stopped at a Stop statement.
+Answers.Main () at 09-evaluate.bas:11
+11	    Stop
+w1	=	Integer	3
+w2	=	Double	30.5
+w3	=	String	"one\r\ntwo three"
+w4	=	Variant/Double	2.5
+w5	!	undeclared variable
+w6	!	expected expression
+w7	!	Argument required (expression to compute).
+[Program exited normally]

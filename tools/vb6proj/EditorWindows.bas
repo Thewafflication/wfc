@@ -130,7 +130,8 @@ Public Function LaunchEditorProgram(ByVal window As Long, ByVal executable As St
 End Function
 
 Public Function PaneContextMenu(ByVal window As Long, ByVal tools As Boolean, _
-    ByVal files As Boolean, ByVal properties As Boolean, ByVal console As Boolean) As Long
+    ByVal files As Boolean, ByVal properties As Boolean, ByVal console As Boolean, _
+    ByVal watches As Boolean) As Long
     Dim menu As Long, position As WinPoint
     If GetCursorPos(position) = 0 Then Exit Function
     menu = CreatePopupMenu()
@@ -139,6 +140,7 @@ Public Function PaneContextMenu(ByVal window As Long, ByVal tools As Boolean, _
     Call AppendMenu(menu, IIf(files, 8, 0), 2, "&Project Files")
     Call AppendMenu(menu, IIf(properties, 8, 0), 3, "&Properties")
     Call AppendMenu(menu, IIf(console, 8, 0), 4, "&Console")
+    Call AppendMenu(menu, IIf(watches, 8, 0), 5, "&Watches")
     Call SetForegroundWindow(window)
     PaneContextMenu = TrackPopupMenu(menu, &H102, position.X, position.Y, 0, window, 0)
     Call DestroyMenu(menu)

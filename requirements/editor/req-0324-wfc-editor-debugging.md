@@ -29,6 +29,17 @@ It debugs with `wfc debug` (ADR-0013).
     opened move it back.
   - While the program is debugged the source is read-only, so its lines stay
     the ones the debugger knows.
+- **Watches.** View > Watches, and Add Watch, Edit Watch (Ctrl+W) and Quick
+  Watch (Shift+F9) in the Debug menu, show a pane beside the source with the
+  expressions to watch, their values and their types.
+  - The values are read again each time the program stops and when a watch is
+    added or changed at a stop.
+  - An expression without a value shows the reason in angle brackets and the
+    type `Error`. While no program stands at a stop, each shows
+    `<Out of context>`.
+  - The pane can be floated, sized and hidden, and that choice is remembered.
+  - The editor asks with the debugger command `evaluate NAME EXPR`, whose
+    answer is one line that a front end can tell from the program's output.
 - **Settings.** What the editor remembers is in `%APPDATA%\WFC\wfceditor.ini`,
   or in the file `WFC_EDITOR_SETTINGS` names.
 
@@ -40,6 +51,8 @@ with its own settings file:
 - `editor-margin`: double-clicks, a breakpoint that moves, hidden numbers and
   the remembered choice.
 - `editor-run-to-cursor`: Run To Cursor and Show Next Statement.
+- `editor-watch`: values at each stop, an expression without a value, adding,
+  changing and removing. `TC-ADR0013-debugger-09-evaluate` covers `evaluate`.
 - `editor-debug`, `editor-debug-end`, `editor-commands`: stepping, End and
   unavailable commands.
 - `breakpoints-unit`: where breakpoints go for each kind of edit.
