@@ -1,0 +1,28 @@
+project Window.vbp
+# Dragging the right edge, the bottom edge and the corner of the form's window
+# writes its new size in whole pixels. The other edges stay.
+let frmEditor width 15800
+wait 200
+select frmEditor.lstFiles 1
+mousedown frmEditor.picLayout 1 4725 1500
+mousemove frmEditor.picLayout 1 5000 1500
+mouseup frmEditor.picLayout 1 5328 1500
+get frmEditor.txtW text
+get frmEditor.txtH text
+get frmEditor.picLayout tag
+# Undo layout gives the size back. The corner takes both edges.
+click frmEditor.cmdUndo
+get frmEditor.txtW text
+mousedown frmEditor.picLayout 1 4725 3375
+mouseup frmEditor.picLayout 1 4875 3525
+get frmEditor.picLayout tag
+click frmEditor.cmdUndo
+mousedown frmEditor.picLayout 1 210 1500
+mouseup frmEditor.picLayout 1 900 1500
+get frmEditor.txtW text
+set frmEditor.txtH 3000
+click frmEditor.cmdApply
+get frmEditor.picLayout tag
+click frmEditor.mnuSave
+contains WindowForm.frm    ClientWidth     =   4500
+contains WindowForm.frm    ScaleHeight     =   3000

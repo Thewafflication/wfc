@@ -1,0 +1,22 @@
+project Window.vbp
+helper MenuKeys.bas
+# The form's menus open in Design view, and an item goes to its Click
+# procedure. The helper chooses the last item of File, Exit.
+let frmEditor width 15800
+wait 200
+select frmEditor.lstFiles 1
+mousedown frmEditor.picLayout 1 435 795
+mouseup frmEditor.picLayout 1 435 795
+waitfor frmEditor.txtSource visible True
+get frmEditor.lstObjects text
+get frmEditor.txtSource selstart
+get frmEditor.lblDocument caption
+# Help has no items: it goes to its own procedure, which is written.
+click frmEditor.cmdDesign
+mousedown frmEditor.picLayout 1 1590 795
+mouseup frmEditor.picLayout 1 1590 795
+waitfor frmEditor.txtSource visible True
+get frmEditor.lstObjects text
+get frmEditor.lblDocument caption
+click frmEditor.mnuSave
+contains WindowForm.frm Private Sub mnuHelp_Click()

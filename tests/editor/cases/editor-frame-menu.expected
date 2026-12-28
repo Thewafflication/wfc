@@ -1,0 +1,7 @@
+frmEditor.lstObjects.text = mnuExit
+frmEditor.txtSource.selstart = 2087
+frmEditor.lblDocument.caption = WindowForm.frm
+frmEditor.lstObjects.text = mnuHelp
+frmEditor.lblDocument.caption = WindowForm.frm *
+
+contains WindowForm.frm Private Sub mnuHelp_Click()

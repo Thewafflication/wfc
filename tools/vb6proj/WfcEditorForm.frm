@@ -21,6 +21,12 @@ Begin VB.Form frmEditor
       Interval        =   30
       Enabled         =   0
    End
+   Begin VB.Timer tmrMenu
+      Enabled         =   0
+      Interval        =   10
+      Left            =   120
+      Top             =   120
+   End
    Begin VB.Timer tmrMargin
       Interval        =   30
       Enabled         =   0
@@ -224,6 +230,22 @@ Begin VB.Form frmEditor
          Width           =   1485
          Height          =   330
          TabIndex        =   29
+      End
+      Begin VB.ComboBox cboProperty
+         Left            =   0
+         Top             =   4665
+         Width           =   1140
+         Height          =   315
+         TabIndex        =   62
+         Style           =   2
+      End
+      Begin VB.ComboBox cboValue
+         Left            =   1200
+         Top             =   4665
+         Width           =   1185
+         Height          =   315
+         TabIndex        =   63
+         Style           =   2
       End
       Begin VB.CommandButton cmdApply
          Left            =   0
@@ -732,6 +754,17 @@ Private picked As Long
 Private dragging As Boolean
 Private startX As Single
 Private startY As Single
+' Where the form's client area is in the design view, and how the pointer
+' resizes the form: 1 its right edge, 2 its bottom edge, 3 both.
+Private clientX As Double
+Private clientY As Double
+Private frameEndX As Double
+Private frameEndY As Double
+Private resizing As Long
+Private outlineX As Single
+Private outlineY As Single
+Private settingFrame As Boolean
+Private menuToOpen As Long
 Private Const Margin As Long = 210
 Private WithEvents toolBar As WfcCommandBar
 Private filesDock As WfcDockPane
@@ -834,6 +867,7 @@ Private Sub Form_Load()
     cboParts.AddItem "Line"
     cboParts.AddItem "Timer"
     cboParts.ListIndex = 0
+    WidenList cboValue.hwnd, 140
     path = Unquote(Trim$(Command$))
     ShowView False
     If Len(path) > 0 Then OpenWorkspace path
@@ -931,7 +965,7 @@ Public Sub SizeDockContents()
     width = paneInspector.ScaleWidth
     room = paneInspector.ScaleHeight
     If width > 2100 Then
-        listHeight = room - 3795
+        listHeight = room - 4185
         If listHeight < 600 Then listHeight = 600
         lstObjects.Height = listHeight
         y = lstObjects.Top + lstObjects.Height + 105
@@ -947,7 +981,9 @@ Public Sub SizeDockContents()
         lblH.Top = txtH.Top + 45
         lblCaption.Top = txtCaption.Top + 45
         cmdApply.Top = txtCaption.Top + 405
-        cboParts.Top = cmdApply.Top + 465
+        cboProperty.Top = cmdApply.Top + 435
+        cboValue.Top = cboProperty.Top
+        cboParts.Top = cboProperty.Top + 420
         cmdAdd.Top = cboParts.Top
         lstObjects.Width = width
         txtX.Width = width - 975
@@ -956,6 +992,9 @@ Public Sub SizeDockContents()
         txtH.Width = txtX.Width
         txtCaption.Width = txtX.Width
         cmdApply.Width = width - 90
+        cboProperty.Width = 1215
+        cboValue.Left = 1275
+        cboValue.Width = width - 1365
     End If
     width = paneWatch.ScaleWidth
     room = paneWatch.ScaleHeight
@@ -1796,6 +1835,8 @@ Private Sub ShowProperties()
     txtW.Text = ""
     txtH.Text = ""
     txtCaption.Text = ""
+    cboProperty.Enabled = ItemCount > 0
+    cboValue.Enabled = ItemCount > 0
     If ItemCount = 0 Then Exit Sub
     hasBounds = (picked = 0 Or (Items(picked).W > 0 And Items(picked).H > 0)) _
                 And LCase$(Items(picked).Kind) <> "vb.line"
@@ -1819,9 +1860,11 @@ Private Sub ShowProperties()
         txtCaption.Text = Items(picked).LabelText
     End If
     cmdApply.Enabled = hasBounds Or txtCaption.Enabled
+    ShowFrameProperties
 End Sub
 
 Private Function InComponentTray(ByVal id As Long) As Boolean
+    If IsMenu(id) Then Exit Function    ' the menus are on the form's menu bar
     InComponentTray = Items(id).W <= 0 Or Items(id).H <= 0
 End Function
 
@@ -1832,7 +1875,6 @@ Private Sub DrawPlaceholder(ByVal id As Long, ByVal x As Double, ByVal y As Doub
     label = Items(id).Name
     Select Case LCase$(Items(id).Kind)
     Case "vb.timer": note = "Timer"
-    Case "vb.menu": note = "Menu"
     Case "vb.image": note = "Image"
     Case "vb.ole": note = "OLE container"
     Case "mscomdlg.commondialog", "comctllib.imagelist", "mscomctllib.imagelist": note = Items(id).Kind
@@ -1862,13 +1904,22 @@ Private Sub DrawLayout()
     Dim formRight As Double, formBottom As Double
     Dim selectionX As Double, selectionY As Double
     Dim selectionW As Double, selectionH As Double
-    Dim background As Long, trays As Long, columns As Long, room As Double
+    Dim trays As Long, columns As Long, room As Double, pixelX As Double, pixelY As Double
+    Dim left As Long, top As Long, right As Long, bottom As Long, framed As Boolean
     picLayout.Cls
     If ItemCount = 0 Then Exit Sub
+    pixelX = Screen.TwipsPerPixelX
+    pixelY = Screen.TwipsPerPixelY
     w = Items(0).W
     h = Items(0).H
     If w <= 0 Then w = 4800
     If h <= 0 Then h = 3600
+    framed = MakeFrame(hwnd, activePath, CLng(w / pixelX), CLng(h / pixelY))
+    picLayout.Tag = IIf(framed, FrameSummary(), "no frame")
+    If framed Then
+        ' Windows does not make a window narrower than its title bar needs.
+        If FrameWide * pixelX > w + pixelX Then w = FrameWide * pixelX
+    End If
     For i = 1 To ItemCount - 1
         If InComponentTray(i) Then trays = trays + 1
     Next i
@@ -1878,36 +1929,51 @@ Private Sub DrawLayout()
     If trays > 0 Then room = room - 180 - ((trays + columns - 1) \ columns) * 525
     If room < picLayout.ScaleHeight / 2 Then room = picLayout.ScaleHeight / 2
     scaleFactor = 1
-    If w > picLayout.ScaleWidth - 2 * Margin Then
-        scaleFactor = (picLayout.ScaleWidth - 2 * Margin) / w
+    x = w + (FrameLeft + FrameRight) * pixelX
+    y = h + (FrameTop + FrameBottom) * pixelY
+    If x > picLayout.ScaleWidth - 2 * Margin Then
+        scaleFactor = (picLayout.ScaleWidth - 2 * Margin) / x
     End If
-    If h * scaleFactor > room Then
-        scaleFactor = room / h
-    End If
+    If y * scaleFactor > room Then scaleFactor = room / y
     If scaleFactor <= 0 Then Exit Sub
-    w = w * scaleFactor
-    h = h * scaleFactor
-    formRight = Margin + w
-    formBottom = Margin + h
-    background = WindowsFormColor()
-    picLayout.Line (Margin, Margin)-(formRight, formBottom), background, BF
-    picLayout.Line (Margin, Margin)-(formRight, formBottom), &H605448, B
+    w = CLng(w * scaleFactor / pixelX) * pixelX
+    h = CLng(h * scaleFactor / pixelY) * pixelY
+    clientX = (CLng(Margin / pixelX) + CLng(FrameLeft * scaleFactor)) * pixelX
+    clientY = (CLng(Margin / pixelY) + CLng(FrameTop * scaleFactor)) * pixelY
+    formRight = clientX + w
+    formBottom = clientY + h
+    frameEndX = formRight + CLng(FrameRight * scaleFactor) * pixelX
+    frameEndY = formBottom + CLng(FrameBottom * scaleFactor) * pixelY
+    picLayout.Line (clientX, clientY)-(formRight - pixelX, formBottom - pixelY), _
+        WindowsFormColor(), BF
+    If framed Then
+        DrawFrame picLayout.hdc, CLng(clientX / pixelX), CLng(clientY / pixelY), _
+                  CLng(w / pixelX), CLng(h / pixelY), scaleFactor
+    End If
     trays = 0
     For i = 1 To ItemCount - 1
+        w = 0
         If InComponentTray(i) Then
             x = Margin + (trays Mod columns) * 2280
-            y = formBottom + 180 + (trays \ columns) * 525
+            y = frameEndY + 180 + (trays \ columns) * 525
             w = 2160
             h = 435
             trays = trays + 1
             DrawPlaceholder i, x, y, w, h
+        ElseIf IsMenu(i) Then
+            If MenuBarArea(i, left, top, right, bottom) Then
+                x = clientX + left * scaleFactor * pixelX
+                y = clientY + top * scaleFactor * pixelY
+                w = (right - left) * scaleFactor * pixelX
+                h = (bottom - top - 1) * scaleFactor * pixelY
+            End If
         Else
-            x = Margin + Items(i).AbsX * scaleFactor
-            y = Margin + Items(i).AbsY * scaleFactor
+            x = clientX + Items(i).AbsX * scaleFactor
+            y = clientY + Items(i).AbsY * scaleFactor
             w = Items(i).W * scaleFactor
             h = Items(i).H * scaleFactor
-            If Not PaintNativePreview(picLayout, activePath, i, x, y, w, h, _
-                                      Margin, formRight, formBottom, scaleFactor) Then
+            If Not PaintNativePreview(picLayout, activePath, i, x, y, w, h, clientX, _
+                                      clientY, formRight, formBottom, scaleFactor) Then
                 DrawPlaceholder i, x, y, w, h
             End If
         End If
@@ -1916,39 +1982,160 @@ Private Sub DrawLayout()
             selectionW = w: selectionH = h
         End If
     Next i
-    If selectionW > 0 Then
+    If Not framed Or FrameOutline >= 0 Then
+        x = clientX - CLng(FrameLeft * scaleFactor) * pixelX - pixelX
+        y = clientY - CLng(FrameTop * scaleFactor) * pixelY - pixelY
+        If framed Then
+            picLayout.Line (x, y)-(frameEndX, frameEndY), FrameOutline, B
+            If FrameRounded Then
+                RoundCorners picLayout.hdc, CLng(x / pixelX), CLng(y / pixelY), _
+                             CLng(frameEndX / pixelX), CLng(frameEndY / pixelY), _
+                             PreviewColor(picLayout.BackColor), scaleFactor / pixelX
+            End If
+        Else
+            picLayout.Line (x, y)-(frameEndX, frameEndY), &H605448, B
+        End If
+    End If
+    If picked = 0 Then
+        DrawHandle frameEndX, (clientY + formBottom) / 2
+        DrawHandle (clientX + formRight) / 2, frameEndY
+        DrawHandle frameEndX, frameEndY
+    ElseIf selectionW > 0 Then
         picLayout.Line (selectionX, selectionY)- _
             (selectionX + selectionW, selectionY + selectionH), &HA16A13, B
     End If
 End Sub
 
+' A selected form has handles where the pointer can resize it.
+Private Sub DrawHandle(ByVal x As Double, ByVal y As Double)
+    picLayout.Line (x - 15, y - 45)-(x + 75, y + 45), &HA16A13, BF
+End Sub
+
+' The edge of the form's window at a point: 1 right, 2 bottom, 3 both.
+Private Function FrameEdgeAt(ByVal x As Single, ByVal y As Single) As Long
+    If ItemCount = 0 Or scaleFactor <= 0 Then Exit Function
+    If x < clientX Or y < Margin Or x > frameEndX + 120 Or y > frameEndY + 120 Then
+        Exit Function
+    End If
+    If x >= frameEndX - 45 Then FrameEdgeAt = 1
+    If y >= frameEndY - 45 Then FrameEdgeAt = FrameEdgeAt + 2
+End Function
+
+' The outline that follows the pointer; drawing it again takes it away.
+Private Sub DrawSizeOutline()
+    picLayout.DrawMode = 6
+    picLayout.Line (Margin, Margin)-(outlineX, outlineY), , B
+    picLayout.DrawMode = 13
+End Sub
+
+Private Sub MoveSizeOutline(ByVal x As Single, ByVal y As Single)
+    Dim least As Single
+    least = clientX + 240 * scaleFactor
+    If (resizing And 1) = 0 Then x = frameEndX
+    If x < least Then x = least
+    least = clientY + 15
+    If (resizing And 2) = 0 Then y = frameEndY
+    If y < least Then y = least
+    outlineX = x
+    outlineY = y
+End Sub
+
 Private Sub picLayout_MouseDown(Button As Integer, Shift As Integer, _
                                 X As Single, Y As Single)
-    Dim i As Long, tx As Double, ty As Double
+    Dim i As Long, tx As Double, ty As Double, chosen As Long
     If Button <> 1 Or scaleFactor <= 0 Or ItemCount = 0 Then Exit Sub
-    tx = (X - Margin) / scaleFactor
-    ty = (Y - Margin) / scaleFactor
+    tx = (X - clientX) / scaleFactor
+    ty = (Y - clientY) / scaleFactor
+    resizing = FrameEdgeAt(X, Y)
     picked = 0
-    For i = ItemCount - 1 To 1 Step -1
-        If tx >= Items(i).AbsX And tx < Items(i).AbsX + Items(i).W And _
-           ty >= Items(i).AbsY And ty < Items(i).AbsY + Items(i).H Then
-            picked = i
-            Exit For
+    If resizing = 0 Then
+        chosen = MenuBarItemAt(Int(tx / Screen.TwipsPerPixelX), _
+                               Int(ty / Screen.TwipsPerPixelY))
+        picked = chosen
+        If chosen = 0 Then
+            For i = ItemCount - 1 To 1 Step -1
+                If tx >= Items(i).AbsX And tx < Items(i).AbsX + Items(i).W And _
+                   ty >= Items(i).AbsY And ty < Items(i).AbsY + Items(i).H Then
+                    picked = i
+                    Exit For
+                End If
+            Next i
         End If
-    Next i
+    End If
+    dragging = picked > 0 And chosen = 0
+    startX = X
+    startY = Y
+    PickObject picked
+    If chosen > 0 Then
+        ' The menu opens once this event is over, as it waits for the user.
+        menuToOpen = chosen
+        tmrMenu.Enabled = True
+    ElseIf resizing <> 0 Then
+        MoveSizeOutline frameEndX, frameEndY
+        DrawSizeOutline
+    End If
+End Sub
+
+Private Sub PickObject(ByVal id As Long)
+    picked = id
     settingLists = True
     lstObjects.ListIndex = picked
     settingLists = False
-    dragging = picked > 0
-    startX = X
-    startY = Y
     ShowProperties
     DrawLayout
 End Sub
 
+Private Sub picLayout_MouseMove(Button As Integer, Shift As Integer, _
+                                X As Single, Y As Single)
+    Dim edge As Long
+    If resizing <> 0 And Button = 1 Then
+        DrawSizeOutline
+        MoveSizeOutline frameEndX + X - startX, frameEndY + Y - startY
+        DrawSizeOutline
+        EditorStatus SizedWidth() & " x " & SizedHeight() & " twips"
+        Exit Sub
+    End If
+    If Button <> 0 Then Exit Sub
+    edge = FrameEdgeAt(X, Y)
+    Select Case edge
+    Case 1: edge = 9
+    Case 2: edge = 7
+    Case 3: edge = 8
+    End Select
+    If picLayout.MousePointer <> edge Then picLayout.MousePointer = edge
+End Sub
+
+' The client size the outline stands for, in whole pixels.
+Private Function SizedWidth() As String
+    Dim pixel As Double
+    pixel = Screen.TwipsPerPixelX
+    SizedWidth = CStr(CLng(CLng((Items(0).W + (outlineX - frameEndX) / scaleFactor) _
+                                / pixel) * pixel))
+    If (resizing And 1) = 0 Or CLng(SizedWidth) < 1 Then SizedWidth = CStr(Items(0).W)
+End Function
+
+Private Function SizedHeight() As String
+    Dim pixel As Double
+    pixel = Screen.TwipsPerPixelY
+    SizedHeight = CStr(CLng(CLng((Items(0).H + (outlineY - frameEndY) / scaleFactor) _
+                                 / pixel) * pixel))
+    If (resizing And 2) = 0 Or CLng(SizedHeight) < 1 Then SizedHeight = CStr(Items(0).H)
+End Function
+
 Private Sub picLayout_MouseUp(Button As Integer, Shift As Integer, _
                               X As Single, Y As Single)
     Dim changed As String, dx As Long, dy As Long
+    If resizing <> 0 Then
+        DrawSizeOutline
+        MoveSizeOutline frameEndX + X - startX, frameEndY + Y - startY
+        changed = documentText
+        If Abs(X - startX) + Abs(Y - startY) >= 15 Then
+            changed = ResizeForm(changed, SizedWidth(), SizedHeight())
+        End If
+        resizing = 0
+        CommitLayout changed
+        Exit Sub
+    End If
     If Not dragging Then Exit Sub
     dragging = False
     If picked < 1 Or scaleFactor <= 0 Then Exit Sub
@@ -1963,6 +2150,160 @@ Private Sub picLayout_MouseUp(Button As Integer, Shift As Integer, _
     Else
         changed = ChangeLayoutValue(documentText, picked, "Left", CStr(Items(picked).X + dx))
         changed = ChangeLayoutValue(changed, picked, "Top", CStr(Items(picked).Y + dy))
+    End If
+    CommitLayout changed
+End Sub
+
+' A menu of the form's menu bar opens as when the program runs. Choosing an
+' item goes to its Click procedure, as in the VB6 IDE.
+Private Sub tmrMenu_Timer()
+    Dim left As Long, top As Long, right As Long, bottom As Long
+    Dim id As Long, x As Long, y As Long
+    tmrMenu.Enabled = False
+    id = menuToOpen
+    menuToOpen = 0
+    If Not designing Or id <= 0 Or id >= ItemCount Then Exit Sub
+    If Not MenuBarArea(id, left, top, right, bottom) Then Exit Sub
+    x = CLng(clientX / Screen.TwipsPerPixelX + left * scaleFactor)
+    y = CLng(clientY / Screen.TwipsPerPixelY + bottom * scaleFactor)
+    ScreenPoint picLayout.hwnd, x, y
+    id = ChooseFromMenu(hwnd, id, x, y)
+    If id > 0 Then ShowClickProcedure id
+End Sub
+
+' Opens the source at the object's Click procedure, and writes an empty one
+' when there is none.
+Private Sub ShowClickProcedure(ByVal id As Long)
+    Dim head As String, name As String, source As String, at As Long, ending As String
+    PickObject id
+    name = Items(id).Name & "_Click"
+    head = "Sub " & name & "("
+    source = WindowsLines(documentText)
+    at = FindProcedure(source, head)
+    If at = 0 Then
+        If toolMode = "debug" Then
+            EditorStatus "End the program to write " & name & "."
+            Exit Sub
+        End If
+        ending = LineEnding(documentText)
+        If Right$(documentText, 1) <> vbLf Then documentText = documentText & ending
+        documentText = documentText & ending & "Private " & head
+        If Len(Items(id).Index) > 0 Then documentText = documentText & "Index As Integer"
+        documentText = documentText & ")" & ending & "    " & ending & "End Sub" & ending
+        hasUndo = False
+        source = WindowsLines(documentText)
+        at = FindProcedure(source, head)
+    End If
+    ShowView False
+    at = InStr(at, source, vbLf)
+    If at = 0 Then at = Len(source)
+    Do While Mid$(source, at + 1, 1) = " "
+        at = at + 1
+    Loop
+    txtSource.SelStart = at
+    txtSource.SelLength = 0
+    On Error Resume Next
+    txtSource.SetFocus
+End Sub
+
+' Where the procedure's line starts to name it, or 0.
+Private Function FindProcedure(ByVal source As String, ByVal head As String) As Long
+    Dim at As Long, start As Long, before As String
+    at = InStr(1, source, head, vbTextCompare)
+    Do While at > 0
+        start = InStrRev(source, vbLf, at)
+        before = LCase$(Trim$(Mid$(source, start + 1, at - start - 1)))
+        If before = "" Or before = "private" Or before = "public" Or _
+           before = "friend" Or before = "private static" Then
+            FindProcedure = at
+            Exit Function
+        End If
+        at = InStr(at + 1, source, head, vbTextCompare)
+    Loop
+End Function
+
+' The properties of a window's frame and of a menu, which change at once.
+Private Sub ShowFrameProperties()
+    Dim names As Variant, i As Long, before As String
+    before = cboProperty.Text
+    Select Case LCase$(Items(picked).Kind)
+    Case "vb.form"
+        names = Array("BorderStyle", "ControlBox", "MaxButton", "MDIChild", "MinButton")
+    Case "vb.menu": names = Array("Checked", "Enabled", "Visible")
+    Case Else: names = Array("Enabled", "Visible")
+    End Select
+    settingFrame = True
+    cboProperty.Clear
+    For i = 0 To UBound(names)
+        cboProperty.AddItem names(i)
+        If names(i) = before Then cboProperty.ListIndex = i
+    Next i
+    If cboProperty.ListIndex < 0 Then cboProperty.ListIndex = 0
+    settingFrame = False
+    ShowFrameValue
+End Sub
+
+Private Function BorderNames() As Variant
+    BorderNames = Array("None", "Fixed Single", "Sizable", "Fixed Dialog", _
+                        "Fixed ToolWindow", "Sizable ToolWindow")
+End Function
+
+Private Sub ShowFrameValue()
+    Dim names As Variant, i As Long, value As Boolean
+    settingFrame = True
+    cboValue.Clear
+    If cboProperty.Text = "BorderStyle" Then
+        names = BorderNames()
+        For i = 0 To UBound(names)
+            cboValue.AddItem CStr(i) & " - " & names(i)
+        Next i
+        If Items(picked).BorderStyle >= 0 And Items(picked).BorderStyle <= 5 Then
+            cboValue.ListIndex = Items(picked).BorderStyle
+        End If
+    Else
+        cboValue.AddItem "True"
+        cboValue.AddItem "False"
+        Select Case cboProperty.Text
+        Case "ControlBox": value = Items(picked).ControlBox
+        Case "MaxButton": value = Items(picked).MaxButton
+        Case "MDIChild": value = Items(picked).MdiChild
+        Case "MinButton": value = Items(picked).MinButton
+        Case "Checked": value = Items(picked).MenuChecked
+        Case "Enabled": value = Not Items(picked).Disabled
+        Case "Visible": value = Not Items(picked).Hidden
+        End Select
+        cboValue.ListIndex = IIf(value, 0, 1)
+    End If
+    settingFrame = False
+End Sub
+
+Private Sub cboProperty_Click()
+    If Not settingFrame And ItemCount > 0 Then ShowFrameValue
+End Sub
+
+Private Function WithTruth(ByVal text As String, ByVal key As String, _
+                           ByVal value As Boolean) As String
+    If value Then
+        WithTruth = ChangeLayoutValue(text, picked, key, "-1", "True")
+    Else
+        WithTruth = ChangeLayoutValue(text, picked, key, "0", "False")
+    End If
+End Function
+
+Private Sub cboValue_Click()
+    Dim changed As String, names As Variant, border As Long
+    If settingFrame Or ItemCount = 0 Or cboValue.ListIndex < 0 Then Exit Sub
+    If cboProperty.Text = "BorderStyle" Then
+        border = cboValue.ListIndex
+        If border = Items(picked).BorderStyle Then Exit Sub
+        names = BorderNames()
+        changed = ChangeLayoutValue(documentText, picked, "BorderStyle", _
+                                    CStr(border), names(border))
+        ' As in VB6, only a sizable window has the buttons unless told so.
+        changed = WithTruth(changed, "MaxButton", border = 2)
+        changed = WithTruth(changed, "MinButton", border = 2)
+    Else
+        changed = WithTruth(documentText, cboProperty.Text, cboValue.ListIndex = 0)
     End If
     CommitLayout changed
 End Sub

@@ -72,7 +72,8 @@ sockets among them.
 
 **WFC Editor** is itself a VB6 project built by WFC. It edits the source and
 the layout of forms, and runs, builds and debugs projects
-([guide](tools/vb6proj/WFC-Editor.md)):
+([guide](tools/vb6proj/WFC-Editor.md)). Design view shows a form in the window it
+has when it runs, drawn by Windows:
 
 ![WFC Editor with a form in Design view](evidence/screenshots/wfc-editor-design.png)
 

@@ -1,0 +1,10 @@
+frmEditor.txtW.text = 5100
+frmEditor.txtH.text = 2400
+frmEditor.picLayout.tag = 340 x 160, title, 3 menus
+frmEditor.txtW.text = 4500
+frmEditor.picLayout.tag = 310 x 170, title, 3 menus
+frmEditor.txtW.text = 4500
+frmEditor.picLayout.tag = 300 x 200, title, 3 menus
+
+contains WindowForm.frm    ClientWidth     =   4500
+contains WindowForm.frm    ScaleHeight     =   3000

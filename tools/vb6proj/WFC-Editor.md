@@ -37,6 +37,17 @@ canvas or in the list, drag it to move it, or enter dimensions and a
 caption in the inspector and choose **Apply properties**. Select a control
 type and choose **Add** to insert it in the selected container. **Undo
 layout** reverses the last layout edit. **Save** writes the changed form.
+
+The form appears in the window it has when it runs: title bar, icon, buttons,
+border and menu bar, as its properties set them and as Windows draws them.
+Click the frame to select the form. Drag its right edge, bottom edge or corner
+to size it. Click a menu to open it; choosing an item goes to its `Click`
+procedure in the source, and writes an empty one when there is none. The two
+lists under **Apply properties** change properties at once: `BorderStyle` and
+the title bar's buttons of a form, `Checked`, `Enabled` and `Visible` of a
+menu. An MDI child shows its menus on itself here; when the program runs they
+are on the MDI form.
+
 The editor patches the form header and preserves event code and resource
 references. The toolbox includes the standard VB widgets. The designer uses
 Windows controls for buttons, text boxes, lists, scrollbars, and selected

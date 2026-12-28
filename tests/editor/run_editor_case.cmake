@@ -9,6 +9,7 @@
 # @WORK@ stands for the copy of the fixtures; it also replaces that folder in
 # what the editor prints. @ENTER@ at the end of a `type` line presses Enter in
 # that control, whoever has the keyboard (`press Enter` needs the focus).
+# `helper <file.bas>` runs a program of the fixtures beside the editor.
 # `setting <line>` writes a line of the settings file
 # the editor starts with. Lines checked after the run:
 #   exists <file>             the file was made
@@ -30,10 +31,13 @@ string(ASCII 13 enter)
 set(script "")
 set(checks "")
 set(project "")
+set(helper "")
 set(settings "")
 foreach(line IN LISTS lines)
   if(line MATCHES "^project (.+)$")
     set(project "${native_work}\\${CMAKE_MATCH_1}")
+  elseif(line MATCHES "^helper (.+)$")
+    set(helper COMMAND "${WFC}" "${work}/${CMAKE_MATCH_1}")
   elseif(line MATCHES "^setting (.+)$")
     string(APPEND settings "${CMAKE_MATCH_1}\n")
   elseif(line MATCHES "^(exists|missing|contains|lines|gone|ended) ")
@@ -68,6 +72,7 @@ if(NOT project STREQUAL "")
   list(APPEND command -- "${project}")
 endif()
 execute_process(
+  ${helper}
   COMMAND ${command}
   TIMEOUT 240
   OUTPUT_VARIABLE printed

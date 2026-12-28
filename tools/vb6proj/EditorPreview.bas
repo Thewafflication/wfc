@@ -20,6 +20,8 @@ Private Declare Function CreateWindow Lib "user32" Alias "CreateWindowExA" ( _
     ByVal style As Long, ByVal x As Long, ByVal y As Long, ByVal width As Long, _
     ByVal height As Long, ByVal parent As Long, ByVal menu As Long, _
     ByVal instance As Long, ByVal createData As Long) As Long
+Private Declare Function ShowWindow Lib "user32" ( _
+    ByVal window As Long, ByVal how As Long) As Long
 Private Declare Function DestroyWindow Lib "user32" (ByVal window As Long) As Long
 Private Declare Function GetStockObject Lib "gdi32" (ByVal kind As Long) As Long
 Private Declare Function GetDeviceCaps Lib "gdi32" ( _
@@ -40,7 +42,13 @@ Private Const PrintControl As Long = &H317
 Private Const PrintParts As Long = &H1E
 Private Const ChildWindow As Long = &H40000000
 Private Const DisabledWindow As Long = &H8000000
+Private Const PopupWindow As Long = &H80000000
 Private Const ClientEdge As Long = &H200
+
+' The window that holds a control while it draws itself, out of sight: edit
+' controls draw only in a visible window. It answers their questions about
+' colors as a WFC form does.
+Private previewHolder As Long
 
 Public Function PreviewColor(ByVal color As Long) As Long
     If (color And &H80000000) <> 0 Then
@@ -52,6 +60,7 @@ End Function
 
 Public Function WindowsFormColor() As Long
     WindowsFormColor = GetSysColor(15)
+    If LCase$(Items(0).Kind) = "vb.mdiform" Then WindowsFormColor = GetSysColor(12)
     If Items(0).CustomColor Then WindowsFormColor = PreviewColor(Items(0).BackColor)
 End Function
 
@@ -78,14 +87,13 @@ Private Function PaintShape(ByVal dc As Long, ByVal id As Long, _
     End Select
 End Function
 
-Private Function PaintEmbeddedPicture(ByVal surface As Object, ByVal formPath As String, _
-    ByVal id As Long, ByVal x As Double, ByVal y As Double, ByVal w As Double, _
-    ByVal h As Double, ByVal scale As Double) As Boolean
+' A picture or icon of a form's .frx, or Nothing.
+Public Function EmbeddedPicture(ByVal formPath As String, _
+                                ByVal value As String) As Object
     Dim reference As BinaryReference, size As Long, imageSize As Long, at As Long
-    Dim temporary As String, f As Integer, image As Object, data As String
-    Dim natural As Double, folder As String
+    Dim temporary As String, f As Integer, data As String, folder As String
     On Error GoTo CleanUp
-    If Not ParseBinaryReference(Items(id).PictureReference, reference) Then Exit Function
+    If Not ParseBinaryReference(value, reference) Then Exit Function
     folder = ResolvePath(FolderOf(formPath), reference.FileName)
     If ExtensionOf(folder) <> "frx" Then Exit Function
     If FileLen(folder) > 16777216 Then Exit Function
@@ -109,7 +117,20 @@ Private Function PaintEmbeddedPicture(ByVal surface As Object, ByVal formPath As
     Put #f, 1, data
     Close #f
     f = 0
-    Set image = LoadPicture(temporary)
+    Set EmbeddedPicture = LoadPicture(temporary)
+CleanUp:
+    On Error Resume Next
+    If f <> 0 Then Close #f
+    If Len(temporary) > 0 Then Kill temporary
+End Function
+
+Private Function PaintEmbeddedPicture(ByVal surface As Object, ByVal formPath As String, _
+    ByVal id As Long, ByVal x As Double, ByVal y As Double, ByVal w As Double, _
+    ByVal h As Double, ByVal scale As Double) As Boolean
+    Dim image As Object, natural As Double
+    On Error GoTo Failed
+    Set image = EmbeddedPicture(formPath, Items(id).PictureReference)
+    If image Is Nothing Then Exit Function
     If Not Items(id).Stretch Then
         natural = image.Width * 1440 / 2540 * scale
         If natural < w Then w = natural
@@ -118,15 +139,12 @@ Private Function PaintEmbeddedPicture(ByVal surface As Object, ByVal formPath As
     End If
     surface.PaintPicture image, x, y, w, h
     PaintEmbeddedPicture = True
-CleanUp:
-    On Error Resume Next
-    If f <> 0 Then Close #f
-    If Len(temporary) > 0 Then Kill temporary
+Failed:
 End Function
 
 Public Function PaintNativePreview(ByVal surface As Object, ByVal formPath As String, _
     ByVal id As Long, ByVal x As Double, ByVal y As Double, ByVal width As Double, _
-    ByVal height As Double, ByVal clipStart As Long, _
+    ByVal height As Double, ByVal clipLeft As Double, ByVal clipTop As Double, _
     ByVal clipRight As Double, ByVal clipBottom As Double, ByVal scale As Double) As Boolean
     Dim className As String, style As Long, extraStyle As Long, kind As String
     Dim dc As Long, hwnd As Long, parent As Long, label As String, font As Long
@@ -218,7 +236,12 @@ Public Function PaintNativePreview(ByVal surface As Object, ByVal formPath As St
     Case Else
         Exit Function
     End Select
-    parent = surface.hwnd
+    If previewHolder = 0 Then
+        previewHolder = CreateWindow(&H8000080, "STATIC", "", PopupWindow, _
+                                     -32000, -32000, 10, 10, surface.hwnd, 0, 0, 0)
+        HideFromScreen previewHolder
+    End If
+    parent = previewHolder
     If parent = 0 Then Exit Function
     dc = surface.hdc
     If dc = 0 Then Exit Function
@@ -236,13 +259,13 @@ Public Function PaintNativePreview(ByVal surface As Object, ByVal formPath As St
     If kind = "vb.shape" Then
         saved = SaveDC(dc)
         If saved = 0 Then Exit Function
-        Call IntersectClipRect(dc, CLng(clipStart / twipsX), CLng(clipStart / twipsY), _
+        Call IntersectClipRect(dc, CLng(clipLeft / twipsX), CLng(clipTop / twipsY), _
                                CLng(clipRight / twipsX), CLng(clipBottom / twipsY))
         PaintNativePreview = PaintShape(dc, id, originX, originY, sizeX, sizeY)
         Call RestoreDC(dc, saved)
         Exit Function
     End If
-    style = style Or ChildWindow
+    style = style Or ChildWindow Or &H10000000
     If Items(id).Disabled Then style = style Or DisabledWindow
     hwnd = CreateWindow(extraStyle, className, label, style, _
                         originX, originY, sizeX, sizeY, parent, 0, 0, 0)
@@ -275,11 +298,13 @@ Public Function PaintNativePreview(ByVal surface As Object, ByVal formPath As St
     End If
     saved = SaveDC(dc)
     If saved <> 0 Then
-        Call IntersectClipRect(dc, CLng(clipStart / twipsX), CLng(clipStart / twipsY), _
+        Call IntersectClipRect(dc, CLng(clipLeft / twipsX), CLng(clipTop / twipsY), _
                                CLng(clipRight / twipsX), CLng(clipBottom / twipsY))
         Call IntersectClipRect(dc, originX, originY, originX + sizeX, originY + sizeY)
         Call SetViewportOrgEx(dc, originX, originY, 0)
+        Call ShowWindow(previewHolder, 8)
         Call SendMessage(hwnd, PrintControl, dc, PrintParts)
+        Call ShowWindow(previewHolder, 0)
         Call RestoreDC(dc, saved)
         PaintNativePreview = True
     End If

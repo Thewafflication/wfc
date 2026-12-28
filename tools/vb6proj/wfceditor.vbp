@@ -9,6 +9,7 @@ Class=WfcDockPane; wfc-ui\WfcDockPane.cls
 Class=WfcConsole; wfc-ui\WfcConsole.cls
 Class=WfcTerminal; wfc-ui\WfcTerminal.cls
 Module=EditorBreakpoints; EditorBreakpoints.bas
+Module=EditorFrame; EditorFrame.bas
 Module=EditorIcons; EditorIcons.bas
 Module=EditorLayout; EditorLayout.bas
 Module=EditorPreview; EditorPreview.bas

@@ -78,6 +78,14 @@ Public Type EditorItem
     HasMaximum As Boolean
     PictureReference As String
     Stretch As Boolean
+    ControlBox As Boolean
+    MinButton As Boolean
+    MaxButton As Boolean
+    MdiChild As Boolean
+    IconReference As String
+    Hidden As Boolean
+    MenuChecked As Boolean
+    Shortcut As String
 End Type
 
 Public Items() As EditorItem
@@ -137,6 +145,10 @@ Private Function ValueEnd(ByVal rowText As String, ByVal start As Long) As Long
     ValueEnd = i
 End Function
 
+Private Function IsTrue(ByVal value As String) As Boolean
+    IsTrue = Val(value) <> 0 Or LCase$(value) = "true"
+End Function
+
 Private Sub ReadProperty(ByVal id As Long, ByVal rowText As String)
     Dim equalAt As Long, key As String, value As String
     equalAt = InStr(rowText, "=")
@@ -169,7 +181,15 @@ Private Sub ReadProperty(ByVal id As Long, ByVal rowText As String)
     Case "fillstyle": Items(id).FillStyle = CLng(Val(value))
     Case "picture": Items(id).PictureReference = value
     Case "stretch": Items(id).Stretch = Val(value) <> 0
-    Case "enabled": Items(id).Disabled = value = "0" Or LCase$(value) = "false"
+    Case "enabled": Items(id).Disabled = Not IsTrue(value)
+    Case "visible": Items(id).Hidden = Not IsTrue(value)
+    Case "checked": Items(id).MenuChecked = IsTrue(value)
+    Case "shortcut": Items(id).Shortcut = value
+    Case "controlbox": Items(id).ControlBox = IsTrue(value)
+    Case "minbutton": Items(id).MinButton = IsTrue(value)
+    Case "maxbutton": Items(id).MaxButton = IsTrue(value)
+    Case "mdichild": Items(id).MdiChild = IsTrue(value)
+    Case "icon": Items(id).IconReference = value
     Case "alignment": Items(id).Alignment = CLng(Val(value))
     Case "borderstyle": Items(id).BorderStyle = CLng(Val(value))
     Case "style": Items(id).ControlStyle = CLng(Val(value))
@@ -227,6 +247,13 @@ Public Function ReadLayout(ByVal text As String) As Boolean
                     Items(id).LabelKey = "Text"
                     Items(id).BorderStyle = 1
                 Case "vb.picturebox": Items(id).BorderStyle = 1
+                Case "vb.form", "vb.mdiform"
+                    Items(id).BorderStyle = 2
+                    Items(id).ControlBox = True
+                    Items(id).MinButton = True
+                    Items(id).MaxButton = True
+                End Select
+                Select Case LCase$(Items(id).Kind)
                 Case "vb.form", "vb.mdiform", "vb.commandbutton", "vb.label", _
                      "vb.checkbox", "vb.optionbutton", "vb.frame", "vb.menu"
                     Items(id).LabelKey = "Caption"
@@ -290,8 +317,10 @@ Private Function PropertyLine(ByVal indent As String, ByVal key As String, _
 End Function
 
 ' Change only the selected block's own property, above any nested controls.
+' A note names the value as VB6 does (1  'Fixed Single), in place of the old one.
 Public Function SetLayoutValue(ByVal text As String, ByVal id As Long, _
-                               ByVal key As String, ByVal value As String) As String
+                               ByVal key As String, ByVal value As String, _
+                               Optional ByVal note As String = "") As String
     Dim lines() As String, at As Long, first As Long, start As Long, depth As Long
     Dim children As Long
     Dim rowText As String, lower As String, equalAt As Long, ending As String
@@ -322,8 +351,12 @@ Public Function SetLayoutValue(ByVal text As String, ByVal id As Long, _
                         If ch <> " " And ch <> vbTab Then Exit Do
                         start = start + 1
                     Loop
-                    lines(at) = Left$(rowText, start - 1) & value & _
-                                Mid$(rowText, ValueEnd(rowText, start))
+                    ch = Mid$(rowText, ValueEnd(rowText, start))
+                    If Len(note) > 0 Then
+                        ch = "  '" & note
+                        If Right$(rowText, 1) = vbCr Then ch = ch & vbCr
+                    End If
+                    lines(at) = Left$(rowText, start - 1) & value & ch
                     SetLayoutValue = Join(lines, vbLf)
                     Exit Function
                 End If
@@ -332,6 +365,7 @@ Public Function SetLayoutValue(ByVal text As String, ByVal id As Long, _
     Next at
     ending = LineEnding(text)
     indent = IndentOf(lines(first)) & "   "
+    If Len(note) > 0 Then value = value & "  '" & note
     lines(first) = lines(first) & vbLf & PropertyLine(indent, key, value)
     If ending = vbCrLf Then lines(first) = lines(first) & vbCr
     SetLayoutValue = Join(lines, vbLf)
@@ -355,8 +389,9 @@ Public Function ResizeForm(ByVal text As String, ByVal width As String, _
 End Function
 
 Public Function ChangeLayoutValue(ByVal text As String, ByVal id As Long, _
-                                  ByVal key As String, ByVal value As String) As String
-    ChangeLayoutValue = SetLayoutValue(text, id, key, value)
+                                  ByVal key As String, ByVal value As String, _
+                                  Optional ByVal note As String = "") As String
+    ChangeLayoutValue = SetLayoutValue(text, id, key, value, note)
     ' Subsequent property edits need fresh offsets if a line was inserted.
     Call ReadLayout(ChangeLayoutValue)
 End Function
@@ -382,9 +417,10 @@ Public Function AddLayoutItem(ByVal text As String, ByVal parent As Long, _
     Case "Line", "Timer"
     Case Else: Exit Function
     End Select
-    If Not IsContainer(parent) Then parent = Items(parent).Parent
-    If parent < 0 Then Exit Function
-    If Not IsContainer(parent) Then Exit Function
+    Do While Not IsContainer(parent)
+        parent = Items(parent).Parent
+        If parent < 0 Then Exit Function
+    Loop
     tabOrder = -1
     For i = 0 To ItemCount - 1
         If Items(i).TabOrder > tabOrder Then tabOrder = Items(i).TabOrder

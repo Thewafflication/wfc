@@ -1,0 +1,5 @@
+Type=Exe
+Form=WindowForm.frm
+Startup="WindowForm"
+Name="Window"
+ExeName32="Window.exe"
