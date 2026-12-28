@@ -3152,6 +3152,23 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
             std::memcpy(where, &*number, sizeof(std::int32_t));
         }
     }
+    if (RtArray *const old = *variable;
+        old != nullptr && old->kind == array->kind &&
+        old->size == array->size && old->count == count &&
+        old->dims == array->dims &&
+        std::equal(std::begin(old->bounds), std::begin(old->bounds) + old->dims,
+                   std::begin(array->bounds),
+                   [](const RtBound& a, const RtBound& b) {
+                       return a.lower == b.lower && a.upper == b.upper;
+                   })) {
+        // The elements stay where they are: a ByRef parameter may be one.
+        std::swap_ranges(
+            data_of(old),
+            data_of(old) + static_cast<std::size_t>(count) * element_size(old),
+            data_of(array));
+        array_release(array);
+        return;
+    }
     array_release(*variable);
     *variable = array;
 }
@@ -3264,7 +3281,9 @@ RtString* string_from_array(const RtArray* array) {
     const RecordShape& shape, const char* record);
 
 // `Join(words, " ")`, `v = a`: a one-dimensional array as the array a Variant
-// holds (element kinds as for array_from_variant).
+// holds (element kinds as for array_from_variant; `type` tells the elements of
+// one kind apart: 1 Integer, 2 Byte, 3 Boolean, 4 Object, 5 Single; 6 is any
+// other, of an array that may have no elements yet).
 [[nodiscard]] std::optional<wfc::detail::Value> array_value(
     const RtArray* array, const std::int32_t type, const RecordShape* shape) {
     if (array == nullptr && type != 0) {
@@ -3306,7 +3325,8 @@ RtString* string_from_array(const RtArray* array) {
     held.element_type_index =
         array->kind == 4   ? value_of(typed_zero(array->element)).index()
         : array->kind == 2 ? wfc::detail::Value{std::string{}}.index()
-        : array->kind == 1 ? wfc::detail::Value{0.0}.index()
+        : array->kind == 1 ? (type == 5 ? wfc::detail::Value{0.0F}.index()
+                                        : wfc::detail::Value{0.0}.index())
         : type == 2        ? wfc::detail::Value{wfc::detail::Byte{}}.index()
         : type == 1        ? wfc::detail::Value{wfc::detail::Int16{}}.index()
         : type == 3        ? wfc::detail::Value{false}.index()
@@ -3338,7 +3358,11 @@ RtString* string_from_array(const RtArray* array) {
         } else if (array->kind == 1) {
             double number;
             std::memcpy(&number, where, sizeof(number));
-            held.elements.emplace_back(number);
+            if (type == 5) {
+                held.elements.emplace_back(static_cast<float>(number));
+            } else {
+                held.elements.emplace_back(number);
+            }
         } else {
             std::int32_t number;
             std::memcpy(&number, where, sizeof(number));

@@ -439,8 +439,7 @@ std::optional<Value> Interpreter::call_declared_dll(
     auto parameters = definition.external_parameters;
     for (std::size_t i = 0; i < arguments.size(); ++i) {
         if (parameters[i].type != ExternalType::Any || parameters[i].by_val ||
-            arguments[i].by_value || arguments[i].omitted ||
-            arguments[i].element_array != nullptr) {
+            arguments[i].by_value || arguments[i].omitted) {
             continue;
         }
         const Value& value = arguments[i].value;
@@ -449,6 +448,8 @@ std::optional<Value> Interpreter::call_declared_dll(
                 parameters[i].type = ExternalType::Udt;
                 parameters[i].udt = held->data->class_name;
             }
+        } else if (arguments[i].element_array != nullptr) {
+            continue;  // a buffer: the elements from this one on
         } else if (std::holds_alternative<Integer>(value)) {
             parameters[i].type = ExternalType::Long;
         } else if (std::holds_alternative<Int16>(value)) {
@@ -501,10 +502,9 @@ std::optional<Value> Interpreter::call_declared_dll(
         ExternalType type{};
         std::string bytes;
         std::string udt;
-        // An array element passed by reference: the elements from `first`
-        // to the end, `width` bytes each, as the routine sees them.
+        // An array element passed by reference: the elements of its array,
+        // `width` bytes each, as the routine sees them.
         ArrayValue* array{};
-        std::size_t first{};
         std::size_t width{};
     };
     std::vector<Buffer> buffers;
@@ -608,17 +608,26 @@ std::optional<Value> Interpreter::call_declared_dll(
              parameter.type == ExternalType::Integer ||
              parameter.type == ExternalType::Long ||
              parameter.type == ExternalType::Any)) {
-            // `bytes(0)`: the address of the element, with the elements
-            // after it behind it, as in VB6's contiguous arrays.
+            // `bytes(0)`: the address of the element in a copy of the
+            // whole array, as in VB6's contiguous arrays. Two elements of
+            // one array (`Copy a(1), a(0), n`) are places in one copy.
             ArrayValue& array = *arguments[i].element_array;
             const std::size_t width = element_width(array);
             if (width == 0U) {
                 return std::nullopt;
             }
-            const std::size_t first = arguments[i].element_index;
+            const std::size_t at = arguments[i].element_index * width;
+            const auto shared = std::find_if(
+                buffers.begin(), buffers.end(),
+                [&](const Buffer& one) { return one.array == &array; });
+            if (shared != buffers.end()) {
+                slots[i] =
+                    reinterpret_cast<std::intptr_t>(shared->bytes.data() + at);
+                continue;
+            }
             std::string bytes;
-            bytes.reserve((array.elements.size() - first) * width);
-            for (std::size_t k = first; k < array.elements.size(); ++k) {
+            bytes.reserve(array.elements.size() * width + 1U);
+            for (std::size_t k = 0; k < array.elements.size(); ++k) {
                 std::array<char, 8> raw{};
                 const Value& element = array.elements[k];
                 if (const auto* v8 = std::get_if<Byte>(&element)) {
@@ -638,10 +647,10 @@ std::optional<Value> Interpreter::call_declared_dll(
             }
             // Never an empty buffer: the routine gets a valid address.
             bytes.push_back('\0');
-            buffers.push_back(Buffer{
-                i, parameter.type, std::move(bytes), {}, &array, first, width});
-            slots[i] =
-                reinterpret_cast<std::intptr_t>(buffers.back().bytes.data());
+            buffers.push_back(
+                Buffer{i, parameter.type, std::move(bytes), {}, &array, width});
+            slots[i] = reinterpret_cast<std::intptr_t>(
+                buffers.back().bytes.data() + at);
             continue;
         }
         if (parameter.type == ExternalType::Single ||
@@ -724,9 +733,8 @@ std::optional<Value> Interpreter::call_declared_dll(
             // What the routine wrote into the buffer goes back into the
             // elements, each keeping the type of the array.
             auto& elements = buffer.array->elements;
-            for (std::size_t k = buffer.first; k < elements.size(); ++k) {
-                const char* const at =
-                    buffer.bytes.data() + (k - buffer.first) * buffer.width;
+            for (std::size_t k = 0; k < elements.size(); ++k) {
+                const char* const at = buffer.bytes.data() + k * buffer.width;
                 Value& element = elements[k];
                 if (std::holds_alternative<Byte>(element)) {
                     Byte v{};

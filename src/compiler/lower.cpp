@@ -5159,6 +5159,17 @@ private:
         return emit_call(signature, name, pointers, std::nullopt, nullptr, at);
     }
 
+    // Whether a routine of a DLL that gets an element of the array reaches
+    // the elements after it: an array of numbers.
+    [[nodiscard]] static bool is_buffer(const Variable& variable) {
+        return variable.is_array &&
+               (variable.type == VbType::byte ||
+                variable.type == VbType::integer ||
+                variable.type == VbType::long_integer ||
+                is_float(variable.type) ||
+                (variable.type == VbType::variant && variable.coerce == 'c'));
+    }
+
     // A routine of a DLL: the shared runtime calls it with the arguments; a
     // variable passed to it gets its value back.
     [[nodiscard]] Value lower_external_call(
@@ -5179,6 +5190,7 @@ private:
         struct ArrayArgument final {
             std::size_t index;
             Variable variable;
+            std::string name;
         };
         std::vector<ArrayArgument> array_arguments;
         for (std::size_t i = 0; i < arguments.size(); ++i) {
@@ -5197,21 +5209,34 @@ private:
                 argument.operands.size() == 1U && argument.operands[0] &&
                 has_variable(argument.text)) {
                 const auto variable = find_variable(argument.text, at);
-                if (variable.is_array &&
-                    (variable.type == VbType::byte ||
-                     variable.type == VbType::integer ||
-                     variable.type == VbType::long_integer)) {
+                // `Copy a(1), a(0), n`: both are places in one array.
+                const auto given = std::find_if(
+                    array_arguments.begin(), array_arguments.end(),
+                    [&](const auto& one) { return one.name == argument.text; });
+                if (given != array_arguments.end()) {
+                    text += separator + "wfcarg" +
+                            std::to_string(given->index) + "(" + slot + ")";
+                    list.push_back(EngineArgument{argument.operands[0].get(),
+                                                  'i', std::nullopt});
+                    continue;
+                }
+                if (is_buffer(variable)) {
                     const auto handle = builder_->new_temp();
                     builder_->move_wide(handle, variable.operand);
                     Value whole;
                     whole.type = VbType::variant;
                     whole.operand = new_owned_variant();
+                    const int type = array_type_code(variable);
                     builder_->runtime(
                         Service::array_to_variant,
-                        {handle, ir::immediate(array_type_code(variable))},
+                        {handle,
+                         ir::immediate(variable.type == VbType::single_precision
+                                           ? 5
+                                       : type == 0 ? 6
+                                                   : type)},
                         whole.operand, true);
                     array_arguments.push_back(
-                        ArrayArgument{list.size(), variable});
+                        ArrayArgument{list.size(), variable, argument.text});
                     list.push_back(EngineArgument{nullptr, 'i', whole});
                     text += separator + slot + "(wfcarg" +
                             std::to_string(list.size()) + ")";
@@ -5249,7 +5274,8 @@ private:
                 }
                 mode = 'b';
             } else if (argument.kind != ExprKind::name &&
-                       is_typed_place(argument)) {
+                       (is_typed_place(argument) ||
+                        is_record_in_place(argument))) {
                 mode = 'b';  // an element or a field of a record
             }
             list.push_back(EngineArgument{&argument, mode, std::nullopt});
@@ -6134,6 +6160,14 @@ private:
         return type == VbType::variant ||
                (type != VbType::none && type != VbType::record &&
                 type != VbType::object);
+    }
+
+    // Whether the argument is an element of an array or a field of a record
+    // that is a record itself.
+    [[nodiscard]] bool is_record_in_place(const Expr& argument) {
+        return !argument.parenthesized && !names_array(argument) &&
+               called_record(argument) < 0 && !is_member_of_object(argument) &&
+               place_type_of(argument) == VbType::record;
     }
 
     // The address argument of a ByRef parameter.
