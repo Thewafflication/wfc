@@ -1,0 +1,23 @@
+project Steps.vbp
+# Run To Cursor starts the program and stops at the caret's line, once; Show
+# Next Statement selects the line the program stands at.
+wait 200
+get frmEditor.mnuRunToCursor enabled
+select frmEditor.lstFiles 1
+get frmEditor.mnuRunToCursor enabled
+get frmEditor.mnuDebugEnd enabled
+let frmEditor.txtSource selstart 101
+click frmEditor.mnuRunToCursor
+waitfor frmEditor caption Steps - WFC Editor [break]
+get frmEditor.txtSource seltext
+get frmEditor.mnuDebugEnd enabled
+let frmEditor.txtSource selstart 172
+click frmEditor.mnuShowNext
+get frmEditor.txtSource seltext
+let frmEditor.txtSource selstart 172
+click frmEditor.mnuRunToCursor
+waitfor frmEditor.txtSource sellength 26
+get frmEditor.txtSource seltext
+click frmEditor.mnuDebug
+waitfor frmEditor caption Steps - WFC Editor
+get frmEditor.txtConsole text

@@ -37,8 +37,14 @@ foreach(line IN LISTS lines)
 endforeach()
 file(WRITE "${SCRATCH}/case.ui" "${script}")
 
+# The editor keeps its settings (panes, toolbar, line numbers) in this file
+# instead of the user's; `contains ../settings.ini <text>` looks into it.
 set(
   command
+  "${CMAKE_COMMAND}"
+  -E
+  env
+  "WFC_EDITOR_SETTINGS=${SCRATCH}/settings.ini"
   "${WFC}"
   "${EDITOR}"
   --gui

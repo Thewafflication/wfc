@@ -57,6 +57,9 @@ Private Declare Function ShellExecute Lib "shell32" Alias "ShellExecuteA" ( _
     ByVal owner As Long, ByVal operation As String, ByVal file As String, _
     ByVal arguments As String, ByVal folder As String, ByVal show As Long) As Long
 
+Private Declare Function ClientToScreen Lib "user32" ( _
+    ByVal window As Long, at As WinPoint) As Long
+
 Public Sub EditorClient(ByVal window As Long, width As Long, height As Long)
     Dim area As WinRect
     If window = 0 Then Exit Sub
@@ -241,4 +244,47 @@ Public Function EditorLogChunk(ByVal path As String, ByRef offset As Long) As St
 Failed:
     On Error Resume Next
     If f > 0 Then Close #f
+End Function
+
+Public Function SourceLineCount(ByVal window As Long) As Long
+    If window <> 0 Then SourceLineCount = SendMessage(window, &HBA, 0, 0)
+End Function
+
+' Where a text box shows its lines, in the pixels of `margin` (a window
+' beside it): the first line in view (from 1), how many lines there are, the
+' top of the first one, the distance between lines (0 when there is only
+' one line) and the bottom of the view.
+Public Sub SourceView(ByVal window As Long, ByVal margin As Long, _
+    first As Long, count As Long, top As Long, step As Long, bottom As Long)
+    Dim here As WinPoint, there As WinPoint, area As WinRect
+    Dim at As Long, y As Long, other As Long
+    If window = 0 Or margin = 0 Then Exit Sub
+    Call ClientToScreen(window, here)
+    Call ClientToScreen(margin, there)
+    Call GetClientRect(window, area)
+    count = SendMessage(window, &HBA, 0, 0)
+    at = SendMessage(window, &HCE, 0, 0)
+    first = at + 1
+    y = SourceLineTop(window, at)
+    top = y + here.Y - there.Y
+    bottom = area.Bottom + here.Y - there.Y
+    If first < count Then
+        other = SourceLineTop(window, at + 1)
+        step = other - y
+    ElseIf first > 1 Then
+        step = y - SourceLineTop(window, at - 1)
+    End If
+End Sub
+
+' EM_LINEINDEX and EM_POSFROMCHAR; the last line may be empty, which has no
+' character to ask for: it is as far below the line before as that one is.
+Private Function SourceLineTop(ByVal window As Long, ByVal row As Long) As Long
+    Dim place As Long, above As Long
+    place = SendMessage(window, &HD6, SendMessage(window, &HBB, row, 0), 0)
+    If place <> -1 Then
+        SourceLineTop = (place And &HFFFF0000) \ &H10000
+    ElseIf row > 1 Then
+        above = SourceLineTop(window, row - 1)
+        SourceLineTop = 2 * above - SourceLineTop(window, row - 2)
+    End If
 End Function

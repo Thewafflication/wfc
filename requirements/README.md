@@ -39,6 +39,9 @@ not an implicit scope decision.
   and [Winsock](../lib/wfc-mswinsck/requirements/README.md) requirements are in
   `wfc-comdlg32` and `wfc-mswinsck`.
 
+- [WFC Editor](editor/README.md) contains the debugging and tool window
+  requirements of the editor in `tools/vb6proj`.
+
 The initial [control behavioral requirements](../lib/wfc-mscomctl/requirements/behavior/README.md) are
 derived from the installed Microsoft Common Controls help. Executable VB6
 probes will confirm these requirements and establish additional defaults,

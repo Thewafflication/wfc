@@ -1,0 +1,28 @@
+frmEditor.mnuRunToCursor.enabled = True
+frmEditor.mnuRunToCursor.enabled = True
+frmEditor.mnuDebugEnd.enabled = False
+frmEditor.txtSource.seltext = total = total + i
+frmEditor.mnuDebugEnd.enabled = True
+frmEditor.txtSource.seltext = total = total + i
+frmEditor.txtSource.seltext = Debug.Print "total"; total
+frmEditor.txtConsole.text = WFC Editor
+Opened Steps.vbp
+Opened Steps.bas
+Debugging Steps.vbp...
+Temporary breakpoint 1 at Steps.bas:5
+
+Temporary breakpoint 1, Steps.Main () at Steps.bas:5
+5	        total = total + i
+Paused at Steps.bas:5.
+Paused at Steps.bas:5.
+Temporary breakpoint 2 at Steps.bas:8
+twice 12 
+
+Temporary breakpoint 2, Steps.Main () at Steps.bas:8
+8	    Debug.Print "total"; total
+Paused at Steps.bas:8.
+total 6 
+[Program exited normally]
+Steps.vbp ended.
+
+

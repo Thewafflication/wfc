@@ -1,0 +1,45 @@
+# REQ-0324 — Debugging and tool windows of WFC Editor
+
+**Content type:** Project requirement
+
+**Status:** Implemented
+
+WFC Editor is `tools/vb6proj/wfceditor.vbp`, a VB6 project compiled by WFC.
+It debugs with `wfc debug` (ADR-0013).
+
+## Statement
+
+- **Debug menu.** The Debug menu holds Start or Continue (F5), End, Step Into
+  (F8), Step Over (Shift+F8), Step Out (Ctrl+Shift+F8), Run To Cursor
+  (Ctrl+F8), Toggle Breakpoint (F9), Clear All Breakpoints (Ctrl+Shift+F9) and
+  Show Next Statement, with the names and keys of the VB6 IDE. A command that
+  cannot be used is unavailable.
+- **Line numbers.** View > Line Numbers shows or hides a margin with the
+  numbers of the source's lines. It is on at first and the choice is
+  remembered. It takes the place and height of the lines from the text box,
+  so it follows scrolling, edits, the font and the resolution. In break mode
+  an arrow marks the line where the program stands.
+- **Breakpoints.** Double-clicking a line number sets or clears the breakpoint
+  of that line, shown by a red dot. F9 does the same for the line of the
+  caret; both work on one list, which the debugger is given.
+  - Hiding the line numbers keeps the breakpoints, and they still stop the
+    program.
+  - Lines inserted or deleted above a breakpoint move it with its statement.
+    A breakpoint goes away with its line. Edits given up when another file is
+    opened move it back.
+  - While the program is debugged the source is read-only, so its lines stay
+    the ones the debugger knows.
+- **Settings.** What the editor remembers is in `%APPDATA%\WFC\wfceditor.ini`,
+  or in the file `WFC_EDITOR_SETTINGS` names.
+
+## Verification
+
+`TC-EDITOR-*` drives the editor with UI scripts (`tests/editor/cases`), each
+with its own settings file:
+
+- `editor-margin`: double-clicks, a breakpoint that moves, hidden numbers and
+  the remembered choice.
+- `editor-run-to-cursor`: Run To Cursor and Show Next Statement.
+- `editor-debug`, `editor-debug-end`, `editor-commands`: stepping, End and
+  unavailable commands.
+- `breakpoints-unit`: where breakpoints go for each kind of edit.

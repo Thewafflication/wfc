@@ -1,0 +1,14 @@
+typed in a line: Other.bas:2 File.bas:2 File.bas:4 False
+new line at the top: Other.bas:2 File.bas:2 File.bas:5 True
+Enter at the end of line 1: Other.bas:2 File.bas:1 File.bas:3 True
+Enter inside line 4: Other.bas:2 File.bas:4 File.bas:6 True
+Enter before line 6: Other.bas:2 File.bas:5 File.bas:7 True
+copy of two above: Other.bas:2 File.bas:3 True
+copy of two below: Other.bas:2 File.bas:2 False
+line 2 deleted: Other.bas:2 File.bas:1 File.bas:2 File.bas:3 True
+line 3 deleted: Other.bas:2 File.bas:2 File.bas:3 True
+Backspace joins 4 to 3: Other.bas:2 File.bas:3 File.bas:4 True
+all deleted: Other.bas:2 True
+lines 2 and 3 replaced: Other.bas:2 File.bas:5 True
+header line added: Other.bas:2 File.bas:1 File.bas:7 True
+nothing changed: Other.bas:2 File.bas:2 False

@@ -1,0 +1,47 @@
+project Steps.vbp
+# Double-clicking a line number sets a breakpoint, which stays with its
+# statement when lines above it go; F9 and the margin work on the same one.
+# The View menu hides the numbers without losing breakpoints and remembers it.
+wait 200
+get frmEditor.picMargin visible
+select frmEditor.lstFiles 1
+wait 200
+get frmEditor.picMargin visible
+get frmEditor.mnuLineNumbers checked
+mousedown frmEditor.picMargin 1 300 1000
+mouseup frmEditor.picMargin 1 300 1000
+dblclick frmEditor.picMargin
+wait 100
+let frmEditor.txtSource selstart 0
+let frmEditor.txtSource sellength 29
+let frmEditor.txtSource seltext 
+wait 100
+mousedown frmEditor.picMargin 1 300 780
+mouseup frmEditor.picMargin 1 300 780
+dblclick frmEditor.picMargin
+wait 100
+get frmEditor.mnuClearBreakpoints enabled
+mousedown frmEditor.picMargin 1 300 780
+mouseup frmEditor.picMargin 1 300 780
+dblclick frmEditor.picMargin
+wait 100
+click frmEditor.mnuLineNumbers
+wait 100
+get frmEditor.picMargin visible
+get frmEditor.mnuLineNumbers checked
+get frmEditor.mnuClearBreakpoints enabled
+let frmEditor.txtSource selstart 72
+click frmEditor.mnuBreakpoint
+click frmEditor.mnuBreakpoint
+wait 100
+click frmEditor.mnuSave
+click frmEditor.mnuDebug
+waitfor frmEditor caption Steps - WFC Editor [break]
+get frmEditor.txtSource seltext
+get frmEditor.txtSource locked
+click frmEditor.mnuClearBreakpoints
+click frmEditor.mnuDebug
+waitfor frmEditor caption Steps - WFC Editor
+get frmEditor.txtSource locked
+get frmEditor.txtConsole text
+contains ../settings.ini LineNumbers=0

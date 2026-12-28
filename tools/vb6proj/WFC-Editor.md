@@ -52,7 +52,7 @@ The native Tools toolbar groups Open and Save separately from Run, Build,
 and Debug. Its command availability follows the menu bar.
 Use a pane's close button to hide it. Restore it from **Window** or by
 right-clicking the menu bar. The console records editor activity and
-streams standard output and errors from builds. See the
+streams standard output and errors from builds. The editor remembers its choices in `%APPDATA%\WFC\wfceditor.ini`. See the
 [WFC UI source library](wfc-ui/README.md) for reuse.
 
 **Run**, **Build…**, **Debug**, and **End** use the installed `wfc.exe` or the
@@ -68,10 +68,20 @@ compiler's output. When WFC cannot compile the project to machine code, the
 program it builds runs in the interpreter. The warning names the file and
 line that stopped the compiler.
 
-**Debug** (F5) runs the project under WFC's debugger inside the editor. Put
-the caret on a line and choose **Toggle Breakpoint** (F9) to stop there. At a
-breakpoint or a run-time error, the title shows `[break]` and the source
-selects the line. **Continue** (F5), **Step Into** (F8), **Step Over**
-(Shift+F8), and **Step Out** (Ctrl+Shift+F8) move on, and **End** stops the
-program. Type debugger commands such as `print total`, `info locals`, or
+The **Debug** menu has the commands and keys of the VB6 IDE. **Start** (F5)
+runs the project under WFC's debugger inside the editor. At a breakpoint or a
+run-time error, the title shows `[break]` and the source selects the line.
+**Continue** (F5), **Step Into** (F8), **Step Over** (Shift+F8), **Step Out**
+(Ctrl+Shift+F8), and **Run To Cursor** (Ctrl+F8) move on, and **End** stops
+the program. **Show Next Statement** goes back to the line where the program
+stands. The source is read-only until the program ends.
+
+Double-click a line number to set a breakpoint on that line, or to clear it.
+A red dot marks it, and a yellow arrow marks the line where the program
+stands. **Toggle Breakpoint** (F9) does the same for the line of the caret,
+and **Clear All Breakpoints** (Ctrl+Shift+F9) clears them all. Breakpoints
+move with their lines while you edit. **View → Line Numbers** hides or shows
+the numbers; breakpoints stay set either way.
+
+Type debugger commands such as `print total`, `info locals`, or
 `backtrace` in the line below the console and press Enter.

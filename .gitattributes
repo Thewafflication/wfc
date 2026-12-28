@@ -5,6 +5,8 @@
 tests/fixtures/** -text
 tests/vb6proj/fixtures/** -text
 tests/editor/fixtures/** -text
+tests/editor/units/*.bas -text
+tests/editor/units/*.vbp -text
 tools/vb6proj/*.bas -text
 tools/vb6proj/*.vbp -text
 tools/vb6proj/*.frm -text

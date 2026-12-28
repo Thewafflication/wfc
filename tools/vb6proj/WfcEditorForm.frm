@@ -13,6 +13,10 @@ Begin VB.Form frmEditor
       Interval        =   30
       Enabled         =   0
    End
+   Begin VB.Timer tmrMargin
+      Interval        =   30
+      Enabled         =   0
+   End
    Begin VB.Timer tmrBuild
       Interval        =   75
       Enabled         =   0
@@ -387,6 +391,25 @@ Begin VB.Form frmEditor
       Height          =   255
       TabIndex        =   14
    End
+   Begin VB.PictureBox picMargin
+      BeginProperty Font
+         Name            =   "Consolas"
+         Size            =   10
+         Weight          =   400
+      EndProperty
+      Left            =   2310
+      Top             =   1785
+      Width           =   600
+      Height          =   5940
+      BorderStyle     =   0
+      BackColor       =   &H00F3F3F3&
+      ForeColor       =   &H00807365&
+      ScaleMode       =   3
+      AutoRedraw      =   -1
+      TabStop         =   0
+      Visible         =   0
+      ToolTipText     =   "Double-click a line number to set or clear a breakpoint"
+   End
    Begin VB.TextBox txtSource
       BeginProperty Font
          Name            =   "Consolas"
@@ -398,6 +421,7 @@ Begin VB.Form frmEditor
       Width           =   10740
       Height          =   5940
       TabIndex        =   15
+      BackColor       =   &H80000005&
       MultiLine       =   -1
       ScrollBars      =   3
    End
@@ -490,6 +514,12 @@ Begin VB.Form frmEditor
       Begin VB.Menu mnuSource
          Caption         =   "&Source"
       End
+      Begin VB.Menu mnuViewSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuLineNumbers
+         Caption         =   "&Line Numbers"
+      End
    End
    Begin VB.Menu mnuProject
       Caption         =   "&Project"
@@ -509,14 +539,20 @@ Begin VB.Form frmEditor
       Begin VB.Menu mnuBuild
          Caption         =   "&Build..."
       End
-      Begin VB.Menu mnuDebug
-         Caption         =   "&Debug	F5"
-         Shortcut        =   {F5}
-      End
       Begin VB.Menu mnuEnd
          Caption         =   "&End"
       End
-      Begin VB.Menu mnuRunSeparator
+   End
+   Begin VB.Menu mnuDebugMenu
+      Caption         =   "&Debug"
+      Begin VB.Menu mnuDebug
+         Caption         =   "&Start	F5"
+         Shortcut        =   {F5}
+      End
+      Begin VB.Menu mnuDebugEnd
+         Caption         =   "&End"
+      End
+      Begin VB.Menu mnuDebugSeparator
          Caption         =   "-"
       End
       Begin VB.Menu mnuStepInto
@@ -528,12 +564,29 @@ Begin VB.Form frmEditor
          Shortcut        =   +{F8}
       End
       Begin VB.Menu mnuStepOut
-         Caption         =   "Step Ou&t	Ctrl+Shift+F8"
+         Caption         =   "Step O&ut	Ctrl+Shift+F8"
          Shortcut        =   ^+{F8}
       End
+      Begin VB.Menu mnuRunToCursor
+         Caption         =   "&Run To Cursor	Ctrl+F8"
+         Shortcut        =   ^{F8}
+      End
+      Begin VB.Menu mnuBreakSeparator
+         Caption         =   "-"
+      End
       Begin VB.Menu mnuBreakpoint
-         Caption         =   "Toggle &Breakpoint	F9"
+         Caption         =   "&Toggle Breakpoint	F9"
          Shortcut        =   {F9}
+      End
+      Begin VB.Menu mnuClearBreakpoints
+         Caption         =   "&Clear All Breakpoints	Ctrl+Shift+F9"
+         Shortcut        =   ^+{F9}
+      End
+      Begin VB.Menu mnuNextSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuShowNext
+         Caption         =   "Show Ne&xt Statement"
       End
    End
    Begin VB.Menu mnuWindow
@@ -601,8 +654,12 @@ Private debugTail As String
 Private debugQueue As String
 Private debugFile As String
 Private debugLine As Long
-Private breakList() As String
-Private breakCount As Long
+Private runToLine As String
+Private lineNumbers As Boolean
+Private marginShown As String
+Private marginLine As Long
+Private sourceKnown As String
+Private showingSource As Boolean
 
 Private Sub Form_Load()
     Dim path As String
@@ -629,6 +686,7 @@ Private Sub Form_Load()
     barTools.Buttons.Add , "build", "Build...", , "build"
     barTools.Buttons.Add , "debug", "Debug", , "debug"
     barTools.Buttons.Add , "end", "End"
+    lineNumbers = EditorNumber("View", "LineNumbers", 1) <> 0
     panesReady = True
     SetEditorIcon Me.hwnd
     path = ResolveCompiler("")
@@ -704,7 +762,7 @@ Public Sub ArrangeEditor()
     cmdSource.Move workX + 1080, cmdDesign.Top
     cmdUndo.Move workX + 2160, cmdDesign.Top
     lblDocument.Move workX + 3780, cmdDesign.Top + 60
-    txtSource.Move workX, workTop, contentWidth, workBottom - workTop
+    PlaceSource workX, workTop, contentWidth, workBottom - workTop
     picLayout.Move workX, workTop, contentWidth, workBottom - workTop
     txtWfc.Top = h - 870
     lblWfc.Top = txtWfc.Top + 60
@@ -924,13 +982,20 @@ Private Sub SyncCommands()
     If debugPaused Then
         mnuDebug.Caption = "&Continue" & vbTab & "F5"
     Else
-        mnuDebug.Caption = "&Debug" & vbTab & "F5"
+        mnuDebug.Caption = "&Start" & vbTab & "F5"
     End If
     mnuStepInto.Enabled = debugPaused
     mnuStepOver.Enabled = debugPaused
     mnuStepOut.Enabled = debugPaused
     mnuEnd.Enabled = toolMode = "run" Or toolMode = "debug"
+    mnuDebugEnd.Enabled = toolMode = "debug"
     mnuBreakpoint.Enabled = Len(activePath) > 0 And Not designing
+    mnuClearBreakpoints.Enabled = BreakpointCount() > 0
+    mnuRunToCursor.Enabled = mnuBreakpoint.Enabled And mnuDebug.Enabled
+    mnuShowNext.Enabled = debugPaused
+    mnuLineNumbers.Checked = lineNumbers
+    ' The debugger names lines of the source it started with.
+    txtSource.Locked = Len(activePath) = 0 Or toolMode = "debug"
     barTools.Buttons("save").Enabled = mnuSave.Enabled
     barTools.Buttons("run").Enabled = mnuRun.Enabled
     barTools.Buttons("build").Enabled = mnuBuild.Enabled
@@ -1321,9 +1386,23 @@ Private Sub SyncSource()
 End Sub
 
 Private Sub txtSource_Change()
-    If Len(activePath) > 0 And Not designing Then
-        lblDocument.Caption = FileTitle(activePath) & " *"
+    Dim text As String
+    If showingSource Or Len(activePath) = 0 Or designing Then Exit Sub
+    lblDocument.Caption = FileTitle(activePath) & " *"
+    If FileHasBreakpoints(FileTitle(activePath)) Then
+        text = txtSource.Text
+        If MoveBreakpoints(FileTitle(activePath), sourceKnown, text, _
+                           txtSource.SelStart + txtSource.SelLength) Then SyncCommands
+        sourceKnown = text
     End If
+    DrawMargin False
+End Sub
+
+' Lines that came or went without typing in the source (a layout change, or
+' edits that are given up) move the breakpoints too.
+Private Sub FollowDocument(ByVal before As String, ByVal after As String)
+    Call MoveBreakpoints(FileTitle(activePath), WindowsLines(before), _
+                         WindowsLines(after), -1)
 End Sub
 
 Private Function SaveDocument() As Boolean
@@ -1354,6 +1433,7 @@ Private Function CanSwitch() As Boolean
         choice = MsgBox("Save changes to " & FileTitle(activePath) & "?", _
                         vbYesNoCancel Or vbQuestion, "WFC Editor")
         If choice = vbYes Then CanSwitch = SaveDocument()
+        If choice = vbNo Then FollowDocument documentText, savedText
         If choice = vbCancel Then CanSwitch = False
     End If
 End Function
@@ -1406,7 +1486,6 @@ Private Sub ShowView(ByVal wantDesign As Boolean)
     cmdDesign.Enabled = ExtensionOf(activePath) = "frm" And Not designing
     cmdLink.Enabled = ExtensionOf(workspacePath) = "vbp"
     cmdUnlink.Enabled = cmdLink.Enabled And lstFiles.ListIndex > 0
-    txtSource.Locked = Len(activePath) = 0
     SyncCommands
     If designing Then
         stsEditor.Panels("mode").Text = "Design"
@@ -1418,8 +1497,11 @@ Private Sub ShowView(ByVal wantDesign As Boolean)
     If designing Then
         RefreshLayouts
     Else
+        showingSource = True
         txtSource.Text = WindowsLines(documentText)
+        showingSource = False
         sourceShown = txtSource.Text
+        sourceKnown = sourceShown
     End If
     ArrangeEditor
     lblDocument.Caption = FileTitle(activePath)
@@ -1718,6 +1800,7 @@ End Sub
 
 Private Sub CommitLayout(ByVal changed As String)
     If changed = documentText Then Exit Sub
+    FollowDocument documentText, changed
     undoText = documentText
     hasUndo = True
     documentText = changed
@@ -1727,6 +1810,7 @@ End Sub
 
 Private Sub cmdUndo_Click()
     If Not hasUndo Then Exit Sub
+    FollowDocument documentText, undoText
     documentText = undoText
     hasUndo = False
     ShowView True
@@ -1824,17 +1908,23 @@ End Function
 ' Debug (F5): starts the program under the WFC debugger with the
 ' breakpoints set, or continues it from a break.
 Private Sub DebugProject()
-    Dim i As Long
     If toolMode = "debug" Then
-        If debugPaused Then SendDebugger "continue"
+        If debugPaused Then
+            If Len(runToLine) > 0 Then SendDebugger "tbreak " & runToLine
+            SendDebugger "continue"
+        End If
+        runToLine = ""
         Exit Sub
     End If
-    If Len(runTarget) = 0 Or Len(toolMode) > 0 Then Exit Sub
-    If Not StartTool("debug", Arg(runTarget) & " --interpret --debug --gui") Then Exit Sub
+    If Len(runTarget) = 0 Or Len(toolMode) > 0 Then runToLine = "": Exit Sub
+    If Not StartTool("debug", Arg(runTarget) & " --interpret --debug --gui") Then
+        runToLine = ""
+        Exit Sub
+    End If
     EditorStatus "Debugging " & FileTitle(runTarget) & "..."
-    For i = 0 To breakCount - 1
-        SendDebugger "break " & breakList(i)
-    Next i
+    SendBreakpoints
+    If Len(runToLine) > 0 Then SendDebugger "tbreak " & runToLine
+    runToLine = ""
     SendDebugger "run"
 End Sub
 
@@ -1889,6 +1979,38 @@ Private Sub mnuBreakpoint_Click()
     ToggleBreakpoint
 End Sub
 
+Private Sub mnuDebugEnd_Click()
+    EndProgram
+End Sub
+
+Private Sub mnuClearBreakpoints_Click()
+    If BreakpointCount() = 0 Then Exit Sub
+    ForgetBreakpoints
+    EditorStatus "Cleared all breakpoints."
+    SendDebugger "delete"
+    SyncCommands
+    DrawMargin False
+End Sub
+
+' Run To Cursor: starts or continues the program up to the caret's line.
+Private Sub mnuRunToCursor_Click()
+    If Len(activePath) = 0 Or designing Then Exit Sub
+    If toolMode = "debug" And Not debugPaused Then Exit Sub
+    runToLine = FileTitle(activePath) & ":" & CStr(CaretLine())
+    DebugProject
+End Sub
+
+Private Sub mnuShowNext_Click()
+    If debugPaused Then ShowBreak
+End Sub
+
+Private Sub mnuLineNumbers_Click()
+    lineNumbers = Not lineNumbers
+    KeepEditorSetting "View", "LineNumbers", IIf(lineNumbers, "1", "0")
+    SyncCommands
+    ArrangeEditor
+End Sub
+
 ' The line of the source caret, counted from 1.
 Private Function CaretLine() As Long
     Dim before As String, at As Long
@@ -1903,35 +2025,139 @@ End Function
 
 ' Toggle Breakpoint (F9) on the line of the caret.
 Private Sub ToggleBreakpoint()
-    Dim where As String, i As Long, found As Long
     If Len(activePath) = 0 Or designing Then
         EditorStatus "Open a source file to set a breakpoint."
         Exit Sub
     End If
-    where = FileTitle(activePath) & ":" & CStr(CaretLine())
-    found = -1
-    For i = 0 To breakCount - 1
-        If LCase$(breakList(i)) = LCase$(where) Then found = i
-    Next i
+    ToggleBreakpointAt CaretLine()
+End Sub
+
+Private Sub ToggleBreakpointAt(ByVal line As Long)
+    Dim where As String, found As Long
+    where = FileTitle(activePath) & ":" & CStr(line)
+    found = FindBreakpoint(FileTitle(activePath), line)
     If found < 0 Then
-        ReDim Preserve breakList(0 To breakCount)
-        breakList(breakCount) = where
-        breakCount = breakCount + 1
+        AddBreakpoint FileTitle(activePath), line
+        sourceKnown = txtSource.Text
         EditorStatus "Breakpoint set at " & where & "."
         SendDebugger "break " & where
     Else
-        For i = found To breakCount - 2
-            breakList(i) = breakList(i + 1)
-        Next i
-        breakCount = breakCount - 1
+        RemoveBreakpoint found
         EditorStatus "Breakpoint cleared at " & where & "."
-        If toolMode = "debug" Then
-            SendDebugger "delete"
-            For i = 0 To breakCount - 1
-                SendDebugger "break " & breakList(i)
-            Next i
-        End If
+        SendDebugger "delete"
+        SendBreakpoints
     End If
+    SyncCommands
+    DrawMargin False
+End Sub
+
+Private Sub SendBreakpoints()
+    Dim i As Long
+    For i = 0 To BreakpointCount() - 1
+        SendDebugger "break " & BreakpointPlace(i)
+    Next i
+End Sub
+
+' The source and, left of it, the margin with the line numbers.
+Private Sub PlaceSource(ByVal x As Long, ByVal y As Long, _
+                        ByVal width As Long, ByVal height As Long)
+    Dim side As Long
+    If lineNumbers And Not designing And Len(activePath) > 0 Then
+        side = MarginWidth()
+        If side > width \ 2 Then side = 0
+    End If
+    If side > 0 Then picMargin.Move x, y, side, height
+    txtSource.Move x + side, y, width - side, height
+    picMargin.Visible = side > 0
+    tmrMargin.Enabled = side > 0
+    If side > 0 Then DrawMargin True
+End Sub
+
+' Room for the marker and at least three digits, in twips.
+Private Function MarginWidth() As Long
+    Dim digits As Long
+    digits = Len(CStr(SourceLineCount(txtSource.hwnd)))
+    If digits < 3 Then digits = 3
+    MarginWidth = (picMargin.TextWidth(String$(digits, "0")) + _
+                   picMargin.TextHeight("0") + 8) * Screen.TwipsPerPixelX
+End Function
+
+' Draws the numbers of the lines in view, the breakpoints, and an arrow at
+' the line where the program stands. The text box says where its lines are,
+' so the margin follows scrolling, edits and the font. Unless `always`, it
+' draws only when something changed.
+Private Sub DrawMargin(ByVal always As Boolean)
+    Dim first As Long, count As Long, top As Long, step As Long, bottom As Long
+    Dim row As Long, y As Long, i As Long, state As String, name As String
+    Dim current As Long, digit As String, r As Long, middle As Long
+    If Not picMargin.Visible Then Exit Sub
+    SourceView txtSource.hwnd, picMargin.hwnd, first, count, top, step, bottom
+    If step <= 0 Then step = picMargin.TextHeight("0")
+    If step <= 0 Then Exit Sub
+    name = FileTitle(activePath)
+    If debugPaused And LCase$(name) = LCase$(debugFile) Then current = debugLine
+    state = name & "|" & first & "|" & count & "|" & top & "|" & step & "|" & _
+            bottom & "|" & current
+    For i = 0 To BreakpointCount() - 1
+        state = state & "|" & BreakpointPlace(i)
+    Next i
+    If state = marginShown And Not always Then Exit Sub
+    marginShown = state
+    If Abs(picMargin.Width - MarginWidth()) >= Screen.TwipsPerPixelX Then
+        ArrangeEditor
+        Exit Sub
+    End If
+    picMargin.Cls
+    row = first
+    y = top
+    r = step \ 3
+    Do While row <= count And y < bottom
+        digit = CStr(row)
+        picMargin.CurrentX = picMargin.ScaleWidth - picMargin.TextWidth(digit) - 4
+        picMargin.CurrentY = y
+        picMargin.Print digit;
+        middle = y + step \ 2
+        If FindBreakpoint(name, row) >= 0 Then
+            picMargin.FillStyle = 0
+            picMargin.FillColor = &H2020C0
+            picMargin.Circle (r + 4, middle), r + 1, &H2020C0
+        End If
+        If row = current Then DrawArrow 5, middle, r - 1
+        row = row + 1
+        y = y + step
+    Loop
+End Sub
+
+' The yellow arrow of break mode, as in VB6's margin.
+Private Sub DrawArrow(ByVal x As Long, ByVal middle As Long, ByVal r As Long)
+    Dim i As Long, half As Long
+    half = r \ 2
+    If half < 1 Then half = 1
+    picMargin.Line (x, middle - half)-(x + r, middle + half), &H40D0F0, BF
+    For i = 0 To r
+        picMargin.Line (x + r + i, middle - r + i)-(x + r + i, middle + r - i + 1), _
+                       &H40D0F0
+    Next i
+End Sub
+
+Private Sub tmrMargin_Timer()
+    DrawMargin False
+End Sub
+
+Private Sub picMargin_MouseDown(Button As Integer, Shift As Integer, _
+                                X As Single, Y As Single)
+    Dim first As Long, count As Long, top As Long, step As Long, bottom As Long
+    marginLine = 0
+    If Button <> 1 Then Exit Sub
+    SourceView txtSource.hwnd, picMargin.hwnd, first, count, top, step, bottom
+    If step <= 0 Then step = picMargin.TextHeight("0")
+    If Y < top Or step <= 0 Then Exit Sub
+    marginLine = first + Int((Y - top) / step)
+    If marginLine > count Then marginLine = 0
+End Sub
+
+Private Sub picMargin_DblClick()
+    If marginLine > 0 Then ToggleBreakpointAt marginLine
 End Sub
 
 ' A command typed in the console's command line goes to the debugger.
@@ -2027,6 +2253,7 @@ Private Sub tmrBuild_Timer()
     debugPaused = False
     tmrBuild.Enabled = False
     SyncCommands
+    DrawMargin False
     If mode = "build" Then
         If state = 0 And FileExists(buildOutput) And buildWarned Then
             EditorStatus "Built " & buildOutput & " with warnings: see above."

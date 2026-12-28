@@ -4014,6 +4014,21 @@ Print v.x & q.x]=]
           TIMEOUT 300
       )
     endforeach()
+    # Parts of the editor without its window: tests/editor/units/<name>.vbp
+    # prints what <name>.expected holds.
+    set(editor_units "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/units")
+    add_test(
+      NAME TC-EDITOR-breakpoints-unit
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DINPUT=${editor_units}/Breakpoints.vbp"
+        "-DEXPECTED=${editor_units}/Breakpoints.expected" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
+    )
+    set_tests_properties(
+      TC-EDITOR-breakpoints-unit
+      PROPERTIES LABELS "integration;editor"
+    )
     # A fault inside wfc says so (WFC_CRASH_TEST makes one on purpose).
     add_cli_test(
       crash-report
