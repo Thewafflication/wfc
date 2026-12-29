@@ -5914,6 +5914,203 @@ struct FormSupport {
         }
     }
 
+    // Puts `name:=value` arguments of a method in its parameters' places.
+    [[nodiscard]] static bool order_named(
+        const ui::MemberRow& method, std::vector<CallArgument>& arguments) {
+        const auto first =
+            std::find_if(arguments.begin(), arguments.end(),
+                         [](const CallArgument& a) { return !a.name.empty(); });
+        if (first == arguments.end()) {
+            return true;
+        }
+        const auto parameters = ui::parameters_of(method);
+        std::vector<CallArgument> ordered(
+            std::make_move_iterator(arguments.begin()),
+            std::make_move_iterator(first));
+        for (auto it = first; it != arguments.end(); ++it) {
+            const auto found = std::find_if(
+                parameters.begin(), parameters.end(), [&](const auto& known) {
+                    return lower_text(known.name) == it->name;
+                });
+            if (found == parameters.end()) {
+                return false;
+            }
+            const auto at =
+                static_cast<std::size_t>(found - parameters.begin());
+            while (ordered.size() <= at) {
+                CallArgument none;
+                none.omitted = true;
+                ordered.push_back(std::move(none));
+            }
+            ordered[at] = std::move(*it);
+            ordered[at].name.clear();
+        }
+        arguments = std::move(ordered);
+        return true;
+    }
+
+    // The Click of a menu: one that is disabled has none.
+    [[nodiscard]] static bool menu_click(Interpreter& in,
+                                         const ui::WindowId window) {
+        const auto& bindings = runtime(in).bindings;
+        const auto binding = bindings.find(window);
+        const auto form =
+            binding != bindings.end() ? binding->second.form.lock() : nullptr;
+        ControlObject* const item =
+            form != nullptr ? control_named(*form, binding->second.control,
+                                            binding->second.index)
+                            : nullptr;
+        return item == nullptr || !flag_of(*item, "enabled") ||
+               raise_table_event(in, *item, "Click", {}, in.offset_);
+    }
+
+    // PopupMenu, as measured with VB6: the menu's own Click, then the menu
+    // (timers go on while it is open), then the Click of the chosen item,
+    // all before the method returns.
+    static void popup_menu(Interpreter& in, const ControlObject& self,
+                           InstanceData& form,
+                           const std::vector<CallArgument>& arguments,
+                           NativeFailure& failure) {
+        const auto given = [&](const std::size_t at) {
+            return at < arguments.size() && !arguments[at].omitted;
+        };
+        const auto menu_at = [&](const std::size_t at) -> const ControlObject* {
+            const ControlObject* object =
+                given(at) ? control_of(arguments[at].value) : nullptr;
+            return object != nullptr && object->class_key == "menu" ? object
+                                                                    : nullptr;
+        };
+        const auto is_parent = [](const ControlObject& menu) {
+            bool found = false;
+            if (const auto owner = menu.form.lock()) {
+                for_each_control(*owner, [&](const ControlObject& item) {
+                    found = found || (item.class_key == "menu" &&
+                                      lower_text(item.container) ==
+                                          lower_text(menu.name));
+                });
+            }
+            return found;
+        };
+        const ControlObject* const menu = menu_at(0);
+        if (menu == nullptr || (given(4) && menu_at(4) == nullptr)) {
+            failure = NativeFailure{
+                427, "Invalid object type; Menu control required"};
+            return;
+        }
+        if (!is_parent(*menu)) {
+            failure =
+                NativeFailure{428, "Popup menu must have at least one submenu"};
+            return;
+        }
+        ui::PopupMenuRequest request;
+        request.owner = self.window;
+        request.menu = menu->window;
+        if (const ControlObject* item = menu_at(4)) {
+            if (item->form.lock() != menu->form.lock() ||
+                lower_text(item->container) != lower_text(menu->name) ||
+                !flag_of(*item, "visible") || is_parent(*item)) {
+                failure = NativeFailure{490,
+                                        "Top-level or invalid menu specified "
+                                        "as PopupMenu default"};
+                return;
+            }
+            request.default_item = item->window;
+        }
+        double numbers[3]{};
+        for (std::size_t at = 1; at <= 3U; ++at) {
+            if (!given(at)) {
+                continue;
+            }
+            Value value = arguments[at].value;
+            if (!resolve(in, value)) {
+                failure = reported();
+                return;
+            }
+            std::optional<double> number;
+            if (is_number(value)) {
+                number = as_double(value);
+            } else if (const auto* flag = std::get_if<bool>(&value)) {
+                number = *flag ? -1.0 : 0.0;
+            } else if (std::holds_alternative<Empty>(value)) {
+                number = 0.0;
+            } else if (const auto* text = std::get_if<std::string>(&value)) {
+                const auto parsed = parse_numeric_string(*text);
+                if (parsed.status == NumericStringStatus::valid) {
+                    number = parsed.value;
+                }
+            }
+            if (!number) {
+                failure = NativeFailure{13, "Type mismatch"};
+                return;
+            }
+            if (!(std::fabs(*number) < 2147483648.0)) {
+                failure = NativeFailure{6, "Overflow"};
+                return;
+            }
+            numbers[at - 1U] = *number;
+        }
+        request.flags = static_cast<long>(numbers[0]);
+        const bool scaled = self.class_key != "mdiform";
+        if (given(2)) {
+            request.x = scaled ? to_twips_x(self, numbers[1]) : numbers[1];
+        }
+        if (given(3)) {
+            request.y = scaled ? to_twips_y(self, numbers[2]) : numbers[2];
+        }
+        auto& state = runtime(in);
+        if (state.popup_open) {
+            return;
+        }
+        state.popup_open = true;
+        struct Done {
+            bool& open;
+            ~Done() { open = false; }
+        } done{state.popup_open};
+        if (!menu_click(in, request.menu)) {
+            failure = reported();
+            return;
+        }
+        ui::WindowId chosen = ui::kNoWindow;
+        bool ok = true;
+        // The scripted `answer popupmenu <name>` picks an item.
+        if (const auto answer = in.form_dialog_answer("popupmenu")) {
+            if (const ControlObject* item =
+                    control_named(form, lower_text(*answer), -1)) {
+                chosen = item->window;
+            }
+        } else {
+            request.raise = [&](const ui::UiEvent& event) {
+                if (event.name == "WfcWake") {
+                    flush_repaints(in);
+                    ok = flush_shows(in) &&
+                         (state.headless != nullptr || ocx_poll_sockets(in));
+                } else if (event.name == "WfcExit") {
+                    state.exit_requested = true;
+                } else if (event.window == ui::kNoWindow) {
+                    return true;
+                } else {
+                    const auto source = state.bindings.find(event.window);
+                    const auto owner = source != state.bindings.end()
+                                           ? source->second.form.lock()
+                                           : nullptr;
+                    const ControlObject* object =
+                        owner != nullptr
+                            ? control_named(*owner, source->second.control,
+                                            source->second.index)
+                            : nullptr;
+                    ok = object != nullptr && object->class_key == "menu"
+                             ? menu_click(in, event.window)
+                             : dispatch(in, event);
+                }
+                return ok;
+            };
+            chosen = state.host->popup_menu(request).value_or(ui::kNoWindow);
+        }
+        if (!ok || (chosen != ui::kNoWindow && !menu_click(in, chosen))) {
+            failure = reported();
+        }
+    }
+
     [[nodiscard]] static bool call_method(Interpreter& in, ControlObject& self,
                                           const std::string& member,
                                           std::vector<CallArgument>& arguments,
@@ -6051,13 +6248,7 @@ struct FormSupport {
             return true;
         }
         if (member == "popupmenu" && form != nullptr) {
-            // The scripted `answer popupmenu <name>` picks an item.
-            if (const auto chosen = in.form_dialog_answer("popupmenu")) {
-                if (const ControlObject* item =
-                        control_named(*form, lower_text(*chosen), -1)) {
-                    click_later(in, *item);
-                }
-            }
+            popup_menu(in, self, *form, arguments, failure);
             return true;
         }
         if (member == "arrange" && self.class_key == "mdiform") {
@@ -9177,7 +9368,12 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
         }
         return true;
     }
-    if (ui::find_member(*cls, member, 'm') != nullptr) {
+    if (const auto* method = ui::find_member(*cls, member, 'm')) {
+        if (comctl == nullptr &&
+            !FormSupport::order_named(*method, arguments)) {
+            failure = NativeFailure{448, "Named argument not found"};
+            return true;
+        }
         return FormSupport::call_method(in, *this, member, arguments, result,
                                         failure);
     }

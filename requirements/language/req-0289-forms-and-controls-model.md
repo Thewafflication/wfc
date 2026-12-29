@@ -114,8 +114,8 @@
 - **End.** `End` in an event handler stops the program at once: no further
   events run and no form is unloaded (no `Unload` or `Terminate` events).
 - **Other methods.** `ValidateControls` validates the focused control (380 if
-  cancelled), `PopupMenu` runs the scripted `answer popupmenu <item>`; `Link*`
-  members raise 282 (DDE is excluded); `PrintForm`, `Arrange`, `WhatsThisMode`,
+  cancelled), `PopupMenu` opens the menu (REQ-0127) or takes the scripted
+  `answer popupmenu <item>`; `Link*` members raise 282 (DDE is excluded); `PrintForm`, `Arrange`, `WhatsThisMode`,
   `ShowWhatsThis` and `OLEDrag` are accepted and do nothing.
 
 - **Screenshots.** `--screenshots <folder>` (with `--gui`) saves a PNG of each

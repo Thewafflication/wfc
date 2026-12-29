@@ -1,0 +1,4 @@
+Type=Exe
+Form=293-popup-menu.frm
+Startup="Form1"
+WfcUiScript=293-popup-menu.ui

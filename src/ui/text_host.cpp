@@ -638,8 +638,8 @@ std::optional<UiEvent> TextHost::next_event(const bool wait) {
             queue_.pop_front();
             return event;
         }
-        if (frozen_) {
-            return std::nullopt;
+        if (frozen_ || (popup_ != nullptr && menu_path_.empty())) {
+            return std::nullopt;  // (PopupMenu waits for its menu to close)
         }
         if (pds::keys_ended()) {
             // The program's input is over: once it waits for input, what it

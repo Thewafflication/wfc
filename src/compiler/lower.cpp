@@ -5092,7 +5092,18 @@ private:
             return late_get(host_of_me(at), name, pointers, at);
         }
         if (found == signatures_.end()) {
+            // A method of the window (`PopupMenu m, , x`) is found by the
+            // runtime, which takes names and omitted arguments.
+            const bool of_window =
+                (is_host_member(name) || in_form()) &&
+                !is_library_function(name) && !externals_.contains(name) &&
+                find_builtin(name) == nullptr && !is_special_builtin(name) &&
+                name != "callbyname" && name.rfind("wfc", 0) != 0 &&
+                global_namespace_class(name) < 0;
             for (const auto& argument : arguments) {
+                if (of_window) {
+                    break;
+                }
                 if (argument && !argument->arg_name.empty()) {
                     fail("a named argument is not compiled for '" + name +
                              "' yet",

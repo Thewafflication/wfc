@@ -24,7 +24,7 @@ application behavior and therefore require an explicit compatibility contract.
 
 **Method:** Test
 
-**References:** menus, popup menus and accelerators in the corpus and `TC-MP0004-gui-*` tests; `WindowList` (the MDI client lists the children under that menu, as Windows does for VB6): `TC-MP0004-win32-host`; the text of a shortcut beside its item (`Shift+Ctrl+F8`, `Ctrl+Ins`), measured in VB6: `TC-MP0010-gui-menu-text-*`.
+**References:** menus, popup menus and accelerators in the corpus and `TC-MP0004-gui-*` tests; `WindowList` (the MDI client lists the children under that menu, as Windows does for VB6): `TC-MP0004-win32-host`; the text of a shortcut beside its item (`Shift+Ctrl+F8`, `Ctrl+Ins`), measured in VB6: `TC-MP0010-gui-menu-text-*`; `PopupMenu` in a real window (place, flags, `DefaultMenu`, the order of the Clicks, timers, a second call meanwhile, errors 13, 427, 428 and 490), with a VB6 build of the same program: `TC-MP0010-gui-popup-menu-*`; its scripted answers: `TC-MP0002-corpus-293-popup-menu`; in text mode: `TC-MP0002-corpus-294-text-popup-menu` and `TC-MP0002-corpus-295-text-popup-choose`.
 
 Exercise nested menus, separators, duplicate mnemonics, shortcuts, checked/disabled/hidden states, menu control arrays, popup menus, dynamic captions, right-to-left forms, MDI window lists, and every activation path.
 

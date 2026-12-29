@@ -137,8 +137,58 @@ void TextHost::open_menu(const WindowId top) {
         }
     }
     // VB raises a menu's Click as it opens, so that its items can be set.
-    queue_.push_back(UiEvent{top, "Click", {}});
+    // (That of PopupMenu's menu has run.)
+    if (popup_ == nullptr) {
+        queue_.push_back(UiEvent{top, "Click", {}});
+    }
     changed();
+}
+
+// PopupMenu: the menu opens at its cell and is used as one of the menu bar;
+// events go on until it closes. When the keys end the screen keeps it.
+std::optional<WindowId> TextHost::popup_menu(const PopupMenuRequest& request) {
+    if (popup_ != nullptr || frozen_ || find(request.menu) == nullptr ||
+        find(request.owner) == nullptr || menu_items(request.menu).empty()) {
+        return std::nullopt;
+    }
+    close_menus();
+    repaint();  // so that hits_ has the owner's place
+    popup_row_ = pointer_row_;
+    popup_column_ = pointer_column_;
+    for (const Hit& hit : hits_) {
+        if (hit.window == request.owner) {
+            // Without a mouse the pointer is at the owner's corner.
+            if (request.y || pointer_row_ == 0) {
+                popup_row_ =
+                    hit.origin.top + static_cast<int>(request.y.value_or(0.0) /
+                                                      text::kCellHeight);
+            }
+            if (request.x || pointer_column_ == 0) {
+                popup_column_ =
+                    hit.origin.left + static_cast<int>(request.x.value_or(0.0) /
+                                                       text::kCellWidth);
+            }
+        }
+    }
+    // What was queued before comes after the menu.
+    std::deque<UiEvent> before;
+    before.swap(queue_);
+    popup_ = &request;
+    popup_chosen_ = kNoWindow;
+    open_menu(request.menu);
+    while (!menu_path_.empty()) {
+        const auto event = next_event(true);
+        if (event && !request.raise(*event)) {
+            popup_chosen_ = kNoWindow;
+            close_menus();
+        } else if (!event && frozen_) {
+            break;
+        }
+    }
+    popup_ = nullptr;
+    queue_.insert(queue_.begin(), before.begin(), before.end());
+    const WindowId chosen = std::exchange(popup_chosen_, kNoWindow);
+    return chosen != kNoWindow ? std::optional{chosen} : std::nullopt;
 }
 
 void TextHost::close_menus() {
@@ -171,6 +221,9 @@ void TextHost::menu_key(const int character, const int code) {
         }
     };
     const auto switch_title = [&](const int step) {
+        if (popup_ != nullptr) {
+            return;  // not a menu of the bar
+        }
         const auto titles = menu_items(active_form());
         const auto at =
             std::find(titles.begin(), titles.end(), menu_path_.front());
@@ -209,6 +262,10 @@ void TextHost::menu_key(const int character, const int code) {
             return;
         }
         close_menus();
+        if (popup_ != nullptr) {
+            popup_chosen_ = item;  // PopupMenu returns it
+            return;
+        }
         queue_.push_back(UiEvent{item, "Click", {}});
     };
     if (character == 27) {
@@ -326,7 +383,15 @@ void TextHost::paint_menus() {
         const int height = static_cast<int>(items.size()) + 2;
         int top = 0;
         int left = 0;
-        if (level == 0) {
+        if (level == 0 && popup_ != nullptr) {
+            top = popup_row_;
+            left = popup_column_;
+            if ((popup_->flags & 8) != 0) {
+                left -= width - 1;  // vbPopupMenuRightAlign
+            } else if ((popup_->flags & 4) != 0) {
+                left -= width / 2;  // vbPopupMenuCenterAlign
+            }
+        } else if (level == 0) {
             const auto column = menu_columns_.find(menu_path_[0]);
             top = menu_bar_row_ + 1;
             left = column != menu_columns_.end() ? column->second : 1;
@@ -357,10 +422,13 @@ void TextHost::paint_menus() {
             }
             const auto caption = screen_caption(item->text);
             const bool highlighted = static_cast<int>(i) == menu_index_[level];
+            const bool standard =  // PopupMenu's DefaultMenu: bright
+                popup_ != nullptr && items[i] == popup_->default_item;
             const std::uint8_t attribute = highlighted ? brun71::kFocusAttribute
-                                           : item->enabled
-                                               ? brun71::kWindowAttribute
-                                               : kDisabled;
+                                           : !item->enabled ? kDisabled
+                                           : standard
+                                               ? kAccess
+                                               : brun71::kWindowAttribute;
             std::string line(static_cast<std::size_t>(width - 2), ' ');
             if (item->value != 0) {
                 line[0] = '\xFB';  // the check mark

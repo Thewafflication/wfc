@@ -37,6 +37,7 @@ extern "C" {
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -1079,6 +1080,18 @@ struct Win32Support {
                 }
                 break;
             }
+            case WM_INITMENUPOPUP:
+                if (host->popup_ != nullptr && HIWORD(lparam) == 0) {
+                    host->popup_opening(reinterpret_cast<HMENU>(wparam));
+                    return 0;
+                }
+                break;
+            case WM_ENTERIDLE:
+                if (host->popup_ != nullptr && wparam == MSGF_MENU) {
+                    host->popup_idle();
+                    return 0;
+                }
+                break;
             case WM_COMMAND: {
                 if (lparam == 0) {
                     // A menu command.
@@ -1493,6 +1506,144 @@ WindowId Win32Host::create_window(const std::string& kind,
     return id;
 }
 
+void Win32Host::fill_menu(HMENU__* const menu, const WindowId owner,
+                          HMENU__** const window_list) {
+    for (const auto& [id, entry] : windows_) {
+        if (!entry->is_menu || entry->parent != owner || !entry->visible) {
+            continue;
+        }
+        bool has_children = false;
+        for (const auto& [other_id, other] : windows_) {
+            has_children =
+                has_children || (other->is_menu && other->parent == id);
+        }
+        UINT flags = MF_STRING;
+        flags |= entry->enabled ? MF_ENABLED : MF_GRAYED | MF_DISABLED;
+        flags |= entry->checked ? MF_CHECKED : MF_UNCHECKED;
+        auto text = widen(entry->caption);
+        if (entry->caption == "-") {
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        } else if (has_children || entry->window_list) {
+            HMENU inner = CreatePopupMenu();
+            MENUINFO info{};
+            info.cbSize = sizeof(info);
+            info.fMask = MIM_MENUDATA;
+            info.dwMenuData = id;  // for popup_opening
+            SetMenuInfo(inner, &info);
+            if (entry->window_list && window_list != nullptr &&
+                *window_list == nullptr) {
+                *window_list = inner;  // the MDI client lists the children
+            }
+            fill_menu(inner, id, window_list);
+            AppendMenuW(menu, flags | MF_POPUP,
+                        reinterpret_cast<UINT_PTR>(inner), text.c_str());
+        } else {
+            // The Shortcut shows after a tab; Caption does not have it.
+            const std::string key =
+                menu_shortcut_text(entry->shortcut_code, entry->shortcut_shift);
+            if (!key.empty()) {
+                text += L'\t' + widen(key);
+            }
+            AppendMenuW(menu, flags, static_cast<UINT_PTR>(entry->command),
+                        text.c_str());
+        }
+    }
+}
+
+std::optional<WindowId> Win32Host::popup_menu(const PopupMenuRequest& request) {
+    const auto* surface = find(request.owner);
+    const auto* form = surface;
+    while (form != nullptr && !form->is_form) {
+        form = find(form->parent);
+    }
+    if (popup_ != nullptr || form == nullptr || form->hwnd == nullptr ||
+        surface->hwnd == nullptr || find(request.menu) == nullptr) {
+        return std::nullopt;
+    }
+    POINT at{};
+    GetCursorPos(&at);
+    POINT given{std::lround(request.x.value_or(0.0) *
+                            static_cast<double>(dpi_x_) / 1440.0),
+                std::lround(request.y.value_or(0.0) *
+                            static_cast<double>(dpi_y_) / 1440.0)};
+    ClientToScreen(surface->hwnd, &given);
+    if (request.x) {
+        at.x = given.x;
+    }
+    if (request.y) {
+        at.y = given.y;
+    }
+    HMENU menu = CreatePopupMenu();
+    fill_menu(menu, request.menu, nullptr);
+    if (const auto* item = find(request.default_item)) {
+        SetMenuDefaultItem(menu, static_cast<UINT>(item->command), FALSE);
+    }
+    // What was queued before (the Click after the MouseUp that opens the
+    // menu) comes after it, as in VB6; the menu takes the mouse.
+    std::deque<UiEvent> before;
+    before.swap(queue_);
+    press_target_ = kNoWindow;
+    popup_ = &request;
+    popup_failed_ = false;
+    // The alignment and the button; the chosen command is returned.
+    const UINT flags =
+        (static_cast<UINT>(request.flags) & 0x3FU) | TPM_RETURNCMD;
+    const int command =
+        TrackPopupMenu(menu, flags, at.x, at.y, 0, form->hwnd, nullptr);
+    popup_ = nullptr;
+    DestroyMenu(menu);
+    queue_.insert(queue_.begin(), std::make_move_iterator(before.begin()),
+                  std::make_move_iterator(before.end()));
+    if (command != 0 && !popup_failed_) {
+        for (const auto& [id, entry] : windows_) {
+            if (entry->is_menu && entry->command == command) {
+                return id;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+void Win32Host::popup_opening(HMENU__* const menu) {
+    MENUINFO info{};
+    info.cbSize = sizeof(info);
+    info.fMask = MIM_MENUDATA;
+    if (popup_failed_ || GetMenuInfo(menu, &info) == 0 ||
+        info.dwMenuData == 0) {
+        return;  // the menu itself: its Click has run
+    }
+    const auto id = static_cast<WindowId>(info.dwMenuData);
+    if (!popup_->raise(UiEvent{id, "Click", {}})) {
+        popup_failed_ = true;
+        EndMenu();
+        return;
+    }
+    // The handler may have changed the items.
+    while (GetMenuItemCount(menu) > 0 &&
+           DeleteMenu(menu, 0, MF_BYPOSITION) != 0) {
+    }
+    fill_menu(menu, id, nullptr);
+}
+
+void Win32Host::popup_idle() {
+    if (popup_busy_ || popup_failed_) {
+        return;
+    }
+    popup_busy_ = true;
+    const PopupMenuRequest& request = *popup_;
+    bool ok = request.raise(UiEvent{kNoWindow, "WfcWake", {}});
+    while (ok && !queue_.empty()) {
+        const UiEvent event = std::move(queue_.front());
+        queue_.pop_front();
+        ok = request.raise(event);
+    }
+    popup_busy_ = false;
+    if (!ok) {
+        popup_failed_ = true;
+        EndMenu();
+    }
+}
+
 void Win32Host::refresh_menu_bar(WindowId form) {
     auto* form_entry = find(form);
     if (form_entry != nullptr && form_entry->mdi_child) {
@@ -1523,49 +1674,9 @@ void Win32Host::refresh_menu_bar(WindowId form) {
         }
     }
     HMENU window_menu = nullptr;
-    // Rebuild the bar from the menu entries in creation order.
-    const auto build = [&](const auto& self, const WindowId owner) -> HMENU {
-        HMENU menu = owner == source ? CreateMenu() : CreatePopupMenu();
-        if (owner != source && window_menu == nullptr) {
-            if (const auto* holder = find(owner);
-                holder != nullptr && holder->window_list) {
-                window_menu = menu;  // the MDI client lists the children
-            }
-        }
-        for (const auto& [id, entry] : windows_) {
-            if (!entry->is_menu || entry->parent != owner || !entry->visible) {
-                continue;
-            }
-            bool has_children = false;
-            for (const auto& [other_id, other] : windows_) {
-                has_children =
-                    has_children || (other->is_menu && other->parent == id);
-            }
-            UINT flags = MF_STRING;
-            flags |= entry->enabled ? MF_ENABLED : MF_GRAYED;
-            flags |= entry->checked ? MF_CHECKED : MF_UNCHECKED;
-            auto text = widen(entry->caption);
-            if (entry->caption == "-") {
-                AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-            } else if (has_children || entry->window_list) {
-                AppendMenuW(menu, flags | MF_POPUP,
-                            reinterpret_cast<UINT_PTR>(self(self, id)),
-                            text.c_str());
-            } else {
-                // The Shortcut shows after a tab; Caption does not have it.
-                const std::string key = menu_shortcut_text(
-                    entry->shortcut_code, entry->shortcut_shift);
-                if (!key.empty()) {
-                    text += L'\t' + widen(key);
-                }
-                AppendMenuW(menu, flags, static_cast<UINT_PTR>(entry->command),
-                            text.c_str());
-            }
-        }
-        return menu;
-    };
     HMENU previous = GetMenu(form_entry->hwnd);
-    HMENU bar = build(build, source);
+    HMENU bar = CreateMenu();
+    fill_menu(bar, source, &window_menu);
     if (form_entry->client != nullptr) {
         // WindowList: the MDI client appends its children to that menu.
         SendMessageW(form_entry->client, WM_MDISETMENU,

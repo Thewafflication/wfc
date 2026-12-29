@@ -607,6 +607,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       289-byref-object-field
       290-byref-typed-places
       291-paramarray-typed-arrays
+      293-popup-menu
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
@@ -639,13 +640,21 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   # against a VB6 build of the same program, interpreted and native: the
   # form's Icon in its title bar; Ctrl+V with an Edit > Paste ^V shortcut
   # pastes once (and as usual where no menu has ^V); a menu item shows its
-  # Shortcut as VB6 names it, and Caption is without it; a ListView keeps the
+  # Shortcut as VB6 names it, and Caption is without it; PopupMenu opens a
+  # menu, which a timer reads and uses, and runs its Clicks in VB6's order; a
+  # ListView keeps the
   # header dragging and column order given through its hWnd when a row is
   # added; a drop-down combo of Height 315 still opens eight rows.
   foreach(
     gui_case
     IN
-    ITEMS form-icon menu-shortcut menu-text listview-native combo-drop
+    ITEMS
+      form-icon
+      menu-shortcut
+      menu-text
+      popup-menu
+      listview-native
+      combo-drop
   )
     foreach(gui_mode IN ITEMS native interpret)
       if(gui_mode STREQUAL "interpret")

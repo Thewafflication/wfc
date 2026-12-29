@@ -1,0 +1,2 @@
+waitfor frmPopup caption ok
+get frmPopup caption

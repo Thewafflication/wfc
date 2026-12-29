@@ -37,7 +37,7 @@ bool TextHost::menu_click(const int row, const int column) {
         }
         return true;
     }
-    if (row == menu_bar_row_) {
+    if (row == menu_bar_row_ && popup_ == nullptr) {
         for (const auto& [title, start] : menu_columns_) {
             const Window* entry = find(title);
             const int width =
@@ -77,6 +77,8 @@ void TextHost::mouse(const brun71::MouseEvent& event) {
         event.kind == Kind::down || event.kind == Kind::double_click;
     const long shift = (event.shift ? 1L : 0L) | (event.control ? 2L : 0L) |
                        (event.alt ? 4L : 0L);
+    pointer_row_ = event.row;
+    pointer_column_ = event.column;
     // Open menus and an open combo box list take the click first.
     if (pressed && left && menu_click(event.row, event.column)) {
         changed();

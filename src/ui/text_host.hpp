@@ -48,6 +48,8 @@ public:
     void set_alignment(WindowId window, int alignment) override;
     void set_form_style(WindowId window, int border_style) override;
     void set_menu_shortcut(WindowId menu, long code, long shift) override;
+    [[nodiscard]] std::optional<WindowId> popup_menu(
+        const PopupMenuRequest& request) override;
     [[nodiscard]] bool screen_metric(long index, long& value) const override;
     [[nodiscard]] std::optional<long> message_box(WindowId owner,
                                                   const std::string& text,
@@ -195,6 +197,15 @@ private:
     std::vector<int> menu_index_;
     int menu_bar_row_{0};
     std::map<WindowId, int> menu_columns_;
+    // PopupMenu: what it opened (null: the menu bar's menus), the cell of
+    // its corner, and the item chosen.
+    const PopupMenuRequest* popup_{nullptr};
+    int popup_row_{0};
+    int popup_column_{0};
+    WindowId popup_chosen_{kNoWindow};
+    // Where the last mouse event was (0: none yet).
+    int pointer_row_{0};
+    int pointer_column_{0};
     // The dialog on the screen, drawn over everything else.
     const Dialog* dialog_{nullptr};
     // Where the last repaint drew each window, in the order it drew them

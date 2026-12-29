@@ -1,0 +1,6 @@
+Type=Exe
+Form=gui-popup-menu.frm
+Module=modPopup; gui-popup-menu.bas
+Startup="frmPopup"
+Name="guipopupmenu"
+ExeName32="gui-popup-menu.exe"

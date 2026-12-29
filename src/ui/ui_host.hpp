@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -335,6 +336,23 @@ public:
            ((shift & 4) != 0 ? "Alt+" : "") + key;
 }
 
+// PopupMenu: the items of `menu` open at a point of the window `owner`
+// (twips; the pointer's place for a coordinate not given). `flags` has the
+// bits of TrackPopupMenu, as VB's do; `default_item` is shown in bold.
+struct PopupMenuRequest {
+    WindowId owner{kNoWindow};
+    WindowId menu{kNoWindow};
+    WindowId default_item{kNoWindow};
+    long flags{0};
+    std::optional<double> x;
+    std::optional<double> y;
+    // Runs an event while the menu is open, as VB6 does: the Click of a
+    // submenu before it opens (its handler may change the items), and what
+    // else happens meanwhile (timers). "WfcWake" lets the program do its own
+    // waiting work. False: a handler failed, and the menu closes.
+    std::function<bool(const UiEvent&)> raise;
+};
+
 class UiHost {
 public:
     UiHost() = default;
@@ -480,6 +498,13 @@ public:
         static_cast<void>(menu);
         static_cast<void>(code);
         static_cast<void>(shift);
+    }
+    // Opens a menu and waits until it closes; the chosen item, whose Click
+    // the caller raises. A host without a user has nobody to choose.
+    [[nodiscard]] virtual std::optional<WindowId> popup_menu(
+        const PopupMenuRequest& request) {
+        static_cast<void>(request);
+        return std::nullopt;
     }
     // A form's Icon (a picture id, 0 for none): its title bar shows it.
     virtual void set_form_icon(WindowId form, long picture) {

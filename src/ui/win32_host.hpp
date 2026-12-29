@@ -66,6 +66,8 @@ public:
     void set_z_order(WindowId window, bool front) override;
     void set_menu_window_list(WindowId menu, bool list) override;
     void set_menu_shortcut(WindowId menu, long code, long shift) override;
+    [[nodiscard]] std::optional<WindowId> popup_menu(
+        const PopupMenuRequest& request) override;
     void set_form_icon(WindowId form, long picture) override;
     void set_screen_pointer(long pointer) override;
     void set_right_to_left(WindowId window, bool right_to_left) override;
@@ -210,6 +212,15 @@ private:
     // How many calls wait for input: only then may a drop run handlers.
     int accepting_{0};
     void refresh_menu_bar(WindowId form);
+    // Appends the shown items of the menu (or form) `owner` to `menu`, in
+    // creation order; `window_list` gets the first WindowList menu.
+    void fill_menu(HMENU__* menu, WindowId owner, HMENU__** window_list);
+    // While PopupMenu waits: a submenu is about to open; the menu is idle.
+    void popup_opening(HMENU__* menu);
+    void popup_idle();
+    const PopupMenuRequest* popup_{nullptr};
+    bool popup_failed_{false};  // a handler that ran meanwhile failed
+    bool popup_busy_{false};    // such a handler runs
     // Whether `code` with the modifiers `shift`, pressed in `target`, is the
     // Shortcut of an enabled, shown menu item of the form holding it.
     [[nodiscard]] bool is_menu_shortcut(HWND__* target, long code,
