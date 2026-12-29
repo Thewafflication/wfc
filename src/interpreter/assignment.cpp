@@ -486,11 +486,10 @@ bool Interpreter::names_function(const std::string& identifier) {
         // Inside the function its own name is the result it returns.
         return false;
     }
-    if (procedures_.contains(identifier)) {
+    if (module_procedure(identifier) != nullptr) {
         return true;
     }
-    const auto* const class_def =
-        current_instance() != nullptr ? current_class_def() : nullptr;
+    const auto* const class_def = current_class_def();
     return class_def != nullptr &&
            (class_def->methods.contains(identifier) ||
             class_def->property_get.contains(identifier));
@@ -754,9 +753,9 @@ bool Interpreter::parse_assignment(std::string identifier,
                     return false;
                 }
                 push_assigned_value(arguments, std::move(*value));
-                return invoke_definition(letter->second, identifier,
-                                         std::move(arguments),
-                                         identifier_offset, source_, nullptr)
+                return invoke_definition(
+                           letter->second, identifier, std::move(arguments),
+                           identifier_offset, main_source_, nullptr)
                     .has_value();
             }
         }
@@ -1529,9 +1528,9 @@ bool Interpreter::parse_set_statement() {
                     return false;
                 }
                 push_assigned_value(arguments, std::move(*value));
-                return invoke_definition(setter->second, *identifier,
-                                         std::move(arguments),
-                                         identifier_offset, source_, nullptr)
+                return invoke_definition(
+                           setter->second, *identifier, std::move(arguments),
+                           identifier_offset, main_source_, nullptr)
                     .has_value();
             }
         }

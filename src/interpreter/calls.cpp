@@ -1086,9 +1086,7 @@ std::optional<Value> Interpreter::invoke_definition(
             LentArray{arguments[index].byref_target, &slot, false,
                       !parameters[index].is_array_parameter});
     }
-    if (instance != nullptr) {
-        instance_scopes_.push_back(instance);
-    }
+    instance_scopes_.push_back(instance);
     const auto saved_offset = offset_;
     const auto saved_source = source_;
     const auto enclosing_execution = execute_;
@@ -1133,9 +1131,7 @@ std::optional<Value> Interpreter::invoke_definition(
     offset_ = saved_offset;
     source_ = saved_source;
     current_procedure_def_ = enclosing_procedure_def;
-    if (instance != nullptr) {
-        instance_scopes_.pop_back();
-    }
+    instance_scopes_.pop_back();
 
     // REQ-0206: copy each Static variable's final value in this call's
     // frame back into the procedure's own persistent storage before the
@@ -1428,6 +1424,44 @@ const ClassDef* Interpreter::current_class_def() {
     }
     const auto iterator = class_definitions_.find(instance->class_name);
     return iterator == class_definitions_.end() ? nullptr : &iterator->second;
+}
+
+const ProcedureDef* Interpreter::own_method(const std::string& name) {
+    const auto* const class_def = current_class_def();
+    if (class_def == nullptr) {
+        return nullptr;
+    }
+    const auto method = class_def->methods.find(name);
+    return method == class_def->methods.end() ? nullptr : &method->second;
+}
+
+bool Interpreter::names_own_member(const std::string& name) {
+    const auto* const class_def = current_class_def();
+    return class_def != nullptr && (class_def->methods.contains(name) ||
+                                    class_def->property_get.contains(name) ||
+                                    class_def->property_let.contains(name) ||
+                                    class_def->property_set.contains(name));
+}
+
+const ProcedureDef* Interpreter::module_procedure(const std::string& name) {
+    const auto procedure = procedures_.find(name);
+    return procedure == procedures_.end() || names_own_member(name)
+               ? nullptr
+               : &procedure->second;
+}
+
+bool Interpreter::names_callable(const std::string& name) {
+    return own_method(name) != nullptr || module_procedure(name) != nullptr;
+}
+
+std::optional<Value> Interpreter::call_unqualified(
+    const std::string& name, const std::size_t identifier_offset,
+    const bool require_function) {
+    if (own_method(name) != nullptr) {
+        return call_class_method(*current_instance(), *current_class_def(),
+                                 name, identifier_offset, require_function);
+    }
+    return call_procedure(name, identifier_offset, require_function);
 }
 
 bool Interpreter::member_accessible(const ClassDef& class_def,

@@ -614,6 +614,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       334-default-scopes
       335-element-errors
       336-set-nested-element
+      337-own-names
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

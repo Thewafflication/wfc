@@ -60,15 +60,21 @@ End Property
   `REQ-0202` already gives a module-level procedure (`ByVal`/`ByRef`
   parameters, recursion, `Exit Sub`/`Exit Function`), except that a method's
   unqualified name/variable lookups see only its own parameters/locals and
-  its *instance's* fields — never the standard module's variables, and
-  never another instance's fields — matching VB6's own module-to-module
-  isolation (a class module and a standard module are separate scopes).
+  its *instance's* fields before the names of the standard modules, and
+  never another instance's fields.
   Calling a sibling method or `Property Get` of the same class unqualified
   (including a method calling itself, for recursion) is the implicit-`Me`
   equivalent of `Me.Method(...)`; `REQ-0204` later adds an explicit `Me`
   keyword (also covering, for example, passing the current instance itself
   to another call), and `REQ-0205` extends the same unqualified convenience
   to a sibling `Property Let`/`Set` write.
+- An unqualified name in a class member's body means, in this order, a local
+  variable or parameter, a field, a method or property of the class itself,
+  and then what a standard module declares. A procedure (`Private` or
+  `Public`) or variable of a standard module with the name of a member of the
+  class is therefore passed over in statements, `Call`, expressions and
+  assignments. A procedure of a standard module that a class calls does not
+  see the names of that class.
 - `Property Get Name() As Type` returns a value via assignment to its own
   name, exactly like a `Function`; it accepts no parameters (an indexed
   property is deferred — see Scope). `Property Let Name(value [As Type])`
@@ -177,6 +183,9 @@ This is a foundation, not a complete VB6 object model. It does not add:
   method arity (`WFC0072`), a duplicate class member name (`WFC0128`), a
   parameterized `Property Get` (`WFC0130`), and an unknown member
   (`WFC0135`).
+- `TC-MP0002-corpus-337-own-names` (`TC-MP0010-corpus-337-own-names-native`
+  in compiled code) and `TC-MP0002-corpus-338-own-names-variables` verify the
+  order of names against the output of VB6.
 - `TC-MP0002-class-cli` verifies a field, a method, `Property Get`/`Let`,
   `New`, `TypeName`/`VarType`/`IsObject`, and `Is` identity through
   `wfc --class ... --eval`.

@@ -649,13 +649,10 @@ public:
     [[nodiscard]] bool in_procedure() const noexcept;
 
     // Looks `name` up in the current procedure's local scope (if any),
-    // falling back to the module scope -- or, while executing inside a
-    // class member (`instance_scopes_` non-empty), that instance's own
-    // field scope instead. A class member never falls through to the real
-    // module scope: each class is its own isolated module, matching VB6's
-    // module-to-module isolation (a class does not implicitly see a
-    // standard module's variables, and vice versa). Neither level ever sees
-    // an enclosing caller's locals, matching VB6's module/procedure
+    // then -- while a class member runs -- in that instance's own fields,
+    // then in the module scope. A variable of a standard module is not found
+    // where the class running has a method or property of that name. No level
+    // sees an enclosing caller's locals, matching VB6's module/procedure
     // two-level scoping.
     [[nodiscard]] VariableLookup find_variable(const std::string& name);
     // The next argument of a call when it is just the name of a variable that
@@ -2044,6 +2041,27 @@ private:
     [[nodiscard]] InstanceData* current_instance() noexcept;
     [[nodiscard]] const ClassDef* current_class_def();
 
+    // Whether the class running has a method or a property `name` of its own.
+    // Unqualified, that name is the class's own member there, whatever a
+    // standard module calls so (a procedure or a variable).
+    [[nodiscard]] bool names_own_member(const std::string& name);
+    // The method `name` of the class running, or nullptr.
+    [[nodiscard]] const ProcedureDef* own_method(const std::string& name);
+    // The procedure of a standard module that `name` means here, or nullptr
+    // when there is none or the class running has a member of that name.
+    [[nodiscard]] const ProcedureDef* module_procedure(const std::string& name);
+    // Whether `Name$` can mean the class's own function `definition`: `Left$`
+    // in a class with a numeric Left is still the string function.
+    [[nodiscard]] bool fits_type_character(const ProcedureDef& definition,
+                                           const char type_character) const;
+    // Whether `name` can be called as a statement: a method of the class
+    // running or a procedure of a standard module.
+    [[nodiscard]] bool names_callable(const std::string& name);
+    // Calls what names_callable() found.
+    [[nodiscard]] std::optional<Value> call_unqualified(
+        const std::string& name, const std::size_t identifier_offset,
+        const bool require_function);
+
     // REQ-0206: whether a `Private` field/method/property of `class_def`
     // may be accessed via `.`/`Call ...`/`Set ...` right now. Private
     // visibility in VB6 is per-*class*, not per-instance: code executing
@@ -2777,6 +2795,8 @@ private:
     // scopes_ is one: an inner call's pushed InstanceData must never be
     // invalidated by an outer call's later, unrelated container growth
     // (moot for a deque, unlike a vector).
+    // A procedure of a standard module pushes nullptr: the names of the class
+    // that called it mean nothing there.
     std::deque<InstanceData*> instance_scopes_;
     std::vector<std::string> enum_names_;
     std::deque<std::string> udt_sources_;

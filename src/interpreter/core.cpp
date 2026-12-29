@@ -84,8 +84,8 @@ VariableLookup Interpreter::find_variable_raw(const std::string& name) {
             return {&entry->second, &local};
         }
     }
-    if (!instance_scopes_.empty()) {
-        auto& fields = instance_scopes_.back()->fields;
+    if (auto* const instance = current_instance()) {
+        auto& fields = instance->fields;
         const auto entry = fields.variables.find(name);
         if (entry != fields.variables.end()) {
             return {&entry->second, &fields};
@@ -106,7 +106,9 @@ VariableLookup Interpreter::find_variable_raw(const std::string& name) {
     auto& module = module_scope();
     const auto entry = module.variables.find(name);
     if (entry != module.variables.end()) {
-        return {&entry->second, &module};
+        // The class running may have a method or property of that name.
+        return names_own_member(name) ? VariableLookup{}
+                                      : VariableLookup{&entry->second, &module};
     }
     if (name == "forms") {
         // The collection of loaded forms.

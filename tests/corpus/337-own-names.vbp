@@ -1,0 +1,6 @@
+Type=Exe
+Module=OwnNamesMain; 337-own-names.bas
+Module=OwnNamesOther; 337-own-names-module.bas
+Class=OwnNames; 337-own-names.cls
+Startup="Sub Main"
+Name="OwnNamesProject"

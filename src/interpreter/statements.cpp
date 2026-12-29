@@ -874,13 +874,7 @@ std::optional<bool> Interpreter::parse_error_handling_statement(
         const bool first_column = start == 0U || source_[start - 1U] == '\n';
         bool names_procedure = false;
         if (label.has_value() && !first_column) {
-            names_procedure = procedures_.contains(*label);
-            if (!names_procedure && !instance_scopes_.empty()) {
-                const auto owner = class_definitions_.find(
-                    instance_scopes_.back()->class_name);
-                names_procedure = owner != class_definitions_.end() &&
-                                  owner->second.methods.contains(*label);
-            }
+            names_procedure = names_callable(*label);
         }
         if (allow_label && label.has_value() && !at_end() && current() == ':' &&
             !(offset_ + 1 < source_.size() && source_[offset_ + 1] == '=') &&
@@ -3789,7 +3783,7 @@ std::optional<bool> Interpreter::parse_bare_call(
         const bool with_member_argument =
             !bare_statement_end && current() == '.' &&
             offset_ != saved_offset && !with_names_.empty() &&
-            procedures_.contains(identifier);
+            names_callable(identifier);
         bool arguments_follow = !bare_statement_end && current() != '=' &&
                                 current() != '(' &&
                                 (current() != '.' || with_member_argument);
@@ -3801,9 +3795,7 @@ std::optional<bool> Interpreter::parse_bare_call(
         bool parenthesized_call = false;
         bool parenthesized_list = false;
         if (!bare_statement_end && !at_end() && current() == '(' &&
-            (procedures_.contains(identifier) ||
-             (current_instance() != nullptr && current_class_def() != nullptr &&
-              current_class_def()->methods.contains(identifier)))) {
+            names_callable(identifier)) {
             const auto group = scan_statement_paren_group(offset_);
             parenthesized_call = group.ends_statement;
             parenthesized_list = group.is_list;
@@ -3811,41 +3803,23 @@ std::optional<bool> Interpreter::parse_bare_call(
         offset_ = saved_offset;
         // `Name (a) + 1`: the group is the start of the argument, not the whole
         // of it.
-        if (opens_group && !parenthesized_call &&
-            procedures_.contains(identifier)) {
+        if (opens_group && !parenthesized_call && names_callable(identifier)) {
             arguments_follow = true;
         }
         if (parenthesized_call) {
             bare_call_arguments_ = !parenthesized_list;
-            std::optional<Value> result;
-            if (procedures_.contains(identifier)) {
-                result = call_procedure(identifier, identifier_offset, false);
-            } else {
-                result =
-                    call_class_method(*current_instance(), *current_class_def(),
-                                      identifier, identifier_offset, false);
-            }
+            const auto result =
+                call_unqualified(identifier, identifier_offset, false);
             bare_call_arguments_ = false;
             return result.has_value();
         }
         if (bare_statement_end || arguments_follow) {
             bare_call_arguments_ = arguments_follow;
-            if (procedures_.contains(identifier)) {
+            if (names_callable(identifier)) {
                 const auto result =
-                    call_procedure(identifier, identifier_offset, false);
+                    call_unqualified(identifier, identifier_offset, false);
                 bare_call_arguments_ = false;
                 return result.has_value();
-            }
-            if (auto* const instance = current_instance()) {
-                if (const auto* const class_def = current_class_def()) {
-                    if (class_def->methods.contains(identifier)) {
-                        const auto result =
-                            call_class_method(*instance, *class_def, identifier,
-                                              identifier_offset, false);
-                        bare_call_arguments_ = false;
-                        return result.has_value();
-                    }
-                }
             }
             if (const auto implicit = native_implicit_member(identifier)) {
                 // A method of the form the code belongs to (implicit Me).
@@ -4056,27 +4030,13 @@ bool Interpreter::parse_call_statement() {
         }
         return result.has_value();
     }
-    if (!procedures_.contains(*identifier)) {
-        // An unqualified `Call Method(args)` for a sibling method of
-        // the class currently executing (see current_instance/
-        // current_class_def) -- the Call-statement counterpart of the
-        // same implicit-Me convenience parse_primary_base gives
-        // expressions.
-        if (auto* const instance = current_instance()) {
-            if (const auto* const class_def = current_class_def()) {
-                if (class_def->methods.contains(*identifier)) {
-                    const auto result = call_class_method(
-                        *instance, *class_def, *identifier, identifier_offset,
-                        /*require_function=*/false);
-                    return result.has_value();
-                }
-            }
-        }
+    // `Call Method(args)`: a sibling method of the class currently executing
+    // comes before a procedure of a standard module.
+    if (!names_callable(*identifier)) {
         set_error("WFC0015", "undeclared procedure", identifier_offset);
         return false;
     }
-    const auto result = call_procedure(*identifier, identifier_offset, false);
-    return result.has_value();
+    return call_unqualified(*identifier, identifier_offset, false).has_value();
 }
 
 }  // namespace wfc::detail

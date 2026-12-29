@@ -1,0 +1,7 @@
+Type=Exe
+Module=OwnVariablesMain; 338-own-names-variables.bas
+Module=OwnVariablesOther; 338-own-names-variables-module.bas
+Class=OwnVariables; 338-own-names-variables.cls
+Class=NoOwnVariables; 338-own-names-variables-none.cls
+Startup="Sub Main"
+Name="OwnVariablesProject"

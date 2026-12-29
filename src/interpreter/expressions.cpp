@@ -398,6 +398,14 @@ bool Interpreter::coerce_numeric_value(Value& value,
     return true;
 }
 
+bool Interpreter::fits_type_character(const ProcedureDef& definition,
+                                      const char type_character) const {
+    return type_character == '\0' ||
+           (definition.is_function && !definition.return_is_variant &&
+            definition.return_type_index ==
+                type_character_index(type_character));
+}
+
 bool Interpreter::form_left_is_function(const std::string& name) const {
     if (name != "left") {
         return false;
@@ -1560,9 +1568,7 @@ std::optional<Value> Interpreter::parse_primary_base() {
             if (array_variable.value != nullptr && type_character == '\0' &&
                 std::holds_alternative<Nothing>(*array_variable.value) &&
                 !procedures_.contains(*identifier) &&
-                !(current_class_def() != nullptr &&
-                  (current_class_def()->methods.contains(*identifier) ||
-                   current_class_def()->property_get.contains(*identifier)))) {
+                !names_own_member(*identifier)) {
                 // `obj(args)` through an unset Object variable.
                 auto ignored = parse_call_argument_list();
                 if (!ignored.has_value()) {
@@ -1576,44 +1582,37 @@ std::optional<Value> Interpreter::parse_primary_base() {
                 }
                 return Value{Empty{}};
             }
-            if (procedures_.contains(*identifier) &&
-                (type_character == '\0' ||
-                 procedures_.at(*identifier).is_function)) {
+            if (const auto* const procedure = module_procedure(*identifier);
+                procedure != nullptr &&
+                (type_character == '\0' || procedure->is_function)) {
                 return parse_procedure_call(*identifier, identifier_offset);
             }
             // An unqualified call to a sibling method of the class
             // currently executing (including a method calling itself,
             // for recursion) -- the implicit-Me equivalent of
-            // `Me.Method(args)`, which this evaluator does not require
-            // spelling out since a class method never sees a same-named
-            // module-level procedure anyway (its scope is isolated from
-            // the module; see find_variable).
-            if (type_character == '\0') {
-                if (auto* const instance = current_instance()) {
-                    if (const auto* const class_def = current_class_def()) {
-                        if (class_def->methods.contains(*identifier)) {
-                            return call_class_method(*instance, *class_def,
-                                                     *identifier,
-                                                     identifier_offset,
-                                                     /*require_function=*/true);
-                        }
-                        // An unqualified indexed Property Get read
-                        // (REQ-0205): `Item(0)` reaches the same
-                        // parenthesized shape a sibling method call
-                        // would.
-                        const auto getter_iterator =
-                            class_def->property_get.find(*identifier);
-                        if (getter_iterator != class_def->property_get.end()) {
-                            auto arguments = parse_call_argument_list();
-                            if (!arguments.has_value()) {
-                                return std::nullopt;
-                            }
-                            return invoke_definition(
-                                getter_iterator->second, *identifier,
-                                std::move(*arguments), identifier_offset,
-                                class_def->source, instance);
-                        }
+            // `Me.Method(args)`; a procedure of a standard module with that
+            // name was passed over above (see module_procedure).
+            if (const auto* const class_def = current_class_def()) {
+                if (const auto* const method = own_method(*identifier);
+                    method != nullptr &&
+                    fits_type_character(*method, type_character)) {
+                    return call_unqualified(*identifier, identifier_offset,
+                                            /*require_function=*/true);
+                }
+                // An unqualified indexed Property Get read (REQ-0205):
+                // `Item(0)` reaches the same parenthesized shape a sibling
+                // method call would.
+                const auto getter = class_def->property_get.find(*identifier);
+                if (getter != class_def->property_get.end() &&
+                    fits_type_character(getter->second, type_character)) {
+                    auto arguments = parse_call_argument_list();
+                    if (!arguments.has_value()) {
+                        return std::nullopt;
                     }
+                    return invoke_definition(
+                        getter->second, *identifier, std::move(*arguments),
+                        identifier_offset, class_def->source,
+                        current_instance());
                 }
             }
             if (type_character == '\0' && array_variable.value == nullptr) {
@@ -1716,17 +1715,13 @@ std::optional<Value> Interpreter::parse_primary_base() {
             // Let's own value parameter commonly shares its property's
             // name, e.g. `Property Let V(v As Long)`) must shadow it,
             // matching ordinary lexical scoping.
-            if (type_character == '\0') {
-                if (auto* const instance = current_instance()) {
-                    if (const auto* const class_def = current_class_def()) {
-                        const auto getter_iterator =
-                            class_def->property_get.find(*identifier);
-                        if (getter_iterator != class_def->property_get.end()) {
-                            return invoke_definition(
-                                getter_iterator->second, *identifier, {},
-                                identifier_offset, class_def->source, instance);
-                        }
-                    }
+            if (const auto* const class_def = current_class_def()) {
+                const auto getter = class_def->property_get.find(*identifier);
+                if (getter != class_def->property_get.end() &&
+                    fits_type_character(getter->second, type_character)) {
+                    return invoke_definition(
+                        getter->second, *identifier, {}, identifier_offset,
+                        class_def->source, current_instance());
                 }
             }
             if (type_character == '\0' && *identifier == "app" &&
@@ -1746,22 +1741,16 @@ std::optional<Value> Interpreter::parse_primary_base() {
             // once every variable/Property-Get possibility above has
             // found nothing, so a local name always shadows a
             // same-named procedure, matching ordinary lexical scoping.
-            if (procedures_.contains(*identifier) &&
-                (type_character == '\0' ||
-                 procedures_.at(*identifier).is_function)) {
+            if (const auto* const procedure = module_procedure(*identifier);
+                procedure != nullptr &&
+                (type_character == '\0' || procedure->is_function)) {
                 return parse_procedure_call(*identifier, identifier_offset);
             }
-            if (type_character == '\0') {
-                if (auto* const instance = current_instance()) {
-                    if (const auto* const class_def = current_class_def()) {
-                        if (class_def->methods.contains(*identifier)) {
-                            return call_class_method(*instance, *class_def,
-                                                     *identifier,
-                                                     identifier_offset,
-                                                     /*require_function=*/true);
-                        }
-                    }
-                }
+            if (const auto* const method = own_method(*identifier);
+                method != nullptr &&
+                fits_type_character(*method, type_character)) {
+                return call_unqualified(*identifier, identifier_offset,
+                                        /*require_function=*/true);
             }
             // A property or control of the form the code belongs to.
             if (type_character == '\0') {
