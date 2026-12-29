@@ -10,3 +10,7 @@ udp | by name | events
 udp | no host
 udp | no host | events
 udp | a name nobody has
+udp | something to no host after it
+udp | something to no host after it | events
+udp | something to no host, closed
+udp | something to no host, closed | events

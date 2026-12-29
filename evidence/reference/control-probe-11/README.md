@@ -10,9 +10,9 @@ arguments, and what a listener tells about its caller. The controls are made by
 `Controls.Add` and answer through `ObjectEvent`, so the project references no
 OCX and builds without elevation.
 
-`capture/control-probe.txt` is the answer of Visual Basic 6 (189 lines, the
-same in three runs) and `control-probe.txt.provenance.json` next to it records
-how it was made. The command line may name one group (`udp`); without one,
+`capture/control-probe.txt` is the answer of Visual Basic 6 (199 lines;
+the 189 of before 2026-12-29 were the same in four runs) and
+`control-probe.txt.provenance.json` next to it records how it was made. The command line may name one group (`udp`); without one,
 every group runs.
 
 ```powershell
@@ -40,7 +40,8 @@ The sources need CRLF line endings for Visual Basic 6 to read them.
 - **Listen** is error 40026 for datagrams and 10037 in the states 4 and 6 to 9.
 - **A TCP client** uses `LocalPort` as its own port.
 - **Datagrams:** `Connect` gives state 1 and looks up no name. Sending to no
-  host is error 10047; no bytes send nothing; more than 65507 are error 10040.
+  host is error 10047; no bytes send nothing and need no host, open or closed;
+  more than 65507 are error 10040.
 - **Wrong numbers of arguments**, and writes to read-only properties, are error
   450.
 - **A listener** tells the address and port of its caller, and keeps them.
@@ -55,7 +56,7 @@ about its firewall when the probe runs with Visual Basic 6 for the first time.
 ## Where WFC differs
 
 `TC-MP0010-control-probe-11-interpret` and `-native` run on the loopback address
-only (`WFC_LAN_ADDRESS`), so Windows does not ask. The 12 lines of
+only (`WFC_LAN_ADDRESS`), so Windows does not ask. The 16 lines of
 `loopback-differences.txt` need another address and are not checked there;
 without the variable they are those of Visual Basic 6 too (checked by hand on
 2026-12-28). The tests check every other line but the three of

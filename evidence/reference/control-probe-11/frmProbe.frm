@@ -451,6 +451,14 @@ Private Sub Datagrams()
     Cli.object.Connect "", P
     Rec "Connect to no host", Done & " state " & Cli.object.State
     Cli.object.Close
+    UdpSend "nothing to no host, closed", "", P, 0
+    UdpSend "nothing to no host, open", "", P, 0
+    UdpSend "something to no host after it", "", P, 3
+    Cli.object.Close
+    UdpSend "something to no host, closed", "", P, 3
+    Cli.object.Close
+    UdpSend "nothing to a name nobody has", "nobody.invalid", P, 0
+    Cli.object.Close
     Cli.object.LocalPort = 0
     ShutAll
     Cli.object.Protocol = 0
