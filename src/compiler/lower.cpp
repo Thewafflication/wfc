@@ -4185,17 +4185,14 @@ private:
         const auto limit = builder_->new_temp();
         builder_->emit(Opcode::move, limit, limit_value.operand);
         Operand step = ir::immediate(1);
-        std::optional<std::int64_t> constant_step = 1;
         if (statement.step) {
             const auto step_value = convert(lower_expression(*statement.step),
                                             variable.type, statement.at);
             if (step_value.operand.kind == OperandKind::immediate) {
                 step = step_value.operand;
-                constant_step = step.value;
             } else {
                 step = builder_->new_temp();
                 builder_->emit(Opcode::move, step, step_value.operand);
-                constant_step.reset();
             }
         }
         flush_temps();
@@ -4207,11 +4204,10 @@ private:
         touch_statement(id);
         const auto keep_going = builder_->new_temp();
         const auto test_round = [&] {
-            if (constant_step.has_value()) {
+            if (step.kind == OperandKind::immediate) {
                 builder_->compare(keep_going, variable.operand, limit,
-                                  *constant_step >= 0
-                                      ? Condition::less_equal
-                                      : Condition::greater_equal);
+                                  step.value >= 0 ? Condition::less_equal
+                                                  : Condition::greater_equal);
             } else {
                 const int negative = builder_->new_label();
                 const int test = builder_->new_label();
