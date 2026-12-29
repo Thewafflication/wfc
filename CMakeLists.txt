@@ -653,6 +653,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   # ListView keeps the
   # header dragging and column order given through its hWnd when a row is
   # added; a drop-down combo of Height 315 still opens eight rows.
+  # On a desktop of their own: a window of another program that becomes active
+  # keeps a menu from opening, or closes it.
   foreach(
     gui_case
     IN
@@ -675,7 +677,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       add_test(
         NAME TC-MP0010-gui-${gui_case}-${gui_mode}
         COMMAND
-          wfc ${gui_flag}
+          wfc_private_desktop "$<TARGET_FILE:wfc>" ${gui_flag}
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/gui-${gui_case}.vbp" --gui
           --ui-script "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/gui-${gui_case}.ui"
       )
