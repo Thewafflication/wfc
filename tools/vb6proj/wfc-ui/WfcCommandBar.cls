@@ -527,7 +527,8 @@ Private Sub surface_MouseMove(Button As Integer, Shift As Integer, X As Single, 
     If Not dragging Then
         SetHot HitTest(CLng(X), CLng(Y))
     ElseIf (Button And 1) = 0 Then
-        EndDrag
+        ' Windows also sends such moves by itself, when windows shift.
+        If byMouse Then EndDrag
     ElseIf Not byMouse Then
         position.X = X
         position.Y = Y

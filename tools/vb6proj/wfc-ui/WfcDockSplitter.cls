@@ -14,6 +14,7 @@ Private Type ScreenPoint
     Y As Long
 End Type
 
+Private Declare Function GetAsyncKeyState Lib "user32" (ByVal key As Long) As Integer
 Private Declare Function ClientToScreen Lib "user32" ( _
     ByVal hwnd As Long, position As ScreenPoint) As Long
 
@@ -21,6 +22,7 @@ Private WithEvents strip As PictureBox
 Private docks As WfcDockHost
 Private number As Long
 Private held As Boolean
+Private byMouse As Boolean      ' and not by a test's script
 
 Public Sub Attach(ByVal host As WfcDockHost, ByVal index As Long, ByVal surface As PictureBox)
     Set docks = host
@@ -49,6 +51,7 @@ Private Sub strip_MouseDown(Button As Integer, Shift As Integer, X As Single, Y 
     at.Y = Y
     Call ClientToScreen(strip.hwnd, at)
     held = True
+    byMouse = GetAsyncKeyState(1) < 0
     docks.BeginSplit number, at.X, at.Y
 End Sub
 
@@ -56,6 +59,8 @@ Private Sub strip_MouseMove(Button As Integer, Shift As Integer, X As Single, Y 
     Dim at As ScreenPoint
     If Not held Then Exit Sub
     If (Button And 1) = 0 Then
+        ' Windows also sends such moves by itself, when windows shift.
+        If Not byMouse Then Exit Sub
         held = False
         docks.EndSplit True
         Exit Sub

@@ -28,6 +28,7 @@ Private Declare Function GetClientRect Lib "user32" ( _
     ByVal hwnd As Long, bounds As ScreenRect) As Long
 Private Declare Function MonitorFromRect Lib "user32" ( _
     bounds As ScreenRect, ByVal flags As Long) As Long
+Private Declare Function GetAsyncKeyState Lib "user32" (ByVal key As Long) As Integer
 Private Declare Function SetCapture Lib "user32" (ByVal hwnd As Long) As Long
 Private Declare Function ReleaseCapture Lib "user32" () As Long
 Private Declare Function SetParent Lib "user32" ( _
@@ -70,6 +71,7 @@ Private pressed As String       ' a tab's panel, or "x"
 Private pressX As Long
 Private pressY As Long
 Private dragging As Boolean
+Private byMouse As Boolean      ' and not by a test's script
 Private wideFloat As Long
 Private highFloat As Long
 Private known As ScreenRect     ' the floating window, in pixels
@@ -344,6 +346,7 @@ Private Sub header_MouseDown(Button As Integer, Shift As Integer, X As Single, Y
     If Button <> 1 Then Exit Sub
     pressed = TabAt(CLng(X))
     If Len(pressed) = 0 Then pressed = name
+    byMouse = GetAsyncKeyState(1) < 0
     pressX = X
     pressY = Y
 End Sub
@@ -358,6 +361,8 @@ Private Sub header_MouseMove(Button As Integer, Shift As Integer, X As Single, Y
         DrawHeader
     End If
     If (Button And 1) = 0 Then
+        ' Windows also sends such moves by itself, when windows shift.
+        If Len(pressed) > 0 And Not byMouse Then Exit Sub
         If dragging Then StopDrag False
         pressed = ""
         Exit Sub
