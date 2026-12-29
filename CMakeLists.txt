@@ -4835,7 +4835,7 @@ Print CStr(arr(0) Is c)]=]
     TC-MP0002-class-typed-array-cli
     PROPERTIES
       LABELS "integration;mp-0002;statements;array;classes"
-      PASS_REGULAR_EXPRESSION "Counter\\(\\) True.*True"
+      PASS_REGULAR_EXPRESSION "Object\\(\\) True.*True"
   )
 
   add_test(

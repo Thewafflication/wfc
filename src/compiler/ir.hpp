@@ -323,7 +323,12 @@ enum class Service : int {
     // the type given, or -2). An array of a fixed type takes no other (458,
     // 13), one of fixed size no other bounds (10).
     lent_array_check = 140,
-    count = 141,
+    // An array of fixed size in a record as a whole: (its first element, flags
+    // as for array_redim, first index, number of elements, record size, record
+    // descriptor) -> its handle, which stands before the elements in the
+    // record (`kInlineArrayHeader`).
+    array_in_place = 141,
+    count = 142,
 };
 
 struct Instruction final {
@@ -397,6 +402,10 @@ enum class ArrayResult : int {
     currency = 11,
 };
 inline constexpr int kArrayResultStart = 0x100;
+
+// The bytes before the elements of an array of fixed size in a record, where
+// the runtime puts the header of an array (see `array_in_place`).
+inline constexpr int kInlineArrayHeader = 56;
 
 // What `array_lend` has to know of the array: the type of the elements and
 // how compiled code holds them (the kinds of `array_from_variant`).

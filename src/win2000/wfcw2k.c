@@ -1577,7 +1577,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 141
+#define SERVICE_COUNT 142
 
 static void* g_table[SERVICE_COUNT];
 

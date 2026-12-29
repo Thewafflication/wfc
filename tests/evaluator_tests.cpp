@@ -3294,7 +3294,7 @@ int main() {
         "Dim arr(1) As Counter\nPrint TypeName(arr) & \" \" & CStr(arr(0) Is "
         "Nothing)\n"
         "Dim c As New Counter\nSet arr(0) = c\nPrint CStr(arr(0) Is c)",
-        "Counter() True\nTrue");
+        "Object() True\nTrue");
     expect_classes_failure(
         {{"Counter", "Public value As Long"}, {"Other", "Public v As Long"}},
         "Dim arr(1) As Counter\nDim o As New Other\nSet arr(0) = o", "WFC0137");

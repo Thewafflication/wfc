@@ -669,9 +669,9 @@ void test_pdb_types() {
                    "Main's locals p and s are listed");
             if (locals.contains("p")) {
                 const auto p = type_view(process, base, locals["p"]);
-                expect(lower_case(p.name) == L"point" && p.length == 32U &&
+                expect(lower_case(p.name) == L"point" && p.length == 88U &&
                            p.children == 4U,
-                       "p is a Point of four fields in 32 bytes");
+                       "p is a Point of four fields in 88 bytes");
             }
             if (locals.contains("s")) {
                 const auto s = type_view(process, base, locals["s"]);

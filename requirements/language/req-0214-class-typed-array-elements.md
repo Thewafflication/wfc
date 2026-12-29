@@ -17,11 +17,9 @@ SomeClass` declaration (`REQ-0205`).
   to be `Nothing` or an instance of exactly the declared class, reporting
   `WFC0137` otherwise — the same class-match check a scalar `As
   SomeClass` variable's own `Set` already performs.
-- `TypeName` renders the array as the class's own display name plus
-  `"()"` (for example `"Counter()"`), matching how a live instance's own
-  `TypeName` reports its class name. `VarType` returns `vbObject Or
-  vbArray` (`8201`), the same as the generic `As Object` form — VarType
-  never encodes which class, matching real VB6.
+- `TypeName` of the array is `"Object()"`, whatever the class, as in VB6
+  (measured, `evidence/reference/byte-array-probe`); that of an element is
+  the name of its class. `VarType` returns `vbObject Or vbArray` (`8201`).
 
 ## Diagnostics
 

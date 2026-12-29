@@ -12,5 +12,7 @@ Module=Bytes2; Bytes2.bas
 Module=Bytes3; Bytes3.bas
 Module=Bytes4; Bytes4.bas
 Module=Bytes5; Bytes5.bas
+Module=RecordFns; RecordFns.bas
+Module=Bytes6; Bytes6.bas
 Name="ByteArrayProbe"
 Title="Byte array probe"

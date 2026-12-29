@@ -170,3 +170,41 @@ let a string = 2;
 let strings without elements = 0;
 let a variant that holds text = 3;
 let an empty variant = |err13:Type mismatch
+record array bounds = 0..2,1..3;1,1,1;
+record array second dimension = |err9:Subscript out of range
+record array type names = Byte()8209True;Long()Integer()Boolean()Single()Double();Date()Currency()String()Variant();
+record array into a Variant = Byte()9,250,1;Long()1..3=100000;Date()2001;Currency()1.25;Variant()5v;
+record array into a typed array = 2,8,250,1;annbob;
+record array into an array in a record = 2,7,2;
+record array bytes to an array parameter = 0..2=250;1,44,250;
+record array bytes with parentheses = 0..2=250;44;
+record array longs in the same memory = 1..3=100000;46;100000,45,46,11/99;
+record array names to an array parameter = annbob,.;
+record array records to an array parameter = deep9,new79;
+record array dates and variants to array parameters = 4;6Empty;
+record array ReDim in the procedure = |err10:This array is fixed or temporarily locked
+record array Erase in the procedure = 0;0;0;;
+record array an error in the procedure = 1236,71;|propagated1236:failed
+record array to a ByRef Variant = 1,200,250;70000;ann7;True,0.1,2,2.5;3;11/99;
+record array read through a Variant = Byte()8209,0..2=1;Long()8195,1..3=100000;Double()8197,0..1=0.1;100003;
+record array to a Variant in parentheses and ByVal = 1;
+record array other bounds through a Variant = |err10:This array is fixed or temporarily locked
+record array Erase through a Variant = 0;0;0;;
+record array another value through a Variant = |err458:Variable uses an Automation type not supported in Visual Basic
+record array two arrays of one record = 2,0;31,32;
+record array objects through a Variant = made;
+record array to a ParamArray = 91;
+record array to a method = 77;77;
+record array to a property = 1,1;
+record array in With and arrays of records = 0..2=250;3,44,5;6deep,011/99;
+record array after a copy of the record = 0..2=250;9044carl,144annbobbob;
+record array of a function result = 3Long()8195,1..3=100000;
+record array Join and For Each = ann+bob;100000;0;3;;
+record array StrConv and text = 3;3;
+record array Erase = 0;0;0;.30011/99;
+record array files = 15;1;2;250;100000,3;
+record array never filled = 0String;Date0;Object()True;Currency1;
+record array like plain arrays of a class = Object()Object()Object()Object()8201;Object()ByteBox;
+record array like plain arrays of fixed strings = 0,2;32;0,2;0;zz0;0;
+record array passed on and copied meanwhile = 21;22;23;21;22;23;;21;22;23;21;22;23;11/99;21;22;23;;32;31;32;23;;
+record array the same array twice = 62,61;61;62;250;;32,31;31;32;250;;

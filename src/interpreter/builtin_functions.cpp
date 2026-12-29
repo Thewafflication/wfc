@@ -1826,11 +1826,9 @@ std::optional<Value> Interpreter::parse_function_call_impl(
                 return Value{std::string{"Variant()"}};
             }
             if (array->is_object_element) {
-                // A class-typed array element (REQ-0214) renders its
-                // own class's display name, the same as a live
-                // instance does; the generic `As Object` form (no
-                // declared class) renders "Object()".
-                if (!array->element_class_name.empty()) {
+                // An array of a class is "Object()" too (measured), though an
+                // element is the name of its class.
+                if (is_udt_class(array->element_class_name)) {
                     return Value{
                         class_definitions_.at(array->element_class_name)
                             .display_name +

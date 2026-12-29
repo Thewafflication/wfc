@@ -832,8 +832,13 @@ private:
                     entry.count = high - low + 1;
                     size *= entry.count;
                 }
-                const std::int64_t align = entry.element_size >= 8 ? 8 : 4;
+                const bool in_place = field.is_array && !field.dynamic;
+                const std::int64_t align =
+                    entry.element_size >= 8 || in_place ? 8 : 4;
                 offset = (offset + align - 1) / align * align;
+                if (in_place) {
+                    offset += ir::kInlineArrayHeader;
+                }
                 entry.offset = offset;
                 if (entry.dynamic) {
                     info.string_offsets.push_back(offset | kArrayMark);
@@ -902,6 +907,26 @@ private:
         return moved;
     }
 
+    // An array of fixed size in a record, whose elements begin at `first`, as
+    // an array like any other: the same memory, so what is done to it is done
+    // to the record.
+    [[nodiscard]] Variable array_in_place(const Operand& first,
+                                          const FieldInfo& field) {
+        Variable whole{builder_->new_temp(), field.type, true, field.udt};
+        whole.fixed = field.fixed;
+        whole.coerce = field.coerce;
+        whole.com_class = field.com_class;
+        whole.object_cls = field.object_cls;
+        const auto layout = record_layout(whole);
+        builder_->runtime(
+            Service::array_in_place,
+            {first, ir::immediate(allocation_flags(whole) | 0x100),
+             ir::immediate(field.lower), ir::immediate(field.count),
+             layout.first, layout.second},
+            whole.operand, true);
+        return whole;
+    }
+
     // The place an expression stands for: a variable, an array element or a
     // field of a record.
     [[nodiscard]] Variable lower_place(const Expr& expression) {
@@ -951,12 +976,25 @@ private:
                         fail("'" + expression.text + "' is not an array",
                              expression.at);
                     }
+                    const bool whole = expression.operands.size() == 1U;
+                    if (whole && !field.dynamic) {
+                        return array_in_place(
+                            pointer_plus(struct_pointer(base), field.offset),
+                            field);
+                    }
                     if (field.dynamic) {
                         // A dynamic array: its handle is in the record.
                         const auto where =
                             pointer_plus(struct_pointer(base), field.offset);
                         Variable handle{ir::indirect(where.value), field.type,
                                         true, field.udt};
+                        if (whole) {
+                            handle.fixed = field.fixed;
+                            handle.coerce = field.coerce;
+                            handle.com_class = field.com_class;
+                            handle.object_cls = field.object_cls;
+                            return handle;
+                        }
                         std::vector<ExprPtr> indexes;
                         for (std::size_t i = 1; i < expression.operands.size();
                              ++i) {
@@ -1012,6 +1050,9 @@ private:
                     if (field.name == expression.text) {
                         const auto where =
                             pointer_plus(struct_pointer(base), field.offset);
+                        if (field.is_array && !field.dynamic) {
+                            return array_in_place(where, field);
+                        }
                         const Operand place = where.kind == OperandKind::slot
                                                   ? ir::indirect(where.value)
                                                   : where;
@@ -2820,27 +2861,34 @@ private:
         }
         const auto block = builder_->new_temp();
         builder_->emit(Opcode::address, block, place(0));
-        Operand record_size = ir::immediate(0);
-        Operand record_strings = ir::immediate(0);
-        if (variable.type == VbType::record) {
-            record_size = ir::immediate(
-                udts_[static_cast<std::size_t>(variable.udt)].size);
-            // The bytes of the descriptor start after the 8-byte string header.
-            const auto handle = builder_->new_temp();
-            builder_->move_wide(handle,
-                                ir::literal(descriptor_of(variable.udt)));
-            record_strings = pointer_plus(handle, 8);
-        }
+        const auto [record_size, record_strings] = record_layout(variable);
         builder_->runtime(
             Service::array_redim,
             {address_of(variable.operand),
-             ir::immediate(
-                 element_kind(variable.type) | (fixed ? 0x100 : 0) |
-                 ((variable.type == VbType::variant ? zero_kind(variable.coerce)
-                                                    : variable.fixed)
-                  << 16)),
+             ir::immediate(allocation_flags(variable) | (fixed ? 0x100 : 0)),
              ir::immediate(dims), block, ir::immediate(preserve ? 1 : 0),
              record_size, record_strings});
+    }
+
+    // The kind of the elements and what a new one is, for the runtime.
+    [[nodiscard]] static int allocation_flags(const Variable& array) {
+        return element_kind(array.type) |
+               ((array.type == VbType::variant ? zero_kind(array.coerce)
+                                               : array.fixed)
+                << 16);
+    }
+
+    // For an array of records, the size of one and where its handles are.
+    [[nodiscard]] std::pair<Operand, Operand> record_layout(
+        const Variable& array) {
+        if (array.type != VbType::record) {
+            return {ir::immediate(0), ir::immediate(0)};
+        }
+        // The bytes of the descriptor start after the 8-byte string header.
+        const auto handle = builder_->new_temp();
+        builder_->move_wide(handle, ir::literal(descriptor_of(array.udt)));
+        return {ir::immediate(udts_[static_cast<std::size_t>(array.udt)].size),
+                pointer_plus(handle, 8)};
     }
 
     [[nodiscard]] Variable find_variable(const std::string& name,
@@ -3548,23 +3596,45 @@ private:
         store_value(target, given, statement.at);
     }
 
-    // Whether the expression names a whole array: a variable, or a dynamic
-    // array in a record (no code is generated).
+    // `record.field`, or `record.field()`, which names a whole array too.
+    [[nodiscard]] static bool is_plain_member(const Expr& expression) {
+        return expression.kind == ExprKind::member ||
+               (expression.kind == ExprKind::member_call &&
+                expression.operands.size() == 1U);
+    }
+
+    // Whether the expression names a whole array: a variable, or an array in a
+    // record (no code is generated).
     [[nodiscard]] bool names_array(const Expr& expression) {
         if (expression.kind == ExprKind::name) {
             return has_variable(expression.text) &&
                    find_variable(expression.text, expression.at).is_array;
         }
         int udt = -1;
-        if (expression.kind != ExprKind::member ||
+        if (!is_plain_member(expression) ||
             !base_udt_of(*expression.operands[0], udt) || udt < 0) {
             return false;
         }
         const auto& fields = udts_[static_cast<std::size_t>(udt)].fields;
         return std::any_of(
             fields.begin(), fields.end(), [&](const FieldInfo& field) {
-                return field.name == expression.text && field.dynamic;
+                return field.name == expression.text && field.is_array;
             });
+    }
+
+    // Whether `record.field`, a whole array, has a fixed size.
+    [[nodiscard]] bool names_fixed_field(const Expr& expression) {
+        int udt = -1;
+        if (!is_plain_member(expression) ||
+            !base_udt_of(*expression.operands[0], udt) || udt < 0) {
+            return false;
+        }
+        const auto& fields = udts_[static_cast<std::size_t>(udt)].fields;
+        return std::any_of(fields.begin(), fields.end(),
+                           [&](const FieldInfo& field) {
+                               return field.name == expression.text &&
+                                      field.is_array && !field.dynamic;
+                           });
     }
 
     // The elements of the array that the Variant `source` holds become those
@@ -3769,6 +3839,10 @@ private:
             }
         }
         if (names_array(*statement.target)) {
+            if (names_fixed_field(*statement.target)) {
+                // Visual Basic does not compile this either.
+                fail("an array of fixed size cannot be assigned", statement.at);
+            }
             assign_array(lower_place(*statement.target), *statement.expr,
                          statement.at);
             return;
@@ -4859,6 +4933,7 @@ private:
         bool is_string{};      // a String parameter
         bool after_success{};  // not when the procedure failed
         bool whole_array{};    // `variable` is an array, lent for the call
+        const Expr* source{};  // and how the argument names it
         Operand place;         // the address of the Variant that stands for it
     };
     std::vector<ValueBack> value_backs_;
@@ -6894,15 +6969,19 @@ private:
     }
 
     // The ByRef argument of a Variant parameter from a whole array.
-    [[nodiscard]] Operand array_reference(const Variable& array) {
+    [[nodiscard]] Operand array_reference(const Variable& array,
+                                          const Expr& argument) {
         for (std::size_t k = first_back_of_call_; k < value_backs_.size();
              ++k) {
             // The same array twice in one call: both are the same Variant.
             const auto& other = value_backs_[k];
             if (other.whole_array && other.element < 0 &&
-                other.variable.operand.kind == array.operand.kind &&
-                array.operand.kind != OperandKind::indirect &&
-                other.variable.operand.value == array.operand.value) {
+                ((other.variable.operand.kind == array.operand.kind &&
+                  array.operand.kind != OperandKind::indirect &&
+                  other.variable.operand.value == array.operand.value) ||
+                 (is_plain_member(argument) &&
+                  same_text(*other.source, argument) &&
+                  is_inert_field(*argument.operands[0])))) {
                 return other.place;
             }
         }
@@ -6910,6 +6989,7 @@ private:
         back.slot = builder_->new_temp();
         back.variable = array;
         back.whole_array = true;
+        back.source = &argument;
         builder_->move_wide(back.slot, ir::immediate(0));
         pending_.push_back(Owned{back.slot, Service::variant_release});
         back.place = address_of(back.slot);
@@ -7217,7 +7297,7 @@ private:
         }
         if (type == VbType::variant && !as_object) {
             if (const auto array = array_given(argument)) {
-                return array_reference(*array);
+                return array_reference(*array, argument);
             }
             if (const auto place = variable_given(argument);
                 place.has_value()) {
@@ -8314,16 +8394,11 @@ private:
                         Value{slots[slots.size() - 1 - i], VbType::variant},
                         at);
                 }
-                // `ws.GetData bytes`: the array takes what the member left.
-                if (const auto array = array_taken_back(*argument, at)) {
-                    builder_->runtime(
-                        Service::array_from_variant,
-                        {address_of(array->operand),
-                         slots[slots.size() - 1 - i],
-                         ir::immediate(array->type == VbType::byte
-                                           ? 7
-                                           : element_kind(array->type))});
-                }
+                take_array_back(*argument, slots[slots.size() - 1 - i], at);
+            } else if (argument != nullptr &&
+                       argument->kind != ExprKind::name &&
+                       names_array(*argument)) {
+                take_array_back(*argument, slots[slots.size() - 1 - i], at);
             } else if (argument != nullptr &&
                        argument->kind == ExprKind::call &&
                        !argument->parenthesized &&
@@ -9817,38 +9892,57 @@ private:
         std::optional<ArrayArgument> array{};
     };
 
-    // `bytes` or `bytes()` naming a whole one-dimensional array whose
+    // `bytes`, `bytes()` or `record.bytes` naming a whole array whose
     // elements the runtime holds with the same width as on disk (Byte,
     // Integer, Long, Boolean, Double); nothing for anything else.
     [[nodiscard]] std::optional<Variable> whole_array_of(const Expr& expression,
                                                          const Position at) {
+        const auto fits = [](const VbType type) {
+            return type == VbType::byte || type == VbType::integer ||
+                   type == VbType::long_integer || type == VbType::boolean ||
+                   type == VbType::double_precision;
+        };
         const bool bare =
             expression.kind == ExprKind::name ||
             (expression.kind == ExprKind::call && expression.operands.empty());
+        if (!bare && !expression.parenthesized && names_array(expression) &&
+            fits(place_type_of(expression))) {
+            return lower_place(expression);  // in a record
+        }
         if (!bare || expression.parenthesized ||
             !has_variable(expression.text)) {
             return std::nullopt;
         }
         const auto variable = find_variable(expression.text, at);
-        if (!variable.is_array || (variable.type != VbType::byte &&
-                                   variable.type != VbType::integer &&
-                                   variable.type != VbType::long_integer &&
-                                   variable.type != VbType::boolean &&
-                                   variable.type != VbType::double_precision)) {
+        if (!variable.is_array || !fits(variable.type)) {
             return std::nullopt;
         }
         return variable;
     }
 
+    // `ws.GetData bytes`: the array takes what the member left.
+    void take_array_back(const Expr& argument, const Operand& after,
+                         const Position at) {
+        if (const auto array = array_taken_back(argument, at)) {
+            builder_->runtime(Service::array_from_variant,
+                              {address_of(array->operand), after,
+                               ir::immediate(array->type == VbType::byte
+                                                 ? 7
+                                                 : element_kind(array->type))});
+        }
+    }
+
     // The array variable that takes back what a late-bound member left.
     [[nodiscard]] std::optional<Variable> array_taken_back(
         const Expr& expression, const Position at) {
-        if (expression.kind == ExprKind::name && names_array(expression)) {
-            const auto array = find_variable(expression.text, at);
-            if (array.type == VbType::string ||
-                array.type == VbType::single_precision ||
-                (array.type == VbType::variant && array.coerce == char{})) {
-                return array;
+        if (!expression.parenthesized && names_array(expression)) {
+            const auto type = place_type_of(expression);
+            if (type == VbType::string || type == VbType::single_precision ||
+                type == VbType::variant) {
+                const auto array = lower_place(expression);
+                return type != VbType::variant || array.coerce == char{}
+                           ? std::optional<Variable>(array)
+                           : std::nullopt;
             }
         }
         return whole_array_of(expression, at);

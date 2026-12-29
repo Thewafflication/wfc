@@ -31,9 +31,14 @@ takes: `ReDim` of an array of fixed size is error 10 and to another type error
 13, another value or an array of another type is error 458. A Property Let with
 an array parameter gets a copy; an array of another type is error 13.
 
+An array of fixed size in a record is an array like any other when it is used
+as a whole (`r.Fixed`, `r.Fixed()`): as a value, in `LBound`, `UBound`,
+`TypeName`, `Join`, `For Each`, `Erase`, `Put` and `Get`, and as an argument.
+A `ByRef` array parameter that gets it is the array in the record itself.
+
 ## Verification
 
 `tests/evaluator_tests.cpp`; `TC-MP0002-byte-cli`;
-`TC-REQ0247-byte-array-probe-interpret` and `-native` (172 answers of VB6,
+`TC-REQ0247-byte-array-probe-interpret` and `-native` (210 answers of VB6,
 `evidence/reference/byte-array-probe`). The former test asserting
 `Dim value As Byte` was rejected now uses an unknown type name.

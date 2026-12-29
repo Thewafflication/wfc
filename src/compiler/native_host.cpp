@@ -791,7 +791,7 @@ struct RtBound final {
 struct RtArray final {
     std::int32_t kind;
     std::int32_t dims;
-    std::int32_t fixed;
+    std::int32_t fixed;  // 1, or 2 for one that lies in a record
     std::int32_t count;
     RtBound bounds[3];
     std::int32_t size;  // bytes per element
@@ -800,6 +800,9 @@ struct RtArray final {
     std::int32_t element;
     const std::int32_t* strings;  // kind 3: a count, then the String offsets
 };
+
+constexpr std::int32_t kInRecord = 2;
+static_assert(sizeof(RtArray) <= ir::kInlineArrayHeader);
 
 [[nodiscard]] std::size_t element_size(const RtArray* array) {
     return static_cast<std::size_t>(array->size);
@@ -969,6 +972,7 @@ RtArray* array_clone(const RtArray* source) {
         return nullptr;
     }
     std::memcpy(copy, source, bytes);
+    copy->fixed = source->fixed != 0 ? 1 : 0;
     array_retain_elements(copy);
     return copy;
 }
@@ -1000,7 +1004,7 @@ void array_assign(RtArray** variable, RtArray* source) {
 }
 
 void array_release(RtArray* array) {
-    if (array != nullptr) {
+    if (array != nullptr && array->fixed != kInRecord) {
         release_elements(array);
         std::free(array);
     }
@@ -1118,6 +1122,42 @@ void array_redim(RtArray** variable, const std::int32_t flags,
     }
     array_release(old);
     *variable = array;
+}
+
+// An array of fixed size in a record: its header is written before the
+// elements, where the record has room for it, each time the whole array is
+// used (a copy of the record need not copy it). Elements that were never set
+// get what `fill_new_elements` gives.
+RtArray* array_in_place(char* first, const std::int32_t flags,
+                        const std::int32_t lower, const std::int32_t count,
+                        const std::int32_t record_size,
+                        const std::int32_t* record_strings) {
+    auto* array = reinterpret_cast<RtArray*>(first - sizeof(RtArray));
+    RtArray header{};
+    header.kind = flags & 0xFF;
+    header.dims = 1;
+    header.fixed = kInRecord;
+    header.count = count;
+    header.bounds[0] = RtBound{lower, lower + count - 1};
+    header.size = header.kind == 0 ? 4 : header.kind == 3 ? record_size : 8;
+    header.element = flags >> 16;
+    header.strings = header.kind == 3 ? record_strings : nullptr;
+    *array = header;
+    if (header.element > 0) {
+        for (std::int32_t i = 0; i < count; ++i) {
+            void*& cell = object_cell(array, i);
+            if (cell != nullptr) {
+                continue;
+            }
+            if (header.kind == 2) {
+                cell = make_string(std::string(
+                    static_cast<std::size_t>(header.element), '\0'));
+            } else if (header.kind == 4) {
+                cell = variant_retain(typed_zero(header.element));
+            }
+        }
+    }
+    return array;
 }
 
 // The offset of an index inside a dimension, or -1 after raising error 9.
@@ -3121,7 +3161,7 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
         return;  // an array of fixed size does not take another size
     }
     RtArray header{};
-    header.fixed = fixed ? (*variable)->fixed : 0;
+    header.fixed = fixed ? 1 : 0;
     header.kind = kind;
     header.dims = 1;
     header.size = kind == 0 ? 4 : 8;
@@ -3168,12 +3208,14 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
     if (RtArray *const old = *variable;
         old != nullptr && old->kind == array->kind &&
         old->size == array->size && old->count == count &&
-        old->dims == array->dims &&
-        std::equal(std::begin(old->bounds), std::begin(old->bounds) + old->dims,
-                   std::begin(array->bounds),
-                   [](const RtBound& a, const RtBound& b) {
-                       return a.lower == b.lower && a.upper == b.upper;
-                   })) {
+        (old->fixed == kInRecord ||
+         (old->dims == array->dims &&
+          std::equal(std::begin(old->bounds),
+                     std::begin(old->bounds) + old->dims,
+                     std::begin(array->bounds),
+                     [](const RtBound& a, const RtBound& b) {
+                         return a.lower == b.lower && a.upper == b.upper;
+                     })))) {
         // The elements stay where they are: a ByRef parameter may be one.
         std::swap_ranges(
             data_of(old),
@@ -4956,6 +4998,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&array_lend),
         address_of(&array_return),
         address_of(&lent_array_check),
+        address_of(&array_in_place),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;

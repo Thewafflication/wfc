@@ -984,7 +984,7 @@ bool Interpreter::scan_class_field_declarator(ClassDef& class_def,
         field.is_object = type_result->is_object;
         field.class_name = type_result->class_name;
         skip_horizontal_whitespace();
-        if (!field.is_array && !field.is_variant && !field.is_object &&
+        if (!field.is_variant && !field.is_object &&
             field.type_index == Value{std::string{}}.index() && consume('*')) {
             skip_horizontal_whitespace();
             std::size_t length = 0;
@@ -3449,7 +3449,7 @@ bool Interpreter::parse_redim_declarator(const bool preserve) {
     }
     std::vector<Value> new_elements(
         total_size, array.element_fixed_length != 0U
-                        ? Value{std::string(array.element_fixed_length, ' ')}
+                        ? Value{std::string(array.element_fixed_length, '\0')}
                         : array_element_default(array.element_type_index));
 
     if (preserve && array.is_allocated && !array.elements.empty()) {
@@ -3633,7 +3633,7 @@ bool Interpreter::parse_erase_statement() {
                     element = std::move(*fresh);
                 } else if (array.element_fixed_length != 0U) {
                     element =
-                        Value{std::string(array.element_fixed_length, ' ')};
+                        Value{std::string(array.element_fixed_length, '\0')};
                 } else {
                     element = array_element_default(array.element_type_index);
                 }

@@ -2779,21 +2779,24 @@ private:
     // bare array arguments are left where they are (see lent_array).
     bool defer_array_arguments_{};
     // Arrays lent to a ByRef array or Variant parameter while the procedure
-    // runs: the
-    // caller's variable (empty meanwhile) and the parameter that holds the
-    // elements. A lookup of the caller's variable reaches the parameter.
-    // An alias is a second parameter given the same array: it reaches the
-    // first and gives nothing back.
+    // runs: the caller's variable (empty meanwhile) and the parameter that
+    // holds the elements. A lookup of the caller's variable reaches the
+    // parameter. An alias is a second parameter given the same array: it
+    // reaches the first and gives nothing back. A parameter given an array in a
+    // record is an alias of that.
     struct LentArray {
         Value* variable{};
         Value* parameter{};
         bool alias{};
         bool to_variant{};
+        bool in_record{};  // `parameter` is the array of the record itself
     };
     std::vector<LentArray> lent_arrays_;
     // Whether the variable is a Variant parameter that stands for an array of
     // the caller: it takes only what that array takes.
     [[nodiscard]] bool stands_for_array(const Value* variable) const;
+    // Whether the array is one in a record that a parameter stands for.
+    [[nodiscard]] bool reaches_record_array(const Value* array) const;
     bool udt_array_{};
     std::size_t fixed_string_length_{};
     std::optional<Value> app_instance_;

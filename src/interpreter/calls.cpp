@@ -165,9 +165,10 @@ std::optional<Value> Interpreter::instantiate_class(
         Value initial_value;
         if (field_def.is_array) {
             Value element_default =
-                field_def.is_variant ? Value{Empty{}}
-                : field_def.is_object
-                    ? Value{Nothing{}}
+                field_def.is_variant  ? Value{Empty{}}
+                : field_def.is_object ? Value{Nothing{}}
+                : field_def.fixed_length != 0U
+                    ? Value{std::string(field_def.fixed_length, '\0')}
                     : array_element_default(field_def.type_index);
             const std::size_t element_type_index = element_default.index();
             ArrayValue array{/*elements=*/{},
@@ -181,6 +182,7 @@ std::optional<Value> Interpreter::instantiate_class(
                              field_def.is_variant,
                              field_def.is_object,
                              field_def.class_name};
+            array.element_fixed_length = field_def.fixed_length;
             if (!field_def.dimensions.empty()) {
                 std::size_t total = 1U;
                 for (const auto& dimension : field_def.dimensions) {
@@ -1045,10 +1047,28 @@ std::optional<Value> Interpreter::invoke_definition(
     for (std::size_t index = 0U;
          index < std::min(arguments.size(), fixed_and_optional_count);
          ++index) {
-        if (!arguments[index].lent_array) {
+        auto& argument = arguments[index];
+        // An array in a record stays there, so the record is whole while the
+        // procedure runs: the parameter reaches it.
+        const bool in_record =
+            argument.byref_target != nullptr && argument.array_target &&
+            (argument.lent_array ? reaches_record_array(argument.byref_target)
+                                 : !parameters[index].by_val &&
+                                       (parameters[index].is_array_parameter ||
+                                        parameters[index].is_variant) &&
+                                       std::holds_alternative<ArrayValue>(
+                                           *argument.byref_target));
+        if (!argument.lent_array && !in_record) {
             continue;
         }
         Value& slot = scopes_.back().variables.at(parameters[index].name);
+        if (in_record) {
+            argument.lent_array = true;  // nothing to give back
+            lent_arrays_.push_back(
+                LentArray{&slot, argument.byref_target, true,
+                          !parameters[index].is_array_parameter, true});
+            continue;
+        }
         const auto earlier = std::find_if(
             lent_arrays_.begin() + static_cast<std::ptrdiff_t>(lent_before),
             lent_arrays_.end(), [&](const LentArray& lent) {

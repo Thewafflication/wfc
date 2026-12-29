@@ -2,10 +2,11 @@
 
 **Content type:** Reference evidence
 
-A project that Visual Basic 6 compiled and ran: 172 small procedures about
+A project that Visual Basic 6 compiled and ran: 210 small procedures about
 Byte arrays in Variants, as function results, in properties and as arguments,
-about arrays of every type given to `ByRef v As Variant` (`Bytes4.bas`) and
-about Property Let procedures that take an array (`Bytes5.bas`).
+about arrays of every type given to `ByRef v As Variant` (`Bytes4.bas`), about
+Property Let procedures that take an array (`Bytes5.bas`) and about arrays of
+fixed size in records used as a whole (`Bytes6.bas`).
 Each reports through `Say` and `SayV` (the type and value of a Variant), and
 the probe records what it said, or the error that stopped it
 (`|err<number>:<description>`). The answers of VB6 are in `vb6-reference.txt`;
@@ -34,6 +35,9 @@ Measured, but not in the project:
 - VB6 does not compile `k.Data = b` when `b` has a fixed size or elements of
   another type ("Can't assign to array"), nor `k.Names(1) = Split(text)` ("Type
   mismatch: array or user-defined type expected").
+- VB6 does not compile an array of fixed-length Strings as a Variant, not even
+  for `TypeName` ("Can't assign or coerce array of fixed-length string or
+  user-defined type to Variant").
 
 WFC differs:
 
@@ -44,5 +48,3 @@ WFC differs:
   does not see that in `v` until it returns, nor the other way round. Both
   changes are in the array afterwards. In VB6 and the interpreter they are the
   same memory.
-- An array of fixed size in a record (`r.Fixed`) cannot be used as a whole in
-  native code: error 5.
