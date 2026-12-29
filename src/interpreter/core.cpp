@@ -29,6 +29,13 @@ bool Interpreter::in_procedure() const noexcept {
     return scopes_.size() > 1U;
 }
 
+bool Interpreter::stands_for_array(const Value* const variable) const {
+    return std::any_of(lent_arrays_.begin(), lent_arrays_.end(),
+                       [&](const LentArray& lent) {
+                           return lent.to_variant && lent.parameter == variable;
+                       });
+}
+
 VariableLookup Interpreter::find_variable(const std::string& name) {
     auto found = find_variable_raw(name);
     // An array lent to a ByRef parameter is reached where it is now.

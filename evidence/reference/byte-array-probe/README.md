@@ -2,8 +2,10 @@
 
 **Content type:** Reference evidence
 
-A project that Visual Basic 6 compiled and ran: 100 small procedures about
-Byte arrays in Variants, as function results, in properties and as arguments.
+A project that Visual Basic 6 compiled and ran: 172 small procedures about
+Byte arrays in Variants, as function results, in properties and as arguments,
+about arrays of every type given to `ByRef v As Variant` (`Bytes4.bas`) and
+about Property Let procedures that take an array (`Bytes5.bas`).
 Each reports through `Say` and `SayV` (the type and value of a Variant), and
 the probe records what it said, or the error that stopped it
 (`|err<number>:<description>`). The answers of VB6 are in `vb6-reference.txt`;
@@ -27,7 +29,20 @@ Not covered:
 - `o.Held(0)`, with `o As Object` and an array in the property, is error 451
   in VB6.
 
-WFC differs: in native code, what a procedure changes in a `ByRef v As Variant`
-parameter does not come back into a typed array that was passed for it in a
-direct call (`Change b` with `b() As Byte`; late-bound calls are right). VB6
-and the interpreter change `b`.
+Measured, but not in the project:
+
+- VB6 does not compile `k.Data = b` when `b` has a fixed size or elements of
+  another type ("Can't assign to array"), nor `k.Names(1) = Split(text)` ("Type
+  mismatch: array or user-defined type expected").
+
+WFC differs:
+
+- `v = c`, with an array in `c`, where `v` stands for an array of fixed size:
+  VB6 raises no error and clears the elements. WFC copies the elements when
+  there are as many, and else changes nothing.
+- In native code a procedure that changes the caller's array by its own name
+  does not see that in `v` until it returns, nor the other way round. Both
+  changes are in the array afterwards. In VB6 and the interpreter they are the
+  same memory.
+- An array of fixed size in a record (`r.Fixed`) cannot be used as a whole in
+  native code: error 5.

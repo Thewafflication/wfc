@@ -371,6 +371,7 @@ Public Sub P0071()
     Say BfChangeVal(v) & "," & CStr(v(0))
     Say BfChangeRef(v) & "," & CStr(v(0))
     Say BfChangeVal(b) & "," & CStr(b(0))
+    Say BfChangeRef(b) & "," & CStr(b(0))
     Exit Sub
 h:
     Acc = Acc & "|err" & Err.Number & ":" & Err.Description

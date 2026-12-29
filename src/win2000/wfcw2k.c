@@ -1577,7 +1577,7 @@ static void trace_call(const RtString* name) {
 /* ----- The entry table: the order of ir::Service
  * ----------------------------------- */
 
-#define SERVICE_COUNT 138
+#define SERVICE_COUNT 141
 
 static void* g_table[SERVICE_COUNT];
 
@@ -3642,6 +3642,14 @@ static void variant_store(char* where, int32_t kind, const RtVariant* held) {
     *g_pending = 1;
 }
 
+/* No array is lent to a Variant parameter here (service 138). */
+static void lent_array_check(RtVariant** place, const RtVariant* value,
+                             int32_t code) {
+    (void)place;
+    (void)value;
+    (void)code;
+}
+
 static void fill_table(void) {
     int i;
     for (i = 0; i < SERVICE_COUNT; ++i) {
@@ -3740,6 +3748,7 @@ static void fill_table(void) {
     g_table[128] = (void*)variant_set;
     g_table[133] = (void*)variant_store;
     g_table[135] = (void*)rest_item;
+    g_table[140] = (void*)lent_array_check;
 }
 
 /* ----- Finding and loading the program

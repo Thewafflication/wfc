@@ -734,6 +734,15 @@ bool Interpreter::parse_assignment(std::string identifier,
     }
 
     skip_horizontal_whitespace();
+    if (!execute_ && !at_end() && current() == '(' &&
+        variable.scope->variant_variables.contains(identifier)) {
+        // `v(0) = x` in a branch that does not run: the Variant may hold an
+        // array when it does (`If Not IsMissing(v) Then v(0) = x`).
+        if (!parse_call_argument_list().has_value()) {
+            return false;
+        }
+        skip_horizontal_whitespace();
+    }
     if (!consume('=')) {
         set_error("WFC0014", "expected assignment operator", offset_);
         return false;
@@ -762,6 +771,23 @@ bool Interpreter::parse_assignment(std::string identifier,
             // without Set takes the property's value.
             if (!let_value(*value, identifier_offset)) {
                 return false;
+            }
+            if (stands_for_array(variable.value)) {
+                // Only an array of the same type (measured: byte array probe).
+                auto& array = std::get<ArrayValue>(*variable.value);
+                auto* const given = std::get_if<ArrayValue>(&*value);
+                if (given == nullptr ||
+                    given->element_type_index != array.element_type_index ||
+                    given->is_variant_element != array.is_variant_element ||
+                    given->is_object_element != array.is_object_element) {
+                    return raise_runtime(458, vb_error_description(458),
+                                         identifier_offset);
+                }
+                if (!array.is_dynamic &&
+                    given->elements.size() != array.elements.size()) {
+                    return true;  // an array of fixed size keeps its size
+                }
+                given->is_dynamic = array.is_dynamic;
             }
             if (!terminate_if_last_reference(*variable.value)) {
                 return false;
@@ -1405,6 +1431,9 @@ bool Interpreter::parse_set_statement() {
     if (variable.scope->variant_variables.contains(*identifier) &&
         !set_takes(*value, identifier_offset)) {
         return false;
+    }
+    if (execute_ && stands_for_array(variable.value)) {
+        return raise_runtime(13, vb_error_description(13), identifier_offset);
     }
     const auto declared_class =
         variable.scope->object_class_names.find(*identifier);

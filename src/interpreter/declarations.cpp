@@ -3231,6 +3231,21 @@ bool Interpreter::parse_redim_declarator(const bool preserve) {
         Value* value;
     };
     const RedimVariable variable{redim_target};
+    if (redim_target != nullptr && member_path.empty() &&
+        std::holds_alternative<ArrayValue>(*redim_target) &&
+        variable_lookup.scope->variant_variables.contains(*identifier)) {
+        auto& held = std::get<ArrayValue>(*redim_target);
+        if (!stands_for_array(redim_target)) {
+            held.is_dynamic = true;  // an array of a Variant can be resized
+        } else if (held.is_dynamic && redim_type.has_value() &&
+                   (redim_type->is_variant ? !held.is_variant_element
+                    : redim_type->is_object
+                        ? !held.is_object_element
+                        : redim_type->type_index != held.element_type_index)) {
+            return raise_runtime(13, vb_error_description(13),
+                                 identifier_offset);
+        }
+    }
     // A fixed-size array given to a procedure cannot be resized there: error
     // 10 when the statement runs. (ReDim of an array the procedure declared
     // with fixed bounds itself is refused before the program runs, below.)

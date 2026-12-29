@@ -338,7 +338,8 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                 lent.lent_array = true;
                 lent.array_target =
                     variable.scope == nullptr ||
-                    !variable.scope->variant_variables.contains(*identifier);
+                    !variable.scope->variant_variables.contains(*identifier) ||
+                    stands_for_array(variable.value);
                 return lent;
             }
             if (variable.value != nullptr) {
@@ -400,6 +401,9 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                         mark_target_type(element, target.any_type);
                         element.element_array = target.array;
                         element.element_index = target.index;
+                        element.array_target =
+                            !target.any_type &&
+                            std::holds_alternative<ArrayValue>(*target.ptr);
                         return element;
                     }
                 }
@@ -654,15 +658,17 @@ std::optional<Value> Interpreter::invoke_definition(
     const std::size_t fixed_and_optional_count =
         has_param_array ? parameters.size() - 1U : parameters.size();
     // A whole array lent to a ByRef array parameter is moved there, not
-    // copied; anything else gets a copy of it as before.
+    // copied, and so is an array variable to a ByRef Variant parameter;
+    // anything else gets a copy of it.
     for (std::size_t index = 0U; index < arguments.size(); ++index) {
         auto& argument = arguments[index];
         if (!argument.lent_array) {
             continue;
         }
-        const bool lendable = index < fixed_and_optional_count &&
-                              parameters[index].is_array_parameter &&
-                              !parameters[index].by_val;
+        const bool lendable =
+            index < fixed_and_optional_count && !parameters[index].by_val &&
+            (parameters[index].is_array_parameter ||
+             (parameters[index].is_variant && argument.array_target));
         if (!lendable) {
             copy_lent(argument);
         }
@@ -829,6 +835,21 @@ std::optional<Value> Interpreter::invoke_definition(
             continue;
         }
         if (parameter.is_array_parameter) {
+            if (const auto* text = std::get_if<std::string>(&argument.value);
+                text != nullptr && !argument.lent_array &&
+                argument.byref_target == nullptr &&
+                !parameter.is_variant_array_parameter &&
+                !parameter.is_object_array_parameter &&
+                parameter.type_index == Value{Byte{}}.index()) {
+                // `k.Data = StrConv(...)`: a Byte array takes the bytes.
+                ArrayValue bytes{};
+                bytes.is_dynamic = true;
+                bytes.element_type_index = parameter.type_index;
+                for (const char byte : string_to_bytes(*text)) {
+                    bytes.elements.emplace_back(static_cast<Byte>(byte));
+                }
+                argument.value = Value{std::move(bytes)};
+            }
             const auto* array = std::get_if<ArrayValue>(
                 argument.lent_array ? argument.byref_target : &argument.value);
             // REQ-0215: a Variant-/Object-element array parameter
@@ -1035,12 +1056,15 @@ std::optional<Value> Interpreter::invoke_definition(
             });
         if (earlier != lent_arrays_.end()) {
             // The same array given twice: this parameter is the other one.
+            earlier->to_variant =
+                earlier->to_variant || parameters[index].is_variant;
             lent_arrays_.push_back(LentArray{&slot, earlier->parameter, true});
             continue;
         }
         slot = std::move(*arguments[index].byref_target);
         lent_arrays_.push_back(
-            LentArray{arguments[index].byref_target, &slot, false});
+            LentArray{arguments[index].byref_target, &slot, false,
+                      !parameters[index].is_array_parameter});
     }
     if (instance != nullptr) {
         instance_scopes_.push_back(instance);
@@ -1152,6 +1176,11 @@ std::optional<Value> Interpreter::invoke_definition(
         const bool typed = argument.typed_target;
         if (is_variant && (typed || argument.declared_target)) {
             if (std::holds_alternative<ArrayValue>(*target)) {
+                // An array in a record: what the procedure did to it.
+                if (argument.array_target &&
+                    std::holds_alternative<ArrayValue>(left)) {
+                    *target = std::move(left);
+                }
                 return true;
             }
             const bool from_object = is_object_value(left);
@@ -1223,7 +1252,9 @@ std::optional<Value> Interpreter::invoke_definition(
                     continue;
                 }
                 if (parameter.is_variant && arguments[index].declared_target &&
-                    !is_object_value(left)) {
+                    !is_object_value(left) &&
+                    !(arguments[index].array_target &&
+                      std::holds_alternative<ArrayValue>(left))) {
                     continue;
                 }
                 fit_target(arguments[index], left);

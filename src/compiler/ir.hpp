@@ -311,7 +311,19 @@ enum class Service : int {
     // array without elements that the function starts with, and there is no
     // value.
     array_result = 137,
-    count = 138,
+    // A whole array given to a ByRef Variant parameter: (Variant* place,
+    // array* variable, lent_array_code, arrays of this call lent before it).
+    // The place gets a Variant with the array until `array_return`.
+    array_lend = 138,
+    // (Variant* place, the Variant it holds now): what the procedure changed
+    // goes back into the array.
+    array_return = 139,
+    // Before a ByRef Variant parameter gets another value: (Variant* place,
+    // value, -1; or -3 for Set); before ReDim of it: (place, 0, ArrayResult of
+    // the type given, or -2). An array of a fixed type takes no other (458,
+    // 13), one of fixed size no other bounds (10).
+    lent_array_check = 140,
+    count = 141,
 };
 
 struct Instruction final {
@@ -385,6 +397,13 @@ enum class ArrayResult : int {
     currency = 11,
 };
 inline constexpr int kArrayResultStart = 0x100;
+
+// What `array_lend` has to know of the array: the type of the elements and
+// how compiled code holds them (the kinds of `array_from_variant`).
+[[nodiscard]] constexpr int lent_array_code(const ArrayResult type,
+                                            const int element_kind) {
+    return static_cast<int>(type) | (element_kind << 8);
+}
 
 // Added to the type code of `array_to_variant`: the Variant gets the type and
 // the bounds of the array but no elements (for `TypeName(bytes)`).

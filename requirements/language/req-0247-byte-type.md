@@ -24,9 +24,16 @@ dimension is text for the string functions, `&` and `String` parameters;
 types are a type mismatch there. `UBound`, `LBound`, `TypeName`, `VarType`,
 `IsArray` and reading one element do not copy the array.
 
+An array of any type given to a `ByRef` Variant parameter is the caller's: what
+the procedure does to its elements, `ReDim` and `Erase` reach the array, also
+when the procedure ends with an error. The parameter takes only what the array
+takes: `ReDim` of an array of fixed size is error 10 and to another type error
+13, another value or an array of another type is error 458. A Property Let with
+an array parameter gets a copy; an array of another type is error 13.
+
 ## Verification
 
 `tests/evaluator_tests.cpp`; `TC-MP0002-byte-cli`;
-`TC-REQ0247-byte-array-probe-interpret` and `-native` (100 answers of VB6,
+`TC-REQ0247-byte-array-probe-interpret` and `-native` (172 answers of VB6,
 `evidence/reference/byte-array-probe`). The former test asserting
 `Dim value As Byte` was rejected now uses an unknown type name.

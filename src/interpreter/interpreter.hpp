@@ -2763,7 +2763,8 @@ private:
     // The next parse_call_argument_list is for a procedure of the program:
     // bare array arguments are left where they are (see lent_array).
     bool defer_array_arguments_{};
-    // Arrays lent to a ByRef array parameter while the procedure runs: the
+    // Arrays lent to a ByRef array or Variant parameter while the procedure
+    // runs: the
     // caller's variable (empty meanwhile) and the parameter that holds the
     // elements. A lookup of the caller's variable reaches the parameter.
     // An alias is a second parameter given the same array: it reaches the
@@ -2772,8 +2773,12 @@ private:
         Value* variable{};
         Value* parameter{};
         bool alias{};
+        bool to_variant{};
     };
     std::vector<LentArray> lent_arrays_;
+    // Whether the variable is a Variant parameter that stands for an array of
+    // the caller: it takes only what that array takes.
+    [[nodiscard]] bool stands_for_array(const Value* variable) const;
     bool udt_array_{};
     std::size_t fixed_string_length_{};
     std::optional<Value> app_instance_;

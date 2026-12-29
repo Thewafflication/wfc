@@ -68,6 +68,8 @@ struct Variable final {
     // The result of a function declared `As Byte()`, held as a Variant: the
     // type of the elements.
     std::optional<ir::ArrayResult> array_result{};
+    // A ByRef Variant parameter: it may stand for an array of the caller.
+    bool may_be_lent{};
 };
 
 // The type a Variant variable keeps: Date, Currency and Decimal values are
@@ -86,9 +88,11 @@ struct Variable final {
     return type_name.empty() || type_name == "variant" ? '\0' : 'o';
 }
 
-// The type of the elements of the array that the function gives.
-[[nodiscard]] ir::ArrayResult array_result_of(const Procedure& procedure) {
-    switch (procedure.element_type) {
+// The type of the elements of an array; `coerce` is that of a Variant element.
+[[nodiscard]] ir::ArrayResult array_result_of(const VbType type,
+                                              const char coerce,
+                                              const bool any_object) {
+    switch (type) {
         case VbType::boolean:
             return ir::ArrayResult::boolean;
         case VbType::byte:
@@ -104,7 +108,7 @@ struct Variable final {
         case VbType::string:
             return ir::ArrayResult::string;
         case VbType::variant:
-            switch (coerce_kind(procedure.element_type_name)) {
+            switch (coerce) {
                 case 'd':
                     return ir::ArrayResult::date;
                 case 'c':
@@ -112,13 +116,19 @@ struct Variable final {
                 case '\0':
                     return ir::ArrayResult::variant;
                 default:
-                    return procedure.element_type_name == "object"
-                               ? ir::ArrayResult::object
-                               : ir::ArrayResult::other;
+                    return any_object ? ir::ArrayResult::object
+                                      : ir::ArrayResult::other;
             }
         default:
             return ir::ArrayResult::other;
     }
+}
+
+// The type of the elements of the array that the function gives.
+[[nodiscard]] ir::ArrayResult array_result_of(const Procedure& procedure) {
+    return array_result_of(procedure.element_type,
+                           coerce_kind(procedure.element_type_name),
+                           procedure.element_type_name == "object");
 }
 
 // The letter of the type of a ByRef parameter in the class records: a variable
@@ -386,6 +396,9 @@ public:
             case Service::error_raise_help:
             case Service::error_assign:
             case Service::variant_take_back:
+            case Service::array_lend:
+            case Service::array_return:
+            case Service::lent_array_check:
                 return true;
             default:
                 return false;
@@ -1855,6 +1868,10 @@ private:
                     com_class_of(parameter.type_name);
                 locals_[parameter.name].coerce =
                     coerce_kind(parameter.type_name);
+                locals_[parameter.name].may_be_lent =
+                    !parameter.by_value && !parameter.is_array &&
+                    !parameter.is_param_array &&
+                    locals_[parameter.name].coerce == char{};
             }
             if (parameter.by_value && is_handle(parameter.type)) {
                 // The callee owns its copy of a handle parameter.
@@ -3226,6 +3243,19 @@ private:
                 break;
             case StmtKind::erase:
                 for (const auto& item : statement.items) {
+                    if (item->kind == ExprKind::name &&
+                        has_variable(item->text)) {
+                        const auto held = find_variable(item->text, item->at);
+                        if (!held.is_array && held.type == VbType::variant) {
+                            // The array that a Variant holds.
+                            static_cast<void>(emit_engine_statement(
+                                "Erase wfcarg1",
+                                {EngineArgument{nullptr, 'i', std::nullopt},
+                                 EngineArgument{item.get(), 'b', std::nullopt}},
+                                item->at));
+                            continue;
+                        }
+                    }
                     const auto variable = lower_place(*item);
                     if (!variable.is_array) {
                         fail("'" + item->text + "' is not an array", item->at);
@@ -3805,6 +3835,7 @@ private:
                                                                  : "cdec",
                                           {boxed});
             }
+            check_lent(target, boxed.operand, -1);
             builder_->runtime(Service::variant_assign,
                               {address_of(target.operand), boxed.operand});
             return;
@@ -3829,6 +3860,17 @@ private:
             builder_->move_wide(target.operand, converted.operand);
         } else {
             builder_->emit(Opcode::move, target.operand, converted.operand);
+        }
+    }
+
+    // A ByRef Variant parameter that stands for an array of the caller takes
+    // only what that array takes (`lent_array_check`).
+    void check_lent(const Variable& target, const Operand& value,
+                    const int code) {
+        if (target.may_be_lent) {
+            builder_->runtime(
+                Service::lent_array_check,
+                {address_of(target.operand), value, ir::immediate(code)});
         }
     }
 
@@ -4634,6 +4676,7 @@ private:
                 // `ReDim v(1 To 3) As String` on a Variant: the runtime makes
                 // the array the Variant holds.
                 std::string type_text = "Variant";
+                int type_code = -2;
                 if (declaration.type_given) {
                     static const std::map<VbType, std::string> names = {
                         {VbType::boolean, "Boolean"},
@@ -4652,6 +4695,8 @@ private:
                             declaration.at);
                     }
                     type_text = found->second;
+                    type_code = static_cast<int>(
+                        array_result_of(declaration.type, char{}, false));
                 }
                 std::vector<EngineArgument> list;
                 list.push_back(EngineArgument{nullptr, 'i', std::nullopt});
@@ -4680,6 +4725,7 @@ private:
                 if (declaration.type_given) {
                     text += " As " + type_text;
                 }
+                check_lent(variable, ir::immediate(0), type_code);
                 static_cast<void>(
                     emit_engine_statement(text, list, declaration.at));
                 continue;
@@ -4756,6 +4802,30 @@ private:
         return address_of(variable.operand);
     }
 
+    // `object.Data = bytes` where the Property Let takes an array: it gets a
+    // copy, and what it changes in that does not come back (measured). An
+    // array of another type is error 13.
+    [[nodiscard]] Operand array_of_value(const Value& value,
+                                         const Parameter& parameter,
+                                         const int cls, const Position at) {
+        const auto type =
+            array_result_of(parameter.type, coerce_kind(parameter.type_name),
+                            parameter.type_name == "object");
+        Value whole{new_owned_variant(), VbType::variant};
+        builder_->runtime(Service::array_result,
+                          {to_variant(value, at).operand,
+                           ir::immediate(static_cast<int>(type))},
+                          whole.operand, true);
+        const auto slot = builder_->new_temp();
+        builder_->move_wide(slot, ir::immediate(0));
+        pending_.push_back(Owned{slot, Service::array_release});
+        Variable elements;
+        elements.type = parameter.type;
+        elements.udt = cls;
+        fill_array(address_of(slot), elements, whole.operand, false);
+        return address_of(slot);
+    }
+
     // The arrays made from Variants for a call, to be put back into them.
     struct ArrayBack final {
         Operand slot;
@@ -4784,8 +4854,12 @@ private:
         Variable variable;
         bool is_string{};      // a String parameter
         bool after_success{};  // not when the procedure failed
+        bool whole_array{};    // `variable` is an array, lent for the call
+        Operand place;         // the address of the Variant that stands for it
     };
     std::vector<ValueBack> value_backs_;
+    // Where the entries of the call begin whose arguments are evaluated.
+    std::size_t first_back_of_call_{};
 
     // LBound(array [, dimension]) and UBound.
     [[nodiscard]] Value lower_bound(const bool upper,
@@ -6589,6 +6663,8 @@ private:
         const std::size_t interfaces_before = interface_backs_.size();
         const std::size_t objects_before = object_backs_.size();
         const std::size_t values_before = value_backs_.size();
+        const std::size_t outer_backs =
+            std::exchange(first_back_of_call_, values_before);
         const std::size_t given =
             arguments.size() + (trailing != nullptr ? 1U : 0U);
         const bool has_rest = !signature.parameters.empty() &&
@@ -6657,7 +6733,9 @@ private:
             }
             if (parameter.is_array) {
                 if (is_trailing) {
-                    fail("an array cannot be passed here", at);
+                    passed.push_back(array_of_value(
+                        *trailing, parameter, signature.parameter_cls[i], at));
+                    continue;
                 }
                 passed.push_back(array_argument(*arguments[i], parameter.type,
                                                 signature.parameter_cls[i]));
@@ -6699,6 +6777,8 @@ private:
         Value result;
         result.type = signature.return_type;
         result.cls = signature.return_cls;
+        first_back_of_call_ = outer_backs;
+        lend_arrays(values_before);
         builder_->defer_checks(value_backs_.size() > values_before);
         if (signature.return_type == VbType::record) {
             // The result goes into a record of the statement.
@@ -6774,6 +6854,65 @@ private:
         return result;
     }
 
+    // Just before the call, when nothing else can fail or change them, the
+    // arrays given to Variant parameters get the Variants that stand for them.
+    void lend_arrays(const std::size_t first) {
+        int lent = 0;
+        for (std::size_t k = first; k < value_backs_.size(); ++k) {
+            const auto& back = value_backs_[k];
+            if (!back.whole_array) {
+                continue;
+            }
+            const auto& array = back.variable;
+            const auto type = array_result_of(
+                array.type, array.coerce,
+                array.com_class.empty() && array.object_cls < 0);
+            builder_->runtime(Service::array_lend,
+                              {back.place, address_of(array.operand),
+                               ir::immediate(ir::lent_array_code(
+                                   type, element_kind(array.type))),
+                               ir::immediate(lent)});
+            ++lent;
+        }
+    }
+
+    // The array that the argument names, when it can be lent to a Variant
+    // parameter (records cannot, as in VB6).
+    [[nodiscard]] std::optional<Variable> array_given(const Expr& argument) {
+        if (argument.parenthesized || !names_array(argument)) {
+            return std::nullopt;
+        }
+        hold_field_owner_ = true;
+        const auto array = lower_place(argument);
+        hold_field_owner_ = false;
+        return array.type == VbType::record ? std::nullopt
+                                            : std::optional<Variable>(array);
+    }
+
+    // The ByRef argument of a Variant parameter from a whole array.
+    [[nodiscard]] Operand array_reference(const Variable& array) {
+        for (std::size_t k = first_back_of_call_; k < value_backs_.size();
+             ++k) {
+            // The same array twice in one call: both are the same Variant.
+            const auto& other = value_backs_[k];
+            if (other.whole_array && other.element < 0 &&
+                other.variable.operand.kind == array.operand.kind &&
+                array.operand.kind != OperandKind::indirect &&
+                other.variable.operand.value == array.operand.value) {
+                return other.place;
+            }
+        }
+        ValueBack back;
+        back.slot = builder_->new_temp();
+        back.variable = array;
+        back.whole_array = true;
+        builder_->move_wide(back.slot, ir::immediate(0));
+        pending_.push_back(Owned{back.slot, Service::variant_release});
+        back.place = address_of(back.slot);
+        value_backs_.push_back(back);
+        return back.place;
+    }
+
     void take_value_back(const ValueBack& back, const Position at) {
         const auto& variable = back.variable;
         Value after{builder_->new_temp(),
@@ -6785,6 +6924,11 @@ private:
             builder_->runtime(Service::rest_item,
                               {back.slot, ir::immediate(back.element)},
                               after.operand, true);
+        }
+        if (back.whole_array) {
+            builder_->runtime(Service::array_return,
+                              {back.place, after.operand});
+            return;
         }
         if (back.is_string ||
             (variable.type == VbType::variant && variable.coerce == '\0')) {
@@ -6907,6 +7051,21 @@ private:
             {address_of(slot), ir::immediate(4 | 0x200), ir::immediate(1),
              block, ir::immediate(0), ir::immediate(0), ir::immediate(0)});
         for (std::size_t k = 0; k < rest.size(); ++k) {
+            if (const auto array =
+                    rest[k] != nullptr ? array_given(*rest[k]) : std::nullopt) {
+                ValueBack back;
+                back.slot = slot;
+                back.element = static_cast<int>(k);
+                back.variable = *array;
+                back.whole_array = true;
+                back.place = builder_->new_temp();
+                builder_->runtime(
+                    Service::array_element1,
+                    {slot, ir::immediate(static_cast<std::int64_t>(k))},
+                    back.place, true);
+                value_backs_.push_back(back);
+                continue;
+            }
             const auto place =
                 rest[k] != nullptr ? variable_given(*rest[k]) : std::nullopt;
             const auto value =
@@ -7053,6 +7212,9 @@ private:
             return struct_pointer(place);
         }
         if (type == VbType::variant && !as_object) {
+            if (const auto array = array_given(argument)) {
+                return array_reference(*array);
+            }
             if (const auto place = variable_given(argument);
                 place.has_value()) {
                 return place->type == VbType::variant && place->coerce == '\0'
@@ -8149,7 +8311,7 @@ private:
                         at);
                 }
                 // `ws.GetData bytes`: the array takes what the member left.
-                if (const auto array = whole_array_of(*argument, at)) {
+                if (const auto array = array_taken_back(*argument, at)) {
                     builder_->runtime(
                         Service::array_from_variant,
                         {address_of(array->operand),
@@ -9270,6 +9432,7 @@ private:
             }
             const auto boxed =
                 with_interface(to_variant(value, at), place.com_class);
+            check_lent(place, boxed.operand, -3);
             const bool listening = !place.event_prefix.empty() && can_listen;
             if (listening) {
                 // WithEvents on an object of the runtime (COM, controls).
@@ -9671,6 +9834,20 @@ private:
             return std::nullopt;
         }
         return variable;
+    }
+
+    // The array variable that takes back what a late-bound member left.
+    [[nodiscard]] std::optional<Variable> array_taken_back(
+        const Expr& expression, const Position at) {
+        if (expression.kind == ExprKind::name && names_array(expression)) {
+            const auto array = find_variable(expression.text, at);
+            if (array.type == VbType::string ||
+                array.type == VbType::single_precision ||
+                (array.type == VbType::variant && array.coerce == char{})) {
+                return array;
+            }
+        }
+        return whole_array_of(expression, at);
     }
 
     void lower_engine_statement(const Stmt& statement) {

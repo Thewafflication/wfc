@@ -29,5 +29,7 @@ Public Sub Main()
     Bytes1.Run
     Bytes2.Run
     Bytes3.Run
+    Bytes4.Run
+    Bytes5.Run
     Close #Out
 End Sub

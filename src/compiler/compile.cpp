@@ -415,8 +415,18 @@ void collect_enum_names(const std::string& source,
         for (const auto& parameter : procedure.parameters) {
             std::string text;
             bool is_object = false;
+            // The value of a Property Let may be an array.
+            const bool array_value =
+                procedure.property == PropertyKind::let &&
+                &parameter == &procedure.parameters.back() &&
+                parameter.type != VbType::none &&
+                parameter.type != VbType::object &&
+                parameter.type != VbType::record &&
+                (parameter.type != VbType::variant ||
+                 parameter.type_name.empty() ||
+                 parameter.type_name == "variant");
             usable = usable &&
-                     (!parameter.is_array || library ||
+                     (!parameter.is_array || library || array_value ||
                       (has_rest && parameter.is_param_array)) &&
                      thunk_type(parameter, text, is_object);
             types.push_back(text);

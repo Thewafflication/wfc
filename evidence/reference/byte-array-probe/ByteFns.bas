@@ -1,6 +1,11 @@
 Attribute VB_Name = "ByteFns"
 Option Explicit
 
+Public Type ArrayRecord
+    Bytes() As Byte
+    Count As Long
+End Type
+
 Public Function BfText(ByVal s As String) As Byte()
     BfText = StrConv(s, vbFromUnicode)
 End Function

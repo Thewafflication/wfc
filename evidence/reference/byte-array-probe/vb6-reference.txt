@@ -68,7 +68,7 @@ variant bytes hex = |err13:Type mismatch
 variant longs midb = |err13:Type mismatch
 variant longs concat = |err13:Type mismatch
 bytes copies apart = 1234;2534;
-bytes copies in calls = 200,97;201,201;200,97;
+bytes copies in calls = 200,97;201,201;200,97;201,201;
 bytes copies in late calls = Byte(),0..3,Byte(),0..3;78,97;78,97;77;new;String;97,9;
 bytes copies in elements = 9,8,97,97;
 bounds of variants = 13-25;1..3,1..3;55;
@@ -98,3 +98,75 @@ bytes element stored out of range = |err9:Subscript out of range
 bytes element stored in the array itself = Variant()25;
 bytes objects in elements = ByteBoxx5;
 longs elements stored = Long700050;
+given bytes to a method = 77;79,78;
+given bytes to a procedure = 97,200,99;201;97;97;
+given bytes read only = Byte()8209,0..2=97;294;97,2;
+given bytes passed on = 41,98;
+given integers = 0,300;Integer()8194,0..2=0;
+given longs = 0,70000,12;
+given singles = 0.1Single;Single()8196,0..1=0;
+given doubles = 0.1Double;Double()8197,0..1=0.1;
+given booleans = False,True;Boolean()8203,0..1=False;
+given strings = x,7,z;String()8200,0..2=x;
+given dates = 2.5Date;Date();
+given currencies = 1.2346Currency;Currency()8198,0..1=1.2346;
+given variants = tString3Integer;Variant()8204,0..1=t;
+given objects = made;madeTrue;
+given two dimensions = 12,12,0;
+given a field of a record = 0,15;
+given the same array twice = 32,31;31,32;
+given two arrays = 0,0;31,0,0,32;
+given a shared array = 52,51;
+given a shared array changed only itself = 2;0,61;
+given to an optional parameter = 88;
+given to a param array = 91;
+given an array parameter = 19;23;
+given own bytes = 77,27,2;
+given value too large = |err6:Overflow
+given value too large kept = 6,4;|propagated6:Overflow
+given text for a byte = |err13:Type mismatch
+given out of range = |err9:Subscript out of range
+given to a procedure that fails = 1234,stopped,9;|propagated1234:stopped
+given without elements = |err9:Subscript out of range
+given redim = 4,0,5;
+given redim without elements = 4,0,5;
+given redim of strings = 4,,5;
+given redim of a fixed array = 10,1,3;|propagated10:This array is fixed or temporarily locked
+given redim as long = 13,1,3;|propagated13:Type mismatch
+given redim as long of longs = 2,70000;
+given redim preserve = 5,97,6;
+given redim preserve of a fixed array = 10,1,3;|propagated10:This array is fixed or temporarily locked
+given erase = 0;9;|propagated9:Subscript out of range
+given erase of a fixed array = 0,1,0;
+given erase of a fixed string array = 0,1,;
+given a string assigned = 458,1,3;|propagated458:Variable uses an Automation type not supported in Visual Basic
+given a number assigned = 458,1,3;|propagated458:Variable uses an Automation type not supported in Visual Basic
+given an array assigned = 0,3,119;
+given an array of another type assigned = 458,1,3;|propagated458:Variable uses an Automation type not supported in Visual Basic
+given a variant that holds bytes = 44,5,97;Byte();
+given in late calls = 77,77;
+given longs without elements = 4,5,4,5;
+given bytes to a call within a call = 7,8;
+given redim of a variant with a fixed array = 4,5,Byte();
+given redim as the same type = 2,0;
+given longs changed after an error inside = 9;458;1,3;
+given an object assigned = 13,4;|propagated13:Type mismatch
+let bytes = 2,97;
+let bytes without elements = |err9:Subscript out of range
+let bytes changed by the property = 97,97;
+let bytes grown by the property = 2,6,67;
+let a function result = 3,119;3,119;
+let from another property = 3,119;119;
+let strings with an index = 5,a-b-c,a-b-c;
+let a field of a record = 0,9;
+let in a module = 4,4,1;4,4,2;
+let in a with block = 97,97;
+let a variant property = 0,0Byte();
+let a variant property of a variant = 97,97;
+let in late calls = 1;0;0;
+let a variant that holds bytes = 97,2;
+let a variant that holds longs = |err13:Type mismatch
+let a string = 2;
+let strings without elements = 0;
+let a variant that holds text = 3;
+let an empty variant = |err13:Type mismatch

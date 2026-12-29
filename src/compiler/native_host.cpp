@@ -3057,6 +3057,52 @@ void array_from_variant(RtArray** variable, const RtVariant* source,
     fill_array(variable, value_of(source), kind, nullptr);
 }
 
+// Writes the value to an element that holds nothing yet; false after an error.
+[[nodiscard]] bool fill_element(char* where, const wfc::detail::Value& item,
+                                const std::int32_t kind,
+                                const RecordShape* shape) {
+    wfc::detail::NativeError problem;
+    if (kind == 2) {
+        const auto text = engine().to_text(item, problem);
+        if (!text.has_value()) {
+            raise_engine_error(problem);
+            return false;
+        }
+        *reinterpret_cast<RtString**>(where) = make_string(*text);
+    } else if (kind == 4) {
+        *reinterpret_cast<RtVariant**>(where) = box(item);
+    } else if (kind == 3) {
+        return read_record(*shape, where, item);
+    } else if (kind == 5) {
+        bool valid = false;
+        RtObject* object = object_of(item, valid);
+        if (!valid) {
+            raise_error(13);
+            return false;
+        }
+        object_addref(object);
+        *reinterpret_cast<RtObject**>(where) = object;
+    } else if (kind == 1) {
+        const auto number = engine().to_double(item, problem);
+        if (!number.has_value()) {
+            raise_engine_error(problem);
+            return false;
+        }
+        std::memcpy(where, &*number, sizeof(double));
+    } else if (const auto* byte = std::get_if<wfc::detail::Byte>(&item)) {
+        const std::int32_t number = *byte;
+        std::memcpy(where, &number, sizeof(number));
+    } else {
+        const auto number = engine().to_long(item, problem);
+        if (!number.has_value()) {
+            raise_engine_error(problem);
+            return false;
+        }
+        std::memcpy(where, &*number, sizeof(std::int32_t));
+    }
+    return true;
+}
+
 void fill_array(RtArray** variable, const wfc::detail::Value& source,
                 const std::int32_t kind, const RecordShape* shape) {
     const auto* held = std::get_if<wfc::detail::ArrayValue>(&source);
@@ -3111,55 +3157,12 @@ void fill_array(RtArray** variable, const wfc::detail::Value& source,
         return;
     }
     *array = header;
-    wfc::detail::NativeError problem;
     for (std::int32_t i = 0; i < count; ++i) {
-        const auto& item = held->elements[static_cast<std::size_t>(i)];
-        char* where =
-            data_of(array) + static_cast<std::size_t>(i) * header.size;
-        if (kind == 2) {
-            const auto text = engine().to_text(item, problem);
-            if (!text.has_value()) {
-                array_release(array);
-                raise_engine_error(problem);
-                return;
-            }
-            *reinterpret_cast<RtString**>(where) = make_string(*text);
-        } else if (kind == 4) {
-            *reinterpret_cast<RtVariant**>(where) = box(item);
-        } else if (kind == 3) {
-            if (!read_record(*shape, where, item)) {
-                array_release(array);
-                return;
-            }
-        } else if (kind == 5) {
-            bool valid = false;
-            RtObject* object = object_of(item, valid);
-            if (!valid) {
-                array_release(array);
-                raise_error(13);
-                return;
-            }
-            object_addref(object);
-            *reinterpret_cast<RtObject**>(where) = object;
-        } else if (kind == 1) {
-            const auto number = engine().to_double(item, problem);
-            if (!number.has_value()) {
-                array_release(array);
-                raise_engine_error(problem);
-                return;
-            }
-            std::memcpy(where, &*number, sizeof(double));
-        } else if (const auto* byte = std::get_if<wfc::detail::Byte>(&item)) {
-            const std::int32_t number = *byte;
-            std::memcpy(where, &number, sizeof(number));
-        } else {
-            const auto number = engine().to_long(item, problem);
-            if (!number.has_value()) {
-                array_release(array);
-                raise_engine_error(problem);
-                return;
-            }
-            std::memcpy(where, &*number, sizeof(std::int32_t));
+        if (!fill_element(
+                data_of(array) + static_cast<std::size_t>(i) * header.size,
+                held->elements[static_cast<std::size_t>(i)], kind, shape)) {
+            array_release(array);
+            return;
         }
     }
     if (RtArray *const old = *variable;
@@ -3234,8 +3237,9 @@ RtString* string_from_array(const RtArray* array) {
 
 // `Join(words, " ")`, `v = a`: a one-dimensional array as the array a Variant
 // holds (element kinds as for array_from_variant; `type` tells the elements of
-// one kind apart: 1 Integer, 2 Byte, 3 Boolean, 4 Object, 5 Single; 6 is any
-// other, of an array that may have no elements yet).
+// one kind apart: 1 Integer, 2 Byte, 3 Boolean, 4 Object, 5 Single,
+// 6 Long, 7 Double, 8 String and 9 Variant, of an array that may have no
+// elements yet; 0 is any other).
 [[nodiscard]] std::optional<wfc::detail::Value> array_value(
     const RtArray* array, const std::int32_t type, const RecordShape* shape,
     const bool with_elements = true) {
@@ -3249,6 +3253,7 @@ RtString* string_from_array(const RtArray* array) {
         unset.element_type_index = type == 2   ? Value{Byte{}}.index()
                                    : type == 1 ? Value{Int16{}}.index()
                                    : type == 3 ? Value{false}.index()
+                                   : type == 4 ? Value{Nothing{}}.index()
                                    : type == 5 ? Value{0.0F}.index()
                                    : type == 7 ? Value{0.0}.index()
                                    : type == 8 ? Value{std::string{}}.index()
@@ -3351,6 +3356,174 @@ RtString* string_from_array(const RtArray* array) {
     return wfc::detail::Value{std::move(held)};
 }
 
+// The elements of an array of the type, as the runtime tells types apart.
+[[nodiscard]] std::size_t element_index(const ir::ArrayResult type) {
+    using namespace wfc::detail;
+    using ir::ArrayResult;
+    return type == ArrayResult::integer            ? Value{Int16{}}.index()
+           : type == ArrayResult::byte             ? Value{Byte{}}.index()
+           : type == ArrayResult::boolean          ? Value{false}.index()
+           : type == ArrayResult::object           ? Value{Nothing{}}.index()
+           : type == ArrayResult::single_precision ? Value{0.0F}.index()
+           : type == ArrayResult::double_precision ? Value{0.0}.index()
+           : type == ArrayResult::string   ? Value{std::string{}}.index()
+           : type == ArrayResult::variant  ? Value{Empty{}}.index()
+           : type == ArrayResult::date     ? Value{DateValue{}}.index()
+           : type == ArrayResult::currency ? Value{Currency{}}.index()
+                                           : Value{Integer{}}.index();
+}
+
+// The arrays that ByRef Variant parameters stand for now, the innermost call
+// last. The parameter holds a copy; `before` holds that copy too, so the first
+// change gives the parameter an array of its own, and nothing goes back when
+// there was none.
+struct LentArray final {
+    RtVariant** place;
+    RtArray** variable;
+    ir::ArrayResult type;
+    std::int32_t kind;
+    RtVariant* before;
+};
+std::vector<LentArray>& lent_arrays() {
+    static std::vector<LentArray> list;
+    return list;
+}
+
+void array_lend(RtVariant** place, RtArray** variable, const std::int32_t code,
+                const std::int32_t earlier) {
+    using namespace wfc::detail;
+    const auto type = static_cast<ir::ArrayResult>(code & 0xFF);
+    const std::int32_t kind = code >> 8;
+    const RtArray* const array = *variable;
+    std::optional<Value> value;
+    if (array == nullptr) {
+        ArrayValue unset{};
+        unset.is_allocated = false;
+        unset.is_object_element = kind == 5 || type == ir::ArrayResult::object;
+        unset.is_variant_element = type == ir::ArrayResult::variant;
+        unset.element_type_index = unset.is_object_element
+                                       ? Value{Nothing{}}.index()
+                                       : element_index(type);
+        value = Value{std::move(unset)};
+    } else {
+        value = array_value(array,
+                            type == ir::ArrayResult::byte               ? 2
+                            : type == ir::ArrayResult::integer          ? 1
+                            : type == ir::ArrayResult::boolean          ? 3
+                            : type == ir::ArrayResult::object           ? 4
+                            : type == ir::ArrayResult::single_precision ? 5
+                                                                        : 0,
+                            nullptr);
+    }
+    if (!value.has_value()) {
+        // The call is not made: its other arrays are not lent any more.
+        for (std::int32_t i = 0; i < earlier; ++i) {
+            variant_release(lent_arrays().back().before);
+            lent_arrays().pop_back();
+        }
+        return;
+    }
+    std::get<ArrayValue>(*value).is_dynamic =
+        array == nullptr || array->fixed == 0;
+    RtVariant* const held = box(std::move(*value));
+    variant_assign(place, held);
+    lent_arrays().push_back(LentArray{place, variable, type, kind, held});
+}
+
+[[nodiscard]] LentArray* lent_array_at(RtVariant* const* place) {
+    auto& list = lent_arrays();
+    const auto found =
+        std::find_if(list.rbegin(), list.rend(),
+                     [&](const LentArray& one) { return one.place == place; });
+    return found == list.rend() ? nullptr : &*found;
+}
+
+void array_return(RtVariant** place, const RtVariant* now) {
+    using namespace wfc::detail;
+    const auto* const found = lent_array_at(place);
+    if (found == nullptr) {
+        return;
+    }
+    const LentArray lent = *found;
+    lent_arrays().erase(lent_arrays().begin() + (found - lent_arrays().data()));
+    const auto* after = std::get_if<ArrayValue>(&value_of(now));
+    if (now == lent.before || after == nullptr) {
+        variant_release(lent.before);
+        return;
+    }
+    const auto& before = std::get<ArrayValue>(value_of(lent.before));
+    RtArray* const array = *lent.variable;
+    if (!after->is_allocated && after->is_dynamic) {
+        array_release(array);
+        *lent.variable = nullptr;
+    } else if (array != nullptr && before.is_allocated &&
+               before.lower_bound == after->lower_bound &&
+               before.dimensions == after->dimensions &&
+               before.elements.size() == after->elements.size() &&
+               static_cast<std::size_t>(array->count) ==
+                   after->elements.size()) {
+        // Only what changed: the procedure may have changed other elements of
+        // the array by its own name.
+        for (std::size_t i = 0; i < after->elements.size(); ++i) {
+            if (before.elements[i] == after->elements[i]) {
+                continue;
+            }
+            alignas(8) char made[8] = {};
+            if (!fill_element(made, after->elements[i], lent.kind, nullptr)) {
+                break;
+            }
+            char* const where =
+                data_of(array) + i * static_cast<std::size_t>(array->size);
+            alignas(8) char old[8] = {};
+            std::memcpy(old, where, static_cast<std::size_t>(array->size));
+            std::memcpy(where, made, static_cast<std::size_t>(array->size));
+            if (lent.kind == 2) {
+                release(*reinterpret_cast<RtString**>(old));
+            } else if (lent.kind == 4) {
+                variant_release(*reinterpret_cast<RtVariant**>(old));
+            } else if (lent.kind == 5) {
+                object_release(*reinterpret_cast<RtObject**>(old));
+            }
+        }
+    } else {
+        fill_array(lent.variable, value_of(now), lent.kind, nullptr);
+    }
+    variant_release(lent.before);
+}
+
+void lent_array_check(RtVariant** place, const RtVariant* value,
+                      const std::int32_t code) {
+    using namespace wfc::detail;
+    if (lent_arrays().empty()) {
+        return;
+    }
+    const auto* const lent = lent_array_at(place);
+    if (lent == nullptr) {
+        return;
+    }
+    const auto& before = std::get<ArrayValue>(value_of(lent->before));
+    if (code >= -2 && code != -1) {
+        if (!before.is_dynamic) {
+            raise_error(10);
+        } else if (code >= 0 && element_index(static_cast<ir::ArrayResult>(
+                                    code)) != before.element_type_index) {
+            raise_error(13);
+        }
+        return;
+    }
+    if (code == -3) {
+        raise_error(13);
+        return;
+    }
+    const auto* given = std::get_if<ArrayValue>(&value_of(value));
+    if (given == nullptr ||
+        given->element_type_index != before.element_type_index ||
+        given->is_variant_element != before.is_variant_element ||
+        given->is_object_element != before.is_object_element) {
+        raise_error(458);
+    }
+}
+
 // `F = value` in a function declared `As Byte()`: the array becomes its
 // result. Its type is checked, and a String becomes its bytes.
 RtVariant* array_result(RtVariant* value, const std::int32_t code) {
@@ -3358,18 +3531,7 @@ RtVariant* array_result(RtVariant* value, const std::int32_t code) {
     using ir::ArrayResult;
     const auto wanted =
         static_cast<ArrayResult>(code & (ir::kArrayResultStart - 1));
-    const std::size_t element =
-        wanted == ArrayResult::integer            ? Value{Int16{}}.index()
-        : wanted == ArrayResult::byte             ? Value{Byte{}}.index()
-        : wanted == ArrayResult::boolean          ? Value{false}.index()
-        : wanted == ArrayResult::object           ? Value{Nothing{}}.index()
-        : wanted == ArrayResult::single_precision ? Value{0.0F}.index()
-        : wanted == ArrayResult::double_precision ? Value{0.0}.index()
-        : wanted == ArrayResult::string           ? Value{std::string{}}.index()
-        : wanted == ArrayResult::variant          ? Value{Empty{}}.index()
-        : wanted == ArrayResult::date             ? Value{DateValue{}}.index()
-        : wanted == ArrayResult::currency         ? Value{Currency{}}.index()
-                                                  : Value{Integer{}}.index();
+    const std::size_t element = element_index(wanted);
     if ((code & ir::kArrayResultStart) != 0) {
         ArrayValue unset{};
         unset.is_dynamic = true;
@@ -4791,6 +4953,9 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&rest_item),
         address_of(&typed_zero),
         address_of(&array_result),
+        address_of(&array_lend),
+        address_of(&array_return),
+        address_of(&lent_array_check),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;
