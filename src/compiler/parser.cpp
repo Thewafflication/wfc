@@ -2888,6 +2888,7 @@ ParseResult parse_module(const std::string_view source,
     }
     // `Module.name` is `name`: the modules of a project share one scope. So
     // is `VbMsgBoxResult.vbOK`: a constant named through its enumeration.
+    std::set<std::string> references;
     {
         std::vector<Token> kept;
         kept.reserve(lexed.tokens.size());
@@ -2917,6 +2918,17 @@ ParseResult parse_module(const std::string_view source,
                     member.kind = TokenKind::integer;
                     member.number = *value;
                     member.long_literal = true;
+                } else if (options.is_class &&
+                           options.module_names.contains(token.text)) {
+                    references.insert(member.text);
+                    const bool names_type =
+                        !kept.empty() &&
+                        kept.back().kind == TokenKind::identifier &&
+                        kept.back().text == "as";
+                    if (options.own_names.contains(member.text) &&
+                        !names_type) {
+                        member.text.insert(0, kOfModule);
+                    }
                 }
                 continue;
             }
@@ -2927,6 +2939,8 @@ ParseResult parse_module(const std::string_view source,
     try {
         Parser parser(std::move(lexed.tokens), options);
         result.module = parser.parse();
+        result.module.module_references.assign(references.begin(),
+                                               references.end());
     } catch (const ParseFailure& failure) {
         result.error = failure.message;
         result.error_at = failure.at;

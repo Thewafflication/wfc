@@ -1,0 +1,8 @@
+globals 100 101 102 104module mtext 105 106 103 107
+n 6 20 26
+o 6
+p 7
+q 100 101 mtext 1000 105 500 900
+module both 4
+r 2 102 module 901
+end 2 2 3 9 q

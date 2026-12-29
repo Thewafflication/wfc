@@ -615,6 +615,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       335-element-errors
       336-set-nested-element
       337-own-names
+      338-own-names-variables
+      339-own-names-kinds
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
@@ -628,6 +630,24 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       PROPERTIES LABELS "integration;mp-0010;native" TIMEOUT 60
     )
   endforeach()
+  # `Module.Name` in a class that has a Name of its own, as VB6 answers.
+  # Compiled only: the interpreter takes the member of the class there.
+  set(
+    module_names_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/native-module-names"
+  )
+  add_test(
+    NAME TC-MP0010-native-module-names
+    COMMAND
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+      "-DINPUT=${module_names_dir}/ModuleNames.vbp"
+      "-DEXPECTED=${module_names_dir}/ModuleNames.expected" -DPACKAGED=1 -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
+  )
+  set_tests_properties(
+    TC-MP0010-native-module-names
+    PROPERTIES LABELS "integration;mp-0010;native" TIMEOUT 60
+  )
   # A program that runs in a real window and closes itself from a timer.
   add_test(
     NAME TC-MP0004-gui-form-timer

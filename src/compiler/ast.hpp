@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace wfc::compiler {
@@ -293,7 +294,14 @@ struct Module final {
     // The type suffix a name was first written with, for variables that are
     // never declared.
     std::vector<std::pair<std::string, char>> name_suffixes;
+    // The names a class uses as `Module.name`; those that the class declares
+    // itself (ParseOptions::own_names) stand in the tree with kOfModule
+    // before them.
+    std::vector<std::string> module_references;
 };
+
+// Before a name that is meant as the one of a standard module.
+inline constexpr std::string_view kOfModule = "wfcmodule.";
 
 struct ParseResult final {
     Module module;

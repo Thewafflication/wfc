@@ -1,0 +1,7 @@
+Type=Exe
+Module=PMain; 339-own-names-kinds.bas
+Module=POther; 339-own-names-kinds-module.bas
+Class=PItem; 339-own-names-kinds-item.cls
+Class=PCls; 339-own-names-kinds.cls
+Startup="Sub Main"
+Name="OwnKinds"

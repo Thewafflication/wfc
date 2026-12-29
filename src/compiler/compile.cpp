@@ -555,6 +555,29 @@ void collect_enum_names(const std::string& source,
     return out;
 }
 
+// The names that a class declares itself and also uses as `Module.name`.
+[[nodiscard]] static std::set<std::string> own_references(
+    const Module& module) {
+    const std::set<std::string> references(module.module_references.begin(),
+                                           module.module_references.end());
+    std::set<std::string> result;
+    const auto check = [&](const std::string& name) {
+        if (references.contains(name)) {
+            result.insert(name);
+        }
+    };
+    for (const auto& procedure : module.procedures) {
+        check(procedure.name);
+    }
+    for (const auto& field : module.globals) {
+        check(field.name);
+    }
+    for (const auto& constant : module.constants) {
+        check(constant.name);
+    }
+    return result;
+}
+
 CompileResult compile_project(const std::string_view raw_source,
                               const std::vector<ClassSource>& raw_classes,
                               const Architecture architecture,
@@ -675,6 +698,11 @@ CompileResult compile_project(const std::string_view raw_source,
                                "Set WfcGetHost = wfchost\nEnd Function\n"
                          : item.source;
         auto parsed_class = parse_module(text, class_options);
+        class_options.own_names = own_references(parsed_class.module);
+        if (parsed_class.error.empty() && !class_options.own_names.empty()) {
+            // `Module.Name` where the class has a Name too.
+            parsed_class = parse_module(text, class_options);
+        }
         if (!parsed_class.error.empty()) {
             result.error = "class " + item.name + ": " + parsed_class.error;
             result.error_at = parsed_class.error_at;

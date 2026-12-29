@@ -1,0 +1,7 @@
+Type=Exe
+Module=PMain; Main.bas
+Module=POther; Other.bas
+Class=PItem; Item.cls
+Class=PCls; Names.cls
+Startup="Sub Main"
+Name="ModuleNames"

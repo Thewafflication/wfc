@@ -74,7 +74,15 @@ End Property
   `Public`) or variable of a standard module with the name of a member of the
   class is therefore passed over in statements, `Call`, expressions and
   assignments. A procedure of a standard module that a class calls does not
-  see the names of that class.
+  see the names of that class. A constant of the class or of the running
+  procedure hides what a standard module declares in the same way, and a
+  constant of the procedure also hides a field. A `Property Get` or
+  `Let` of a standard module is used in a class as in a module. `Module.Name`
+  means what that module declares, whatever the class calls so (compiled code
+  only: the interpreter still takes the member of the class). Compiled code
+  refuses an own member used as it cannot be: a value given to a Sub, a
+  Function or a Property without a `Let`, or the value of a Property without
+  a `Get`.
 - `Property Get Name() As Type` returns a value via assignment to its own
   name, exactly like a `Function`; it accepts no parameters (an indexed
   property is deferred — see Scope). `Property Let Name(value [As Type])`
@@ -184,8 +192,10 @@ This is a foundation, not a complete VB6 object model. It does not add:
   parameterized `Property Get` (`WFC0130`), and an unknown member
   (`WFC0135`).
 - `TC-MP0002-corpus-337-own-names` (`TC-MP0010-corpus-337-own-names-native`
-  in compiled code) and `TC-MP0002-corpus-338-own-names-variables` verify the
-  order of names against the output of VB6.
+  in compiled code), `TC-MP0002-corpus-338-own-names-variables` and
+  `TC-MP0002-corpus-339-own-names-kinds` (`TC-MP0010-corpus-...-native`)
+  verify the order of names against the output of VB6;
+  `TC-MP0010-native-module-names` verifies `Module.Name` in compiled code.
 - `TC-MP0002-class-cli` verifies a field, a method, `Property Get`/`Let`,
   `New`, `TypeName`/`VarType`/`IsObject`, and `Is` identity through
   `wfc --class ... --eval`.

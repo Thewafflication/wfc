@@ -567,10 +567,12 @@ public:
         mark_interfaces();
         declare_enums();
         declare_constants(module_.constants, constants_);
+        declare_module_references();  // a class constant may name one
         declare_types();
         declare_class_layouts();
         declare_globals();
         declare_procedures();
+        declare_module_references();
         declare_class_members();
         for (const auto& procedure : module_.procedures) {
             lower_procedure(procedure, -1);
@@ -610,7 +612,7 @@ public:
         const auto add = [&result](const std::map<std::string, Value>& from,
                                    const std::string& prefix) {
             for (const auto& [name, value] : from) {
-                if (is_integral(value.type) &&
+                if (is_integral(value.type) && !name.starts_with(kOfModule) &&
                     value.operand.kind == OperandKind::immediate) {
                     result[prefix + name] = value.operand.value;
                 }
@@ -1094,9 +1096,7 @@ private:
                     signature = own_member(expression.text);
                 }
                 if (signature == nullptr) {
-                    const auto found = signatures_.find(expression.text);
-                    signature =
-                        found != signatures_.end() ? &found->second : nullptr;
+                    signature = module_procedure(expression.text);
                 }
                 break;
             }
@@ -1316,6 +1316,25 @@ private:
             }
             signatures_[procedure.name] =
                 declare_function(procedure, procedure.name, false);
+        }
+    }
+
+    // `Module.Name` in a class that has a Name of its own: the parser marks
+    // such a name, and the marked one means what the module declares.
+    void declare_module_references() {
+        const auto declare = [](auto& table, const std::string& name) {
+            if (const auto found = table.find(name); found != table.end()) {
+                table.emplace(std::string(kOfModule) + name, found->second);
+            }
+        };
+        for (const auto* module : class_modules_) {
+            for (const auto& name : module->module_references) {
+                declare(globals_, name);
+                declare(signatures_, name);
+                declare(module_setters_, name);
+                declare(constants_, name);
+                declare(externals_, name);
+            }
         }
     }
 
@@ -2893,11 +2912,16 @@ private:
         if (result_variable_.has_value() && name == current_->name) {
             return *result_variable_;
         }
-        if (const auto found = fields_.find(name); found != fields_.end()) {
-            return found->second;
+        if (const auto* field = field_of_me(name)) {
+            return *field;
         }
-        if (const auto found = globals_.find(name); found != globals_.end()) {
-            return found->second;
+        if (const auto* variable = module_variable(name)) {
+            return *variable;
+        }
+        if (class_declares(current_class_, name)) {
+            // A Property without a Get, or a Sub, Function or Property Get
+            // that is given a value.
+            fail("'" + name + "' of the class cannot be used like this", at);
         }
         if (current_ != nullptr && !class_index_.contains(name)) {
             if (explicit_at(at)) {
@@ -2909,17 +2933,68 @@ private:
         fail("'" + name + "' is not declared", at);
     }
 
-    // Whether the name is a procedure of the program: a variable of the
+    // Whether the class declares a Sub, Function or Property of the name.
+    [[nodiscard]] bool class_declares(const int cls,
+                                      const std::string& name) const {
+        if (cls < 0) {
+            return false;
+        }
+        const auto& info = classes_[static_cast<std::size_t>(cls)];
+        return info.methods.contains(name) || info.getters.contains(name) ||
+               info.letters.contains(name) || info.setters.contains(name);
+    }
+
+    // Whether the running procedure or its class declares the name as a
+    // constant, or the class as a member: what a standard module calls by
+    // that name is out of reach then.
+    [[nodiscard]] bool hides_module_name(const std::string& name) const {
+        if (local_constants_.contains(name) ||
+            class_declares(current_class_, name)) {
+            return true;
+        }
+        const auto constants = class_constants_.find(constant_class_);
+        return constants != class_constants_.end() &&
+               constants->second.contains(name);
+    }
+
+    // The field of Me that the name means; a constant of the procedure comes
+    // before it.
+    [[nodiscard]] const Variable* field_of_me(const std::string& name) const {
+        const auto found = fields_.find(name);
+        return found != fields_.end() && !local_constants_.contains(name)
+                   ? &found->second
+                   : nullptr;
+    }
+
+    // The variable of a standard module that the name means here.
+    [[nodiscard]] const Variable* module_variable(
+        const std::string& name) const {
+        const auto found = globals_.find(name);
+        return found != globals_.end() && !hides_module_name(name)
+                   ? &found->second
+                   : nullptr;
+    }
+
+    // The Sub, Function or Property Get of a standard module, likewise.
+    [[nodiscard]] const Signature* module_procedure(
+        const std::string& name) const {
+        const auto found = signatures_.find(name);
+        return found != signatures_.end() && !hides_module_name(name)
+                   ? &found->second
+                   : nullptr;
+    }
+
+    // Whether the name is a procedure of a standard module: a variable of the
     // running procedure or a field of its class with that name hides it.
     [[nodiscard]] bool names_procedure(const std::string& name) const {
-        return signatures_.contains(name) && !locals_.contains(name) &&
+        return module_procedure(name) != nullptr && !locals_.contains(name) &&
                !fields_.contains(name);
     }
 
     // Whether the name is a variable, a field or the result of the procedure.
     [[nodiscard]] bool has_variable(const std::string& name) const {
-        return locals_.contains(name) || fields_.contains(name) ||
-               globals_.contains(name) ||
+        return locals_.contains(name) || field_of_me(name) != nullptr ||
+               module_variable(name) != nullptr ||
                (result_variable_.has_value() && name == current_->name);
     }
 
@@ -3069,7 +3144,7 @@ private:
                            operands_inert();
                 }
                 return !has_variable(expression->text) &&
-                       !signatures_.contains(expression->text) &&
+                       module_procedure(expression->text) == nullptr &&
                        own_member(expression->text) == nullptr &&
                        std::any_of(std::begin(kBuiltins), std::end(kBuiltins),
                                    [&](const Builtin& builtin) {
@@ -3218,16 +3293,8 @@ private:
                       classes_[static_cast<std::size_t>(current_class_)]
                           .methods.contains(statement.text)))) {
                     // `Name : ...` where Name is a procedure: a call.
-                    if (current_class_ >= 0 &&
-                        !signatures_.contains(statement.text)) {
-                        static_cast<void>(emit_call(
-                            classes_[static_cast<std::size_t>(current_class_)]
-                                .methods.at(statement.text),
-                            statement.text, {}, me_, nullptr, statement.at));
-                    } else {
-                        static_cast<void>(lower_call(statement.text, {},
-                                                     statement.at, false));
-                    }
+                    static_cast<void>(
+                        lower_call(statement.text, {}, statement.at, false));
                     break;
                 }
                 if (!defined_labels_.insert(statement.text).second) {
@@ -3328,9 +3395,7 @@ private:
                 statement.text + " = wfcarg0", list, statement.at));
             return;
         }
-        if (!locals_.contains(statement.text) &&
-            !globals_.contains(statement.text) &&
-            !fields_.contains(statement.text) &&
+        if (!has_variable(statement.text) &&
             declared_constant(statement.text) != nullptr) {
             fail("'" + statement.text + "' is a constant", statement.at);
         }
@@ -3393,9 +3458,10 @@ private:
                 return;
             }
         }
-        if (current_class_ < 0 && !has_variable(statement.text) &&
+        if (!has_variable(statement.text) &&
+            !hides_module_name(statement.text) &&
             module_setters_.contains(statement.text)) {
-            // A Property Let of the module.
+            // A Property Let of a standard module.
             const auto value = held_for_items(statement);
             std::vector<const Expr*> arguments;
             for (const auto& item : statement.items) {
@@ -4747,15 +4813,13 @@ private:
                        ? std::optional<Variable>(found->second)
                        : std::nullopt;
         }
-        if (const auto found = fields_.find(name); found != fields_.end()) {
-            return found->second.is_array
-                       ? std::optional<Variable>(found->second)
-                       : std::nullopt;
+        if (const auto* field = field_of_me(name)) {
+            return field->is_array ? std::optional<Variable>(*field)
+                                   : std::nullopt;
         }
-        if (const auto found = globals_.find(name); found != globals_.end()) {
-            return found->second.is_array
-                       ? std::optional<Variable>(found->second)
-                       : std::nullopt;
+        if (const auto* variable = module_variable(name)) {
+            return variable->is_array ? std::optional<Variable>(*variable)
+                                      : std::nullopt;
         }
         return std::nullopt;
     }
@@ -5064,7 +5128,8 @@ private:
             (expression.text == "wfcliteral" ||
              ((expression.text == "ccur" || expression.text == "cdate" ||
                expression.text == "cbyte") &&
-              !signatures_.contains(expression.text) &&
+              module_procedure(expression.text) == nullptr &&
+              own_member(expression.text) == nullptr &&
               !has_variable(expression.text)))) {
             return true;
         }
@@ -5079,15 +5144,11 @@ private:
                 return found->second.coerce == 'd' ||
                        found->second.coerce == 'c';
             }
-            if (const auto field = fields_.find(expression.text);
-                field != fields_.end()) {
-                return field->second.coerce == 'd' ||
-                       field->second.coerce == 'c';
+            if (const auto* field = field_of_me(expression.text)) {
+                return field->coerce == 'd' || field->coerce == 'c';
             }
-            if (const auto global = globals_.find(expression.text);
-                global != globals_.end()) {
-                return global->second.coerce == 'd' ||
-                       global->second.coerce == 'c';
+            if (const auto* global = module_variable(expression.text)) {
+                return global->coerce == 'd' || global->coerce == 'c';
             }
         }
         return false;
@@ -5174,9 +5235,7 @@ private:
     void declare_constants(const std::vector<ConstantDecl>& declarations,
                            std::map<std::string, Value>& into) {
         for (const auto& declaration : declarations) {
-            if (into.contains(declaration.name) ||
-                globals_.contains(declaration.name) ||
-                signatures_.contains(declaration.name)) {
+            if (into.contains(declaration.name)) {
                 fail("'" + declaration.name + "' is already declared",
                      declaration.at);
             }
@@ -5224,7 +5283,8 @@ private:
         for (const auto* constants :
              {&local_constants_,
               of_class != class_constants_.end() ? &of_class->second : nullptr,
-              &constants_}) {
+              // A member of the class comes before a module's constant.
+              class_declares(constant_class_, name) ? nullptr : &constants_}) {
             if (constants == nullptr) {
                 continue;
             }
@@ -8321,7 +8381,7 @@ private:
         return builtin != nullptr && builtin->min_arguments > 0 &&
                expression.suffix == 0 && is_host_member(expression.text) &&
                own_member(expression.text) == nullptr &&
-               !signatures_.contains(expression.text) &&
+               module_procedure(expression.text) == nullptr &&
                !externals_.contains(expression.text);
     }
 
@@ -8735,6 +8795,20 @@ private:
         return nullptr;
     }
 
+    // Whether the name is a Function or Property Get, of the class or of a
+    // standard module, whose value is an object of the class `cls`.
+    [[nodiscard]] bool gives_object(const std::string& name, int& cls) const {
+        const Signature* signature = own_member(name);
+        if (signature == nullptr) {
+            signature = module_procedure(name);
+        }
+        if (signature == nullptr || signature->return_type != VbType::object) {
+            return false;
+        }
+        cls = signature->return_cls;
+        return true;
+    }
+
     // Whether an expression is an object, decided without generating code;
     // `cls` is its class (-1: late bound, or Nothing).
     [[nodiscard]] bool object_class_of(const Expr& expression, int& cls) {
@@ -8749,13 +8823,7 @@ private:
                         cls = -1;
                         return true;
                     }
-                    const auto found = signatures_.find(expression.text);
-                    if (found != signatures_.end() &&
-                        found->second.return_type == VbType::object) {
-                        cls = found->second.return_cls;
-                        return true;
-                    }
-                    return false;
+                    return gives_object(expression.text, cls);
                 }
                 const auto variable =
                     find_variable(expression.text, expression.at);
@@ -8769,13 +8837,7 @@ private:
                 if (find_array(expression.text).has_value()) {
                     return false;
                 }
-                const auto found = signatures_.find(expression.text);
-                if (found != signatures_.end() &&
-                    found->second.return_type == VbType::object) {
-                    cls = found->second.return_cls;
-                    return true;
-                }
-                return false;
+                return gives_object(expression.text, cls);
             }
             case ExprKind::new_object:
                 cls = find_class(expression.text, expression.at);
@@ -8908,7 +8970,7 @@ private:
     // the name as a field, method or property; -1 for none.
     [[nodiscard]] int global_namespace_class(const std::string& name) const {
         if (current_ == nullptr || has_variable(name) ||
-            signatures_.contains(name)) {
+            module_procedure(name) != nullptr) {
             return -1;
         }
         for (std::size_t i = 0; i < classes_.size(); ++i) {
@@ -9290,7 +9352,8 @@ private:
 
     // A call to a method of the class being compiled.
     [[nodiscard]] const Signature* own_member(const std::string& name) const {
-        if (current_class_ < 0 || has_variable(name)) {
+        if (current_class_ < 0 || local_constants_.contains(name) ||
+            has_variable(name)) {
             return nullptr;
         }
         return member_signature(
@@ -10376,10 +10439,10 @@ private:
                 if (!has_variable(expression.text) &&
                     !(is_control(expression.text) &&
                       own_member(expression.text) == nullptr &&
-                      !signatures_.contains(expression.text)) &&
+                      module_procedure(expression.text) == nullptr) &&
                     !is_form_property_name(expression) &&
                     (own_member(expression.text) != nullptr ||
-                     signatures_.contains(expression.text) ||
+                     module_procedure(expression.text) != nullptr ||
                      externals_.contains(expression.text) ||
                      find_builtin(expression.text) != nullptr ||
                      is_special_builtin(expression.text) ||
