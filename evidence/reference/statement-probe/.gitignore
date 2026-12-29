@@ -7,5 +7,5 @@
 !vb6-reference.txt
 !snippets.txt
 !classes.txt
-!known-differences-32bit.txt
+!known-differences*.txt
 *.dat

@@ -22,5 +22,19 @@ Not covered yet: `InStr` and `Like` by text with letters that stand for two (`In
 constant expression (Visual Basic does not stop), the entries of `Option Base`
 and `Option Compare` modules.
 
-WFC reproduces every line, in the interpreter and in native code
-(`TC-MP0002-statement-probe-interpret` and `-native`).
+The interpreter reproduces every line (`TC-MP0002-statement-probe-interpret`).
+Compiled code reproduces all but 14 (`-native`, which runs `wfc run --native`
+and so fails if the compiler refuses the project). These 14 are listed in
+`known-differences-native.txt`; there
+
+- `For Each` over a Collection or a Dictionary lists what it held when the loop
+  began, not what the body adds;
+- `CLng` and `CStr` of a Variant that holds an error value are error 13;
+- `o = c` without `Set`, with `o` Nothing, is error 450 and not 91;
+- `VarType` gives 9 for an object with a default property, and for `Err`, not
+  the type of the property; `Err` kept in a Variant does not follow `Err`;
+- a `For` whose bound failed under `On Error Resume Next` is skipped, where
+  Visual Basic runs its body once;
+- an Integer array in a Variant can be assigned to a Long array;
+- `For Each` over a number or over Nothing gives other error numbers and does
+  not enter the body.

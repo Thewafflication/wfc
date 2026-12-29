@@ -1,0 +1,15 @@
+Type=Exe
+Module=Probe; Probe.bas
+Module=WithBo; WithBo.bas
+Module=WithBy; WithBy.bas
+Module=WithIn; WithIn.bas
+Module=WithLo; WithLo.bas
+Module=WithSi; WithSi.bas
+Module=WithDo; WithDo.bas
+Module=WithCu; WithCu.bas
+Module=WithDa; WithDa.bas
+Module=Declared; Declared.bas
+Startup="Sub Main"
+ExeName32="ConstantProbe.exe"
+Name="ConstantProbe"
+CompilationType=0

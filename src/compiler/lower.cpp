@@ -1,12 +1,15 @@
 #include "lower.hpp"
 
 #include "../interpreter/library_constants.hpp"
+#include "../interpreter/vb_numeric.hpp"
 #include "../interpreter/vb_text.hpp"
+#include "../interpreter/vb_value.hpp"
 
 #include "library.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <optional>
@@ -42,6 +45,10 @@ struct Value final {
     // A Variant handle read from a variable declared as an object: as a value
     // it is the default member of the object, and Nothing has none (error 91).
     bool is_reference{};
+    // A constant that is a Variant at run time: 'c' a Currency (the operand
+    // holds its ten-thousandths), 'd' a Date (the bits of its serial). Only
+    // `fold` makes these; `constant_value` turns one into a Variant.
+    char constant{};
 };
 
 struct Variable final {
@@ -800,9 +807,8 @@ private:
                 } else if (field.is_array) {
                     const auto& bound = field.bounds.front();
                     const std::int64_t low =
-                        bound.low ? fold(*bound.low).operand.value
-                                  : module_.option_base;
-                    const std::int64_t high = fold(*bound.high).operand.value;
+                        bound.low ? fold_long(*bound.low) : module_.option_base;
+                    const std::int64_t high = fold_long(*bound.high);
                     if (high < low || high - low > 1000000) {
                         fail("the bounds of the array '" + field.name +
                                  "' are not valid",
@@ -1185,7 +1191,7 @@ private:
 
     void declare_globals() {
         // The numbered line that ran last and the one an error happened on.
-        for (const char* hidden : {"wfcline", "wfcerl"}) {
+        for (const char* hidden : {"wfcerl"}) {
             globals_[hidden] = Variable{
                 ir::global(static_cast<std::int64_t>(program_.globals.size())),
                 VbType::long_integer, false, -1, false};
@@ -1928,12 +1934,16 @@ private:
         }
         labels_.clear();
         defined_labels_.clear();
+        sub_returns_.clear();
+        sub_stack_.reset();
+        sub_table_.reset();
         setup_error_handling(procedure, builder);
         if (cls >= 0) {
             materialize_fields(cls);
         }
         declare_locals_of(procedure.body);
         lower_block(procedure.body);
+        lower_sub_table();
         if (uses_errors_) {
             emit_leave_handler();
             emit_error_dispatch();
@@ -2187,9 +2197,10 @@ private:
         stmt_id_slot_ = builder.new_temp();
         error_stmt_slot_ = builder.new_temp();
         in_handler_slot_ = builder.new_temp();
+        line_slot_ = builder.new_temp();
         for (const auto& slot :
              {handler_slot_, saved_handler_slot_, stmt_id_slot_,
-              error_stmt_slot_, in_handler_slot_}) {
+              error_stmt_slot_, in_handler_slot_, line_slot_}) {
             builder.emit(Opcode::move, slot, ir::immediate(0));
         }
         leave_label_ = builder.new_label();
@@ -2198,6 +2209,20 @@ private:
         resume_retry_label_ = builder.new_label();
         builder.set_error_label(dispatch_label_);
         error_label_ = dispatch_label_;
+    }
+
+    // What follows is a statement of its own for `On Error`: after an error
+    // `Resume Next` goes on at `next` (a condition that fails enters the block,
+    // as in Visual Basic).
+    void resume_at(const int next) {
+        if (!uses_errors_) {
+            return;
+        }
+        const int id = static_cast<int>(start_labels_.size());
+        start_labels_.push_back(builder_->new_label());
+        end_labels_.push_back(next);
+        builder_->place(start_labels_.back());
+        touch_statement(id);
     }
 
     // Marks the statement that is running (errors resume relative to it).
@@ -2241,8 +2266,7 @@ private:
         builder_->place(dispatch_label_);
         // The statement that failed: a Resume goes back to or past it.
         builder_->emit(Opcode::move, error_stmt_slot_, stmt_id_slot_);
-        builder_->emit(Opcode::move, globals_.at("wfcerl").operand,
-                       globals_.at("wfcline").operand);
+        builder_->emit(Opcode::move, globals_.at("wfcerl").operand, line_slot_);
         const auto none = builder_->new_temp();
         builder_->compare(none, handler_slot_, ir::immediate(0),
                           Condition::equal);
@@ -2279,7 +2303,26 @@ private:
     }
 
     void lower_on_error(const Stmt& statement) {
-        clear_err();
+        if (statement.text == "-1") {
+            // The handler that runs is off until now.
+            const int outside = builder_->new_label();
+            builder_->branch(Opcode::branch_zero, in_handler_slot_, outside);
+            builder_->emit(Opcode::move, handler_slot_, saved_handler_slot_);
+            builder_->place(outside);
+            clear_err();
+            return;
+        }
+        const int busy = builder_->new_label();
+        const bool to_label =
+            statement.text != "resume next" && statement.text != "0";
+        if (to_label) {
+            // Inside a handler the one of the procedure stays, and the next
+            // error leaves the procedure.
+            builder_->runtime(Service::error_clear, {});
+            builder_->branch(Opcode::branch_nonzero, in_handler_slot_, busy);
+        } else {
+            clear_err();
+        }
         std::int64_t handler = 0;
         if (statement.text == "resume next") {
             handler = 1;
@@ -2300,9 +2343,19 @@ private:
             builder_->emit(Opcode::move, saved_handler_slot_,
                            ir::immediate(handler));
         }
+        builder_->place(busy);
     }
 
     void lower_resume(const Stmt& statement) {
+        const int active = builder_->new_label();
+        if (uses_errors_) {
+            builder_->branch(Opcode::branch_nonzero, in_handler_slot_, active);
+        }
+        raise_number(20);
+        if (!uses_errors_) {
+            return;
+        }
+        builder_->place(active);
         // Resume switches the handler on again.
         clear_err();
         builder_->emit(Opcode::move, handler_slot_, saved_handler_slot_);
@@ -2621,10 +2674,10 @@ private:
         if (declaration.type == VbType::string) {
             owned_slots_.push_back(Owned{slot, Service::string_release});
             if (declaration.fixed_length > 0) {
-                // It always has its length: blanks to begin with.
+                // It always has its length: null characters to begin with.
                 locals_[declaration.name].fixed = declaration.fixed_length;
                 program_.strings.push_back(std::string(
-                    static_cast<std::size_t>(declaration.fixed_length), ' '));
+                    static_cast<std::size_t>(declaration.fixed_length), '\0'));
                 builder_->runtime(
                     Service::string_assign,
                     {address_of(slot), ir::literal(static_cast<std::int64_t>(
@@ -3123,9 +3176,9 @@ private:
                          statement.at);
                 }
                 builder_->place(label_for(statement.text));
-                if (statement.text.starts_with("line")) {
+                if (uses_errors_ && statement.text.starts_with("line")) {
                     builder_->emit(
-                        Opcode::move, globals_.at("wfcline").operand,
+                        Opcode::move, line_slot_,
                         ir::immediate(std::stoll(statement.text.substr(4))));
                 }
                 break;
@@ -3133,9 +3186,17 @@ private:
             case StmtKind::go_to:
                 builder_->jump(label_for(statement.text));
                 break;
+            case StmtKind::align:
+                lower_align(statement);
+                break;
+            case StmtKind::go_sub:
+                lower_go_sub(statement);
+                break;
+            case StmtKind::sub_return:
+                lower_sub_return();
+                break;
             case StmtKind::on_goto: {
-                const auto chosen =
-                    to_long(lower_expression(*statement.expr), statement.at);
+                const auto chosen = lower_label_number(statement);
                 std::size_t start = 0;
                 std::int64_t number = 1;
                 while (start <= statement.text.size()) {
@@ -3165,7 +3226,7 @@ private:
                 break;
             case StmtKind::erase:
                 for (const auto& item : statement.items) {
-                    const auto variable = find_variable(item->text, item->at);
+                    const auto variable = lower_place(*item);
                     if (!variable.is_array) {
                         fail("'" + item->text + "' is not an array", item->at);
                     }
@@ -3205,6 +3266,23 @@ private:
         if (statement.target) {
             // `a.b.c = expr`
             lower_place_assignment(statement);
+            return;
+        }
+        if (statement.text == "midb" && statement.items.size() >= 2U &&
+            !has_variable("midb") && !signatures_.contains("midb")) {
+            // `MidB(text, start[, length]) = bytes`
+            std::vector<EngineArgument> list;
+            std::string text = "MidB(";
+            for (const auto& item : statement.items) {
+                text += (list.empty() ? "wfcarg" : ", wfcarg") +
+                        std::to_string(list.size());
+                list.push_back(EngineArgument{
+                    item.get(), list.empty() ? 'b' : 'i', std::nullopt});
+            }
+            text += ") = wfcarg" + std::to_string(list.size());
+            list.push_back(
+                EngineArgument{statement.expr.get(), 'i', std::nullopt});
+            static_cast<void>(emit_engine_statement(text, list, statement.at));
             return;
         }
         if (statement.text == "mid" && !statement.items.empty() &&
@@ -3548,21 +3626,13 @@ private:
         declaration.type_given = true;
         declaration.at = statement.at;
         declare_local(declaration);
-        // The holder's current value goes into the temporary variable.
-        Stmt load;
-        load.kind = StmtKind::assign;
-        load.at = statement.at;
-        load.text = temp;
-        auto copy = std::make_unique<Expr>();
-        copy->kind = holder.kind;
-        copy->at = holder.at;
-        copy->text = holder.text;
-        copy->suffix = holder.suffix;
-        for (const auto& operand : holder.operands) {
-            copy->operands.push_back(clone_expression(operand.get()));
-        }
-        load.expr = std::move(copy);
-        lower_assignment(load);
+        // The holder's current value goes into the temporary variable; an
+        // object stays the object, it does not give its default member.
+        const auto kept = find_variable(temp, statement.at);
+        const auto held_value =
+            to_variant(lower_expression(holder), statement.at);
+        builder_->runtime(Service::variant_assign,
+                          {address_of(kept.operand), held_value.operand});
         std::string text = "wfcarg1(";
         std::vector<EngineArgument> list;
         list.push_back(EngineArgument{nullptr, 'i'});
@@ -3582,23 +3652,51 @@ private:
         list.push_back(
             EngineArgument{nullptr, 'i', to_variant(value, statement.at)});
         static_cast<void>(emit_engine_statement(text, list, statement.at));
-        if (holder.kind == ExprKind::name || holder.kind == ExprKind::call) {
-            // Back into the element (an object stays the same object).
+        const bool in_array =
+            holder.kind == ExprKind::call && find_array(holder.text);
+        if ((holder.kind == ExprKind::name && has_variable(holder.text)) ||
+            in_array) {
+            // An array goes back into the element that holds it.
+            const auto place = lower_place(holder);
+            if (place.type == VbType::variant && place.coerce == '\0') {
+                builder_->runtime(
+                    Service::variant_assign,
+                    {address_of(place.operand),
+                     read_handle(find_variable(temp, statement.at))});
+            }
+        } else if (holder.kind == ExprKind::call && has_variable(holder.text)) {
+            // An element of the array that a Variant holds. An object keeps
+            // what its default member gave: that was a copy.
+            const int kept_as_is = builder_->new_label();
+            const auto is_array = [&](const Operand& handle) {
+                const Value held{handle, VbType::variant};
+                return from_variant(emit_library_call("isarray", {held}),
+                                    VbType::boolean, statement.at)
+                    .operand;
+            };
+            const auto outer = find_variable(holder.text, statement.at);
+            if (outer.type != VbType::variant || outer.coerce != '\0') {
+                return;
+            }
+            builder_->branch(Opcode::branch_zero, is_array(read_handle(outer)),
+                             kept_as_is);
+            builder_->branch(
+                Opcode::branch_zero,
+                is_array(read_handle(find_variable(temp, statement.at))),
+                kept_as_is);
             Stmt store;
             store.kind = StmtKind::assign;
             store.at = statement.at;
             store.text = holder.text;
-            if (holder.kind == ExprKind::call) {
-                for (const auto& operand : holder.operands) {
-                    store.items.push_back(clone_expression(operand.get()));
-                }
+            for (const auto& operand : holder.operands) {
+                store.items.push_back(clone_expression(operand.get()));
             }
-            auto source = std::make_unique<Expr>();
-            source->kind = ExprKind::name;
-            source->text = temp;
-            source->at = statement.at;
-            store.expr = std::move(source);
+            store.expr = std::make_unique<Expr>();
+            store.expr->kind = ExprKind::name;
+            store.expr->text = temp;
+            store.expr->at = statement.at;
             lower_assignment(store);
+            builder_->place(kept_as_is);
         }
     }
 
@@ -3954,6 +4052,10 @@ private:
     // its evaluation are released before the branch.
     [[nodiscard]] Operand lower_condition(const Expr& expression) {
         auto value = lower_expression(expression);
+        if (value.type == VbType::string) {
+            // `If "1" Then`: the text as CBool reads it.
+            value = to_variant(value, expression.at);
+        }
         if (value.type == VbType::variant) {
             value = from_variant(value, VbType::boolean, expression.at);
         }
@@ -3979,8 +4081,11 @@ private:
         const int end = builder_->new_label();
         for (std::size_t i = 0; i < statement.conditions.size(); ++i) {
             const int next = builder_->new_label();
+            const int block = builder_->new_label();
+            resume_at(block);
             const auto condition = lower_condition(*statement.conditions[i]);
             builder_->branch(Opcode::branch_zero, condition, next);
+            builder_->place(block);
             lower_block(statement.blocks[i]);
             builder_->jump(end);
             builder_->place(next);
@@ -3995,17 +4100,16 @@ private:
         const int top = builder_->new_label();
         const int done = builder_->new_label();
         loops_.push_back(Loop{"do", done});
-        const int id = current_id_;
         builder_->place(top);
-        touch_statement(id);
+        const int body = builder_->new_label();
+        resume_at(body);
         const auto condition = lower_condition(*statement.expr);
         builder_->branch(Opcode::branch_zero, condition, done);
-        const int body = builder_->new_label();
         builder_->place(body);
         lower_block(statement.body);
         // `Wend` tests again and goes back into the body.
         const auto tail = builder_->position();
-        touch_statement(id);
+        resume_at(body);
         const auto again = lower_condition(*statement.expr);
         builder_->branch(Opcode::branch_nonzero, again, body);
         mark_closing_line(tail, statement);
@@ -4026,19 +4130,24 @@ private:
             builder_->emit(Opcode::move, builder_->new_temp(),
                            ir::immediate(0));
         }
+        const int body = builder_->new_label();
         if (statement.expr && !statement.test_after) {
+            resume_at(body);
             const auto condition = lower_condition(*statement.expr);
             builder_->branch(
                 statement.until ? Opcode::branch_nonzero : Opcode::branch_zero,
                 condition, done);
         }
-        const int body = builder_->new_label();
         builder_->place(body);
         lower_block(statement.body);
         // `Loop` tests (either form) and goes back into the body.
         const auto tail = builder_->position();
         if (statement.expr) {
-            touch_statement(id);
+            if (statement.test_after) {
+                touch_statement(id);
+            } else {
+                resume_at(body);
+            }
             // While repeats while true; Until repeats while false.
             const auto condition = lower_condition(*statement.expr);
             builder_->branch(
@@ -4136,29 +4245,16 @@ private:
         loops_.pop_back();
     }
 
-    // A For loop whose variable is a Byte, a Single, a Double or a Variant: a
-    // hidden counter (a Long, or a Double when a bound is fractional) counts,
-    // and the variable gets its value at the top of each round and at the end.
+    // A For loop whose variable is a Byte, a Single or a Double: the variable
+    // itself counts, so the body can change it.
     void lower_for_general(const Stmt& statement, const Variable& variable) {
-        const Position at = statement.at;
-        const auto start = lower_expression(*statement.expr);
-        const auto limit_value = lower_expression(*statement.limit);
-        std::optional<Value> step_value;
-        if (statement.step) {
-            step_value = lower_expression(*statement.step);
+        if (variable.type == VbType::variant) {
+            lower_for_variant(statement, variable);
+            return;
         }
-        const bool floating =
-            is_float(variable.type) || is_float(start.type) ||
-            is_float(limit_value.type) ||
-            (step_value.has_value() && is_float(step_value->type));
-        const VbType counter_type =
-            floating ? VbType::double_precision : VbType::long_integer;
-        const auto as_counter = [&](Value value) {
-            if (value.type == VbType::variant) {
-                value = from_variant(value, counter_type, at);
-            }
-            return convert(value, counter_type, at).operand;
-        };
+        const Position at = statement.at;
+        const bool floating = is_float(variable.type);
+        const VbType type = floating ? variable.type : VbType::long_integer;
         const auto put = [&](const Operand& dst, const Operand& value) {
             if (floating) {
                 builder_->move_wide(dst, value);
@@ -4166,66 +4262,283 @@ private:
                 builder_->emit(Opcode::move, dst, value);
             }
         };
-        const auto counter = builder_->new_temp();
-        put(counter, as_counter(start));
-        const auto limit = builder_->new_temp();
-        put(limit, as_counter(limit_value));
-        const auto step = builder_->new_temp();
-        if (step_value.has_value()) {
-            put(step, as_counter(*step_value));
-        } else {
-            put(step, floating ? double_immediate(1.0) : ir::immediate(1));
-        }
+        const auto kept = [&](const Expr& expression) {
+            Value value = lower_expression(expression);
+            if (value.type == VbType::variant) {
+                value = from_variant(value, type, at);
+            }
+            const auto slot = builder_->new_temp();
+            put(slot, convert(value, type, at).operand);
+            return slot;
+        };
+        const Value start{kept(*statement.expr), type};
+        const auto limit = kept(*statement.limit);
+        const auto step = statement.step ? kept(*statement.step)
+                          : floating     ? double_immediate(1.0)
+                                         : ir::immediate(1);
+        store_value(variable, start, at);
         flush_temps();
-        const int top = builder_->new_label();
+        const auto compare = [&](const Operand& a, const Operand& b,
+                                 const Condition condition) {
+            const auto result = builder_->new_temp();
+            if (floating) {
+                builder_->fcompare(result, a, b, condition);
+            } else {
+                builder_->compare(result, a, b, condition);
+            }
+            return result;
+        };
+        const auto up =
+            compare(step, floating ? double_immediate(0.0) : ir::immediate(0),
+                    Condition::greater_equal);
+        for_rounds(
+            statement, up,
+            [&](const bool upwards) {
+                return compare(
+                    value_in(variable).operand, limit,
+                    upwards ? Condition::less_equal : Condition::greater_equal);
+            },
+            [&] {
+                const auto sum = builder_->new_temp();
+                builder_->emit(floating ? Opcode::fadd : Opcode::add, sum,
+                               value_in(variable).operand, step,
+                               floating ? Check::none : Check::int32);
+                if (type == VbType::single_precision) {
+                    builder_->emit(Opcode::round_single, sum, sum);
+                }
+                store_value(variable, Value{sum, type}, at);
+            });
+    }
+
+    // A For loop whose variable is a Variant, a Date or a Currency. A Variant
+    // counts in the widest type of its bounds and step.
+    void lower_for_variant(const Stmt& statement, const Variable& variable) {
+        const Position at = statement.at;
+        const auto kept = [&](const Value& value) {
+            const auto slot = reserve_owned_variant_slot();
+            builder_->runtime(
+                Service::variant_assign,
+                {address_of(slot), to_variant(value, at).operand});
+            return Value{slot, VbType::variant};
+        };
+        const auto bound = [&](const Expr& expression) {
+            Value value = default_value(lower_expression(expression), at);
+            if (value.type == VbType::string) {
+                value = from_variant(to_variant(value, at),
+                                     VbType::double_precision, at);
+            }
+            return kept(variable.coerce == 'c'
+                            ? emit_library_call("ccur", {to_variant(value, at)})
+                            : value);
+        };
+        const Value one{ir::immediate(1), VbType::integer};
+        const Value none{ir::immediate(0), VbType::integer};
+        auto start = bound(*statement.expr);
+        const auto limit = bound(*statement.limit);
+        const auto step = statement.step ? bound(*statement.step) : kept(one);
+        if (variable.coerce == '\0') {
+            for (const auto& other : {limit, step}) {
+                start = variant_operation(
+                    "+", start, variant_operation("*", other, none, at), at);
+            }
+        }
+        store_value(variable, start, at);
+        const auto up = builder_->new_temp();
+        builder_->emit(Opcode::move, up,
+                       from_variant(variant_operation(">=", step, none, at),
+                                    VbType::boolean, at)
+                           .operand);
+        flush_temps();
+        const bool typed = variable.coerce != '\0';
+        for_rounds(
+            statement, up,
+            [&](const bool upwards) {
+                return from_variant(
+                           variant_operation(upwards ? "<=" : ">=",
+                                             value_in(variable), limit, at),
+                           VbType::boolean, at)
+                    .operand;
+            },
+            [&] {
+                store_value(variable,
+                            variant_operation("+", value_in(variable), step, at,
+                                              false, typed, typed),
+                            at);
+            });
+    }
+
+    // The rounds of a For loop: `up` tells whether it counts upwards, `goes_on`
+    // compares the counter with the limit and `advance` adds the step.
+    template <typename GoesOn, typename Advance>
+    void for_rounds(const Stmt& statement, const Operand& up,
+                    const GoesOn& goes_on, const Advance& advance) {
         const int done = builder_->new_label();
         loops_.push_back(Loop{"for", done});
         const int id = current_id_;
-        builder_->place(top);
-        touch_statement(id);
-        const auto up = builder_->new_temp();
         const auto keep_going = builder_->new_temp();
-        const auto compare_to = [&](const Operand& dst, const Operand& a,
-                                    const Operand& b,
-                                    const Condition condition) {
-            if (floating) {
-                builder_->fcompare(dst, a, b, condition);
-            } else {
-                builder_->compare(dst, a, b, condition);
-            }
-        };
         const auto test_round = [&] {
             const int negative = builder_->new_label();
             const int test = builder_->new_label();
-            compare_to(up, step,
-                       floating ? double_immediate(0.0) : ir::immediate(0),
-                       Condition::greater_equal);
             builder_->branch(Opcode::branch_zero, up, negative);
-            compare_to(keep_going, counter, limit, Condition::less_equal);
+            builder_->emit(Opcode::move, keep_going, goes_on(true));
+            flush_temps();
             builder_->jump(test);
             builder_->place(negative);
-            compare_to(keep_going, counter, limit, Condition::greater_equal);
+            builder_->emit(Opcode::move, keep_going, goes_on(false));
+            flush_temps();
             builder_->place(test);
             builder_->branch(Opcode::branch_zero, keep_going, done);
         };
+        touch_statement(id);
         test_round();
         const int body = builder_->new_label();
         builder_->place(body);
-        const Value current{counter, counter_type};
-        store_value(variable, current, at);
         lower_block(statement.body);
         // `Next` steps, tests and goes back into the body.
         const auto tail = builder_->position();
         touch_statement(id);
-        builder_->emit(floating ? Opcode::fadd : Opcode::add, counter, counter,
-                       step, floating ? Check::none : Check::int32);
+        advance();
+        flush_temps();
         test_round();
         builder_->jump(body);
         mark_closing_line(tail, statement);
         builder_->place(done);
-        // After the loop the variable holds the value that ended it.
-        store_value(variable, current, at);
         loops_.pop_back();
+    }
+
+    void raise_number(const int number) {
+        builder_->runtime(
+            Service::error_raise,
+            {ir::immediate(number), ir::immediate(0), ir::immediate(0)});
+    }
+
+    // The number of `On n GoTo` and `On n GoSub`: error 5 outside 0 to 255.
+    [[nodiscard]] Value lower_label_number(const Stmt& statement) {
+        Value chosen = to_long(lower_expression(*statement.expr), statement.at);
+        const auto copy = builder_->new_temp();
+        builder_->emit(Opcode::move, copy, chosen.operand);
+        chosen.operand = copy;
+        flush_temps();
+        const int bad = builder_->new_label();
+        const int good = builder_->new_label();
+        const auto test = builder_->new_temp();
+        builder_->compare(test, copy, ir::immediate(0), Condition::less);
+        builder_->branch(Opcode::branch_nonzero, test, bad);
+        builder_->compare(test, copy, ir::immediate(255),
+                          Condition::less_equal);
+        builder_->branch(Opcode::branch_nonzero, test, good);
+        builder_->place(bad);
+        raise_number(5);
+        builder_->place(good);
+        return chosen;
+    }
+
+    // ----- GoSub -----------------------------------------------------------
+    //
+    // The places to return to are numbered. A procedure with GoSub keeps the
+    // numbers of the running ones in a hidden String, the last one first, three
+    // digits each; `Return` takes one off and jumps to a table of branches at
+    // the end of the procedure.
+
+    void lower_go_sub(const Stmt& statement) {
+        std::optional<Value> chosen;
+        if (statement.expr) {
+            chosen = lower_label_number(statement);
+        }
+        const auto id = static_cast<int>(sub_returns_.size());
+        if (id > 999) {
+            fail("too many GoSub statements in a procedure", statement.at);
+        }
+        const int back = builder_->new_label();
+        sub_returns_.push_back(back);
+        const std::string digits = std::to_string(1000 + id).substr(1);
+        std::size_t start = 0;
+        std::int64_t number = 1;
+        while (start <= statement.text.size()) {
+            const auto end = std::min(statement.text.find(',', start),
+                                      statement.text.size());
+            const int next = builder_->new_label();
+            if (chosen.has_value()) {
+                const auto same = builder_->new_temp();
+                builder_->compare(same, chosen->operand, ir::immediate(number),
+                                  Condition::equal);
+                builder_->branch(Opcode::branch_zero, same, next);
+            }
+            const auto stack = sub_stack();
+            const auto pushed =
+                concatenate(string_constant(digits),
+                            Value{stack, VbType::string}, statement.at);
+            builder_->runtime(Service::string_assign,
+                              {address_of(stack), pushed.operand});
+            flush_temps();
+            builder_->jump(
+                label_for(statement.text.substr(start, end - start)));
+            builder_->place(next);
+            start = end + 1U;
+            ++number;
+        }
+        builder_->place(back);
+    }
+
+    void lower_sub_return() {
+        const auto stack = sub_stack();
+        const auto length = builder_->new_temp();
+        builder_->runtime(Service::string_length, {stack}, length);
+        const int some = builder_->new_label();
+        builder_->branch(Opcode::branch_nonzero, length, some);
+        raise_number(3);
+        builder_->place(some);
+        if (!sub_table_.has_value()) {
+            sub_table_ = builder_->new_label();
+        }
+        builder_->jump(*sub_table_);
+    }
+
+    [[nodiscard]] Operand sub_stack() {
+        if (!sub_stack_.has_value()) {
+            sub_stack_ = reserve_owned_slot();
+        }
+        return *sub_stack_;
+    }
+
+    // The branches of `Return`, after the body of the procedure.
+    void lower_sub_table() {
+        if (!sub_table_.has_value()) {
+            return;
+        }
+        const int past = builder_->new_label();
+        builder_->jump(past);
+        builder_->place(*sub_table_);
+        const auto stack = sub_stack();
+        // Three digits as one number: the codes of the characters.
+        const auto id = builder_->new_temp();
+        builder_->emit(Opcode::move, id, ir::immediate(0));
+        for (int i = 0; i < 3; ++i) {
+            const Value digit{new_owned_string(), VbType::string};
+            builder_->runtime(Service::string_mid,
+                              {stack, ir::immediate(i + 1), ir::immediate(1)},
+                              digit.operand, true);
+            const auto code = builder_->new_temp();
+            builder_->runtime(Service::string_asc, {digit.operand}, code);
+            builder_->emit(Opcode::mul, id, id, ir::immediate(10));
+            builder_->emit(Opcode::add, id, id, code);
+        }
+        const Value rest{new_owned_string(), VbType::string};
+        builder_->runtime(Service::string_mid,
+                          {stack, ir::immediate(4), ir::immediate(INT32_MIN)},
+                          rest.operand, true);
+        builder_->runtime(Service::string_assign,
+                          {address_of(stack), rest.operand});
+        flush_temps();
+        for (std::size_t i = 0; i < sub_returns_.size(); ++i) {
+            const auto same = builder_->new_temp();
+            builder_->compare(
+                same, id,
+                ir::immediate(111 * '0' + static_cast<std::int64_t>(i)),
+                Condition::equal);
+            builder_->branch(Opcode::branch_nonzero, same, sub_returns_[i]);
+        }
+        builder_->place(past);
     }
 
     [[nodiscard]] int label_for(const std::string& name) {
@@ -4254,6 +4567,11 @@ private:
             auto value = lower_expression(*index);
             if (value.type == VbType::variant) {
                 value = from_variant(value, VbType::long_integer, index->at);
+            }
+            if (value.type == VbType::string) {
+                // `a("2")`: error 13 when the text is no number.
+                value = from_variant(to_variant(value, index->at),
+                                     VbType::long_integer, index->at);
             }
             if (!is_numeric(value.type)) {
                 fail("an array index must be a number", index->at);
@@ -4480,15 +4798,13 @@ private:
         if (arguments.empty() || arguments.size() > 2U) {
             fail("LBound and UBound need an array and a dimension", at);
         }
-        if (arguments[0]->kind != ExprKind::name ||
-            !has_variable(arguments[0]->text) ||
-            !find_variable(arguments[0]->text, at).is_array) {
+        if (!names_array(*arguments[0])) {
             // A Variant that holds an array, or an array the runtime owns.
             const auto answer =
                 lower_library_call(upper ? "ubound" : "lbound", arguments, at);
             return from_variant(answer, VbType::long_integer, at);
         }
-        const auto variable = find_variable(arguments[0]->text, at);
+        const auto variable = lower_place(*arguments[0]);
         const auto handle = builder_->new_temp();
         builder_->move_wide(handle, variable.operand);
         Operand dimension = ir::immediate(1);
@@ -4579,11 +4895,19 @@ private:
             return true;
         }
         if (expression.kind == ExprKind::call &&
-            expression.text == "wfcliteral") {
+            (expression.text == "wfcliteral" ||
+             ((expression.text == "ccur" || expression.text == "cdate" ||
+               expression.text == "cbyte") &&
+              !signatures_.contains(expression.text) &&
+              !has_variable(expression.text)))) {
             return true;
         }
         if (expression.kind == ExprKind::name &&
-            has_variable(expression.text)) {
+            !has_variable(expression.text)) {
+            const auto constant = find_constant(expression.text);
+            return constant.has_value() && constant->constant != '\0';
+        }
+        if (expression.kind == ExprKind::name) {
             const auto found = locals_.find(expression.text);
             if (found != locals_.end()) {
                 return found->second.coerce == 'd' ||
@@ -4626,6 +4950,8 @@ private:
     }
 
     void lower_select(const Stmt& statement) {
+        const int otherwise = builder_->new_label();
+        resume_at(otherwise);  // a subject that fails matches no Case
         const bool subject_typed = is_typed_variant(*statement.expr);
         auto subject =
             default_value(lower_expression(*statement.expr), statement.at);
@@ -4657,16 +4983,7 @@ private:
         for (const auto& block : statement.cases) {
             const int body = builder_->new_label();
             const int next = builder_->new_label();
-            if (uses_errors_) {
-                // The tests of a Case are a statement of their own for
-                // `On Error`: after an error `Resume Next` goes on in the body
-                // of the Case, as in Visual Basic.
-                const int id = static_cast<int>(start_labels_.size());
-                start_labels_.push_back(builder_->new_label());
-                end_labels_.push_back(body);
-                builder_->place(start_labels_.back());
-                touch_statement(id);
-            }
+            resume_at(body);
             for (const auto& clause : block.clauses) {
                 const auto test =
                     case_test(clause, subject, subject_typed, statement.at);
@@ -4679,6 +4996,7 @@ private:
             builder_->jump(end);
             builder_->place(next);
         }
+        builder_->place(otherwise);
         if (statement.has_else) {
             lower_block(statement.body);
         }
@@ -4698,7 +5016,8 @@ private:
             }
             auto value = fold(*declaration.value);
             if (declaration.type_given) {
-                value = fold_convert(value, declaration.type, declaration.at);
+                value = fold_convert(value, declaration.type, declaration.at,
+                                     coerce_kind(declaration.type_name));
             }
             into[declaration.name] = value;
         }
@@ -4737,7 +5056,10 @@ private:
     }
 
     [[nodiscard]] static double double_of(const Value& value) {
-        if (is_float(value.type)) {
+        if (value.constant == 'c') {
+            return static_cast<double>(value.operand.value) / 10000.0;
+        }
+        if (is_float(value.type) || value.constant == 'd') {
             double result = 0;
             const auto bits = value.operand.value;
             std::memcpy(&result, &bits, sizeof(result));
@@ -4755,6 +5077,88 @@ private:
             fail("the constant overflows", Position{});
         }
         return Value{double_immediate(stored), type};
+    }
+
+    [[nodiscard]] static Value currency_constant(
+        const std::optional<std::int64_t> units, const Position at) {
+        if (!units.has_value() || *units == INT64_MIN) {
+            fail("the constant overflows a Currency", at);
+        }
+        Value value{ir::immediate(*units), VbType::variant};
+        value.constant = 'c';
+        return value;
+    }
+
+    [[nodiscard]] static Value date_constant(const double serial,
+                                             const Position at) {
+        if (!(serial > -657435.0 && serial < 2958466.0)) {
+            fail("the constant overflows a Date", at);
+        }
+        Value value{double_immediate(serial), VbType::variant};
+        value.constant = 'd';
+        return value;
+    }
+
+    // The ten-thousandths of a number constant.
+    [[nodiscard]] static std::optional<std::int64_t> units_of_constant(
+        const Value& value) {
+        if (value.constant == 'c') {
+            return value.operand.value;
+        }
+        if (is_integral(value.type)) {
+            return value.operand.value * 10000;
+        }
+        return wfc::detail::currency_from_double(double_of(value));
+    }
+
+    [[nodiscard]] static std::string currency_text(const std::int64_t units) {
+        const std::int64_t size = units < 0 ? -units : units;
+        std::string text =
+            (units < 0 ? "-" : "") + std::to_string(size / 10000);
+        if (size % 10000 != 0) {
+            std::string fraction = std::to_string(size % 10000);
+            fraction.insert(0, 4U - fraction.size(), '0');
+            fraction.erase(fraction.find_last_not_of('0') + 1U);
+            text += "." + fraction;
+        }
+        return text;
+    }
+
+    [[nodiscard]] static bool is_number_constant(const Value& value) {
+        return is_numeric(value.type) || value.constant != '\0';
+    }
+
+    // A constant as the code reads it.
+    [[nodiscard]] Value constant_value(const Value& value, const Position at) {
+        if (value.constant == 'd') {
+            return date_value(double_of(value), at);
+        }
+        if (value.constant == 'c') {
+            return currency_value(currency_text(value.operand.value) + "@", at);
+        }
+        return value;
+    }
+
+    [[nodiscard]] Value date_value(const double serial, const Position at) {
+        return emit_library_call("cdate",
+                                 {to_variant(Value{double_immediate(serial),
+                                                   VbType::double_precision},
+                                             at)});
+    }
+
+    // A literal the runtime reads itself (`1.5@`, a Currency).
+    [[nodiscard]] Value currency_value(const std::string& text,
+                                       const Position at) {
+        const std::vector<EngineArgument> list{EngineArgument{nullptr, 'i'}};
+        const auto outputs =
+            emit_engine_statement("wfcarg0 = " + text, list, at);
+        return Value{outputs[0], VbType::variant};
+    }
+
+    [[nodiscard]] std::int64_t fold_long(const Expr& expression) {
+        return fold_convert(fold(expression), VbType::long_integer,
+                            expression.at)
+            .operand.value;
     }
 
     [[nodiscard]] Value integer_constant(const std::int64_t number,
@@ -4779,6 +5183,9 @@ private:
         }
         if (value.type == VbType::boolean) {
             return value.operand.value != 0 ? "True" : "False";
+        }
+        if (value.constant == 'c') {
+            return currency_text(value.operand.value);
         }
         if (is_float(value.type)) {
             return wfc::detail::float_text(double_of(value),
@@ -4820,7 +5227,20 @@ private:
                 fail("'" + expression.text + "' is not a constant",
                      expression.at);
             }
+            case ExprKind::date_literal:
+                return date_constant(expression.real, expression.at);
             case ExprKind::call:
+                if (expression.text == "wfcliteral") {
+                    std::string digits = expression.operands[0]->text;
+                    digits.pop_back();  // the `@`
+                    auto units =
+                        wfc::detail::currency_from_decimal_text(digits);
+                    if (!units.has_value()) {
+                        units = wfc::detail::currency_from_double(
+                            std::strtod(digits.c_str(), nullptr));
+                    }
+                    return currency_constant(units, expression.at);
+                }
                 fail("a function call is not a constant expression",
                      expression.at);
             case ExprKind::unary:
@@ -4835,22 +5255,119 @@ private:
 
     [[nodiscard]] Value fold_unary(const Expr& expression) {
         const auto operand = fold(*expression.operands[0]);
-        if (!is_numeric(operand.type)) {
-            fail("the operator " + expression.text + " needs a number",
-                 expression.at);
+        const Position at = expression.at;
+        if (!is_number_constant(operand)) {
+            fail("the operator " + expression.text + " needs a number", at);
         }
         if (expression.text == "not") {
-            const auto whole = is_float(operand.type)
-                                   ? static_cast<std::int64_t>(
-                                         std::nearbyint(double_of(operand)))
-                                   : operand.operand.value;
-            return Value{ir::immediate(~whole), operand.type};
+            const std::int64_t whole = whole_constant(operand, at);
+            if (operand.type == VbType::byte) {
+                return Value{ir::immediate(~whole & 0xFF), VbType::byte};
+            }
+            return Value{ir::immediate(~whole), is_integral(operand.type)
+                                                    ? operand.type
+                                                    : VbType::long_integer};
+        }
+        if (operand.constant == 'c') {
+            return currency_constant(-operand.operand.value, at);
+        }
+        if (operand.constant == 'd') {
+            return date_constant(-double_of(operand), at);
         }
         if (is_float(operand.type)) {
             return float_constant(-double_of(operand), operand.type);
         }
         return integer_constant(-operand.operand.value,
-                                arithmetic_type(operand.type), expression.at);
+                                arithmetic_type(operand.type), at);
+    }
+
+    // A number constant rounded to a Long.
+    [[nodiscard]] Value long_constant(const Value& value, const Position at) {
+        if (is_integral(value.type)) {
+            return integer_constant(value.operand.value, VbType::long_integer,
+                                    at);
+        }
+        const double rounded = std::nearbyint(double_of(value));
+        if (!(rounded >= -2147483648.0 && rounded <= 2147483647.0)) {
+            fail("the constant overflows a Long", at);
+        }
+        return Value{ir::immediate(static_cast<std::int64_t>(rounded)),
+                     VbType::long_integer};
+    }
+
+    [[nodiscard]] std::int64_t whole_constant(const Value& value,
+                                              const Position at) {
+        return long_constant(value, at).operand.value;
+    }
+
+    // The type of a whole result: a Byte for two Bytes, an Integer for types
+    // no wider than that, a Long otherwise.
+    [[nodiscard]] static VbType whole_type(const Value& left,
+                                           const Value& right) {
+        const auto narrow = [](const Value& value) {
+            return is_integral(value.type) &&
+                   value.type != VbType::long_integer;
+        };
+        if (left.type == VbType::byte && right.type == VbType::byte) {
+            return VbType::byte;
+        }
+        return narrow(left) && narrow(right) ? VbType::integer
+                                             : VbType::long_integer;
+    }
+
+    // `+ - *` where the result is not a whole number; the types are those of
+    // `add_type` in the interpreter (evidence/reference/arithmetic-probe).
+    [[nodiscard]] Value fold_sum(const std::string& op, const Value& left,
+                                 const Value& right, const Position at) {
+        const double a = double_of(left);
+        const double b = double_of(right);
+        const double result = op == "+" ? a + b : op == "-" ? a - b : a * b;
+        if (left.constant == 'd' || right.constant == 'd') {
+            const bool both = left.constant == right.constant;
+            if (op == "*" || (op == "-" && both)) {
+                return float_constant(result, VbType::double_precision);
+            }
+            return date_constant(result, at);
+        }
+        if (left.constant == 'c' || right.constant == 'c') {
+            if (op == "*" && (is_float(left.type) || is_float(right.type))) {
+                return float_constant(result, VbType::double_precision);
+            }
+            const auto x = units_of_constant(left);
+            const auto y = units_of_constant(right);
+            if (!x.has_value() || !y.has_value()) {
+                fail("the constant overflows a Currency", at);
+            }
+            if (op == "*") {
+                return currency_constant(wfc::detail::currency_multiply(*x, *y),
+                                         at);
+            }
+            // The Double tells an overflow, for the units would wrap.
+            if (!wfc::detail::currency_from_double(result).has_value()) {
+                fail("the constant overflows a Currency", at);
+            }
+            const auto units = op == "+" ? static_cast<std::uint64_t>(*x) +
+                                               static_cast<std::uint64_t>(*y)
+                                         : static_cast<std::uint64_t>(*x) -
+                                               static_cast<std::uint64_t>(*y);
+            return currency_constant(static_cast<std::int64_t>(units), at);
+        }
+        return float_constant(result, float_type(left, right));
+    }
+
+    // Single beside a Single, an Integer, a Byte or a Boolean; else Double.
+    [[nodiscard]] static VbType float_type(const Value& left,
+                                           const Value& right) {
+        const auto small = [](const Value& value) {
+            return value.constant == '\0' &&
+                   value.type != VbType::double_precision &&
+                   value.type != VbType::long_integer;
+        };
+        const bool any_single = left.type == VbType::single_precision ||
+                                right.type == VbType::single_precision;
+        return any_single && small(left) && small(right)
+                   ? VbType::single_precision
+                   : VbType::double_precision;
     }
 
     [[nodiscard]] Value fold_binary(const Expr& expression) {
@@ -4862,6 +5379,10 @@ private:
                                    op == ">" || op == "<=" || op == ">=";
         if (op == "&" || (op == "+" && left.type == VbType::string &&
                           right.type == VbType::string)) {
+            if (left.constant == 'd' || right.constant == 'd') {
+                // Its text follows the settings of the PC that runs it.
+                fail("the text of a Date is not a constant", at);
+            }
             return string_constant(literal_text(left) + literal_text(right));
         }
         if (left.type == VbType::string || right.type == VbType::string) {
@@ -4874,35 +5395,46 @@ private:
             fail("the operator " + op + " is not allowed on these constants",
                  at);
         }
-        if (!is_numeric(left.type) || !is_numeric(right.type)) {
+        if (!is_number_constant(left) || !is_number_constant(right)) {
             fail("the operator " + op + " needs numbers", at);
         }
-        const bool any_float = is_float(left.type) || is_float(right.type);
         if (is_comparison) {
-            const double a = double_of(left);
-            const double b = double_of(right);
-            const int order = a < b ? -1 : (a > b ? 1 : 0);
+            int order = 0;
+            if (left.constant == 'c' && right.constant == 'c') {
+                order = left.operand.value < right.operand.value   ? -1
+                        : left.operand.value > right.operand.value ? 1
+                                                                   : 0;
+            } else {
+                // Beside a Byte, True is the Byte 255.
+                const auto number = [](const Value& value, const Value& other) {
+                    return value.type == VbType::boolean &&
+                                   other.type == VbType::byte
+                               ? static_cast<double>(value.operand.value & 0xFF)
+                               : double_of(value);
+                };
+                const double a = number(left, right);
+                const double b = number(right, left);
+                order = a < b ? -1 : (a > b ? 1 : 0);
+            }
             return Value{ir::immediate(compare_result(op, order) ? -1 : 0),
                          VbType::boolean};
         }
-        const auto whole = [&](const Value& value) {
-            return is_float(value.type) ? static_cast<std::int64_t>(
-                                              std::nearbyint(double_of(value)))
-                                        : value.operand.value;
-        };
-        if (op == "and" || op == "or" || op == "xor") {
-            const auto a = whole(left);
-            const auto b = whole(right);
-            const auto bits = op == "and"  ? (a & b)
-                              : op == "or" ? (a | b)
-                                           : (a ^ b);
+        if (op == "and" || op == "or" || op == "xor" || op == "eqv" ||
+            op == "imp") {
+            const auto a = whole_constant(left, at);
+            const auto b = whole_constant(right, at);
+            auto bits = op == "and"   ? (a & b)
+                        : op == "or"  ? (a | b)
+                        : op == "xor" ? (a ^ b)
+                        : op == "eqv" ? ~(a ^ b)
+                                      : (~a | b);
             const VbType type =
                 left.type == VbType::boolean && right.type == VbType::boolean
                     ? VbType::boolean
-                : (left.type == VbType::long_integer ||
-                   right.type == VbType::long_integer || any_float)
-                    ? VbType::long_integer
-                    : VbType::integer;
+                    : whole_type(left, right);
+            if (type == VbType::byte) {
+                bits &= 0xFF;
+            }
             return Value{ir::immediate(bits), type};
         }
         if (op == "^") {
@@ -4917,39 +5449,33 @@ private:
             }
             return float_constant(result, VbType::double_precision);
         }
-        if (op == "/" || (any_float && (op == "+" || op == "-" || op == "*"))) {
-            const double a = double_of(left);
+        if (op == "/") {
             const double b = double_of(right);
-            if (op == "/" && b == 0.0) {
+            if (b == 0.0) {
                 fail("division by zero in a constant", at);
             }
-            const double result = op == "+"   ? a + b
-                                  : op == "-" ? a - b
-                                  : op == "*" ? a * b
-                                              : a / b;
-            VbType type = VbType::single_precision;
-            if (left.type == VbType::double_precision ||
-                right.type == VbType::double_precision ||
-                (op == "/" && !any_float)) {
-                type = VbType::double_precision;
+            return float_constant(double_of(left) / b, float_type(left, right));
+        }
+        const bool is_sum = op == "+" || op == "-" || op == "*";
+        if (is_sum && !(is_integral(left.type) && is_integral(right.type))) {
+            return fold_sum(op, left, right, at);
+        }
+        const auto a = whole_constant(left, at);
+        const auto b = whole_constant(right, at);
+        const VbType type = whole_type(left, right);
+        if (op == "\\" || op == "mod") {
+            if (b == 0) {
+                fail("division by zero in a constant", at);
             }
-            return float_constant(result, type);
+            return integer_constant(op == "mod" ? a % b : a / b, type, at);
         }
-        const auto a = whole(left);
-        const auto b = whole(right);
-        const VbType type = any_float || left.type == VbType::long_integer ||
-                                    right.type == VbType::long_integer
-                                ? VbType::long_integer
-                                : VbType::integer;
-        if ((op == "\\" || op == "mod") && b == 0) {
-            fail("division by zero in a constant", at);
+        if (!is_sum) {
+            fail("the operator " + op + " is not compiled in a constant", at);
         }
-        const std::int64_t result = op == "+"    ? a + b
-                                    : op == "-"  ? a - b
-                                    : op == "*"  ? a * b
-                                    : op == "\\" ? a / b
-                                                 : a % b;
-        return integer_constant(result, type, at);
+        return integer_constant(op == "+"   ? a + b
+                                : op == "-" ? a - b
+                                            : a * b,
+                                type, at);
     }
 
     [[nodiscard]] static bool compare_result(const std::string& op,
@@ -4962,29 +5488,57 @@ private:
                             : order >= 0;
     }
 
-    // Converts a constant to the declared type at compile time.
-    [[nodiscard]] Value fold_convert(const Value& value, const VbType to,
-                                     const Position at) {
-        if (to == VbType::string) {
-            if (value.type != VbType::string) {
-                fail("a String constant needs a String value", at);
-            }
-            return value;
+    // Converts a constant to the declared type at compile time; `kind` is
+    // that of `coerce_kind` for a type held as a Variant.
+    [[nodiscard]] Value fold_convert(const Value& given, const VbType to,
+                                     const Position at, const char kind = 0) {
+        if (to == VbType::variant && kind != 'c' && kind != 'd') {
+            fail("a constant of this type is not compiled yet", at);
         }
-        if (!is_numeric(value.type)) {
+        if (to == VbType::string) {
+            if (given.constant == 'd') {
+                fail("the text of a Date is not a constant", at);
+            }
+            return given.type == VbType::string
+                       ? given
+                       : string_constant(literal_text(given));
+        }
+        Value value = given;
+        if (given.type == VbType::string) {
+            const std::string text = literal_text(given);
+            if (kind == 'c') {
+                if (const auto units =
+                        wfc::detail::currency_from_decimal_text(text)) {
+                    return currency_constant(units, at);
+                }
+            }
+            if (to == VbType::boolean && (text == "True" || text == "False")) {
+                return Value{ir::immediate(text == "True" ? -1 : 0),
+                             VbType::boolean};
+            }
+            const auto number = wfc::detail::parse_numeric_string(text);
+            if (number.status != wfc::detail::NumericStringStatus::valid) {
+                fail("a constant of this type needs a numeric value", at);
+            }
+            value = float_constant(number.value, VbType::double_precision);
+        }
+        if (!is_number_constant(value)) {
             fail("a numeric constant needs a numeric value", at);
+        }
+        if (kind == 'c') {
+            return currency_constant(units_of_constant(value), at);
+        }
+        if (kind == 'd') {
+            return date_constant(double_of(value), at);
         }
         if (is_float(to)) {
             return float_constant(double_of(value), to);
         }
-        const auto whole =
-            is_float(value.type)
-                ? static_cast<std::int64_t>(std::nearbyint(double_of(value)))
-                : value.operand.value;
         if (to == VbType::boolean) {
-            return Value{ir::immediate(whole != 0 ? -1 : 0), VbType::boolean};
+            return Value{ir::immediate(double_of(value) != 0.0 ? -1 : 0),
+                         VbType::boolean};
         }
-        return integer_constant(whole, to, at);
+        return integer_constant(whole_constant(value, at), to, at);
     }
 
     void lower_exit(const Stmt& statement) {
@@ -5143,15 +5697,7 @@ private:
                 return lower_address_of(arguments[0]->text, at);
             }
             if (name == "wfcliteral") {
-                // A literal the runtime reads itself (`1.5@`, a Currency).
-                std::vector<EngineArgument> list;
-                list.push_back(EngineArgument{nullptr, 'i'});
-                const auto outputs = emit_engine_statement(
-                    "wfcarg0 = " + arguments[0]->text, list, at);
-                Value literal;
-                literal.type = VbType::variant;
-                literal.operand = outputs[0];
-                return literal;
+                return currency_value(arguments[0]->text, at);
             }
             if (name == "wfcdebugprint") {
                 for (const auto& argument : arguments) {
@@ -5164,20 +5710,50 @@ private:
                 name == "wfcdefault") {
                 return lower_thunk_intrinsic(name, arguments, at);
             }
+            if (name == "error" && arguments.empty()) {
+                // The text of the number that Err holds.
+                std::vector<ExprPtr> number;
+                number.push_back(std::make_unique<Expr>());
+                number[0]->kind = ExprKind::name;
+                number[0]->text = "err.number";
+                number[0]->at = at;
+                return lower_library_call(name, number, at);
+            }
             if (name == "isarray" && arguments.size() == 1U && arguments[0] &&
                 names_array(*arguments[0])) {
                 return Value{ir::immediate(-1), VbType::boolean};
             }
-            if (name == "len" && arguments.size() == 1U && arguments[0] &&
+            if (name == "lenb" && arguments.size() == 1U && arguments[0] &&
+                arguments[0]->kind == ExprKind::name &&
+                is_fixed_string(*arguments[0])) {
+                return Value{
+                    ir::immediate(2 *
+                                  find_variable(arguments[0]->text, at).fixed),
+                    VbType::integer};
+            }
+            if ((name == "len" || name == "lenb") && arguments.size() == 1U &&
+                arguments[0] &&
                 place_type_of(*arguments[0]) == VbType::record) {
-                // Len(record): the bytes of the fields as a file holds them.
+                // Len(record): the bytes of the fields as a file holds them;
+                // LenB: the bytes in memory.
                 int udt = -1;
                 if (base_udt_of(*arguments[0], udt) && udt < 0) {
                     udt = -1;
                 }
                 const auto place = lower_place(*arguments[0]);
-                return Value{ir::immediate(record_byte_size(place.udt)),
-                             VbType::long_integer};
+                return Value{
+                    ir::immediate(name == "len"
+                                      ? record_byte_size(place.udt)
+                                      : record_memory(place.udt).first),
+                    VbType::integer};
+            }
+            if ((name == "len" || name == "lenb") && arguments.size() == 1U &&
+                arguments[0]) {
+                // The size of a variable that is not a String or a Variant.
+                if (const int size = variable_size(*arguments[0]); size > 0) {
+                    static_cast<void>(lower_expression(*arguments[0]));
+                    return Value{ir::immediate(size), VbType::integer};
+                }
             }
             bool any_omitted = false;
             for (const auto& argument : arguments) {
@@ -5194,7 +5770,11 @@ private:
                 return value;
             }
             if (is_special_builtin(name) && !any_omitted) {
-                return lower_special_builtin(name, arguments, at);
+                const Value value = lower_special_builtin(name, arguments, at);
+                // `Str$(Null)` is error 94: the result is a String.
+                return suffix == '$' && value.type == VbType::variant
+                           ? from_variant(value, VbType::string, at)
+                           : value;
             }
             if (name == "callbyname" && arguments.size() >= 3U) {
                 // The runtime finds the member; the arguments after the call
@@ -5848,6 +6428,28 @@ private:
     // The operand a ByVal parameter receives.
     [[nodiscard]] Operand pass_value(const Parameter& parameter, const int cls,
                                      const Value& value, const Position at) {
+        if (parameter.type == VbType::variant && !parameter.is_array) {
+            const char kind = coerce_kind(parameter.type_name);
+            if (kind == 'o' && value.type == VbType::variant) {
+                // `As Object` takes only objects. The reference is held: it is
+                // released when the called procedure fails, too.
+                const auto object =
+                    take_hold(Service::variant_release, 1U).front();
+                builder_->runtime(Service::variant_set,
+                                  {value.operand, ir::immediate(424)}, object,
+                                  true);
+                return with_interface(Value{object, VbType::variant},
+                                      com_class_of(parameter.type_name))
+                    .operand;
+            }
+            if (kind != '\0' && kind != 'o') {
+                return emit_library_call(kind == 'd'   ? "cdate"
+                                         : kind == 'c' ? "ccur"
+                                                       : "cdec",
+                                         {to_variant(value, at)})
+                    .operand;
+            }
+        }
         if (parameter.type == VbType::variant) {
             return with_interface(to_variant(value, at),
                                   parameter.is_array
@@ -5883,10 +6485,28 @@ private:
             fail("Argument not optional", at);
         }
         if (parameter.default_value) {
-            return fold(*parameter.default_value);
+            return constant_value(fold(*parameter.default_value), at);
         }
         switch (parameter.type) {
             case VbType::variant: {
+                if (const char kind = coerce_kind(parameter.type_name);
+                    kind != '\0') {
+                    // Nothing for an Object, the zero of a Date or Currency.
+                    Value start;
+                    start.type = VbType::variant;
+                    // The runtime keeps the zeros: they are not released.
+                    start.operand = kind == 'o' ? new_owned_variant()
+                                                : builder_->new_temp();
+                    if (kind == 'o') {
+                        builder_->runtime(Service::variant_nothing, {},
+                                          start.operand, true);
+                    } else {
+                        builder_->runtime(Service::variant_zero,
+                                          {ir::immediate(zero_kind(kind))},
+                                          start.operand, true);
+                    }
+                    return start;
+                }
                 Value missing;
                 missing.type = VbType::variant;
                 missing.operand = new_owned_variant();
@@ -6260,6 +6880,15 @@ private:
         return address_of(temp);
     }
 
+    // The value of an omitted argument.
+    [[nodiscard]] Value missing_argument() {
+        Value missing;
+        missing.type = VbType::variant;
+        missing.operand = new_owned_variant();
+        builder_->runtime(Service::variant_missing, {}, missing.operand, true);
+        return missing;
+    }
+
     // The arguments that a ParamArray takes: an array of Variants made for the
     // call; the result is the address of the variable that holds it.
     [[nodiscard]] Operand rest_array(const std::vector<const Expr*>& rest,
@@ -6282,14 +6911,14 @@ private:
             {address_of(slot), ir::immediate(4 | 0x200), ir::immediate(1),
              block, ir::immediate(0), ir::immediate(0), ir::immediate(0)});
         for (std::size_t k = 0; k < rest.size(); ++k) {
-            if (rest[k] == nullptr) {
-                fail("an omitted argument is not compiled here yet", at);
-            }
-            const auto place = variable_given(*rest[k]);
+            const auto place =
+                rest[k] != nullptr ? variable_given(*rest[k]) : std::nullopt;
             const auto value =
-                to_variant(place.has_value() ? value_in(*place)
-                                             : lower_expression(*rest[k]),
-                           at);
+                rest[k] == nullptr
+                    ? missing_argument()
+                    : to_variant(place.has_value() ? value_in(*place)
+                                                   : lower_expression(*rest[k]),
+                                 at);
             if (place.has_value()) {
                 ValueBack back;
                 back.slot = slot;
@@ -6802,7 +7431,8 @@ private:
         touch_statement(id);
         const auto finished = builder_->new_temp();
         builder_->compare(finished, index, count, Condition::greater_equal);
-        builder_->branch(Opcode::branch_nonzero, finished, done);
+        const int ended = builder_->new_label();
+        builder_->branch(Opcode::branch_nonzero, finished, ended);
         const int fetch = builder_->new_label();
         builder_->place(fetch);
         Value element;
@@ -6823,6 +7453,8 @@ private:
         builder_->emit(Opcode::add, index, index, ir::immediate(1));
         builder_->compare(finished, index, count, Condition::greater_equal);
         builder_->branch(Opcode::branch_zero, finished, fetch);
+        builder_->place(ended);
+        empty_loop_variable(control);
         mark_closing_line(tail, statement);
         builder_->place(done);
         builder_->runtime(Service::variant_release, {holder});
@@ -6865,19 +7497,33 @@ private:
         }
         const auto handle = builder_->new_temp();
         builder_->move_wide(handle, array->operand);
-        const auto count = builder_->new_temp();
-        builder_->runtime(Service::array_count, {handle}, count);
+        // An array without elements yet is error 92, at Next too.
+        const int body = builder_->new_label();
+        const auto check_array = [&] {
+            const auto unset = builder_->new_temp();
+            builder_->runtime(Service::object_is_null, {handle}, unset);
+            const int good = builder_->new_label();
+            builder_->branch(Opcode::branch_zero, unset, good);
+            raise_number(92);
+            builder_->place(good);
+        };
         const auto index = builder_->new_temp();
         builder_->emit(Opcode::move, index, ir::immediate(0));
+        const auto count = builder_->new_temp();
+        builder_->emit(Opcode::move, count, ir::immediate(0));
+        const int id = current_id_;
+        resume_at(body);
+        check_array();
+        builder_->runtime(Service::array_count, {handle}, count);
         const int top = builder_->new_label();
         const int done = builder_->new_label();
         loops_.push_back(Loop{"for", done});
-        const int id = current_id_;
         builder_->place(top);
         touch_statement(id);
         const auto finished = builder_->new_temp();
         builder_->compare(finished, index, count, Condition::greater_equal);
-        builder_->branch(Opcode::branch_nonzero, finished, done);
+        const int ended = builder_->new_label();
+        builder_->branch(Opcode::branch_nonzero, finished, ended);
         const int fetch = builder_->new_label();
         builder_->place(fetch);
         const auto address = builder_->new_temp();
@@ -6899,16 +7545,29 @@ private:
             store_loop_value(control, element, statement.at);
         }
         flush_temps();
+        builder_->place(body);
         lower_block(statement.body);
         // `Next` steps, tests and goes back into the body.
         const auto tail = builder_->position();
         touch_statement(id);
+        check_array();
         builder_->emit(Opcode::add, index, index, ir::immediate(1));
         builder_->compare(finished, index, count, Condition::greater_equal);
         builder_->branch(Opcode::branch_zero, finished, fetch);
+        builder_->place(ended);
+        empty_loop_variable(control);
         mark_closing_line(tail, statement);
         builder_->place(done);
         loops_.pop_back();
+    }
+
+    // A Variant is Empty after a For Each that came to its end.
+    void empty_loop_variable(const Variable& control) {
+        if (control.type == VbType::variant && control.coerce == '\0' &&
+            control.com_class.empty()) {
+            builder_->runtime(Service::variant_assign,
+                              {address_of(control.operand), ir::immediate(0)});
+        }
     }
 
     // Assigns the next element to the variable of a For Each.
@@ -6996,6 +7655,32 @@ private:
         return result;
     }
 
+    // The bytes of a variable of a type with a fixed size, 0 for others.
+    [[nodiscard]] int variable_size(const Expr& expression) {
+        switch (place_type_of(expression)) {
+            case VbType::byte:
+                return 1;
+            case VbType::boolean:
+            case VbType::integer:
+                return 2;
+            case VbType::long_integer:
+            case VbType::single_precision:
+                return 4;
+            case VbType::double_precision:
+                return 8;
+            case VbType::variant:
+                return is_typed_variable(expression) ? 8 : 0;
+            default:
+                return 0;
+        }
+    }
+
+    // A variable declared as Date or Currency.
+    [[nodiscard]] bool is_typed_variable(const Expr& expression) const {
+        return expression.kind == ExprKind::name &&
+               has_variable(expression.text) && is_typed_variant(expression);
+    }
+
     // CStr, InStr and the numeric conversion and math functions.
     [[nodiscard]] Value lower_special_builtin(
         const std::string& name, const std::vector<ExprPtr>& arguments,
@@ -7028,6 +7713,18 @@ private:
             return result;
         }
         auto value = lower_expression(*arguments[0]);
+        if (name == "str" &&
+            (value.type == VbType::boolean ||
+             (value.type == VbType::variant &&
+              is_typed_variable(*arguments[0]) &&
+              find_variable(arguments[0]->text, at).coerce == 'd'))) {
+            // The blank of the sign stands before a Boolean or a Date only
+            // when the argument is a variable (statement probe).
+            const auto text = to_string_value(value, at);
+            return place_type_of(*arguments[0]) == VbType::none
+                       ? text
+                       : concatenate(string_constant(" "), text, at);
+        }
         if (value.type == VbType::variant && name != "cstr" && name != "clng" &&
             name != "cint" && name != "csng" && name != "cdbl") {
             // Abs, Int, Sqr... of a Variant: the library keeps its type
@@ -7046,7 +7743,7 @@ private:
         if (name == "cstr") {
             return to_string_value(value, at);
         }
-        if (value.type == VbType::string && name != "str") {
+        if (value.type == VbType::string) {
             // A numeric String reaches the conversion and math functions.
             return emit_library_call(name, {to_variant(value, at)});
         }
@@ -7195,6 +7892,9 @@ private:
             value.operand.value == -32768) {
             // Measured: Abs(-32768) is the Long 32768, not an overflow.
             return Value{ir::immediate(32768), VbType::long_integer};
+        }
+        if (value.type == VbType::byte) {
+            return value;
         }
         const VbType type = arithmetic_type(value.type);
         Value result;
@@ -7832,6 +8532,43 @@ private:
         return total;
     }
 
+    // The size and the alignment of a record in the memory of Visual Basic:
+    // nothing is aligned to more than 4 bytes.
+    [[nodiscard]] std::pair<std::int64_t, std::int64_t> record_memory(
+        const int udt) const {
+        std::int64_t total = 0;
+        std::int64_t widest = 1;
+        for (const auto& field : udts_[static_cast<std::size_t>(udt)].fields) {
+            std::int64_t size = 4;
+            std::int64_t align = 4;
+            if (!field.dynamic) {
+                if (field.type == VbType::byte) {
+                    size = align = 1;
+                } else if (field.type == VbType::integer ||
+                           field.type == VbType::boolean) {
+                    size = align = 2;
+                } else if (field.type == VbType::double_precision) {
+                    size = 8;
+                } else if (field.type == VbType::string && field.fixed > 0) {
+                    size = 2 * static_cast<std::int64_t>(field.fixed);
+                    align = 2;
+                } else if (field.type == VbType::variant) {
+                    size = field.coerce == 'o'                          ? 4
+                           : field.coerce == 'd' || field.coerce == 'c' ? 8
+                                                                        : 16;
+                } else if (field.type == VbType::record) {
+                    const auto inner = record_memory(field.udt);
+                    size = inner.first;
+                    align = inner.second;
+                }
+                size *= field.count;
+            }
+            total = (total + align - 1) / align * align + size;
+            widest = std::max(widest, align);
+        }
+        return {(total + widest - 1) / widest * widest, widest};
+    }
+
     // A Const declared in a class, read from outside (`Rect.Tag`, `obj.Tag`).
     [[nodiscard]] std::optional<Value> class_constant(const int cls,
                                                       const std::string& name) {
@@ -7937,7 +8674,19 @@ private:
     [[nodiscard]] Operand read_handle(const Variable& place) {
         const auto copy = builder_->new_temp();
         builder_->move_wide(copy, place.operand);
-        if (place.type == VbType::variant && place.coerce == 'o') {
+        if (place.type == VbType::string && place.fixed > 0 &&
+            place.operand.kind != OperandKind::slot) {
+            // A field of fixed length that was never set.
+            const auto empty = builder_->new_temp();
+            builder_->runtime(Service::object_is_null, {copy}, empty);
+            const int done = builder_->new_label();
+            builder_->branch(Opcode::branch_zero, empty, done);
+            program_.strings.push_back(
+                std::string(static_cast<std::size_t>(place.fixed), '\0'));
+            builder_->move_wide(copy, ir::literal(static_cast<std::int64_t>(
+                                          program_.strings.size() - 1U)));
+            builder_->place(done);
+        } else if (place.type == VbType::variant && place.coerce == 'o') {
             const auto empty = builder_->new_temp();
             builder_->runtime(Service::object_is_null, {copy}, empty);
             const int done = builder_->new_label();
@@ -7986,10 +8735,15 @@ private:
     }
 
     [[nodiscard]] static int array_type_code(const VbType type) {
-        return type == VbType::byte      ? 2
-               : type == VbType::integer ? 1
-               : type == VbType::boolean ? 3
-                                         : 0;
+        return type == VbType::byte               ? 2
+               : type == VbType::integer          ? 1
+               : type == VbType::boolean          ? 3
+               : type == VbType::single_precision ? 5
+               : type == VbType::long_integer     ? 6
+               : type == VbType::double_precision ? 7
+               : type == VbType::string           ? 8
+               : type == VbType::variant          ? 9
+                                                  : 0;
     }
 
     // An index on a value: the runtime indexes the array or the default
@@ -8078,7 +8832,7 @@ private:
         }
         if (signature == nullptr && base.cls >= 0) {
             if (const auto found = class_constant(base.cls, expression.text)) {
-                return *found;
+                return constant_value(*found, expression.at);
             }
         }
         if (signature == nullptr && member_is_missing(info, expression.text)) {
@@ -8698,6 +9452,8 @@ private:
             {"and", ir::VariantOp::logical_and},
             {"or", ir::VariantOp::logical_or},
             {"xor", ir::VariantOp::logical_xor},
+            {"eqv", ir::VariantOp::equivalence},
+            {"imp", ir::VariantOp::implication},
             {"like", ir::VariantOp::like},
         };
         const auto found = codes.find(op);
@@ -8999,7 +9755,7 @@ private:
                 // A record: the runtime gets a value built from it, and a
                 // record that is read gets its fields back.
                 const auto place = lower_place(*list[i].expr);
-                const auto descriptor = api_descriptor_of(place.udt, at);
+                const auto descriptor = record_descriptor(place.udt);
                 const auto pointer = struct_pointer(place);
                 boxed.type = VbType::variant;
                 boxed.operand = new_owned_variant();
@@ -9037,7 +9793,7 @@ private:
                     fail("this variable cannot be read from a file here", at);
                 }
                 places[i] = place;
-                if (place.type == VbType::variant) {
+                if (place.type == VbType::variant && place.coerce == '\0') {
                     variant_mask |= std::int64_t{1} << i;
                 }
                 Value current;
@@ -9051,7 +9807,8 @@ private:
                 boxed = to_variant(current, at);
             } else {
                 const auto value = lower_expression(*list[i].expr);
-                if (value.type == VbType::variant) {
+                if (value.type == VbType::variant &&
+                    !is_typed_variant(*list[i].expr)) {
                     variant_mask |= std::int64_t{1} << i;
                 }
                 boxed = to_variant(value, at);
@@ -9154,7 +9911,8 @@ private:
         }
         const auto start =
             to_long(lower_expression(*statement.items[1]), statement.at);
-        Operand length = ir::immediate(-1);
+        // No length: the lowest Long.
+        Operand length = ir::immediate(-2147483647LL - 1);
         if (statement.items.size() == 3U) {
             length =
                 to_long(lower_expression(*statement.items[2]), statement.at)
@@ -9172,6 +9930,16 @@ private:
                 Service::variant_assign,
                 {address_of(variant_target->operand), changed.operand});
         }
+    }
+
+    // `LSet target = value` and `RSet`: the runtime aligns the text, or copies
+    // the bytes of one record to another.
+    void lower_align(const Stmt& statement) {
+        const std::vector<EngineArgument> list{
+            EngineArgument{statement.target.get(), 'b'},
+            EngineArgument{statement.expr.get(), 'i'}};
+        static_cast<void>(emit_engine_statement(
+            statement.text + " wfcarg0 = wfcarg1", list, statement.at));
     }
 
     // TypeName, VarType, IsNull, IsEmpty, IsNumeric and CVar.
@@ -9237,11 +10005,7 @@ private:
             case ExprKind::boolean_literal:
                 return Value{ir::immediate(expression.number), VbType::boolean};
             case ExprKind::date_literal:
-                return emit_library_call(
-                    "cdate",
-                    {to_variant(Value{double_immediate(expression.real),
-                                      VbType::double_precision},
-                                expression.at)});
+                return date_value(expression.real, expression.at);
             case ExprKind::string_literal:
                 program_.strings.push_back(expression.text);
                 return Value{ir::literal(static_cast<std::int64_t>(
@@ -9279,7 +10043,7 @@ private:
                     !(is_control(expression.text) &&
                       own_member(expression.text) == nullptr)) {
                     if (const auto constant = find_constant(expression.text)) {
-                        return *constant;
+                        return constant_value(*constant, expression.at);
                     }
                 }
                 if (!has_variable(expression.text)) {
@@ -9297,6 +10061,14 @@ private:
                                           {name_literal(expression.text)},
                                           host.operand, true);
                         return host;
+                    }
+                    if (expression.text == "err") {
+                        // The Err object itself, which the runtime keeps.
+                        const auto outputs = emit_engine_statement(
+                            "Set wfcarg0 = Err",
+                            {EngineArgument{nullptr, 'i', std::nullopt}},
+                            expression.at);
+                        return Value{outputs[0], VbType::variant};
                     }
                     if (expression.text == "erl") {
                         const auto copy = builder_->new_temp();
@@ -9429,7 +10201,7 @@ private:
                     const auto qualified = constants_.find(
                         expression.operands[0]->text + "." + expression.text);
                     if (qualified != constants_.end()) {
-                        return qualified->second;
+                        return constant_value(qualified->second, expression.at);
                     }
                     if (const auto cls =
                             class_index_.find(expression.operands[0]->text);
@@ -9438,11 +10210,11 @@ private:
                         // of the class.
                         if (const auto found =
                                 find_constant(expression.text, false)) {
-                            return *found;
+                            return constant_value(*found, expression.at);
                         }
                         if (const auto found =
                                 class_constant(cls->second, expression.text)) {
-                            return *found;
+                            return constant_value(*found, expression.at);
                         }
                     }
                 }
@@ -9497,14 +10269,16 @@ private:
     }
 
     [[nodiscard]] Value lower_unary(const Expr& expression) {
-        // -n for a literal: an Integer when it fits (-32768 is one).
+        // -n for a literal: an Integer when n is one (-32768 is a Long).
         if (expression.text == "-" &&
             expression.operands[0]->kind == ExprKind::integer_literal &&
             (!expression.operands[0]->long_literal ||
              expression.operands[0]->number == 32768) &&
             expression.operands[0]->number <= 32768) {
-            return Value{ir::immediate(-expression.operands[0]->number),
-                         VbType::integer};
+            const auto number = expression.operands[0]->number;
+            return Value{ir::immediate(-number), number == 32768
+                                                     ? VbType::long_integer
+                                                     : VbType::integer};
         }
         auto operand = default_value(lower_expression(*expression.operands[0]),
                                      expression.at);
@@ -9587,6 +10361,10 @@ private:
         if (is_integral(value.type)) {
             return Value{value.operand, VbType::long_integer};
         }
+        if (value.type == VbType::string) {
+            return from_variant(to_variant(value, at), VbType::long_integer,
+                                at);
+        }
         if (!is_float(value.type)) {
             fail("this value cannot be converted to a number", at);
         }
@@ -9606,20 +10384,26 @@ private:
     [[nodiscard]] Value lower_float_arithmetic(const std::string& op,
                                                const Value& left,
                                                const Value& right) {
-        const bool both_integral =
-            is_integral(left.type) && is_integral(right.type);
-        VbType type = VbType::single_precision;
-        if (left.type == VbType::double_precision ||
-            right.type == VbType::double_precision ||
-            (op == "/" && both_integral)) {
-            type = VbType::double_precision;
-        }
+        const VbType type = float_type(left, right);
         const auto a = to_double(left);
         const auto b = to_double(right);
         const Opcode code = op == "+"   ? Opcode::fadd
                             : op == "-" ? Opcode::fsub
                             : op == "*" ? Opcode::fmul
                                         : Opcode::fdivide;
+        if (op == "/" &&
+            (b.operand.kind != OperandKind::immediate || double_of(b) == 0.0)) {
+            // Zero by zero is an overflow, any other number by zero error 11.
+            const int divide = builder_->new_label();
+            const auto zero = builder_->new_temp();
+            for (const auto& operand : {b.operand, a.operand}) {
+                builder_->fcompare(zero, operand, double_immediate(0.0),
+                                   Condition::equal);
+                builder_->branch(Opcode::branch_zero, zero, divide);
+            }
+            raise_number(6);
+            builder_->place(divide);
+        }
         const auto result = builder_->new_temp();
         builder_->emit(code, result, a.operand, b.operand);
         if (type == VbType::single_precision) {
@@ -9723,6 +10507,16 @@ private:
         auto left = lower_expression(*expression.operands[0]);
         if (!is_inert(expression.operands[1].get())) {
             left = held(left);
+            if (op == "&" && is_numeric(left.type)) {
+                // The text is made before the right operand runs.
+                const auto copy = builder_->new_temp();
+                if (is_float(left.type)) {
+                    builder_->move_wide(copy, left.operand);
+                } else {
+                    builder_->emit(Opcode::move, copy, left.operand);
+                }
+                left.operand = copy;
+            }
         }
         auto right = lower_expression(*expression.operands[1]);
         if (op != "is") {
@@ -9735,6 +10529,18 @@ private:
             (left.type == VbType::variant || right.type == VbType::variant)) {
             // A Null operand gives Null: the runtime matches the Variants.
             return variant_operation(op, left, right, expression.at);
+        }
+        if (op == "eqv" || op == "imp") {
+            // The runtime knows the types of the results.
+            return variant_operation(op, left, right, expression.at, false,
+                                     is_typed_variant(*expression.operands[0]),
+                                     is_typed_variant(*expression.operands[1]));
+        }
+        if (op == "like" && !options_.text_compare_lines.empty()) {
+            // The option of this module, not that of the program.
+            return from_variant(
+                variant_operation(op, left, right, expression.at),
+                VbType::boolean, expression.at);
         }
         if (op == "like") {
             const auto text = to_string_value(left, expression.at);
@@ -9787,11 +10593,10 @@ private:
                  expression.at);
         }
         if (left.type == VbType::variant || right.type == VbType::variant) {
-            // A Date or Currency is held as a Variant but compares as typed.
-            return variant_operation(
-                op, left, right, expression.at, false,
-                is_comparison && is_typed_variant(*expression.operands[0]),
-                is_comparison && is_typed_variant(*expression.operands[1]));
+            // A Date or Currency is held as a Variant but counts as typed.
+            return variant_operation(op, left, right, expression.at, false,
+                                     is_typed_variant(*expression.operands[0]),
+                                     is_typed_variant(*expression.operands[1]));
         }
         if (op == "&") {
             return concatenate(left, right, expression.at);
@@ -9806,9 +10611,7 @@ private:
             }
             // A String with an arithmetic or logical operator: the runtime
             // converts the text as VB does.
-            return variant_operation(op, to_variant(left, expression.at),
-                                     to_variant(right, expression.at),
-                                     expression.at);
+            return variant_operation(op, left, right, expression.at);
         }
         if (!is_numeric(left.type) || !is_numeric(right.type)) {
             fail("the operator " + op + " needs numeric values", expression.at);
@@ -9980,7 +10783,10 @@ private:
     std::map<std::string, Value> local_constants_;  // a procedure's constants
     std::map<std::string, int> labels_;
     std::set<std::string> defined_labels_;
-    std::vector<Operand> late_zero_;  // hidden string slots, zeroed at entry
+    std::vector<int> sub_returns_;      // where each GoSub goes on
+    std::optional<Operand> sub_stack_;  // the running GoSubs (a String)
+    std::optional<int> sub_table_;      // the branches of `Return`
+    std::vector<Operand> late_zero_;    // hidden string slots, zeroed at entry
     std::size_t entry_index_{};
     const Procedure* current_{};
     int error_label_{-1};
@@ -9991,6 +10797,7 @@ private:
     Operand saved_handler_slot_;
     Operand stmt_id_slot_;
     Operand error_stmt_slot_;
+    Operand line_slot_{};        // the last line number passed, for Erl
     Operand in_handler_slot_{};  // 1 while a GoTo handler runs
     int dispatch_label_{};
     int resume_next_label_{};

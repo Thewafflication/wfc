@@ -39,3 +39,14 @@ type-mismatch diagnostics remain applicable.
 - `tests/evaluator_tests.cpp` covers every supported type, constant references,
   immutability, scope rejection, and mutable-reference rejection.
 - `TC-MP0002-const-cli` evaluates a derived constant through `wfc --eval`.
+- `TC-REQ0157-constant-probe-interpret` and `-native`: 1,035 answers of Visual
+  Basic 6 about constants of every type, the operators between them and their
+  conversion to a declared type (`evidence/reference/constant-probe`).
+
+## Constants of compiled code
+
+The compiler evaluates constants itself, with the result types of the
+arithmetic probe: Boolean, Byte, Integer, Long, Single, Double, Currency, Date
+and String, declared or inferred. It refuses a `Decimal` constant and one that
+needs the text of a Date, which follows the settings of the PC; such a project
+runs in the interpreter.

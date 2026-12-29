@@ -77,6 +77,7 @@ struct Stmt;
 using StmtPtr = std::unique_ptr<Stmt>;
 
 enum class StmtKind {
+    align,     // `LSet target = expr` or `RSet`: text = the word
     dim,       // names/types in `declarations`
     assign,    // `text = expr`
     print,     // `Print` of `items`; `newline` tells whether it ends the line
@@ -90,11 +91,13 @@ enum class StmtKind {
     const_decl,   // constants
     label,        // text = the label
     go_to,        // text = the label
-    on_goto,   // `On n GoTo a, b`: expr = n, text = the labels, comma-separated
-    redim,     // declarations (with bounds); preserve
-    on_error,  // text: a label, "0" or "resume next"
-    resume,    // text: "", "next" or a label
-    erase,     // items: the names (as name expressions)
+    on_goto,  // `On n GoTo a, b`: expr = n, text = the labels, comma-separated
+    go_sub,   // `GoSub a` (expr null) and `On n GoSub a, b`: as on_goto
+    sub_return,   // `Return`: back to the last GoSub
+    redim,        // declarations (with bounds); preserve
+    on_error,     // text: a label, "0" or "resume next"
+    resume,       // text: "", "next" or a label
+    erase,        // items: the names (as name expressions)
     set_object,   // `Set target = expr`
     call_member,  // an object's member called as a statement: expr is a
                   // member or member_call
@@ -122,6 +125,7 @@ struct CaseBlock final {
 struct ConstantDecl final {
     std::string name;  // lower-case
     VbType type{VbType::none};
+    std::string type_name;  // `currency` or `date`, when type is variant
     bool type_given{};
     ExprPtr value;
     Position at;

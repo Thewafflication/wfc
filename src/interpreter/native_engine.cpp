@@ -278,6 +278,11 @@ struct NativeSupport {
                 }
             }
         }
+        if (std::holds_alternative<ErrorValue>(a) ||
+            std::holds_alternative<ErrorValue>(b)) {
+            in.set_error("WFC0007", "Type mismatch", 0U);
+            return std::nullopt;
+        }
         const bool left_null = is_null(a);
         const bool right_null = is_null(b);
         if (left_null && right_null) {
@@ -414,6 +419,12 @@ struct NativeSupport {
                                           NativeError& error) {
         if (is_null(value)) {
             return false;
+        }
+        if (const auto* text = std::get_if<std::string>(&value)) {
+            const std::string lowered = lower(*text);
+            if (lowered == "#true#" || lowered == "#false#") {
+                return lowered == "#true#";
+            }
         }
         const auto flag =
             in.coerce_condition_boolean(value, 0U, "WFC0007", "Type mismatch");

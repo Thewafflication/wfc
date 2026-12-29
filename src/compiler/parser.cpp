@@ -703,9 +703,13 @@ private:
             if (by_suffix != VbType::none) {
                 constant.type = by_suffix;
                 constant.type_given = true;
+            } else if (spelled.back() == '@') {
+                constant.type = VbType::variant;
+                constant.type_name = "currency";
+                constant.type_given = true;
             }
             if (accept_word("as")) {
-                constant.type = type_name();
+                constant.type = type_name(&constant.type_name);
                 constant.type_given = true;
             }
             expect_symbol("=");
@@ -994,6 +998,34 @@ private:
             advance();
             return result;
         }
+        if ((word == "lset" || word == "rset") &&
+            ahead(1).kind == TokenKind::identifier) {
+            auto result = make(StmtKind::align);
+            result->text = word;
+            advance();
+            result->target = primary();
+            expect_symbol("=");
+            result->expr = expression();
+            return result;
+        }
+        if (word == "gosub") {
+            auto result = make(StmtKind::go_sub);
+            advance();
+            if (current().kind == TokenKind::integer) {
+                result->text = "line" + std::to_string(current().number);
+            } else if (current().kind == TokenKind::identifier) {
+                result->text = without_suffix(current().text);
+            } else {
+                fail("expected a label after GoSub");
+            }
+            advance();
+            return result;
+        }
+        if (word == "return") {
+            auto result = make(StmtKind::sub_return);
+            advance();
+            return result;
+        }
         if (word == "select") {
             return select_statement();
         }
@@ -1005,7 +1037,11 @@ private:
             auto result = make(StmtKind::on_goto);
             advance();
             result->expr = expression();
-            expect_word("goto");
+            if (accept_word("gosub")) {
+                result->kind = StmtKind::go_sub;
+            } else {
+                expect_word("goto");
+            }
             do {
                 std::string name;
                 if (current().kind == TokenKind::integer) {
@@ -1042,13 +1078,8 @@ private:
             auto result = make(StmtKind::erase);
             advance();
             do {
-                auto name = make_expr(ExprKind::name, here());
-                if (current().kind != TokenKind::identifier) {
-                    fail("expected an array name");
-                }
-                name->text = without_suffix(current().text);
-                advance();
-                result->items.push_back(std::move(name));
+                // An array, or one in a record: `Erase item.Parts`.
+                result->items.push_back(primary());
             } while (accept_symbol(","));
             return result;
         }
@@ -1270,8 +1301,7 @@ private:
             }
             return result;
         }
-        if (word == "gosub" || word == "on" || word == "static" ||
-            word == "line") {
+        if (word == "on" || word == "static" || word == "line") {
             fail("the statement " + current().spelling +
                  " is not compiled yet");
         }
@@ -1296,6 +1326,14 @@ private:
                 return result;
             }
             result->text = "0";
+            advance();
+            return result;
+        }
+        if (is_symbol("-") && ahead(1).kind == TokenKind::integer &&
+            ahead(1).number == 1) {
+            // `On Error GoTo -1`: the handler that runs has ended.
+            result->text = "-1";
+            advance();
             advance();
             return result;
         }
@@ -1539,6 +1577,9 @@ private:
                 continue;
             }
             result->text += " ";
+            if (bare_tab(*result)) {
+                continue;
+            }
             if ((is_word("spc") || is_word("tab")) &&
                 ahead(1).kind == TokenKind::symbol && ahead(1).text == "(") {
                 const std::string function = current().spelling;
@@ -1643,6 +1684,12 @@ private:
             result->text +=
                 separator + engine_argument(*result, expression(), 'i');
             separator = ", ";
+            if (is_word("to")) {
+                // `Lock #n, first To last`
+                advance();
+                result->text +=
+                    " To " + engine_argument(*result, expression(), 'i');
+            }
         } while (accept_symbol(","));
         return result;
     }
@@ -1655,6 +1702,19 @@ private:
         expect_word("as");
         result->text += " As " + engine_argument(*result, expression(), 'i');
         return result;
+    }
+
+    // `Tab` with no column goes to the next print zone.
+    [[nodiscard]] bool bare_tab(Stmt& result) {
+        const bool ends = ahead(1).kind == TokenKind::end_of_statement ||
+                          (ahead(1).kind == TokenKind::symbol &&
+                           (ahead(1).text == ";" || ahead(1).text == ","));
+        if (!is_word("tab") || !ends) {
+            return false;
+        }
+        result.text += "Tab";
+        advance();
+        return true;
     }
 
     [[nodiscard]] StmtPtr print_statement() {
@@ -1730,6 +1790,9 @@ private:
                     continue;
                 }
                 result->text += " ";
+                if (bare_tab(*result)) {
+                    continue;
+                }
                 if ((is_word("spc") || is_word("tab")) &&
                     ahead(1).kind == TokenKind::symbol &&
                     ahead(1).text == "(") {
@@ -2365,7 +2428,7 @@ private:
         return result;
     }
 
-    [[nodiscard]] ExprPtr expression() { return xor_expression(); }
+    [[nodiscard]] ExprPtr expression() { return imp_expression(); }
 
     // A call argument: `value` or `name := value`.
     [[nodiscard]] ExprPtr argument() {
@@ -2398,15 +2461,32 @@ private:
         return expression();
     }
 
+    [[nodiscard]] ExprPtr imp_expression() {
+        auto left = eqv_expression();
+        while (is_word("imp")) {
+            const auto at = here();
+            advance();
+            left = binary("imp", std::move(left), eqv_expression(), at);
+        }
+        return left;
+    }
+
+    [[nodiscard]] ExprPtr eqv_expression() {
+        auto left = xor_expression();
+        while (is_word("eqv")) {
+            const auto at = here();
+            advance();
+            left = binary("eqv", std::move(left), xor_expression(), at);
+        }
+        return left;
+    }
+
     [[nodiscard]] ExprPtr xor_expression() {
         auto left = or_expression();
         while (is_word("xor")) {
             const auto at = here();
             advance();
             left = binary("xor", std::move(left), or_expression(), at);
-        }
-        if (is_word("eqv") || is_word("imp")) {
-            fail(current().spelling + " is not compiled yet");
         }
         return left;
     }

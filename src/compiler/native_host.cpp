@@ -269,69 +269,18 @@ void print_zone() {
 }
 
 [[nodiscard]] std::string standard_error_text(const std::int32_t number) {
+    if (number < 0) {
+        // An HRESULT: the text Windows has for it follows.
+        const std::string text =
+            wfc::detail::system_error_text(static_cast<std::uint32_t>(number));
+        return text.empty() ? "Automation error" : "Automation error\n" + text;
+    }
     switch (number) {
-        case 5:
-            return "Invalid procedure call or argument";
-        case 6:
-            return "Overflow";
-        case 7:
-            return "Out of memory";
-        case 9:
-            return "Subscript out of range";
-        case 11:
-            return "Division by zero";
-        case 13:
-            return "Type mismatch";
-        case 28:
-            return "Out of stack space";
-        case 20:
-            return "Resume without error";
-        case 35:
-            return "Sub or Function not defined";
-        case 52:
-            return "Bad file name or number";
-        case 53:
-            return "File not found";
-        case 54:
-            return "Bad file mode";
-        case 55:
-            return "File already open";
-        case 58:
-            return "File already exists";
-        case 62:
-            return "Input past end of file";
-        case 70:
-            return "Permission denied";
-        case 75:
-            return "Path/File access error";
-        case 76:
-            return "Path not found";
-        case 91:
-            return "Object variable or With block variable not set";
-        case 92:
-            return "For loop not initialized";
-        case 94:
-            return "Invalid use of Null";
-        case 424:
-            return "Object required";
-        case 429:
-            return "ActiveX component can't create object";
-        case 438:
-            return "Object doesn't support this property or method";
-        case 445:
-            return "Object doesn't support this action";
-        case 448:
-            return "Named argument not found";
-        case 449:
-            return "Argument not optional";
-        case 450:
-            return "Wrong number of arguments or invalid property assignment";
-        case 451:
-            return "Property let procedure not defined and property get "
-                   "procedure did not return an object";
-        case 457:
-            return "This key is already associated with an element of this "
-                   "collection";
+#define WFC_ERROR_TEXT(code, text) \
+    case code:                     \
+        return text;
+#include "../interpreter/error_texts.inc"
+#undef WFC_ERROR_TEXT
         default:
             return "Application-defined or object-defined error";
     }
@@ -501,16 +450,15 @@ RtString* string_fixed(const RtString* text, const std::int32_t length) {
 // Mid(variable, start[, length]) = text
 void string_mid_assign(RtString** variable, const std::int32_t start,
                        const std::int32_t length, const RtString* text) {
-    if (start < 1 || length < -1) {
+    const bool whole = length == std::numeric_limits<std::int32_t>::min();
+    if (start < 1 || start > string_length(*variable) ||
+        (length < 0 && !whole)) {
         raise_error(5);
         return;
     }
     if (!all_ascii(view_of(*variable)) || !all_ascii(view_of(text))) {
         // UTF-16 units: the pieces are cut by the interpreter's functions.
         const auto target_units = string_length(*variable);
-        if (start - 1 >= target_units) {
-            return;
-        }
         auto count = std::min(string_length(text), target_units - (start - 1));
         if (length >= 0) {
             count = std::min(count, length);
@@ -900,10 +848,10 @@ void fill_new_elements(RtArray* array) {
         return;
     }
     if (array->kind == 2) {
-        const std::string blanks(static_cast<std::size_t>(array->element), ' ');
+        const std::string start(static_cast<std::size_t>(array->element), '\0');
         auto* cells = reinterpret_cast<HandleCell*>(data_of(array));
         for (std::int32_t i = 0; i < array->count; ++i) {
-            cells[i].handle = make_string(blanks);
+            cells[i].handle = make_string(start);
         }
     } else if (array->kind == 4) {
         for (std::int32_t i = 0; i < array->count; ++i) {
@@ -1091,8 +1039,17 @@ void array_redim(RtArray** variable, const std::int32_t flags,
         }
     }
     header.count = static_cast<std::int32_t>(count);
-    if (preserve != 0 && *variable != nullptr && (*variable)->dims == dims) {
-        // Only the last dimension of a preserved array may change.
+    if (*variable != nullptr && (*variable)->fixed != 0 && header.fixed == 0) {
+        raise_error(10);
+        return;
+    }
+    if (preserve != 0 && *variable != nullptr) {
+        // Only the upper bound of the last dimension may change.
+        if ((*variable)->dims != dims || (*variable)->bounds[dims - 1].lower !=
+                                             header.bounds[dims - 1].lower) {
+            raise_error(9);
+            return;
+        }
         for (std::int32_t k = 0; k + 1 < dims; ++k) {
             if ((*variable)->bounds[k].lower != header.bounds[k].lower ||
                 (*variable)->bounds[k].upper != header.bounds[k].upper) {
@@ -1739,11 +1696,19 @@ void variant_print(const RtVariant* a) {
     put(wfc::detail::NativeEngine::print_text(value_of(a)));
 }
 
+std::int32_t variant_is_missing(const RtVariant* handle);
+
 RtString* variant_type_name(const RtVariant* a) {
+    if (variant_is_missing(a) != 0) {
+        return make_string("Error");
+    }
     return make_string(engine().type_name(value_of(a)));
 }
 
 std::int32_t variant_var_type(const RtVariant* a) {
+    if (variant_is_missing(a) != 0) {
+        return 10;  // vbError
+    }
     const auto& value = value_of(a);
     if (const auto* const array =
             std::get_if<wfc::detail::ArrayValue>(&value)) {
@@ -1764,7 +1729,8 @@ std::int32_t variant_is_numeric(const RtVariant* a) {
         return engine().to_double(value, problem).has_value() ? -1 : 0;
     }
     const int type = wfc::detail::NativeEngine::var_type(value);
-    return (type >= 2 && type <= 6) || type == 11 || type == 14 || type == 17
+    return type == 0 || (type >= 2 && type <= 6) || type == 11 || type == 14 ||
+                   type == 17
                ? -1
                : 0;
 }
@@ -3282,7 +3248,13 @@ RtString* string_from_array(const RtArray* array) {
         unset.is_object_element = type == 4;
         unset.element_type_index = type == 2   ? Value{Byte{}}.index()
                                    : type == 1 ? Value{Int16{}}.index()
-                                               : Value{false}.index();
+                                   : type == 3 ? Value{false}.index()
+                                   : type == 5 ? Value{0.0F}.index()
+                                   : type == 7 ? Value{0.0}.index()
+                                   : type == 8 ? Value{std::string{}}.index()
+                                   : type == 9 ? Value{Empty{}}.index()
+                                               : Value{Integer{}}.index();
+        unset.is_variant_element = type == 9;
         return Value{std::move(unset)};
     }
     if (array == nullptr || array->dims < 1 || array->dims > 3 ||

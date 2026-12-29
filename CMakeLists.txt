@@ -3363,7 +3363,7 @@ Print v.x & q.x]=]
           "-DREFERENCE=${select_case_reference}"
           "-DWORK=${CMAKE_BINARY_DIR}/select-case-probe-${probe_mode}"
           "-DPROJECT=SelectCaseProbe.vbp" "-DOUTPUT=select-case-probe.txt"
-          "-DMODE=${probe_mode}" -P
+          "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" -P
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
       )
       set_tests_properties(
@@ -3395,7 +3395,7 @@ Print v.x & q.x]=]
           "-DREFERENCE=${operator_reference}"
           "-DWORK=${CMAKE_BINARY_DIR}/operator-probe-${probe_mode}"
           "-DPROJECT=OperatorProbe.vbp" "-DOUTPUT=operator-probe.txt"
-          "-DMODE=${probe_mode}" -P
+          "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" -P
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
       )
       set_tests_properties(
@@ -3429,7 +3429,7 @@ Print v.x & q.x]=]
           "-DREFERENCE=${arithmetic_reference}"
           "-DWORK=${CMAKE_BINARY_DIR}/arithmetic-probe-${probe_mode}"
           "-DPROJECT=ArithmeticProbe.vbp" "-DOUTPUT=arithmetic-probe.txt"
-          "-DMODE=${probe_mode}" -P
+          "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" -P
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
       )
       set_tests_properties(
@@ -3462,7 +3462,7 @@ Print v.x & q.x]=]
           "-DGENERATOR=${library_generator}" "-DREFERENCE=${library_reference}"
           "-DWORK=${CMAKE_BINARY_DIR}/library-probe-${probe_mode}"
           "-DPROJECT=LibraryProbe.vbp" "-DOUTPUT=library-probe.txt"
-          "-DMODE=${probe_mode}" -P
+          "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" -P
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
       )
       set_tests_properties(
@@ -3494,7 +3494,7 @@ Print v.x & q.x]=]
           "-DGENERATOR=${format_generator}" "-DREFERENCE=${format_reference}"
           "-DWORK=${CMAKE_BINARY_DIR}/format-probe-${probe_mode}"
           "-DPROJECT=FormatProbe.vbp" "-DOUTPUT=format-probe.txt"
-          "-DMODE=${probe_mode}" -P
+          "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" -P
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
       )
       set_tests_properties(
@@ -3569,6 +3569,21 @@ Print v.x & q.x]=]
         )
           set(probe_known "-DKNOWN=${probe_folder}/known-differences-32bit.txt")
         endif()
+        # What only compiled code gets wrong yet.
+        if(probe_mode STREQUAL "native")
+          set(probe_native_known "${probe_folder}/known-differences-native.txt")
+          if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+            string(
+              REPLACE ".txt"
+              "-32bit.txt"
+              probe_native_known
+              "${probe_native_known}"
+            )
+          endif()
+          if(EXISTS "${probe_native_known}")
+            set(probe_known "-DKNOWN=${probe_native_known}")
+          endif()
+        endif()
         add_test(
           NAME TC-MP0002-${probe_name}-probe-${probe_mode}
           COMMAND
@@ -3577,7 +3592,8 @@ Print v.x & q.x]=]
             "-DREFERENCE=${probe_folder}/vb6-reference.txt"
             "-DWORK=${CMAKE_BINARY_DIR}/${probe_name}-probe-${probe_mode}"
             "-DPROJECT=${probe_project}" "-DOUTPUT=${probe_output}"
-            "-DMODE=${probe_mode}" ${probe_known} -P "${probe_runner}"
+            "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" ${probe_known} -P
+            "${probe_runner}"
         )
         set_tests_properties(
           TC-MP0002-${probe_name}-probe-${probe_mode}
@@ -3610,6 +3626,31 @@ Print v.x & q.x]=]
     )
   endforeach()
 
+  # Constants of every type, typed and untyped, and the operators between them:
+  # compiled code folds them itself (REQ-0157).
+  set(
+    constant_probe
+    "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/constant-probe"
+  )
+  foreach(probe_mode interpret native)
+    add_test(
+      NAME TC-REQ0157-constant-probe-${probe_mode}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DSOURCE=${constant_probe}"
+        "-DREFERENCE=${constant_probe}/vb6-reference.txt"
+        "-DKNOWN=${constant_probe}/known-differences.txt"
+        "-DWORK=${CMAKE_BINARY_DIR}/constant-probe-${probe_mode}"
+        "-DPROJECT=ConstantProbe.vbp" "-DOUTPUT=constant-probe.txt"
+        "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" "-DSEPARATOR= => " -P
+        "${probe_runner}"
+    )
+    set_tests_properties(
+      TC-REQ0157-constant-probe-${probe_mode}
+      PROPERTIES LABELS "integration;req-0157;library" TIMEOUT 300
+    )
+  endforeach()
+
   # Calls of members found at run time, what comes back in their arguments and
   # objects where a value is wanted follow Visual Basic 6 (REQ-0262), and so
   # does the source of an error.
@@ -3625,8 +3666,8 @@ Print v.x & q.x]=]
         "-DREFERENCE=${call_probe}/vb6-reference.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/call-by-name-probe-${probe_mode}"
         "-DPROJECT=P.vbp" "-DOUTPUT=probe.txt" "-DMODE=${probe_mode}"
-        "-DKNOWN=${call_probe}/known-differences.txt" "-DSEPARATOR=: " -P
-        "${probe_runner}"
+        "-DREQUIRE_NATIVE=ON" "-DKNOWN=${call_probe}/known-differences.txt"
+        "-DSEPARATOR=: " -P "${probe_runner}"
     )
     set_tests_properties(
       TC-REQ0262-call-by-name-probe-${probe_mode}
@@ -3778,7 +3819,7 @@ Print v.x & q.x]=]
         "-DKNOWN=${control6_dir}/known-differences.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/control-probe-6-${control_mode}"
         "-DPROJECT=ControlProbe6.vbp" "-DOUTPUT=control-probe.txt"
-        "-DMODE=${control_mode}" -DGUI=ON -P
+        "-DMODE=${control_mode}" "-DREQUIRE_NATIVE=ON" -DGUI=ON -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
     )
     set_tests_properties(
@@ -3804,7 +3845,7 @@ Print v.x & q.x]=]
         "-DKNOWN=${control7_dir}/known-differences.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/control-probe-7-${control_mode}"
         "-DPROJECT=ControlProbe7.vbp" "-DOUTPUT=control-probe.txt"
-        "-DMODE=${control_mode}" -DGUI=ON -DLOOPBACK=ON -P
+        "-DMODE=${control_mode}" "-DREQUIRE_NATIVE=ON" -DGUI=ON -DLOOPBACK=ON -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
     )
     set_tests_properties(
@@ -3831,7 +3872,7 @@ Print v.x & q.x]=]
         "-DKNOWN=${control11_dir}/known-differences.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/control-probe-11-${control_mode}"
         "-DPROJECT=ControlProbe11.vbp" "-DOUTPUT=control-probe.txt"
-        "-DMODE=${control_mode}" -DGUI=ON -DLOOPBACK=ON -P
+        "-DMODE=${control_mode}" "-DREQUIRE_NATIVE=ON" -DGUI=ON -DLOOPBACK=ON -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
     )
     set_tests_properties(
@@ -3857,7 +3898,7 @@ Print v.x & q.x]=]
         "-DKNOWN=${control8_dir}/known-differences.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/control-probe-8-${control_mode}"
         "-DPROJECT=ControlProbe8.vbp" "-DOUTPUT=control-probe.txt"
-        "-DMODE=${control_mode}" -DGUI=ON -P
+        "-DMODE=${control_mode}" "-DREQUIRE_NATIVE=ON" -DGUI=ON -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
     )
     set_tests_properties(
@@ -3892,7 +3933,7 @@ Print v.x & q.x]=]
         "-DKNOWN=${control9_dir}/known-differences.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/control-probe-9-${control_mode}"
         "-DPROJECT=ControlProbe9.vbp" "-DOUTPUT=control-probe.txt"
-        "-DMODE=${control_mode}" -DGUI=ON
+        "-DMODE=${control_mode}" "-DREQUIRE_NATIVE=ON" -DGUI=ON
         "-DDESKTOP=$<TARGET_FILE:wfc_private_desktop>" -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
     )
@@ -3915,7 +3956,7 @@ Print v.x & q.x]=]
         "-DKNOWN=${control10_dir}/known-differences.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/control-probe-10-${control_mode}"
         "-DPROJECT=ControlProbe10.vbp" "-DOUTPUT=control-probe.txt"
-        "-DMODE=${control_mode}" -DGUI=ON -P
+        "-DMODE=${control_mode}" "-DREQUIRE_NATIVE=ON" -DGUI=ON -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
     )
     set_tests_properties(

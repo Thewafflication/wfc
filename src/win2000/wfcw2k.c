@@ -160,69 +160,15 @@ static void put_cstring(const char* text) {
  */
 
 static const char* standard_error_text(int32_t number) {
+    if (number < 0) {
+        return "Automation error";
+    }
     switch (number) {
-        case 5:
-            return "Invalid procedure call or argument";
-        case 6:
-            return "Overflow";
-        case 7:
-            return "Out of memory";
-        case 9:
-            return "Subscript out of range";
-        case 11:
-            return "Division by zero";
-        case 13:
-            return "Type mismatch";
-        case 28:
-            return "Out of stack space";
-        case 20:
-            return "Resume without error";
-        case 35:
-            return "Sub or Function not defined";
-        case 52:
-            return "Bad file name or number";
-        case 53:
-            return "File not found";
-        case 54:
-            return "Bad file mode";
-        case 55:
-            return "File already open";
-        case 58:
-            return "File already exists";
-        case 62:
-            return "Input past end of file";
-        case 70:
-            return "Permission denied";
-        case 75:
-            return "Path/File access error";
-        case 76:
-            return "Path not found";
-        case 91:
-            return "Object variable or With block variable not set";
-        case 92:
-            return "For loop not initialized";
-        case 94:
-            return "Invalid use of Null";
-        case 424:
-            return "Object required";
-        case 429:
-            return "ActiveX component can't create object";
-        case 438:
-            return "Object doesn't support this property or method";
-        case 445:
-            return "Object doesn't support this action";
-        case 448:
-            return "Named argument not found";
-        case 449:
-            return "Argument not optional";
-        case 450:
-            return "Wrong number of arguments or invalid property assignment";
-        case 451:
-            return "Property let procedure not defined and property get "
-                   "procedure did not return an object";
-        case 457:
-            return "This key is already associated with an element of this "
-                   "collection";
+#define WFC_ERROR_TEXT(code, text) \
+    case code:                     \
+        return text;
+#include "../interpreter/error_texts.inc"
+#undef WFC_ERROR_TEXT
         default:
             return "Application-defined or object-defined error";
     }
@@ -403,11 +349,8 @@ static void string_mid_assign(RtString** variable, int32_t start,
     int32_t begin = start - 1;
     int32_t count;
     RtString* replaced;
-    if (start < 1 || length < -1) {
+    if (start < 1 || begin >= target || (length < 0 && length != INT32_MIN)) {
         raise_error(5);
-        return;
-    }
-    if (begin >= target) {
         return;
     }
     count = length_of(text);
@@ -1300,8 +1243,17 @@ static void array_redim(RtArray** variable, int32_t flags, int32_t dims,
         }
     }
     header.count = (int32_t)count;
-    if (preserve != 0 && *variable != NULL && (*variable)->dims == dims) {
-        /* Only the last dimension of a preserved array may change. */
+    if (*variable != NULL && (*variable)->fixed != 0 && header.fixed == 0) {
+        raise_error(10);
+        return;
+    }
+    if (preserve != 0 && *variable != NULL) {
+        /* Only the upper bound of the last dimension may change. */
+        if ((*variable)->dims != dims || (*variable)->bounds[dims - 1].lower !=
+                                             header.bounds[dims - 1].lower) {
+            raise_error(9);
+            return;
+        }
         for (k = 0; k + 1 < dims; ++k) {
             if ((*variable)->bounds[k].lower != header.bounds[k].lower ||
                 (*variable)->bounds[k].upper != header.bounds[k].upper) {
@@ -3005,7 +2957,7 @@ static int32_t variant_is_numeric(const RtVariant* handle) {
                    ? -1
                    : 0;
     }
-    return is_number_type(type) || type == VT_BOOL ? -1 : 0;
+    return is_number_type(type) || type == VT_BOOL || type == VT_EMPTY ? -1 : 0;
 }
 
 /* ----- Library functions on Variants (service 77)

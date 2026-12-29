@@ -25,7 +25,10 @@ New-Item -ItemType Directory -Force -Path $Work | Out-Null
 & (Join-Path $root 'scripts\New-PictureProbe.ps1') -Output $Work
 
 $arguments = @()
+# `run --native` fails when the compiler refuses the program; a plain run falls
+# back to the interpreter and says nothing.
 if ($Mode -eq 'interpret') { $arguments += '--interpret' }
+else { $arguments += 'run', '--native' }
 $arguments += (Join-Path $Work 'PictureProbe.vbp')
 Push-Location $Work
 try {
