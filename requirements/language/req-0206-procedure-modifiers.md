@@ -13,7 +13,8 @@ both module-level procedures (`REQ-0202`) and class members (`REQ-0203`):
   follow every required parameter; every parameter after the first
   `Optional` one must itself be `Optional` (or the trailing `ParamArray`
   below). Omitting a trailing `Optional` argument at the call site binds
-  `default` (a constant expression, evaluated once at scan time) if
+  `default` (a constant expression, evaluated once at scan time; it may
+  name module-level constants and enumeration members of any module) if
   written, or the type's own zero value otherwise (`Empty` for an implicit
   or explicit `Variant` parameter). `IsMissing` was not made meaningful by
   this requirement; `REQ-0224` later added it for the one case real VB6
@@ -151,6 +152,9 @@ uses:
 - `TC-MP0002-procedure-modifiers-cli` verifies `Optional` with a default,
   `ParamArray`, `Static`, and a `Private` field/method pair together
   through `wfc --class ... --eval`.
+- `TC-MP0002-corpus-331-default-constants` (also compiled) and
+  `TC-MP0002-corpus-333-class-default-constants` verify defaults that name
+  constants, with VB6's answers.
 
 ## Traceability
 

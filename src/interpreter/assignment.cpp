@@ -425,8 +425,8 @@ auto Interpreter::try_append_assignment(const std::string& identifier,
     return AppendOutcome::done;
 }
 
-bool Interpreter::paren_followed_by_dot(
-    const std::size_t open_offset) const noexcept {
+bool Interpreter::paren_followed_by(const std::size_t open_offset,
+                                    const char next) const noexcept {
     std::size_t depth = 0;
     bool in_string = false;
     for (std::size_t i = open_offset; i < source_.size(); ++i) {
@@ -446,7 +446,7 @@ bool Interpreter::paren_followed_by_dot(
                            (source_[k] == ' ' || source_[k] == '\t')) {
                         ++k;
                     }
-                    return k < source_.size() && source_[k] == '.';
+                    return k < source_.size() && source_[k] == next;
                 }
             }
         }
@@ -481,19 +481,23 @@ bool Interpreter::is_own_function_name(const std::string& identifier) {
            &getter->second == current_procedure_def_;
 }
 
-bool Interpreter::starts_function_member_chain(const std::string& identifier) {
+bool Interpreter::names_function(const std::string& identifier) {
     if (find_variable(identifier).value != nullptr) {
         // Inside the function its own name is the result it returns.
         return false;
     }
-    bool is_function = procedures_.contains(identifier);
-    if (!is_function && current_instance() != nullptr) {
-        if (const auto* const class_def = current_class_def()) {
-            is_function = class_def->methods.contains(identifier) ||
-                          class_def->property_get.contains(identifier);
-        }
+    if (procedures_.contains(identifier)) {
+        return true;
     }
-    if (!is_function) {
+    const auto* const class_def =
+        current_instance() != nullptr ? current_class_def() : nullptr;
+    return class_def != nullptr &&
+           (class_def->methods.contains(identifier) ||
+            class_def->property_get.contains(identifier));
+}
+
+bool Interpreter::starts_function_member_chain(const std::string& identifier) {
+    if (!names_function(identifier)) {
         return false;
     }
     std::size_t look = offset_;
@@ -509,7 +513,7 @@ bool Interpreter::starts_function_member_chain(const std::string& identifier) {
         // member of the With object to the procedure.
         return look == offset_ || with_names_.empty();
     }
-    return source_[look] == '(' && paren_followed_by_dot(look);
+    return source_[look] == '(' && paren_followed_by(look, '.');
 }
 
 std::optional<Value> Interpreter::function_member_base(
@@ -538,6 +542,21 @@ std::optional<Value> Interpreter::function_member_base(
 std::optional<bool> Interpreter::parse_function_member_statement(
     const std::string& identifier, const std::size_t identifier_offset,
     const char type_character) {
+    if (type_character == '\0' && !at_end() && current() == '(' &&
+        paren_followed_by(offset_, '(') && names_function(identifier)) {
+        // `Made(1)(0) = x`: an element of the array the function returned.
+        offset_ = identifier_offset;
+        auto made = parse_primary_base();
+        if (!made.has_value()) {
+            return false;
+        }
+        skip_horizontal_whitespace();
+        if (at_end() || current() != '(') {
+            set_error("WFC0004", "unexpected trailing input", offset_);
+            return false;
+        }
+        return assign_through(std::move(*made), identifier_offset);
+    }
     if (type_character != '\0' || !starts_function_member_chain(identifier)) {
         return std::nullopt;
     }
@@ -550,6 +569,27 @@ std::optional<bool> Interpreter::parse_function_member_statement(
     const bool chained_ok = parse_assignment_or_array_element(temp_name, '\0');
     current_scope().variables.erase(temp_name);
     return chained_ok;
+}
+
+bool Interpreter::assign_through(Value base, const std::size_t offset) {
+    const bool holds_target = std::holds_alternative<ObjectInstance>(base) ||
+                              std::holds_alternative<ArrayValue>(base);
+    if (execute_ && !holds_target && current() == '(') {
+        const Integer number = std::holds_alternative<Nothing>(base) ? 91 : 13;
+        return raise_runtime(number, vb_error_description(number), offset);
+    }
+    const std::string temp_name = "wfcchain" + std::to_string(chain_counter_++);
+    auto& scope = current_scope();
+    scope.variables.insert_or_assign(
+        temp_name, holds_target ? std::move(base) : Value{Nothing{}});
+    // In a branch that does not run it may be an array.
+    if (!holds_target) {
+        scope.variant_variables.insert(temp_name);
+    }
+    const bool assigned = parse_assignment_or_array_element(temp_name, '\0');
+    current_scope().variables.erase(temp_name);
+    current_scope().variant_variables.erase(temp_name);
+    return assigned;
 }
 
 // REQ-0265: without Option Explicit a name used as an assignment target or
@@ -1612,16 +1652,21 @@ bool Interpreter::parse_member_assignment(
     }
 
     // `obj.Prop(args).member = x` / `obj.Prop.member = x`: read the property or
-    // method first, then write the member of the object it returns.
+    // method first, then write the member of the object it returns. In
+    // `obj.Prop(args)(0) = x` a Property Let is not meant either.
+    const auto blanks_end = source_.find_first_not_of(" \t", offset_);
+    const bool second_list = blanks_end != std::string_view::npos &&
+                             source_[blanks_end] == '(' &&
+                             paren_followed_by(blanks_end, '(');
     if (!instance.fields.variables.contains(*member_name) &&
-        !class_def.property_let.contains(*member_name) &&
+        (second_list || !class_def.property_let.contains(*member_name)) &&
         (class_def.property_get.contains(*member_name) ||
          class_def.methods.contains(*member_name))) {
         const auto after_member = offset_;
         skip_horizontal_whitespace();
-        if (!at_end() &&
-            (current() == '.' ||
-             (current() == '(' && paren_followed_by_dot(offset_)))) {
+        if (!at_end() && (current() == '.' ||
+                          (current() == '(' &&
+                           (second_list || paren_followed_by(offset_, '.'))))) {
             offset_ = member_offset;
             auto chained = parse_member_access_after_dot(
                 base, base_offset, /*require_function=*/true,
@@ -1630,17 +1675,8 @@ bool Interpreter::parse_member_assignment(
                 return false;
             }
             skip_horizontal_whitespace();
-            if (!at_end() && current() == '.') {
-                const std::string temp_name =
-                    "wfcchain" + std::to_string(chain_counter_++);
-                current_scope().variables.insert_or_assign(
-                    temp_name, std::holds_alternative<ObjectInstance>(*chained)
-                                   ? *chained
-                                   : Value{Nothing{}});
-                const bool chained_ok =
-                    parse_assignment_or_array_element(temp_name, '\0');
-                current_scope().variables.erase(temp_name);
-                return chained_ok;
+            if (!at_end() && (current() == '.' || current() == '(')) {
+                return assign_through(std::move(*chained), member_offset);
             }
             set_error("WFC0014", "expected assignment operator", offset_);
             return false;
@@ -1888,37 +1924,25 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
             {
                 const auto call_offset = offset_;
                 skip_horizontal_whitespace();
-                // `obj(a)(b) = x`: a second list after the first applies to
-                // the object the first one gave.
-                const auto paren_followed_by_paren = [&](std::size_t at) {
-                    std::size_t depth = 0;
-                    bool in_string = false;
-                    for (; at < source_.size(); ++at) {
-                        const char ch = source_[at];
-                        if (ch == '\r' || ch == '\n') {
-                            return false;
-                        }
-                        if (ch == '"') {
-                            in_string = !in_string;
-                        } else if (!in_string && ch == '(') {
-                            ++depth;
-                        } else if (!in_string && ch == ')' && --depth == 0) {
-                            ++at;
-                            while (
-                                at < source_.size() &&
-                                (source_[at] == ' ' || source_[at] == '\t')) {
-                                ++at;
-                            }
-                            return at < source_.size() && source_[at] == '(';
-                        }
-                    }
-                    return false;
-                };
                 if (!at_end() && current() == '(' &&
-                    (paren_followed_by_dot(offset_) ||
-                     paren_followed_by_paren(offset_))) {
-                    offset_ = call_offset - identifier.size();
-                    auto chained = parse_primary_base();
+                    (paren_followed_by(offset_, '.') ||
+                     paren_followed_by(offset_, '('))) {
+                    // `obj(a)(b) = x`: the second list applies to the object
+                    // or array the first one gave.
+                    std::optional<Value> chained;
+                    if (!identifier.starts_with("wfcchain")) {
+                        offset_ = call_offset - identifier.size();
+                        chained = parse_primary_base();
+                    } else if (const auto* const holder =
+                                   std::get_if<ObjectInstance>(
+                                       variable.value)) {
+                        // The name of an earlier part of the statement is not
+                        // in the source.
+                        const ObjectInstance held = *holder;
+                        chained = call_default_member(held, call_offset);
+                    } else if (parse_call_argument_list().has_value()) {
+                        chained = Value{Nothing{}};
+                    }
                     if (!chained.has_value()) {
                         return false;
                     }
@@ -1928,17 +1952,7 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                                   offset_);
                         return false;
                     }
-                    const std::string temp_name =
-                        "wfcchain" + std::to_string(chain_counter_++);
-                    current_scope().variables.insert_or_assign(
-                        temp_name,
-                        std::holds_alternative<ObjectInstance>(*chained)
-                            ? *chained
-                            : Value{Nothing{}});
-                    const bool chained_ok =
-                        parse_assignment_or_array_element(temp_name, '\0');
-                    current_scope().variables.erase(temp_name);
-                    return chained_ok;
+                    return assign_through(std::move(*chained), call_offset);
                 }
                 offset_ = call_offset;
             }
@@ -2269,9 +2283,8 @@ bool Interpreter::parse_array_element_assignment_on(
         }
         Value& inner = array.elements[*flat_offset];
         if (!std::holds_alternative<ArrayValue>(inner)) {
-            set_error("WFC0136", "indexing requires an array",
-                      identifier_offset);
-            return false;
+            // `list(1)("key") = x`: the default member of the object.
+            return assign_through(inner, identifier_offset);
         }
         return parse_array_element_assignment_on(inner, identifier_offset);
     }

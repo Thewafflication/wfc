@@ -1,0 +1,5 @@
+Type=Exe
+Module=ClassDefaultMain; 333-class-default-constants.bas
+Class=ClassDefaultHolder; 333-class-default-holder.cls
+Startup="Sub Main"
+Name="ClassDefaults"

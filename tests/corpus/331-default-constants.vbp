@@ -1,0 +1,6 @@
+Type=Exe
+Module=DefaultConstants; 331-default-constants.bas
+Module=DefaultLimits; 331-default-limits.bas
+Class=DefaultHolder; 331-default-holder.cls
+Startup="Sub Main"
+Name="DefaultConstantsProject"

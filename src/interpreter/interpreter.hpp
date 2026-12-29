@@ -1017,6 +1017,12 @@ private:
     // called (a disclosed scope simplification; see REQ-0202's Scope).
     [[nodiscard]] bool scan_procedures();
 
+    // Evaluates the module-level constants and enumerations of the program
+    // and its class modules before anything else is scanned: a default value
+    // (`Optional n As Long = Start`) and a constant of a class may name them.
+    // What cannot be evaluated is left to the statement itself to report.
+    void scan_program_constants();
+
     [[nodiscard]] bool consume_statement_end();
 
     // `Case x: statement` -- a colon may end the Case line (REQ-0252).
@@ -1562,10 +1568,15 @@ private:
     [[nodiscard]] AppendOutcome try_append_assignment(
         const std::string& identifier, std::string& target);
 
-    // Whether the parenthesised group opening at `open_offset` is followed by a
-    // '.'.
-    [[nodiscard]] bool paren_followed_by_dot(
-        const std::size_t open_offset) const noexcept;
+    // Whether the parenthesised group opening at `open_offset` is followed by
+    // `next`.
+    [[nodiscard]] bool paren_followed_by(std::size_t open_offset,
+                                         char next) const noexcept;
+
+    // The rest of `c(1)(0) = x` or `c(1).Prop = x`, from the second '(' or the
+    // '.' on, for the object or array `c(1)` gave. The elements of an array are
+    // written in a copy, as in VB6.
+    [[nodiscard]] bool assign_through(Value base, std::size_t offset);
 
     std::size_t chain_counter_{};
 
@@ -1573,6 +1584,10 @@ private:
     // running now: bare, it is the result the function returns; with a list,
     // `Name(...)`, it calls the function again, as in VB6.
     [[nodiscard]] bool is_own_function_name(const std::string& identifier);
+
+    // Whether `identifier` is no variable but a procedure of the program or of
+    // the class running.
+    [[nodiscard]] bool names_function(const std::string& identifier);
 
     // Whether `identifier`, just read and not a variable, names a function
     // of the program (or of the class running) whose result the statement
@@ -2834,6 +2849,11 @@ private:
     std::string current_class_scan_name_;
     // Public Enum/Const members declared in class modules.
     std::unordered_map<std::string, Value> global_class_constants_;
+    // While the declarations are scanned: the constants every module sees, and
+    // those of each class module by its name (scan_program_constants).
+    Scope program_constants_;
+    std::unordered_map<std::string, Scope> class_constants_;
+    Scope* scanned_class_constants_{};
     // REQ-0238 error-handling state.
     Integer err_number_{};
     Integer erl_{};      // the last numbered line executed (VB's Erl)

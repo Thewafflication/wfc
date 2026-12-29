@@ -1,0 +1,5 @@
+Type=Exe
+Module=CollectionArrayElement; 332-collection-array-element.bas
+Class=ElementItem; 332-element-item.cls
+Startup="Sub Main"
+Name="CollElement"

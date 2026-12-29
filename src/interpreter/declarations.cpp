@@ -1840,7 +1840,12 @@ bool Interpreter::scan_classes() {
         source_ = class_def.source;
         offset_ = 0;
         current_class_scan_name_ = lowered_name;
+        const auto own_constants = class_constants_.find(lowered_name);
+        scanned_class_constants_ = own_constants != class_constants_.end()
+                                       ? &own_constants->second
+                                       : nullptr;
         const bool scanned_ok = scan_class_body(class_def);
+        scanned_class_constants_ = nullptr;
         source_ = saved_source;
         offset_ = saved_offset;
         if (!scanned_ok) {
@@ -1918,6 +1923,114 @@ bool Interpreter::check_interface_completeness() {
         }
     }
     return true;
+}
+
+void Interpreter::scan_program_constants() {
+    struct Declaration {
+        std::string_view source;
+        std::size_t offset{};
+        Scope* own{};  // the constants of the class module, null for a module
+        bool is_enum{};
+        bool is_private{};
+    };
+    std::vector<Declaration> waiting;
+    const auto saved_source = source_;
+    const auto saved_offset = offset_;
+    const auto saved_error = error_;
+    const auto* const saved_error_source = error_source_data_;
+    const auto collect = [&](const std::string_view text, Scope* const own) {
+        source_ = text;
+        offset_ = 0;
+        while (true) {
+            skip_program_leading_trivia();
+            if (at_end()) {
+                return;
+            }
+            const auto line_offset = offset_;
+            const bool is_private = consume_keyword("private");
+            if (!is_private) {
+                static_cast<void>(consume_keyword("public") ||
+                                  consume_keyword("global") ||
+                                  consume_keyword("friend"));
+            }
+            skip_horizontal_whitespace();
+            const bool is_enum = consume_keyword("enum");
+            if (is_enum || consume_keyword("const")) {
+                waiting.push_back({text, offset_, own, is_enum, is_private});
+                // `Const A = 1: Const B = 2`.
+                skip_comment_free_statement_text();
+                if (!consume(':')) {
+                    skip_rest_of_line();
+                }
+                continue;
+            }
+            if (consume_keyword("static")) {
+                skip_horizontal_whitespace();
+            }
+            std::string_view body;
+            for (const std::string_view keyword :
+                 {"sub", "function", "property"}) {
+                if (consume_keyword(keyword)) {
+                    body = keyword;
+                    break;
+                }
+            }
+            std::size_t body_end{};
+            if (!body.empty() && !skip_to_matching_end(body, body_end)) {
+                offset_ = line_offset;  // scan_procedures reports it
+            }
+            skip_rest_of_line();
+        }
+    };
+    collect(saved_source, nullptr);
+    for (const auto& module : class_sources_) {
+        std::string name;
+        for (const char c : module.name) {
+            name.push_back(ascii_lower(c));
+        }
+        collect(module.source, &class_constants_[name]);
+    }
+    // A constant may name one of another module: repeat while that helps.
+    for (bool progress = true; progress && !waiting.empty();) {
+        progress = false;
+        std::vector<Declaration> left;
+        for (const auto& declaration : waiting) {
+            source_ = declaration.source;
+            offset_ = declaration.offset;
+            scanned_class_constants_ = declaration.own;
+            scopes_.emplace_back();
+            const bool evaluated = declaration.is_enum
+                                       ? parse_enum_statement(offset_)
+                                       : parse_constant_declaration();
+            const Scope found = std::move(scopes_.back());
+            scopes_.pop_back();
+            if (!evaluated) {
+                left.push_back(declaration);
+                continue;
+            }
+            progress = true;
+            const auto keep = [&found](Scope& scope) {
+                for (const auto& [name, value] : found.variables) {
+                    scope.variables.emplace(name, value);
+                    scope.constants.insert(name);
+                }
+            };
+            if (declaration.own != nullptr) {
+                keep(*declaration.own);
+            }
+            if (declaration.own == nullptr || !declaration.is_private) {
+                keep(program_constants_);
+            }
+        }
+        waiting = std::move(left);
+    }
+    scanned_class_constants_ = nullptr;
+    constant_expression_ = false;
+    source_ = saved_source;
+    offset_ = saved_offset;
+    error_ = saved_error;
+    error_source_data_ = saved_error_source;
+    reset_err_object();
 }
 
 bool Interpreter::scan_procedures() {

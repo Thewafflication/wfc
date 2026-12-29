@@ -86,6 +86,16 @@ VariableLookup Interpreter::find_variable_raw(const std::string& name) {
         // Module-level (global) variables and constants are visible from a
         // class member too, after the instance's own fields.
     }
+    // While the declarations are scanned (scan_program_constants).
+    for (Scope* const constants :
+         {scanned_class_constants_, &program_constants_}) {
+        if (constants != nullptr && !constants->variables.empty()) {
+            const auto constant = constants->variables.find(name);
+            if (constant != constants->variables.end()) {
+                return {&constant->second, constants};
+            }
+        }
+    }
     auto& module = module_scope();
     const auto entry = module.variables.find(name);
     if (entry != module.variables.end()) {
@@ -225,6 +235,7 @@ bool Interpreter::initialize_program() {
     scan_builtin_classes();
     register_type_libraries();
     register_native_types();
+    scan_program_constants();
     if (!scan_classes()) {
         return false;
     }
@@ -238,7 +249,10 @@ bool Interpreter::initialize_program() {
         native_class.display_name = "Object";
         class_definitions_.try_emplace("wfcnative", std::move(native_class));
     }
-    return scan_procedures();
+    const bool scanned = scan_procedures();
+    program_constants_ = Scope{};
+    class_constants_.clear();
+    return scanned;
 }
 
 wfc::Evaluation Interpreter::evaluate_program_text() {
@@ -1135,7 +1149,7 @@ Integer Interpreter::runtime_error_number() const {
     if (code == "WFC0009" || code == "WFC0047") {
         return 6;
     }
-    if (code == "WFC0111") {
+    if (code == "WFC0111" || code == "WFC0115") {
         return 9;
     }
     if (code == "WFC0106" &&
