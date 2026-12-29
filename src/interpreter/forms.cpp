@@ -820,30 +820,37 @@ struct FormSupport {
 
     static FormRuntime& runtime(Interpreter& in) {
         if (!in.forms_) {
-            in.forms_ = std::make_shared<FormRuntime>();
-            if (in.ui_mode_ == "text") {
-                in.forms_->host = std::make_unique<ui::TextHost>();
-                return *in.forms_;
-            }
-#ifdef _WIN32
-            if (in.ui_mode_ == "win32") {
-                auto native = std::make_unique<ui::Win32Host>();
-                if (native->usable()) {
-                    if (in.fit_screen_ && in.fit_width_ > 0.0 &&
-                        in.fit_height_ > 0.0) {
-                        native->set_fit(in.fit_width_, in.fit_height_,
-                                        in.fit_screen_size_);
-                    }
-                    in.forms_->host = std::move(native);
-                    return *in.forms_;
-                }
-            }
-#endif
-            auto host = std::make_unique<ui::HeadlessHost>();
-            in.forms_->headless = host.get();
-            in.forms_->host = std::move(host);
+            make_runtime(in);
+            in.forms_->host->set_menu_events([&in](const ui::UiEvent& event) {
+                return menu_event(in, event);
+            });
         }
         return *in.forms_;
+    }
+
+    static void make_runtime(Interpreter& in) {
+        in.forms_ = std::make_shared<FormRuntime>();
+        if (in.ui_mode_ == "text") {
+            in.forms_->host = std::make_unique<ui::TextHost>();
+            return;
+        }
+#ifdef _WIN32
+        if (in.ui_mode_ == "win32") {
+            auto native = std::make_unique<ui::Win32Host>();
+            if (native->usable()) {
+                if (in.fit_screen_ && in.fit_width_ > 0.0 &&
+                    in.fit_height_ > 0.0) {
+                    native->set_fit(in.fit_width_, in.fit_height_,
+                                    in.fit_screen_size_);
+                }
+                in.forms_->host = std::move(native);
+                return;
+            }
+        }
+#endif
+        auto host = std::make_unique<ui::HeadlessHost>();
+        in.forms_->headless = host.get();
+        in.forms_->host = std::move(host);
     }
 
     // The host calls the program about OLE drags from the first control that
@@ -5960,8 +5967,61 @@ struct FormSupport {
             form != nullptr ? control_named(*form, binding->second.control,
                                             binding->second.index)
                             : nullptr;
-        return item == nullptr || !flag_of(*item, "enabled") ||
-               raise_table_event(in, *item, "Click", {}, in.offset_);
+        if (item == nullptr || !flag_of(*item, "enabled")) {
+            return true;
+        }
+        auto& opening = runtime(in).opening;
+        opening.push_back(binding->second);
+        const bool ok = raise_table_event(in, *item, "Click", {}, in.offset_);
+        opening.pop_back();
+        return ok;
+    }
+
+    // Whether the menu that holds `item` opens and its Click still runs.
+    [[nodiscard]] static bool parent_opens(Interpreter& in,
+                                           const ControlObject& item) {
+        const auto& opening = runtime(in).opening;
+        return item.class_key == "menu" && !item.container.empty() &&
+               std::any_of(opening.begin(), opening.end(),
+                           [&](const WindowBinding& menu) {
+                               return menu.form.lock() == item.form.lock() &&
+                                      lower_text(menu.control) ==
+                                          lower_text(item.container);
+                           });
+    }
+
+    // What the host raises while a menu is open. After a failure nothing
+    // more runs until the program has seen it.
+    [[nodiscard]] static bool menu_event(Interpreter& in,
+                                         const ui::UiEvent& event) {
+        auto& state = runtime(in);
+        if (state.menu_failed) {
+            return false;
+        }
+        ++state.in_menu;
+        bool ok = true;
+        if (event.name == "WfcWake") {
+            flush_repaints(in);
+            ok = flush_shows(in) &&
+                 (state.headless != nullptr || ocx_poll_sockets(in));
+        } else if (event.name == "WfcExit") {
+            state.exit_requested = true;
+        } else {
+            const auto source = state.bindings.find(event.window);
+            const auto owner = source != state.bindings.end()
+                                   ? source->second.form.lock()
+                                   : nullptr;
+            const ControlObject* object =
+                owner != nullptr ? control_named(*owner, source->second.control,
+                                                 source->second.index)
+                                 : nullptr;
+            ok = object != nullptr && object->class_key == "menu"
+                     ? menu_click(in, event.window)
+                     : dispatch(in, event);
+        }
+        --state.in_menu;
+        state.menu_failed = !ok;
+        return ok;
     }
 
     // PopupMenu, as measured with VB6: the menu's own Click, then the menu
@@ -6058,7 +6118,7 @@ struct FormSupport {
             request.y = scaled ? to_twips_y(self, numbers[2]) : numbers[2];
         }
         auto& state = runtime(in);
-        if (state.popup_open) {
+        if (state.popup_open || state.in_menu > 0) {
             return;
         }
         state.popup_open = true;
@@ -6071,7 +6131,6 @@ struct FormSupport {
             return;
         }
         ui::WindowId chosen = ui::kNoWindow;
-        bool ok = true;
         // The scripted `answer popupmenu <name>` picks an item.
         if (const auto answer = in.form_dialog_answer("popupmenu")) {
             if (const ControlObject* item =
@@ -6079,34 +6138,10 @@ struct FormSupport {
                 chosen = item->window;
             }
         } else {
-            request.raise = [&](const ui::UiEvent& event) {
-                if (event.name == "WfcWake") {
-                    flush_repaints(in);
-                    ok = flush_shows(in) &&
-                         (state.headless != nullptr || ocx_poll_sockets(in));
-                } else if (event.name == "WfcExit") {
-                    state.exit_requested = true;
-                } else if (event.window == ui::kNoWindow) {
-                    return true;
-                } else {
-                    const auto source = state.bindings.find(event.window);
-                    const auto owner = source != state.bindings.end()
-                                           ? source->second.form.lock()
-                                           : nullptr;
-                    const ControlObject* object =
-                        owner != nullptr
-                            ? control_named(*owner, source->second.control,
-                                            source->second.index)
-                            : nullptr;
-                    ok = object != nullptr && object->class_key == "menu"
-                             ? menu_click(in, event.window)
-                             : dispatch(in, event);
-                }
-                return ok;
-            };
             chosen = state.host->popup_menu(request).value_or(ui::kNoWindow);
         }
-        if (!ok || (chosen != ui::kNoWindow && !menu_click(in, chosen))) {
+        if (std::exchange(state.menu_failed, false) ||
+            (chosen != ui::kNoWindow && !menu_click(in, chosen))) {
             failure = reported();
         }
     }
@@ -6994,6 +7029,12 @@ struct FormSupport {
             return true;
         }
         if (member == "visible" && live) {
+            if (!(now == old_value) && parent_opens(in, self)) {
+                self.values["visible"] = old_value;
+                failure = NativeFailure{
+                    388, "Can't set Visible property from a parent menu"};
+                return true;
+            }
             host.set_visible(self.window, std::get<bool>(now));
             if (is_aligned(self) && !(now == old_value)) {
                 const auto owner = self.form.lock();
@@ -7069,6 +7110,10 @@ struct FormSupport {
         if (event.name == "WfcOle") {
             // Handlers of a drag ran while the host waited for input.
             return !std::exchange(state.ole_failed, false);
+        }
+        if (event.name == "WfcMenu") {
+            // So did those that ran while a menu of the bar was open.
+            return !std::exchange(state.menu_failed, false);
         }
         const auto binding = state.bindings.find(event.window);
         if (binding == state.bindings.end()) {
@@ -10633,7 +10678,8 @@ bool FormSupport::array_element(Interpreter& in, ControlArray& array,
                                  "' doesn't exist");
         }
         ControlObject* object = control_of(existing->second);
-        if (object == nullptr || !object->dynamic) {
+        if (object == nullptr || !object->dynamic ||
+            parent_opens(in, *object)) {
             return fail(361, "Can't load or unload this object");
         }
         auto& state = runtime(in);
@@ -10649,14 +10695,22 @@ bool FormSupport::array_element(Interpreter& in, ControlArray& array,
     if (existing != array.elements.end()) {
         return fail(360, "Object already loaded");
     }
+    if (parent_opens(in, *first)) {
+        return fail(388, "Can't set Visible property from a parent menu");
+    }
+    // A menu is loaded as the first one is now, any other control as it was
+    // designed and hidden.
+    const bool menu = first->class_key == "menu";
     auto object = std::make_shared<ControlObject>(
         first->cls, first->display_name, index, false);
     object->form = first->form;
     object->container = first->container;
-    object->values = first->design;
+    object->values = menu ? first->values : first->design;
     object->design = first->design;
-    object->values["visible"] = Value{false};
-    object->design["visible"] = Value{false};
+    if (!menu) {
+        object->values["visible"] = Value{false};
+        object->design["visible"] = Value{false};
+    }
     object->order = first->order;
     object->activex_clsid = first->activex_clsid;
     object->usercontrol_class = first->usercontrol_class;

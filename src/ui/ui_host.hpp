@@ -346,12 +346,13 @@ struct PopupMenuRequest {
     long flags{0};
     std::optional<double> x;
     std::optional<double> y;
-    // Runs an event while the menu is open, as VB6 does: the Click of a
-    // submenu before it opens (its handler may change the items), and what
-    // else happens meanwhile (timers). "WfcWake" lets the program do its own
-    // waiting work. False: a handler failed, and the menu closes.
-    std::function<bool(const UiEvent&)> raise;
 };
+
+// Runs an event while a menu is open, as VB6 does: the Click of a menu before
+// its items show (the handler may change them), and what else happens
+// meanwhile (timers). "WfcWake" lets the program do its own waiting work.
+// False: a handler failed, and the menu closes.
+using MenuEvents = std::function<bool(const UiEvent&)>;
 
 class UiHost {
 public:
@@ -754,6 +755,7 @@ public:
     // OLE drag and drop. `accept_ole_drops` makes the window a target; every
     // drag over it is reported to the site.
     void set_ole_site(OleDragSite* site) { ole_site_ = site; }
+    void set_menu_events(MenuEvents raise) { menu_events_ = std::move(raise); }
     virtual void accept_ole_drops(WindowId window) {
         static_cast<void>(window);
     }
@@ -864,7 +866,12 @@ public:
     [[nodiscard]] virtual bool exhausted() const = 0;
 
 protected:
+    // Whether the program ran the event; without one there is nothing to run.
+    [[nodiscard]] bool raise_in_menu(const UiEvent& event) const {
+        return !menu_events_ || menu_events_(event);
+    }
     OleDragSite* ole_site_{nullptr};
+    MenuEvents menu_events_;
 };
 
 }  // namespace wfc::ui

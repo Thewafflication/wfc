@@ -212,15 +212,25 @@ private:
     // How many calls wait for input: only then may a drop run handlers.
     int accepting_{0};
     void refresh_menu_bar(WindowId form);
-    // Appends the shown items of the menu (or form) `owner` to `menu`, in
-    // creation order; `window_list` gets the first WindowList menu.
-    void fill_menu(HMENU__* menu, WindowId owner, HMENU__** window_list);
-    // While PopupMenu waits: a submenu is about to open; the menu is idle.
-    void popup_opening(HMENU__* menu);
-    void popup_idle();
+    // Makes `menu` show the items of the menu (or form) `owner`, in creation
+    // order. Only what differs is changed, so the menu may be open; what
+    // Windows added to it stays. `window_list` gets the first WindowList
+    // menu. Whether an item of `menu` itself changed.
+    bool fill_menu(HMENU__* menu, WindowId owner, HMENU__** window_list);
+    // A menu of the bar or of PopupMenu is about to open; it is idle.
+    void menu_opening(HMENU__* menu);
+    void menu_idle();
+    // Runs what is queued while a menu is open. False: a handler failed.
+    bool run_in_menu();
+    void menu_failed();
+    void menu_loop(WindowId window, bool begins);
     const PopupMenuRequest* popup_{nullptr};
-    bool popup_failed_{false};  // a handler that ran meanwhile failed
-    bool popup_busy_{false};    // such a handler runs
+    HMENU__* popup_shown_{nullptr};  // the menu it opened
+    WindowId bar_open_{kNoWindow};   // whose menu bar is in use
+    WindowId bar_stale_{kNoWindow};  // whose bar waits for that to end
+    WindowId opening_{kNoWindow};    // the menu about to open
+    bool menu_failed_{false};        // a handler that ran meanwhile failed
+    bool menu_busy_{false};          // such a handler runs
     // Whether `code` with the modifiers `shift`, pressed in `target`, is the
     // Shortcut of an enabled, shown menu item of the form holding it.
     [[nodiscard]] bool is_menu_shortcut(HWND__* target, long code,

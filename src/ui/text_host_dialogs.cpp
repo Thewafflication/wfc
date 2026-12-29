@@ -178,7 +178,7 @@ std::optional<WindowId> TextHost::popup_menu(const PopupMenuRequest& request) {
     open_menu(request.menu);
     while (!menu_path_.empty()) {
         const auto event = next_event(true);
-        if (event && !request.raise(*event)) {
+        if (event && !raise_in_menu(*event)) {
             popup_chosen_ = kNoWindow;
             close_menus();
         } else if (!event && frozen_) {

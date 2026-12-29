@@ -1,0 +1,7 @@
+Type=Exe
+Form=gui-mdi-menu.frm
+Form=gui-mdi-menu-child.frm
+Module=modBar; gui-menu-bar.bas
+Startup="mdiMain"
+Name="guimdimenu"
+ExeName32="gui-mdi-menu.exe"

@@ -1,0 +1,7 @@
+Type=Exe
+Form=gui-menu-bar.frm
+Form=gui-menu-bar-modal.frm
+Module=modBar; gui-menu-bar.bas
+Startup="frmBar"
+Name="guimenubar"
+ExeName32="gui-menu-bar.exe"

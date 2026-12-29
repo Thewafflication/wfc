@@ -1073,6 +1073,10 @@ struct Win32Support {
             case WM_TIMER:
                 host->queue(
                     UiEvent{static_cast<WindowId>(wparam), "Timer", {}});
+                if (host->bar_open_ != kNoWindow || host->popup_ != nullptr) {
+                    // Windows says only once that an open menu is idle.
+                    host->menu_idle();
+                }
                 return 0;
             case WM_NOTIFY: {
                 if (control_message(*host, message, wparam, lparam)) {
@@ -1080,15 +1084,20 @@ struct Win32Support {
                 }
                 break;
             }
+            case WM_ENTERMENULOOP:
+            case WM_EXITMENULOOP:
+                if (wparam == FALSE) {  // not PopupMenu's
+                    host->menu_loop(form, message == WM_ENTERMENULOOP);
+                }
+                break;
             case WM_INITMENUPOPUP:
-                if (host->popup_ != nullptr && HIWORD(lparam) == 0) {
-                    host->popup_opening(reinterpret_cast<HMENU>(wparam));
-                    return 0;
+                if (HIWORD(lparam) == 0) {  // not the window's own menu
+                    host->menu_opening(reinterpret_cast<HMENU>(wparam));
                 }
                 break;
             case WM_ENTERIDLE:
-                if (host->popup_ != nullptr && wparam == MSGF_MENU) {
-                    host->popup_idle();
+                if (wparam == MSGF_MENU) {
+                    host->menu_idle();
                     return 0;
                 }
                 break;
@@ -1506,48 +1515,132 @@ WindowId Win32Host::create_window(const std::string& kind,
     return id;
 }
 
-void Win32Host::fill_menu(HMENU__* const menu, const WindowId owner,
+bool Win32Host::fill_menu(HMENU__* const menu, const WindowId owner,
                           HMENU__** const window_list) {
+    // Each item keeps the id of its menu; what Windows adds (the MDI
+    // children, the buttons of a maximized one) has none, or a handle.
+    const auto id_at = [&](const int at) {
+        MENUITEMINFOW info{};
+        info.cbSize = sizeof(info);
+        info.fMask = MIIM_DATA;
+        return GetMenuItemInfoW(menu, static_cast<UINT>(at), TRUE, &info) !=
+                           0 &&
+                       info.dwItemData < static_cast<ULONG_PTR>(next_id_)
+                   ? static_cast<WindowId>(info.dwItemData)
+                   : kNoWindow;
+    };
+    bool changed = false;
+    for (int at = GetMenuItemCount(menu); at-- > 0;) {
+        if (const WindowId id = id_at(at); id != kNoWindow) {
+            const auto* entry = find(id);
+            if (entry == nullptr || !entry->visible || entry->parent != owner) {
+                DeleteMenu(menu, static_cast<UINT>(at), MF_BYPOSITION);
+                changed = true;
+            }
+        }
+    }
+    int at = 0;
+    if (const auto* form = find(owner); form != nullptr && form->is_form) {
+        // The icon of a maximized MDI child comes first on the bar.
+        while (at < GetMenuItemCount(menu) && id_at(at) == kNoWindow) {
+            ++at;
+        }
+    }
     for (const auto& [id, entry] : windows_) {
         if (!entry->is_menu || entry->parent != owner || !entry->visible) {
             continue;
         }
-        bool has_children = false;
-        for (const auto& [other_id, other] : windows_) {
-            has_children =
-                has_children || (other->is_menu && other->parent == id);
-        }
-        UINT flags = MF_STRING;
-        flags |= entry->enabled ? MF_ENABLED : MF_GRAYED | MF_DISABLED;
-        flags |= entry->checked ? MF_CHECKED : MF_UNCHECKED;
+        const bool separator = entry->caption == "-";
+        const bool popup =
+            !separator &&
+            (entry->window_list ||
+             std::any_of(windows_.begin(), windows_.end(),
+                         [parent = id](const auto& other) {
+                             return other.second->is_menu &&
+                                    other.second->parent == parent;
+                         }));
         auto text = widen(entry->caption);
-        if (entry->caption == "-") {
-            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        } else if (has_children || entry->window_list) {
-            HMENU inner = CreatePopupMenu();
-            MENUINFO info{};
-            info.cbSize = sizeof(info);
-            info.fMask = MIM_MENUDATA;
-            info.dwMenuData = id;  // for popup_opening
-            SetMenuInfo(inner, &info);
-            if (entry->window_list && window_list != nullptr &&
-                *window_list == nullptr) {
-                *window_list = inner;  // the MDI client lists the children
-            }
-            fill_menu(inner, id, window_list);
-            AppendMenuW(menu, flags | MF_POPUP,
-                        reinterpret_cast<UINT_PTR>(inner), text.c_str());
-        } else {
+        if (!popup) {
             // The Shortcut shows after a tab; Caption does not have it.
             const std::string key =
                 menu_shortcut_text(entry->shortcut_code, entry->shortcut_shift);
             if (!key.empty()) {
                 text += L'\t' + widen(key);
             }
-            AppendMenuW(menu, flags, static_cast<UINT_PTR>(entry->command),
-                        text.c_str());
         }
+        UINT state = (entry->enabled ? 0U : MFS_GRAYED) |
+                     (entry->checked ? MFS_CHECKED : 0U);
+        MENUITEMINFOW info{};
+        info.cbSize = sizeof(info);
+        info.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_SUBMENU | MIIM_STRING;
+        bool present = id_at(at) == id;
+        if (present) {
+            std::wstring shown(1024, L'\0');
+            info.dwTypeData = shown.data();
+            info.cch = static_cast<UINT>(shown.size());
+            GetMenuItemInfoW(menu, static_cast<UINT>(at), TRUE, &info);
+            shown.resize(info.cch);
+            if (((info.fType & MFT_SEPARATOR) != 0) != separator ||
+                (info.hSubMenu != nullptr) != popup) {
+                DeleteMenu(menu, static_cast<UINT>(at), MF_BYPOSITION);
+                present = false;
+            } else if (!separator) {
+                constexpr UINT kOurs = MFS_GRAYED | MFS_CHECKED;
+                if (id == opening_) {
+                    // Windows would not open it: disabled a moment later.
+                    state &= ~static_cast<UINT>(MFS_GRAYED);
+                }
+                if ((info.fState & kOurs) != state) {
+                    EnableMenuItem(menu, static_cast<UINT>(at),
+                                   MF_BYPOSITION | (state & MFS_GRAYED));
+                    CheckMenuItem(menu, static_cast<UINT>(at),
+                                  MF_BYPOSITION | (state & MFS_CHECKED));
+                    changed = true;
+                }
+                if (shown != text) {
+                    info.fMask = MIIM_STRING;
+                    info.dwTypeData = text.data();
+                    SetMenuItemInfoW(menu, static_cast<UINT>(at), TRUE, &info);
+                    changed = true;
+                }
+            }
+        }
+        HMENU inner = present ? info.hSubMenu : nullptr;
+        if (!present) {
+            changed = true;
+            UINT_PTR command = static_cast<UINT_PTR>(entry->command);
+            UINT flags = MF_BYPOSITION | state;
+            if (separator) {
+                flags = MF_BYPOSITION | MF_SEPARATOR;
+                command = 0;
+            } else if (popup) {
+                inner = CreatePopupMenu();
+                MENUINFO of{};
+                of.cbSize = sizeof(of);
+                of.fMask = MIM_MENUDATA;
+                of.dwMenuData = id;  // for menu_opening
+                SetMenuInfo(inner, &of);
+                flags |= MF_POPUP;
+                command = reinterpret_cast<UINT_PTR>(inner);
+            }
+            InsertMenuW(menu, static_cast<UINT>(at), flags, command,
+                        separator ? nullptr : text.c_str());
+            MENUITEMINFOW mark{};
+            mark.cbSize = sizeof(mark);
+            mark.fMask = MIIM_DATA;
+            mark.dwItemData = id;
+            SetMenuItemInfoW(menu, static_cast<UINT>(at), TRUE, &mark);
+        }
+        if (inner != nullptr) {
+            if (entry->window_list && window_list != nullptr &&
+                *window_list == nullptr) {
+                *window_list = inner;  // the MDI client lists the children
+            }
+            fill_menu(inner, id, window_list);
+        }
+        ++at;
     }
+    return changed;
 }
 
 std::optional<WindowId> Win32Host::popup_menu(const PopupMenuRequest& request) {
@@ -1584,7 +1677,8 @@ std::optional<WindowId> Win32Host::popup_menu(const PopupMenuRequest& request) {
     before.swap(queue_);
     press_target_ = kNoWindow;
     popup_ = &request;
-    popup_failed_ = false;
+    popup_shown_ = menu;
+    menu_failed_ = false;
     // The alignment and the button; the chosen command is returned.
     const UINT flags =
         (static_cast<UINT>(request.flags) & 0x3FU) | TPM_RETURNCMD;
@@ -1594,7 +1688,7 @@ std::optional<WindowId> Win32Host::popup_menu(const PopupMenuRequest& request) {
     DestroyMenu(menu);
     queue_.insert(queue_.begin(), std::make_move_iterator(before.begin()),
                   std::make_move_iterator(before.end()));
-    if (command != 0 && !popup_failed_) {
+    if (command != 0 && !menu_failed_) {
         for (const auto& [id, entry] : windows_) {
             if (entry->is_menu && entry->command == command) {
                 return id;
@@ -1604,47 +1698,74 @@ std::optional<WindowId> Win32Host::popup_menu(const PopupMenuRequest& request) {
     return std::nullopt;
 }
 
-void Win32Host::popup_opening(HMENU__* const menu) {
+void Win32Host::menu_loop(const WindowId window, const bool begins) {
+    if (begins) {
+        bar_open_ = window;
+        menu_failed_ = false;
+    } else if (bar_open_ == window) {
+        bar_open_ = kNoWindow;
+        if (std::exchange(opening_, kNoWindow) != kNoWindow) {
+            bar_stale_ = window;
+        }
+    }
+}
+
+void Win32Host::menu_failed() {
+    menu_failed_ = true;
+    if (popup_ == nullptr) {
+        // PopupMenu reports it; for the bar, the program's loop does.
+        queue_.push_front(UiEvent{kNoWindow, "WfcMenu", {}});
+    }
+    EndMenu();
+}
+
+bool Win32Host::run_in_menu() {
+    while (!queue_.empty()) {
+        const UiEvent event = std::move(queue_.front());
+        queue_.pop_front();
+        if (!raise_in_menu(event)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Win32Host::menu_opening(HMENU__* const menu) {
     MENUINFO info{};
     info.cbSize = sizeof(info);
     info.fMask = MIM_MENUDATA;
-    if (popup_failed_ || GetMenuInfo(menu, &info) == 0 ||
-        info.dwMenuData == 0) {
-        return;  // the menu itself: its Click has run
+    if (menu_failed_ || GetMenuInfo(menu, &info) == 0 || info.dwMenuData == 0) {
+        return;  // PopupMenu's menu itself: its Click has run
     }
     const auto id = static_cast<WindowId>(info.dwMenuData);
-    if (!popup_->raise(UiEvent{id, "Click", {}})) {
-        popup_failed_ = true;
-        EndMenu();
-        return;
+    // What happened before comes before the Click.
+    opening_ = id;
+    if (!run_in_menu() || !raise_in_menu(UiEvent{id, "Click", {}})) {
+        menu_failed();
     }
-    // The handler may have changed the items.
-    while (GetMenuItemCount(menu) > 0 &&
-           DeleteMenu(menu, 0, MF_BYPOSITION) != 0) {
-    }
-    fill_menu(menu, id, nullptr);
 }
 
-void Win32Host::popup_idle() {
-    if (popup_busy_ || popup_failed_) {
+void Win32Host::menu_idle() {
+    if (menu_busy_ || menu_failed_) {
         return;
     }
-    popup_busy_ = true;
-    const PopupMenuRequest& request = *popup_;
-    bool ok = request.raise(UiEvent{kNoWindow, "WfcWake", {}});
-    while (ok && !queue_.empty()) {
-        const UiEvent event = std::move(queue_.front());
-        queue_.pop_front();
-        ok = request.raise(event);
+    menu_busy_ = true;
+    if (std::exchange(opening_, kNoWindow) != kNoWindow) {
+        refresh_menu_bar(bar_open_);  // the menu is open now
     }
-    popup_busy_ = false;
+    const bool ok =
+        run_in_menu() && raise_in_menu(UiEvent{kNoWindow, "WfcWake", {}});
+    menu_busy_ = false;
     if (!ok) {
-        popup_failed_ = true;
-        EndMenu();
+        menu_failed();
     }
 }
 
 void Win32Host::refresh_menu_bar(WindowId form) {
+    if (popup_ != nullptr) {
+        // PopupMenu shows a menu of its own, which follows the changes.
+        fill_menu(popup_shown_, popup_->menu, nullptr);
+    }
     auto* form_entry = find(form);
     if (form_entry != nullptr && form_entry->mdi_child) {
         // A child's menus show on its MDI form's bar.
@@ -1661,7 +1782,7 @@ void Win32Host::refresh_menu_bar(WindowId form) {
         const auto active = reinterpret_cast<HWND>(
             SendMessageW(form_entry->client, WM_MDIGETACTIVE, 0, 0));
         for (const auto& [id, entry] : windows_) {
-            if (entry->hwnd != active || active == nullptr) {
+            if (entry->hwnd != active || active == nullptr || !entry->visible) {
                 continue;
             }
             for (const auto& [other_id, other] : windows_) {
@@ -1675,7 +1796,25 @@ void Win32Host::refresh_menu_bar(WindowId form) {
     }
     HMENU window_menu = nullptr;
     HMENU previous = GetMenu(form_entry->hwnd);
+    if (bar_open_ == form && previous != nullptr) {
+        // Its menus are in use: they change in place, as in VB6. Those of
+        // another MDI child wait until the user is done.
+        MENUINFO info{};
+        info.cbSize = sizeof(info);
+        info.fMask = MIM_MENUDATA;
+        if (GetMenuInfo(previous, &info) == 0 || info.dwMenuData != source) {
+            bar_stale_ = form;
+        } else if (fill_menu(previous, source, nullptr)) {
+            DrawMenuBar(form_entry->hwnd);
+        }
+        return;
+    }
     HMENU bar = CreateMenu();
+    MENUINFO data{};
+    data.cbSize = sizeof(data);
+    data.fMask = MIM_MENUDATA;
+    data.dwMenuData = source;
+    SetMenuInfo(bar, &data);
     fill_menu(bar, source, &window_menu);
     if (form_entry->client != nullptr) {
         // WindowList: the MDI client appends its children to that menu.
@@ -1696,6 +1835,9 @@ void Win32Host::destroy_window(const WindowId window) {
     auto* entry = find(window);
     if (entry == nullptr) {
         return;
+    }
+    if (bar_open_ == window) {
+        bar_open_ = kNoWindow;
     }
     // A form that goes away is not repainted for each child that leaves it,
     // and its menu bar is not rebuilt for each menu item.
@@ -2376,6 +2518,10 @@ void Win32Host::set_visible(const WindowId window, const bool visible) {
             // starting it) has its first ShowWindow call taken for that
             // request; the second call shows the window.
             ShowWindow(entry->hwnd, shown);
+        }
+        if (entry->mdi_child) {
+            // A hidden child's menus leave the bar, though it stays active.
+            refresh_menu_bar(entry->parent);
         }
     }
 }
@@ -4101,6 +4247,9 @@ std::optional<UiEvent> Win32Host::next_event(const bool wait) {
         ~Accepting() { --count; }
     } accepting{accepting_};
     while (true) {
+        if (bar_stale_ != kNoWindow && bar_open_ == kNoWindow) {
+            refresh_menu_bar(std::exchange(bar_stale_, kNoWindow));
+        }
         if (!queue_.empty()) {
             UiEvent event = std::move(queue_.front());
             queue_.pop_front();

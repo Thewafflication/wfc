@@ -78,6 +78,11 @@ struct FormRuntime {
     // PopupMenu runs, up to the end of the chosen item's Click: another one
     // meanwhile does nothing, as in VB6.
     bool popup_open{false};
+    int in_menu{0};  // handlers that run while a menu is open: likewise
+    // The menus whose Click runs because they open (REQ-0127): their items
+    // cannot be shown, hidden, loaded or unloaded meanwhile.
+    std::vector<WindowBinding> opening;
+    bool menu_failed{false};  // a handler that ran while a menu was open
     // The active form, and the forms in the order they were last activated
     // (the most recent last): hiding or unloading the active form activates
     // the most recent other form that is shown.

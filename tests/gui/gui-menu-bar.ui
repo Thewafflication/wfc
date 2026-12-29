@@ -1,0 +1,5 @@
+waitfor frmBar caption ok
+click frmBar.cmdModal
+waitfor frmModal caption ok
+get frmModal caption
+close frmModal

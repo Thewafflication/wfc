@@ -1,0 +1,2 @@
+waitfor mdiMain caption ok
+get mdiMain caption

@@ -641,7 +641,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   # form's Icon in its title bar; Ctrl+V with an Edit > Paste ^V shortcut
   # pastes once (and as usual where no menu has ^V); a menu item shows its
   # Shortcut as VB6 names it, and Caption is without it; PopupMenu opens a
-  # menu, which a timer reads and uses, and runs its Clicks in VB6's order; a
+  # menu, which a timer reads and uses, and runs its Clicks in VB6's order; so
+  # do the menus of a menu bar, also of a modal form and an MDI child; a
   # ListView keeps the
   # header dragging and column order given through its hWnd when a row is
   # added; a drop-down combo of Height 315 still opens eight rows.
@@ -653,6 +654,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       menu-shortcut
       menu-text
       popup-menu
+      menu-bar
+      mdi-menu
       listview-native
       combo-drop
   )
