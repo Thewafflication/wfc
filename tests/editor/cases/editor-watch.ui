@@ -63,4 +63,4 @@ waitfor frmEditor caption Steps - WFC Editor
 ui frmEditor.lvwWatch click 1
 get frmEditor.lvwWatch tooltiptext
 get frmEditor.txtConsole text
-contains ../settings.ini Watches=1
+contains ../settings.ini files+properties+watch+console

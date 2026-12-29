@@ -17,7 +17,8 @@ answer msgbox 7
 select frmEditor.lstFiles 0
 get frmEditor.lblDocument caption
 same Module1.bas
-click frmEditor.closeFiles
+mousedown frmEditor.gripFiles 1 1980 150
+mouseup frmEditor.gripFiles 1 1980 150
 get frmEditor.paneFiles visible
 click frmEditor.mnuFilesPane
 get frmEditor.paneFiles visible

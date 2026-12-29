@@ -8,7 +8,9 @@
 # The case's first line, `project <file>`, names the file the editor opens.
 # @WORK@ stands for the copy of the fixtures; it also replaces that folder in
 # what the editor prints. @ENTER@ at the end of a `type` line presses Enter in
-# that control, whoever has the keyboard (`press Enter` needs the focus).
+# that control, whoever has the keyboard (`press Enter` needs the focus), and
+# @ESC@ is the Esc key. `restart` ends the program and starts it again with the
+# settings it left; the lines after it drive the second run.
 # `helper <file.bas>` runs a program of the fixtures beside the editor.
 # `setting <line>` writes a line of the settings file
 # the editor starts with. Lines checked after the run:
@@ -28,7 +30,9 @@ file(TO_NATIVE_PATH "${work}" native_work)
 
 file(STRINGS "${CASE}" lines)
 string(ASCII 13 enter)
+string(ASCII 27 escape)
 set(script "")
+set(earlier "")
 set(checks "")
 set(project "")
 set(helper "")
@@ -40,12 +44,17 @@ foreach(line IN LISTS lines)
     set(helper COMMAND "${WFC}" "${work}/${CMAKE_MATCH_1}")
   elseif(line MATCHES "^setting (.+)$")
     string(APPEND settings "${CMAKE_MATCH_1}\n")
+  elseif(line STREQUAL "restart")
+    set(earlier "${SCRATCH}/earlier.ui")
+    file(WRITE "${earlier}" "${script}")
+    set(script "")
   elseif(line MATCHES "^(exists|missing|contains|lines|gone|ended) ")
     list(APPEND checks "${line}")
   else()
     string(REPLACE [[@WORK@]] "${native_work}" line "${line}")
     # (wfc takes one of the two off with the end of the line.)
     string(REPLACE "@ENTER@" "${enter}${enter}" line "${line}")
+    string(REPLACE "@ESC@" "${escape}" line "${line}")
     string(APPEND script "${line}\n")
   endif()
 endforeach()
@@ -66,40 +75,31 @@ set(
   "${EDITOR}"
   --gui
   --ui-script
-  "${SCRATCH}/case.ui"
 )
+set(arguments "")
 if(NOT project STREQUAL "")
-  list(APPEND command -- "${project}")
+  set(arguments -- "${project}")
 endif()
-execute_process(
-  ${helper}
-  COMMAND ${command}
-  TIMEOUT 240
-  OUTPUT_VARIABLE printed
-  ERROR_VARIABLE errors
-  RESULT_VARIABLE result
-)
-if(NOT result STREQUAL "0")
-  message(FATAL_ERROR "the editor exited with ${result}: ${printed}${errors}")
-endif()
+set(printed "")
+foreach(part IN ITEMS ${earlier} "${SCRATCH}/case.ui")
+  execute_process(
+    ${helper}
+    COMMAND ${command} "${part}" ${arguments}
+    TIMEOUT 240
+    OUTPUT_VARIABLE output
+    ERROR_VARIABLE errors
+    RESULT_VARIABLE result
+  )
+  string(APPEND printed "${output}")
+  if(NOT result STREQUAL "0")
+    message(FATAL_ERROR "the editor exited with ${result}: ${printed}${errors}")
+  endif()
+endforeach()
 
-# What the script read, with the work folder as @WORK@ and without the pane
-# names the dock panes print while they lay themselves out.
+# What the script read, with the work folder as @WORK@.
 string(REPLACE "\r\n" "\n" printed "${printed}")
 string(REPLACE "${native_work}" "@WORK@" printed "${printed}")
 string(REPLACE "${work}" "@WORK@" printed "${printed}")
-string(
-  REGEX REPLACE "(^|\n)  (Project files|Properties|Console|Watches)(\n|$)"
-  "\\1"
-  printed
-  "${printed}"
-)
-string(
-  REGEX REPLACE "(^|\n)  (Project files|Properties|Console|Watches)(\n|$)"
-  "\\1"
-  printed
-  "${printed}"
-)
 set(actual "${printed}")
 
 foreach(check IN LISTS checks)

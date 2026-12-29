@@ -15,15 +15,13 @@ Option Explicit
 Public Pane As WfcDockPane
 
 Private Sub Form_Resize()
-    If Not Pane Is Nothing Then Pane.ResizePalette
+    If Not Pane Is Nothing Then Pane.Resized
 End Sub
 
 Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
-    If Not Pane Is Nothing Then
-        If Not Pane.RedockOnClose() Then
-            Cancel = 1
-            Exit Sub
-        End If
-        Set Pane = Nothing
-    End If
+    ' (Modes above 1: Windows ends, or the program is ended.)
+    If Pane Is Nothing Or UnloadMode > 1 Then Exit Sub
+    ' The panel comes back at its place when it opens again.
+    Cancel = 1
+    Pane.CloseWindow
 End Sub

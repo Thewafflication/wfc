@@ -4103,6 +4103,38 @@ Print v.x & q.x]=]
       TC-EDITOR-breakpoints-unit
       PROPERTIES LABELS "integration;editor"
     )
+    add_test(
+      NAME TC-EDITOR-dock-tree-unit
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DINPUT=${editor_units}/DockTree.vbp"
+        "-DEXPECTED=${editor_units}/DockTree.expected" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
+    )
+    set_tests_properties(
+      TC-EDITOR-dock-tree-unit
+      PROPERTIES LABELS "integration;editor"
+    )
+    # The docking library in a project that is not the editor.
+    set(library_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor")
+    add_test(
+      NAME TC-EDITOR-docking-library
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DEDITOR=${vb6proj_tools}/wfc-ui/example/DockExample.vbp"
+        "-DCASE=${library_tests}/library/docking-library.ui"
+        "-DEXPECTED=${library_tests}/library/docking-library.expected"
+        "-DFIXTURES=${library_tests}/fixtures"
+        "-DSCRATCH=${CMAKE_BINARY_DIR}/editor work/docking-library" -P
+        "${library_tests}/run_editor_case.cmake"
+    )
+    set_tests_properties(
+      TC-EDITOR-docking-library
+      PROPERTIES
+        LABELS "integration;editor;gui"
+        RESOURCE_LOCK desktop
+        TIMEOUT 300
+    )
     # A fault inside wfc says so (WFC_CRASH_TEST makes one on purpose).
     add_cli_test(
       crash-report

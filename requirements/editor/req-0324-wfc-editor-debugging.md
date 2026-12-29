@@ -37,7 +37,8 @@ It debugs with `wfc debug` (ADR-0013).
   - An expression without a value shows the reason in angle brackets and the
     type `Error`. While no program stands at a stop, each shows
     `<Out of context>`.
-  - The pane can be floated, sized and hidden, and that choice is remembered.
+  - The pane can be moved, sized and hidden, and that choice is remembered
+    ([REQ-0326](req-0326-wfc-editor-docking.md)).
   - The editor asks with the debugger command `evaluate NAME EXPR`, whose
     answer is one line that a front end can tell from the program's output.
 - **Toolbar.** The toolbar behaves as in Word 2003.

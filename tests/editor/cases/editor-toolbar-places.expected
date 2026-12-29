@@ -13,5 +13,5 @@ frmEditor.picTools.tooltiptext = Open (Ctrl+O)
 frmEditor.picTools.visible = False
 frmEditor.picTools.visible = True
 
-contains ../settings.ini Standard=float,900,left,
+contains ../settings.ini |standard/0/float,900,left,
 contains ../settings.ini ,1,save build

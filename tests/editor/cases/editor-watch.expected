@@ -36,4 +36,4 @@ total 6
 Steps.vbp ended.
 
 
-contains ../settings.ini Watches=1
+contains ../settings.ini files+properties+watch+console

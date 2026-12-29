@@ -1,0 +1,5 @@
+Type=Exe
+Module=DockTreeChecks; DockTree.bas
+Class=WfcDockTree; ..\..\..\tools\vb6proj\wfc-ui\WfcDockTree.cls
+Startup="Sub Main"
+Name="DockTree"

@@ -9,14 +9,6 @@ Begin VB.Form frmEditor
    ScaleHeight     =   10350
    ScaleWidth      =   13200
    StartUpPosition =   2
-   Begin VB.Timer tmrDockDrag
-      Interval        =   30
-      Enabled         =   0
-   End
-   Begin VB.Timer tmrTools
-      Interval        =   30
-      Enabled         =   0
-   End
    Begin VB.Timer tmrShells
       Interval        =   30
       Enabled         =   0
@@ -81,15 +73,6 @@ Begin VB.Form frmEditor
          Height          =   5190
          TabIndex        =   8
       End
-      Begin VB.CommandButton closeFiles
-         Caption         =   "x"
-         Left            =   1800
-         Top             =   30
-         Width           =   270
-         Height          =   255
-         TabStop         =   0
-         ToolTipText     =   "Hide Project Files"
-      End
       Begin VB.CommandButton cmdLink
          Left            =   0
          Top             =   5580
@@ -124,152 +107,159 @@ Begin VB.Form frmEditor
          AutoRedraw      =   -1
          TabStop         =   0
       End
-      Begin VB.Label lblControls
+      Begin VB.PictureBox bodyInspector
          Left            =   0
-         Top             =   360
-         Width           =   2490
-         Height          =   255
-         TabIndex        =   17
-         Caption         =   "Form and controls"
-      End
-      Begin VB.CommandButton closeProperties
-         Caption         =   "x"
-         Left            =   2205
-         Top             =   30
-         Width           =   270
-         Height          =   255
+         Top             =   0
+         Width           =   2520
+         Height          =   5640
+         BorderStyle     =   0
          TabStop         =   0
-         ToolTipText     =   "Hide Properties"
+         Begin VB.Label lblControls
+            Left            =   0
+            Top             =   360
+            Width           =   2490
+            Height          =   255
+            TabIndex        =   17
+            Caption         =   "Form and controls"
+         End
+         Begin VB.ListBox lstObjects
+            Left            =   0
+            Top             =   645
+            Width           =   2490
+            Height          =   1620
+            TabIndex        =   18
+         End
+         Begin VB.Label lblPosition
+            Left            =   0
+            Top             =   2340
+            Width           =   2490
+            Height          =   255
+            TabIndex        =   19
+            Caption         =   "Position and size (twips)"
+         End
+         Begin VB.Label lblX
+            Left            =   0
+            Top             =   2700
+            Width           =   825
+            Height          =   255
+            TabIndex        =   20
+            Caption         =   "Left"
+         End
+         Begin VB.TextBox txtX
+            Left            =   900
+            Top             =   2640
+            Width           =   1485
+            Height          =   330
+            TabIndex        =   21
+         End
+         Begin VB.Label lblY
+            Left            =   0
+            Top             =   3105
+            Width           =   825
+            Height          =   255
+            TabIndex        =   22
+            Caption         =   "Top"
+         End
+         Begin VB.TextBox txtY
+            Left            =   900
+            Top             =   3045
+            Width           =   1485
+            Height          =   330
+            TabIndex        =   23
+         End
+         Begin VB.Label lblW
+            Left            =   0
+            Top             =   3510
+            Width           =   825
+            Height          =   255
+            TabIndex        =   24
+            Caption         =   "Width"
+         End
+         Begin VB.TextBox txtW
+            Left            =   900
+            Top             =   3450
+            Width           =   1485
+            Height          =   330
+            TabIndex        =   25
+         End
+         Begin VB.Label lblH
+            Left            =   0
+            Top             =   3915
+            Width           =   825
+            Height          =   255
+            TabIndex        =   26
+            Caption         =   "Height"
+         End
+         Begin VB.TextBox txtH
+            Left            =   900
+            Top             =   3855
+            Width           =   1485
+            Height          =   330
+            TabIndex        =   27
+         End
+         Begin VB.Label lblCaption
+            Left            =   0
+            Top             =   4320
+            Width           =   825
+            Height          =   255
+            TabIndex        =   28
+            Caption         =   "Caption"
+         End
+         Begin VB.TextBox txtCaption
+            Left            =   900
+            Top             =   4260
+            Width           =   1485
+            Height          =   330
+            TabIndex        =   29
+         End
+         Begin VB.ComboBox cboProperty
+            Left            =   0
+            Top             =   4665
+            Width           =   1140
+            Height          =   315
+            TabIndex        =   62
+            Style           =   2
+         End
+         Begin VB.ComboBox cboValue
+            Left            =   1200
+            Top             =   4665
+            Width           =   1185
+            Height          =   315
+            TabIndex        =   63
+            Style           =   2
+         End
+         Begin VB.CommandButton cmdApply
+            Left            =   0
+            Top             =   4695
+            Width           =   2385
+            Height          =   330
+            TabIndex        =   30
+            Caption         =   "&Apply properties"
+         End
+         Begin VB.ComboBox cboParts
+            Left            =   0
+            Top             =   5160
+            Width           =   1530
+            Height          =   330
+            TabIndex        =   31
+            Style           =   2
+         End
+         Begin VB.CommandButton cmdAdd
+            Left            =   1635
+            Top             =   5160
+            Width           =   750
+            Height          =   330
+            TabIndex        =   32
+            Caption         =   "Add"
+         End
       End
-      Begin VB.ListBox lstObjects
-         Left            =   0
-         Top             =   645
-         Width           =   2490
-         Height          =   1620
-         TabIndex        =   18
-      End
-      Begin VB.Label lblPosition
-         Left            =   0
-         Top             =   2340
-         Width           =   2490
-         Height          =   255
-         TabIndex        =   19
-         Caption         =   "Position and size (twips)"
-      End
-      Begin VB.Label lblX
-         Left            =   0
-         Top             =   2700
-         Width           =   825
-         Height          =   255
-         TabIndex        =   20
-         Caption         =   "Left"
-      End
-      Begin VB.TextBox txtX
-         Left            =   900
-         Top             =   2640
-         Width           =   1485
-         Height          =   330
-         TabIndex        =   21
-      End
-      Begin VB.Label lblY
-         Left            =   0
-         Top             =   3105
-         Width           =   825
-         Height          =   255
-         TabIndex        =   22
-         Caption         =   "Top"
-      End
-      Begin VB.TextBox txtY
-         Left            =   900
-         Top             =   3045
-         Width           =   1485
-         Height          =   330
-         TabIndex        =   23
-      End
-      Begin VB.Label lblW
-         Left            =   0
-         Top             =   3510
-         Width           =   825
-         Height          =   255
-         TabIndex        =   24
-         Caption         =   "Width"
-      End
-      Begin VB.TextBox txtW
-         Left            =   900
-         Top             =   3450
-         Width           =   1485
-         Height          =   330
-         TabIndex        =   25
-      End
-      Begin VB.Label lblH
-         Left            =   0
-         Top             =   3915
-         Width           =   825
-         Height          =   255
-         TabIndex        =   26
-         Caption         =   "Height"
-      End
-      Begin VB.TextBox txtH
-         Left            =   900
-         Top             =   3855
-         Width           =   1485
-         Height          =   330
-         TabIndex        =   27
-      End
-      Begin VB.Label lblCaption
-         Left            =   0
-         Top             =   4320
-         Width           =   825
-         Height          =   255
-         TabIndex        =   28
-         Caption         =   "Caption"
-      End
-      Begin VB.TextBox txtCaption
-         Left            =   900
-         Top             =   4260
-         Width           =   1485
-         Height          =   330
-         TabIndex        =   29
-      End
-      Begin VB.ComboBox cboProperty
-         Left            =   0
-         Top             =   4665
-         Width           =   1140
-         Height          =   315
-         TabIndex        =   62
-         Style           =   2
-      End
-      Begin VB.ComboBox cboValue
-         Left            =   1200
-         Top             =   4665
-         Width           =   1185
-         Height          =   315
-         TabIndex        =   63
-         Style           =   2
-      End
-      Begin VB.CommandButton cmdApply
-         Left            =   0
-         Top             =   4695
-         Width           =   2385
-         Height          =   330
-         TabIndex        =   30
-         Caption         =   "&Apply properties"
-      End
-      Begin VB.ComboBox cboParts
-         Left            =   0
-         Top             =   5160
-         Width           =   1530
-         Height          =   330
-         TabIndex        =   31
-         Style           =   2
-      End
-      Begin VB.CommandButton cmdAdd
-         Left            =   1635
-         Top             =   5160
-         Width           =   750
-         Height          =   330
-         TabIndex        =   32
-         Caption         =   "Add"
+      Begin VB.VScrollBar vsbInspector
+         Left            =   2265
+         Top             =   300
+         Width           =   255
+         Height          =   5340
+         TabStop         =   0
+         Visible         =   0
       End
    End
    Begin VB.PictureBox paneWatch
@@ -289,15 +279,6 @@ Begin VB.Form frmEditor
          BackColor       =   &H00E4DDD1&
          AutoRedraw      =   -1
          TabStop         =   0
-      End
-      Begin VB.CommandButton closeWatch
-         Caption         =   "x"
-         Left            =   2700
-         Top             =   30
-         Width           =   270
-         Height          =   255
-         TabStop         =   0
-         ToolTipText     =   "Hide Watches"
       End
       Begin MSComctlLib.ListView lvwWatch
          Left            =   0
@@ -434,15 +415,6 @@ Begin VB.Form frmEditor
             Size            =   9
          EndProperty
       End
-      Begin VB.CommandButton closeConsole
-         Caption         =   "x"
-         Left            =   12600
-         Top             =   30
-         Width           =   270
-         Height          =   255
-         TabStop         =   0
-         ToolTipText     =   "Hide Console"
-      End
    End
    Begin VB.TextBox txtWorkspace
       Left            =   1035
@@ -578,11 +550,11 @@ Begin VB.Form frmEditor
          Caption         =   "&New Form..."
       End
       Begin VB.Menu mnuOpen
-         Caption         =   "&Open...	Ctrl+O"
+         Caption         =   "&Open..."
          Shortcut        =   ^O
       End
       Begin VB.Menu mnuSave
-         Caption         =   "&Save	Ctrl+S"
+         Caption         =   "&Save"
          Shortcut        =   ^S
       End
       Begin VB.Menu mnuFileSeparator
@@ -609,113 +581,6 @@ Begin VB.Form frmEditor
       Begin VB.Menu mnuViewSeparator
          Caption         =   "-"
       End
-      Begin VB.Menu mnuLineNumbers
-         Caption         =   "&Line Numbers"
-      End
-      Begin VB.Menu mnuShellSeparator
-         Caption         =   "-"
-      End
-      Begin VB.Menu mnuShells
-         Caption         =   "New S&hell Tab"
-         Begin VB.Menu mnuShell
-            Caption         =   "Command Prompt"
-            Index           =   0
-         End
-      End
-      Begin VB.Menu mnuShellClose
-         Caption         =   "&Close Shell Tab"
-      End
-   End
-   Begin VB.Menu mnuProject
-      Caption         =   "&Project"
-      Begin VB.Menu mnuAddFile
-         Caption         =   "&Add File..."
-      End
-      Begin VB.Menu mnuRemoveFile
-         Caption         =   "&Remove File..."
-      End
-   End
-   Begin VB.Menu mnuRunMenu
-      Caption         =   "Ru&n"
-      Begin VB.Menu mnuRun
-         Caption         =   "&Run	Ctrl+F5"
-         Shortcut        =   ^{F5}
-      End
-      Begin VB.Menu mnuBuild
-         Caption         =   "&Build..."
-      End
-      Begin VB.Menu mnuEnd
-         Caption         =   "&End"
-      End
-   End
-   Begin VB.Menu mnuDebugMenu
-      Caption         =   "&Debug"
-      Begin VB.Menu mnuDebug
-         Caption         =   "&Start	F5"
-         Shortcut        =   {F5}
-      End
-      Begin VB.Menu mnuDebugEnd
-         Caption         =   "&End"
-      End
-      Begin VB.Menu mnuDebugSeparator
-         Caption         =   "-"
-      End
-      Begin VB.Menu mnuStepInto
-         Caption         =   "Step &Into	F8"
-         Shortcut        =   {F8}
-      End
-      Begin VB.Menu mnuStepOver
-         Caption         =   "Step &Over	Shift+F8"
-         Shortcut        =   +{F8}
-      End
-      Begin VB.Menu mnuStepOut
-         Caption         =   "Step O&ut	Ctrl+Shift+F8"
-         Shortcut        =   ^+{F8}
-      End
-      Begin VB.Menu mnuRunToCursor
-         Caption         =   "&Run To Cursor	Ctrl+F8"
-         Shortcut        =   ^{F8}
-      End
-      Begin VB.Menu mnuWatchSeparator
-         Caption         =   "-"
-      End
-      Begin VB.Menu mnuAddWatch
-         Caption         =   "&Add Watch..."
-      End
-      Begin VB.Menu mnuEditWatch
-         Caption         =   "Ed&it Watch...	Ctrl+W"
-         Shortcut        =   ^W
-      End
-      Begin VB.Menu mnuQuickWatch
-         Caption         =   "&Quick Watch	Shift+F9"
-         Shortcut        =   +{F9}
-      End
-      Begin VB.Menu mnuBreakSeparator
-         Caption         =   "-"
-      End
-      Begin VB.Menu mnuBreakpoint
-         Caption         =   "&Toggle Breakpoint	F9"
-         Shortcut        =   {F9}
-      End
-      Begin VB.Menu mnuClearBreakpoints
-         Caption         =   "&Clear All Breakpoints	Ctrl+Shift+F9"
-         Shortcut        =   ^+{F9}
-      End
-      Begin VB.Menu mnuNextSeparator
-         Caption         =   "-"
-      End
-      Begin VB.Menu mnuShowNext
-         Caption         =   "Show Ne&xt Statement"
-      End
-   End
-   Begin VB.Menu mnuWindow
-      Caption         =   "&Window"
-      Begin VB.Menu mnuNewWindow
-         Caption         =   "&New Window"
-      End
-      Begin VB.Menu mnuWindowSeparator
-         Caption         =   "-"
-      End
       Begin VB.Menu mnuToolsPane
          Caption         =   "&Toolbar"
       End
@@ -730,6 +595,135 @@ Begin VB.Form frmEditor
       End
       Begin VB.Menu mnuWatchPane
          Caption         =   "&Watches"
+      End
+      Begin VB.Menu mnuCollapse
+         Caption         =   "C&ollapse Side"
+         Begin VB.Menu mnuCollapseSide
+            Caption         =   "&Left"
+            Index           =   0
+         End
+         Begin VB.Menu mnuCollapseSide
+            Caption         =   "&Right"
+            Index           =   1
+         End
+         Begin VB.Menu mnuCollapseSide
+            Caption         =   "&Bottom"
+            Index           =   2
+         End
+         Begin VB.Menu mnuCollapseSide
+            Caption         =   "&Top"
+            Index           =   3
+         End
+      End
+      Begin VB.Menu mnuResetLayout
+         Caption         =   "R&eset Layout"
+      End
+      Begin VB.Menu mnuLayoutSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuLineNumbers
+         Caption         =   "&Line Numbers"
+      End
+      Begin VB.Menu mnuShellSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuShells
+         Caption         =   "New S&hell Tab"
+         Begin VB.Menu mnuShell
+            Caption         =   "Command Prompt"
+            Index           =   0
+         End
+      End
+      Begin VB.Menu mnuShellClose
+         Caption         =   "Close Shell Ta&b"
+      End
+   End
+   Begin VB.Menu mnuProject
+      Caption         =   "&Project"
+      Begin VB.Menu mnuAddFile
+         Caption         =   "&Add File..."
+      End
+      Begin VB.Menu mnuRemoveFile
+         Caption         =   "&Remove File..."
+      End
+   End
+   Begin VB.Menu mnuRunMenu
+      Caption         =   "Ru&n"
+      Begin VB.Menu mnuRun
+         Caption         =   "&Run"
+         Shortcut        =   ^{F5}
+      End
+      Begin VB.Menu mnuBuild
+         Caption         =   "&Build..."
+      End
+      Begin VB.Menu mnuEnd
+         Caption         =   "&End"
+      End
+   End
+   Begin VB.Menu mnuDebugMenu
+      Caption         =   "&Debug"
+      Begin VB.Menu mnuDebug
+         Caption         =   "&Start"
+         Shortcut        =   {F5}
+      End
+      Begin VB.Menu mnuDebugEnd
+         Caption         =   "&End"
+      End
+      Begin VB.Menu mnuDebugSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuStepInto
+         Caption         =   "Step &Into"
+         Shortcut        =   {F8}
+      End
+      Begin VB.Menu mnuStepOver
+         Caption         =   "Step &Over"
+         Shortcut        =   +{F8}
+      End
+      Begin VB.Menu mnuStepOut
+         Caption         =   "Step O&ut"
+         Shortcut        =   ^+{F8}
+      End
+      Begin VB.Menu mnuRunToCursor
+         Caption         =   "&Run To Cursor"
+         Shortcut        =   ^{F8}
+      End
+      Begin VB.Menu mnuWatchSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuAddWatch
+         Caption         =   "&Add Watch..."
+      End
+      Begin VB.Menu mnuEditWatch
+         Caption         =   "Ed&it Watch..."
+         Shortcut        =   ^W
+      End
+      Begin VB.Menu mnuQuickWatch
+         Caption         =   "&Quick Watch"
+         Shortcut        =   +{F9}
+      End
+      Begin VB.Menu mnuBreakSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuBreakpoint
+         Caption         =   "&Toggle Breakpoint"
+         Shortcut        =   {F9}
+      End
+      Begin VB.Menu mnuClearBreakpoints
+         Caption         =   "&Clear All Breakpoints"
+         Shortcut        =   ^+{F9}
+      End
+      Begin VB.Menu mnuNextSeparator
+         Caption         =   "-"
+      End
+      Begin VB.Menu mnuShowNext
+         Caption         =   "Show Ne&xt Statement"
+      End
+   End
+   Begin VB.Menu mnuWindow
+      Caption         =   "&Window"
+      Begin VB.Menu mnuNewWindow
+         Caption         =   "&New Window"
       End
    End
 End
@@ -767,10 +761,11 @@ Private settingFrame As Boolean
 Private menuToOpen As Long
 Private Const Margin As Long = 210
 Private WithEvents toolBar As WfcCommandBar
-Private filesDock As WfcDockPane
-Private inspectorDock As WfcDockPane
-Private consoleDock As WfcDockPane
-Private watchDock As WfcDockPane
+Private WithEvents docks As WfcDockHost
+Private panelsX As Long             ' the area of the panels
+Private panelsY As Long
+Private panelsW As Long
+Private panelsH As Long
 Private editorConsole As WfcConsole
 Private shells() As WfcTerminal
 Private openShells As Long
@@ -806,20 +801,18 @@ Private showingSource As Boolean
 Private Sub Form_Load()
     Dim path As String
     Set toolBar = New WfcCommandBar
-    Set filesDock = New WfcDockPane
-    Set inspectorDock = New WfcDockPane
-    Set consoleDock = New WfcDockPane
-    Set watchDock = New WfcDockPane
+    Set docks = New WfcDockHost
     Set editorConsole = New WfcConsole
-    filesDock.Attach Me, paneFiles, gripFiles, "Project files", "left", 2700, 5400
-    inspectorDock.Attach Me, paneInspector, gripInspector, "Properties", "right", 2800, 6180
-    consoleDock.Attach Me, paneConsole, gripConsole, "Console", "bottom", 7200, 3120
-    filesDock.SetChrome closeFiles, False
-    inspectorDock.SetChrome closeProperties, False
-    consoleDock.SetChrome closeConsole, False
-    watchDock.Attach Me, paneWatch, gripWatch, "Watches", "right", 4500, 5400
-    watchDock.SetChrome closeWatch, False
-    watchDock.SetOpen EditorNumber("View", "Watches", 0) <> 0
+    docks.Attach Me, 120
+    docks.AddPanel "files", "Project files", paneFiles, gripFiles, 1500, 1500, 2700, 5400
+    docks.AddPanel "properties", "Properties", paneInspector, gripInspector, 2400, 1500, 2800, 6180
+    docks.AddPanel "watch", "Watches", paneWatch, gripWatch, 1500, 1800, 4500, 5400
+    docks.AddPanel "console", "Console", paneConsole, gripConsole, 2400, 1560, 7200, 3120
+    docks.Places.DockSide "files", "left", 2115
+    docks.Places.DockSide "watch", "right", 3000
+    docks.Places.DockBeside "properties", "watch", "left", 2520
+    docks.Places.DockSide "console", "bottom", 1830
+    docks.Places.SetOpen "watch", False
     lvwWatch.ColumnHeaders.Add , "expression", "Expression", 1000
     lvwWatch.ColumnHeaders.Add , "value", "Value", 1150
     lvwWatch.ColumnHeaders.Add , "type", "Type", 800
@@ -842,7 +835,9 @@ Private Sub Form_Load()
     toolBar.AddSeparator
     toolBar.AddButton "breakpoint", "Toggle Breakpoint (F9)", "breakpoint"
     toolBar.AddButton "watch", "Watches", "watch"
-    toolBar.Restore EditorSetting("Toolbar", "Standard", "")
+    docks.AddBar "standard", toolBar
+    docks.KeepDefault
+    Call docks.Restore(EditorSetting("View", "Layout", ""))
     lineNumbers = EditorNumber("View", "LineNumbers", 1) <> 0
     panesReady = True
     SetEditorIcon Me.hwnd
@@ -877,10 +872,8 @@ Private Sub Form_Resize()
     ArrangeEditor
 End Sub
 
-Public Sub ArrangeEditor()
-    Dim w As Long, h As Long, sideX As Long, workX As Long, workTop As Long
-    Dim workBottom As Long, contentWidth As Long, consoleHeight As Long
-    Dim x As Long, y As Long
+Private Sub ArrangeEditor()
+    Dim x As Long, y As Long, w As Long, h As Long, below As Long
     If Not panesReady Then Exit Sub
     w = Me.ScaleWidth
     h = Me.ScaleHeight
@@ -890,143 +883,170 @@ Public Sub ArrangeEditor()
     If w > stsEditor.Panels("mode").Width Then
         stsEditor.Panels("message").Width = w - stsEditor.Panels("mode").Width
     End If
-    ' The toolbar takes a strip of its edge; the rest lies in x to w, y to h.
     h = h - stsEditor.Height
-    Select Case toolBar.DockEdge
-    Case "top"
-        toolBar.Place 0, 0, w
-        y = toolBar.Thickness
-    Case "bottom"
-        h = h - toolBar.Thickness
-        toolBar.Place 0, h, w
-    Case "left"
-        toolBar.Place 0, 0, h
-        x = toolBar.Thickness
-    Case "right"
-        w = w - toolBar.Thickness
-        toolBar.Place w, 0, h
-    End Select
+    ' The toolbar takes a strip of its edge, then the workspace's line above
+    ' and the compiler's below, and the panels have what is left.
+    docks.ArrangeBars x, y, w, h
     lblWorkspace.Move x + 120, y + 185
-    txtWorkspace.Move x + 1035, y + 120, w - x - 1185
-    workTop = y + 1050
-    lblWfc.Move x + 120, h - 480
-    txtWfc.Move x + 1035, h - 540
-    cmdWfc.Move x + 5940, h - 540
-    workBottom = h - 675
-    If consoleDock.Docked And consoleDock.Visible Then
-        consoleHeight = h \ 6
-        If consoleHeight > 1470 Then consoleHeight = 1470
-        If tabConsole.Visible Then consoleHeight = consoleHeight + 360
-        If frontShell >= 0 Then consoleHeight = h \ 3
-        consoleDock.DockBounds x + 120, workBottom - consoleHeight, w - x - 240, consoleHeight
-        workBottom = workBottom - consoleHeight - 120
-    End If
-    If workBottom < workTop + 240 Then workBottom = workTop + 240
-    workX = x + 120
-    If filesDock.Docked And filesDock.Visible Then
-        filesDock.DockBounds workX, workTop, 2115, workBottom - workTop
-        workX = workX + 2235
-    End If
-    sideX = w - 120
-    If watchDock.Docked And watchDock.Visible Then
-        sideX = w - 3120
-        watchDock.DockBounds sideX, workTop, 3000, workBottom - workTop
-        sideX = sideX - 120
-    End If
-    If inspectorDock.Docked And inspectorDock.Visible Then
-        sideX = sideX - 2520
-        inspectorDock.DockBounds sideX, workTop, 2520, workBottom - workTop
-        sideX = sideX - 120
-    End If
-    contentWidth = sideX - workX
-    If contentWidth < 240 Then contentWidth = 240
-    cmdDesign.Move workX, workTop - 435
-    cmdSource.Move workX + 1080, cmdDesign.Top
-    cmdUndo.Move workX + 2160, cmdDesign.Top
-    lblDocument.Move workX + 3780, cmdDesign.Top + 60
-    PlaceSource workX, workTop, contentWidth, workBottom - workTop
-    picLayout.Move workX, workTop, contentWidth, workBottom - workTop
-    SizeDockContents
+    txtWorkspace.Move x + 1035, y + 120, w - 1185
+    below = y + h
+    lblWfc.Move x + 120, below - 480
+    txtWfc.Move x + 1035, below - 540
+    cmdWfc.Move x + 5940, below - 540
+    panelsX = x + 120
+    panelsY = y + 615
+    panelsW = w - 240
+    panelsH = h - 1290
+    ArrangePanels
     SyncWindowMenus
     If designing Then DrawLayout
 End Sub
 
-Public Sub SizeDockContents()
-    Dim room As Long, width As Long, y As Long, listHeight As Long
-    If Not panesReady Then Exit Sub
-    width = paneFiles.ScaleWidth
+Private Sub ArrangePanels()
+    Dim x As Long, y As Long, w As Long, h As Long
+    docks.ArrangePanels panelsX, panelsY, panelsW, panelsH
+    docks.CentreBounds x, y, w, h
+    cmdDesign.Move x, y
+    cmdSource.Move x + 1080, y
+    cmdUndo.Move x + 2160, y
+    lblDocument.Move x + 3780, y + 60
+    h = h - 435
+    If h < 240 Then h = 240
+    PlaceSource x, y + 435, w, h
+    picLayout.Move x, y + 435, w, h
+End Sub
+
+Private Sub docks_Arrange()
+    ' While a splitter is dragged, only what has to follow it.
+    ArrangeEditor
+End Sub
+
+Private Sub docks_Placed()
+    If panesReady Then KeepEditorSetting "View", "Layout", docks.State
+End Sub
+
+Private Sub docks_ContextMenu(ByVal Key As String)
+    ChoosePanes
+End Sub
+
+Private Sub docks_PanelSized(ByVal Key As String)
+    Select Case Key
+    Case "files": SizeFiles
+    Case "properties": SizeInspector
+    Case "watch": SizeWatches
+    Case "console": SizeConsole
+    End Select
+End Sub
+
+Private Sub SizeFiles()
+    Dim room As Long
     room = paneFiles.ScaleHeight
-    If room > 1000 And width > 600 Then
-        lstFiles.Width = width
-        lstFiles.Height = room - 760
-        cmdLink.Top = room - 360
-        cmdUnlink.Top = cmdLink.Top
-    End If
+    If room < 1000 Then Exit Sub
+    lstFiles.Width = paneFiles.ScaleWidth
+    lstFiles.Height = room - 760
+    cmdLink.Top = room - 360
+    cmdUnlink.Top = cmdLink.Top
+End Sub
+
+' The inspector has a least height; in less room it scrolls.
+Private Sub SizeInspector()
+    Dim width As Long, room As Long, y As Long, listHeight As Long
     width = paneInspector.ScaleWidth
     room = paneInspector.ScaleHeight
-    If width > 2100 Then
-        listHeight = room - 4185
-        If listHeight < 600 Then listHeight = 600
-        lstObjects.Height = listHeight
-        y = lstObjects.Top + lstObjects.Height + 105
-        lblPosition.Top = y
-        txtX.Top = y + 315
-        txtY.Top = txtX.Top + 375
-        txtW.Top = txtY.Top + 375
-        txtH.Top = txtW.Top + 375
-        txtCaption.Top = txtH.Top + 375
-        lblX.Top = txtX.Top + 45
-        lblY.Top = txtY.Top + 45
-        lblW.Top = txtW.Top + 45
-        lblH.Top = txtH.Top + 45
-        lblCaption.Top = txtCaption.Top + 45
-        cmdApply.Top = txtCaption.Top + 405
-        cboProperty.Top = cmdApply.Top + 435
-        cboValue.Top = cboProperty.Top
-        cboParts.Top = cboProperty.Top + 420
-        cmdAdd.Top = cboParts.Top
-        lstObjects.Width = width
-        txtX.Width = width - 975
-        txtY.Width = txtX.Width
-        txtW.Width = txtX.Width
-        txtH.Width = txtX.Width
-        txtCaption.Width = txtX.Width
-        cmdApply.Width = width - 90
-        cboProperty.Width = 1215
-        cboValue.Left = 1275
-        cboValue.Width = width - 1365
+    listHeight = room - 4185
+    If listHeight < 600 Then listHeight = 600
+    vsbInspector.Visible = room < listHeight + 4185
+    If vsbInspector.Visible Then
+        width = width - vsbInspector.Width
+        vsbInspector.Move width, 300, vsbInspector.Width, room - 300
+        ' (In steps of 15 twips.)
+        vsbInspector.Max = (listHeight + 4185 - room) \ 15
+        vsbInspector.SmallChange = 25
+        vsbInspector.LargeChange = 60
+    Else
+        vsbInspector.Value = 0
     End If
+    If width < 1500 Then Exit Sub
+    lstObjects.Height = listHeight
+    y = lstObjects.Top + lstObjects.Height + 105
+    lblPosition.Top = y
+    txtX.Top = y + 315
+    txtY.Top = txtX.Top + 375
+    txtW.Top = txtY.Top + 375
+    txtH.Top = txtW.Top + 375
+    txtCaption.Top = txtH.Top + 375
+    lblX.Top = txtX.Top + 45
+    lblY.Top = txtY.Top + 45
+    lblW.Top = txtW.Top + 45
+    lblH.Top = txtH.Top + 45
+    lblCaption.Top = txtCaption.Top + 45
+    cmdApply.Top = txtCaption.Top + 405
+    cboProperty.Top = cmdApply.Top + 435
+    cboValue.Top = cboProperty.Top
+    cboParts.Top = cboProperty.Top + 420
+    cmdAdd.Top = cboParts.Top
+    lstObjects.Width = width
+    txtX.Width = width - 975
+    txtY.Width = txtX.Width
+    txtW.Width = txtX.Width
+    txtH.Width = txtX.Width
+    txtCaption.Width = txtX.Width
+    cmdApply.Width = width - 90
+    cboProperty.Width = 1215
+    cboValue.Left = 1275
+    cboValue.Width = width - 1365
+    bodyInspector.Move 0, -15 * vsbInspector.Value, width, listHeight + 4185
+    gripInspector.ZOrder 0
+End Sub
+
+Private Sub vsbInspector_Change()
+    bodyInspector.Top = -15 * vsbInspector.Value
+End Sub
+
+Private Sub vsbInspector_Scroll()
+    bodyInspector.Top = -15 * vsbInspector.Value
+End Sub
+
+Private Sub SizeWatches()
+    Dim width As Long, room As Long
     width = paneWatch.ScaleWidth
     room = paneWatch.ScaleHeight
-    If room > 1800 And width > 900 Then
-        lvwWatch.Width = width
-        lvwWatch.Height = room - 1230
-        txtWatch.Width = width
-        txtWatch.Top = room - 780
-        cmdWatchAdd.Top = room - 360
-        cmdWatchEdit.Top = cmdWatchAdd.Top
-        cmdWatchRemove.Top = cmdWatchAdd.Top
-    End If
+    If room < 1500 Or width < 900 Then Exit Sub
+    lvwWatch.Width = width
+    lvwWatch.Height = room - 1230
+    txtWatch.Width = width
+    txtWatch.Top = room - 780
+    cmdWatchAdd.Top = room - 360
+    cmdWatchEdit.Top = cmdWatchAdd.Top
+    cmdWatchRemove.Top = cmdWatchAdd.Top
+    cmdWatchAdd.Width = (width - 120) \ 3
+    cmdWatchEdit.Left = cmdWatchAdd.Width + 60
+    cmdWatchEdit.Width = cmdWatchAdd.Width
+    cmdWatchRemove.Left = 2 * cmdWatchEdit.Left
+    cmdWatchRemove.Width = cmdWatchAdd.Width
+End Sub
+
+Private Sub SizeConsole()
+    Dim width As Long, room As Long, y As Long
     width = paneConsole.ScaleWidth
     room = paneConsole.ScaleHeight
-    If room > 720 And width > 1200 Then
-        y = 360
-        If tabConsole.Visible Then
-            y = 720
-            tabConsole.Width = width - 840
-            cmdShellNew.Left = width - 780
-            cmdShellClose.Left = width - 390
-        End If
-        txtConsole.Move 0, y, width, room - y - txtCommand.Height - 30
-        txtCommand.Width = width
-        txtCommand.Top = room - txtCommand.Height
-        picShell.Move 0, y, width - vsbShell.Width, room - y
-        vsbShell.Move width - vsbShell.Width, y, vsbShell.Width, room - y
-        If frontShell >= 0 Then
-            shells(frontShell).FitTo
-            shells(frontShell).Repaint
-            SyncShellScroll
-        End If
+    If room < 1100 Or width < 1200 Then Exit Sub
+    y = 360
+    If tabConsole.Visible Then
+        y = 720
+        tabConsole.Width = width - 840
+        cmdShellNew.Left = width - 780
+        cmdShellClose.Left = width - 390
+    End If
+    txtConsole.Move 0, y, width, room - y - txtCommand.Height - 30
+    txtCommand.Width = width
+    txtCommand.Top = room - txtCommand.Height
+    picShell.Move 0, y, width - vsbShell.Width, room - y
+    vsbShell.Move width - vsbShell.Width, y, vsbShell.Width, room - y
+    If frontShell >= 0 Then
+        shells(frontShell).FitTo
+        shells(frontShell).Repaint
+        SyncShellScroll
     End If
 End Sub
 
@@ -1044,38 +1064,44 @@ Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
     CloseAllShells
     If panesReady Then
         panesReady = False
-        toolBar.Shutdown
-        filesDock.Shutdown
-        inspectorDock.Shutdown
-        consoleDock.Shutdown
-        watchDock.Shutdown
+        docks.Shutdown
     End If
 End Sub
 
+Private Function SideName(ByVal index As Long) As String
+    SideName = Choose(index + 1, "left", "right", "bottom", "top")
+End Function
+
 Private Sub SyncWindowMenus()
+    Dim i As Long, side As String
     mnuToolsPane.Checked = toolBar.Visible
-    mnuFilesPane.Checked = filesDock.Visible
-    mnuPropertiesPane.Checked = inspectorDock.Visible
+    mnuFilesPane.Checked = docks.IsShown("files")
+    mnuPropertiesPane.Checked = docks.IsShown("properties")
     mnuPropertiesPane.Enabled = ExtensionOf(activePath) = "frm"
-    mnuConsolePane.Checked = consoleDock.Visible
-    mnuWatchPane.Checked = watchDock.Visible
+    mnuConsolePane.Checked = docks.IsShown("console")
+    mnuWatchPane.Checked = docks.IsShown("watch")
+    For i = 0 To 3
+        side = SideName(i)
+        mnuCollapseSide(i).Checked = docks.IsCollapsed(side)
+        mnuCollapseSide(i).Enabled = docks.HasSide(side)
+    Next i
 End Sub
 
 Private Sub TogglePane(ByVal id As Long)
     Select Case id
     Case 1: toolBar.SetOpen Not toolBar.Visible
-    Case 2: filesDock.SetOpen Not filesDock.Visible
+    Case 2: docks.SetOpen "files", Not docks.IsShown("files")
     Case 3
         If ExtensionOf(activePath) <> "frm" Then Exit Sub
         If Not designing Then
             SyncSource
-            inspectorDock.SetOpen True
+            docks.SetOpen "properties", True
             ShowView True
         Else
-            inspectorDock.SetOpen Not inspectorDock.IsOpen
+            docks.SetOpen "properties", Not docks.IsShown("properties")
         End If
-    Case 4: consoleDock.SetOpen Not consoleDock.Visible
-    Case 5: OpenWatches Not watchDock.Visible
+    Case 4: docks.SetOpen "console", Not docks.IsShown("console")
+    Case 5: docks.SetOpen "watch", Not docks.IsShown("watch")
     End Select
 End Sub
 
@@ -1085,9 +1111,9 @@ Private Sub Form_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As 
 End Sub
 
 Private Sub ChoosePanes()
-    TogglePane PaneContextMenu(Me.hwnd, toolBar.Visible, filesDock.Visible, _
-                              inspectorDock.Visible, consoleDock.Visible, _
-                              watchDock.Visible)
+    TogglePane PaneContextMenu(Me.hwnd, toolBar.Visible, docks.IsShown("files"), _
+                              docks.IsShown("properties"), docks.IsShown("console"), _
+                              docks.IsShown("watch"))
 End Sub
 
 Private Sub mnuToolsPane_Click()
@@ -1110,115 +1136,17 @@ Private Sub mnuWatchPane_Click()
     TogglePane 5
 End Sub
 
-Private Sub closeWatch_Click()
-    OpenWatches False
+Private Sub mnuCollapseSide_Click(Index As Integer)
+    docks.SetCollapsed SideName(Index), Not docks.IsCollapsed(SideName(Index))
 End Sub
 
-Private Sub closeFiles_Click()
-    filesDock.SetOpen False
-End Sub
-
-Private Sub closeProperties_Click()
-    inspectorDock.SetOpen False
-End Sub
-
-Private Sub closeConsole_Click()
-    consoleDock.SetOpen False
-End Sub
-
-' ---- The toolbar draws itself and says what the mouse did.
-
-Private Sub picTools_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    toolBar.MouseDown Button, CLng(X), CLng(Y)
-    tmrTools.Enabled = toolBar.NeedsPoll
-End Sub
-
-Private Sub picTools_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    toolBar.MouseMove CLng(X), CLng(Y)
-    tmrTools.Enabled = toolBar.NeedsPoll
-End Sub
-
-Private Sub picTools_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    toolBar.MouseUp Button, CLng(X), CLng(Y)
-End Sub
-
-Private Sub picTools_DblClick()
-    toolBar.DoubleClick
-    tmrTools.Enabled = toolBar.NeedsPoll
-End Sub
-
-Private Sub tmrTools_Timer()
-    If Not panesReady Then Exit Sub
-    toolBar.Poll
-    tmrTools.Enabled = toolBar.NeedsPoll
-End Sub
-
-Private Sub toolBar_Moved()
-    ArrangeEditor
-    tmrTools.Enabled = toolBar.NeedsPoll
-End Sub
-
-Private Sub toolBar_Placed()
-    KeepEditorSetting "Toolbar", "Standard", toolBar.State
+Private Sub mnuResetLayout_Click()
+    docks.Reset
+    EditorStatus "The panels and the toolbar are at their first places again."
 End Sub
 
 Private Sub toolBar_ContextMenu()
     ChoosePanes
-End Sub
-
-Private Sub gripFiles_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    If filesDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
-End Sub
-
-Private Sub gripFiles_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    filesDock.EndDrag
-End Sub
-
-Private Sub gripFiles_DblClick()
-    filesDock.Toggle
-End Sub
-
-Private Sub gripInspector_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    If inspectorDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
-End Sub
-
-Private Sub gripInspector_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    inspectorDock.EndDrag
-End Sub
-
-Private Sub gripInspector_DblClick()
-    inspectorDock.Toggle
-End Sub
-
-Private Sub gripConsole_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    If consoleDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
-End Sub
-
-Private Sub gripConsole_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    consoleDock.EndDrag
-End Sub
-
-Private Sub gripConsole_DblClick()
-    consoleDock.Toggle
-End Sub
-
-Private Sub gripWatch_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    If watchDock.BeginDrag(Button, X, Y) Then tmrDockDrag.Enabled = True
-End Sub
-
-Private Sub gripWatch_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
-    watchDock.EndDrag
-End Sub
-
-Private Sub gripWatch_DblClick()
-    watchDock.Toggle
-End Sub
-
-Private Sub tmrDockDrag_Timer()
-    If Not panesReady Then Exit Sub
-    tmrDockDrag.Enabled = filesDock.PollDrag() Or _
-                          inspectorDock.PollDrag() Or consoleDock.PollDrag() Or _
-                          watchDock.PollDrag()
 End Sub
 
 Private Sub EditorStatus(ByVal text As String)
@@ -1239,9 +1167,9 @@ Private Sub SyncCommands()
     mnuBuild.Enabled = mnuRun.Enabled
     mnuDebug.Enabled = mnuRun.Enabled Or debugPaused
     If debugPaused Then
-        mnuDebug.Caption = "&Continue" & vbTab & "F5"
+        mnuDebug.Caption = "&Continue"
     Else
-        mnuDebug.Caption = "&Start" & vbTab & "F5"
+        mnuDebug.Caption = "&Start"
     End If
     mnuStepInto.Enabled = debugPaused
     mnuStepOver.Enabled = debugPaused
@@ -1400,7 +1328,7 @@ Private Sub toolBar_ButtonClick(ByVal Key As String)
     Case "over": mnuStepOver_Click
     Case "out": mnuStepOut_Click
     Case "breakpoint": ToggleBreakpoint
-    Case "watch": OpenWatches Not watchDock.Visible
+    Case "watch": TogglePane 5
     End Select
 End Sub
 
@@ -1751,7 +1679,7 @@ Private Sub ShowView(ByVal wantDesign As Boolean)
     designing = wantDesign
     txtSource.Visible = Not designing
     picLayout.Visible = designing
-    inspectorDock.ShowPane designing And inspectorDock.IsOpen
+    docks.SetAvailable "properties", designing
     cmdUndo.Enabled = designing And hasUndo
     cmdSource.Enabled = Len(activePath) > 0 And designing
     cmdDesign.Enabled = ExtensionOf(activePath) = "frm" And Not designing
@@ -2441,7 +2369,7 @@ Private Function StartTool(ByVal mode As String, ByVal arguments As String) As B
     debugTail = ""
     debugQueue = ""
     heldReply = ""
-    consoleDock.SetOpen True
+    docks.SetOpen "console", True
     SyncCommands
     tmrBuild.Enabled = True
     StartTool = True
@@ -2799,7 +2727,9 @@ Private Sub OpenShell(ByVal index As Long)
     settingShells = True
     tabConsole.Tabs.Add , , ShellName(index)
     settingShells = False
-    consoleDock.SetOpen True
+    ' The first shell gets a third of the window; the user sizes it from there.
+    If openShells = 1 Then docks.Places.WantHeight "console", Me.ScaleHeight \ 3
+    docks.SetOpen "console", True
     ShowShell openShells - 1
     tmrShells.Enabled = True
 End Sub
@@ -2816,7 +2746,7 @@ Private Sub ShowShell(ByVal index As Long)
     txtCommand.Visible = index < 0
     picShell.Visible = index >= 0
     vsbShell.Visible = index >= 0
-    ArrangeEditor
+    SizeConsole
     If index >= 0 Then
         shells(index).AttachTo picShell
         SyncShellScroll
@@ -2945,11 +2875,6 @@ End Sub
 
 ' ---- Watches: expressions whose values the debugger gives at each stop.
 
-Private Sub OpenWatches(ByVal wanted As Boolean)
-    watchDock.SetOpen wanted
-    KeepEditorSetting "View", "Watches", IIf(wanted, "1", "0")
-End Sub
-
 Private Sub SyncWatchCommands()
     Dim chosen As Boolean
     chosen = Len(ChosenWatch()) > 0
@@ -2993,7 +2918,7 @@ End Function
 Private Sub mnuAddWatch_Click()
     Dim expression As String
     expression = ExpressionAtCaret()
-    OpenWatches True
+    docks.SetOpen "watch", True
     watchEditing = ""
     SyncWatchCommands
     txtWatch.Text = expression
@@ -3002,7 +2927,7 @@ End Sub
 
 Private Sub mnuEditWatch_Click()
     If Len(ChosenWatch()) = 0 Then Exit Sub
-    OpenWatches True
+    docks.SetOpen "watch", True
     watchEditing = ChosenWatch()
     txtWatch.Text = lvwWatch.ListItems(watchEditing).Text
     SyncWatchCommands

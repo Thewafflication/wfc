@@ -8,7 +8,8 @@ Option Explicit
 ' A command bar as in Word 2003: flat buttons that light up under the
 ' pointer, a gripper to drag it to another edge of the window or to float
 ' it, and a chevron with the buttons that do not fit. It draws itself in a
-' PictureBox (`Attach`), whose mouse events the form hands on.
+' PictureBox (`Attach`) and takes its mouse events. A WfcDockHost lays out
+' several of them; alone, the form does it with `Place` and calls `Poll`.
 
 ' A button was pressed.
 Public Event ButtonClick(ByVal Key As String)
@@ -79,15 +80,20 @@ Private Const TailSize As Long = 180
 Private Const Thick As Long = 390
 Private Const MenuBase As Long = 100
 
+' The WfcDockHost, if any, and the row it has the bar in, from the edge.
+Public Docks As Object
+Public Row As Long
+
 Private host As Object
 Private panel As Object
+Private WithEvents surface As PictureBox
 Private palette As frmWfcBarFloat
 Private title As String
 Private buttons() As BarButton
 Private count As Long
 Private edge As String        ' top, bottom, left, right or float
 Private lastEdge As String
-Private along As Long         ' where along its edge, in twips
+Private wantedAt As Long      ' where along its edge, in twips
 Private floatX As Long        ' in pixels of the screen; 0, 0 before it floated
 Private floatY As Long
 Private paneVisible As Boolean
@@ -95,19 +101,26 @@ Private hot As Long           ' the button under the pointer; -2 the chevron
 Private pressed As Long
 Private dragging As Boolean
 Private dragged As Boolean
+Private refused As Boolean    ' Esc ended a move by the title
+Private byMouse As Boolean    ' and not by a test's script
 Private grabX As Long
 Private grabY As Long
 Private startAt As ScreenPoint
 Private overflow As Boolean
 Private atRest As Boolean
+Private placedX As Long       ' the last place, to draw only a change
+Private placedY As Long
+Private placedSize As Long
+Private placedEdge As String
 
-Public Sub Attach(ByVal owner As Object, ByVal surface As Object, ByVal text As String)
+Public Sub Attach(ByVal owner As Object, ByVal picture As PictureBox, ByVal text As String)
     Set host = owner
-    Set panel = surface
+    Set panel = picture
+    Set surface = picture
     title = text
     edge = "top"
     lastEdge = "top"
-    along = 0
+    wantedAt = 0
     hot = -1
     pressed = -1
     paneVisible = True
@@ -177,7 +190,7 @@ Public Property Get State() As String
     For i = 0 To count - 1
         If Not buttons(i).Shown Then hidden = hidden & " " & buttons(i).Key
     Next i
-    State = edge & "," & along & "," & lastEdge & "," & floatX & "," & floatY & "," & _
+    State = edge & "," & wantedAt & "," & lastEdge & "," & floatX & "," & floatY & "," & _
             IIf(paneVisible, "1", "0") & "," & Trim$(hidden)
 End Property
 
@@ -197,7 +210,7 @@ Public Sub Restore(ByVal text As String)
     If UBound(parts) < 6 Then Exit Sub
     If Not IsEdge(parts(2)) Then Exit Sub
     If parts(0) <> "float" And Not IsEdge(parts(0)) Then Exit Sub
-    along = Whole(parts(1))
+    wantedAt = Whole(parts(1))
     lastEdge = parts(2)
     floatX = Whole(parts(3))
     floatY = Whole(parts(4))
@@ -206,14 +219,21 @@ Public Sub Restore(ByVal text As String)
             buttons(i).Shown = InStr(" " & parts(6) & " ", " " & buttons(i).Key & " ") = 0
         End If
     Next i
-    edge = lastEdge
-    If parts(0) = "float" Then FloatAt floatX, floatY
-    edge = parts(0)
-    If parts(5) = "0" Then ShowBar False
+    If parts(0) = "float" Then
+        If edge <> "float" Then edge = lastEdge
+        FloatAt floatX, floatY
+        edge = "float"
+        SizePalette
+    Else
+        DockAt parts(0), wantedAt
+        lastEdge = parts(2)
+    End If
+    ShowBar parts(5) <> "0"
 End Sub
 
 Private Sub ShowBar(ByVal value As Boolean)
     paneVisible = value
+    placedEdge = ""
     panel.Visible = value
     If Not palette Is Nothing Then
         If value Then palette.Show Else palette.Hide
@@ -223,11 +243,44 @@ End Sub
 Public Sub SetOpen(ByVal value As Boolean)
     If paneVisible = value Then Exit Sub
     ShowBar value
+    TellMoved
+    TellPlaced
+End Sub
+
+Private Sub TellMoved()
+    If Not Docks Is Nothing Then Docks.BarMoved
     RaiseEvent Moved
+End Sub
+
+Private Sub TellPlaced()
+    If Not Docks Is Nothing Then Docks.BarPlaced
     RaiseEvent Placed
 End Sub
 
 ' ---- Layout
+
+' Where along its edge the bar is wanted, and the lengths it can have.
+Public Property Get Along() As Long
+    Along = wantedAt
+End Property
+
+' The host found the bar this place among the others of its row.
+Public Sub SettleAt(ByVal place As Long)
+    wantedAt = place
+End Sub
+
+Public Property Get IsDragged() As Boolean
+    IsDragged = dragging And dragged
+End Property
+
+Public Property Get WantedLength() As Long
+    WantedLength = FullLength()
+End Property
+
+Public Property Get LeastLength() As Long
+    LeastLength = GripSize + TailSize + ButtonSize
+    If FullLength() < LeastLength Then LeastLength = FullLength()
+End Property
 
 Private Function Upright() As Boolean
     Upright = edge = "left" Or edge = "right"
@@ -253,13 +306,27 @@ Public Sub Place(ByVal x As Long, ByVal y As Long, ByVal length As Long)
     If DockEdge = "" Or length < GripSize + TailSize Then Exit Sub
     size = FullLength()
     If size > length Then size = length
-    at = along
+    at = wantedAt
     If at > length - size Then at = length - size
     If at < 0 Then at = 0
     If Upright() Then
-        panel.Move x, y + at, Thick, size
+        PlaceAt x, y + at, size
     Else
-        panel.Move x + at, y, size, Thick
+        PlaceAt x + at, y, size
+    End If
+End Sub
+
+Public Sub PlaceAt(ByVal x As Long, ByVal y As Long, ByVal size As Long)
+    If DockEdge = "" Then Exit Sub
+    If x = placedX And y = placedY And size = placedSize And edge = placedEdge Then Exit Sub
+    placedX = x
+    placedY = y
+    placedSize = size
+    placedEdge = edge
+    If Upright() Then
+        panel.Move x, y, Thick, size
+    Else
+        panel.Move x, y, size, Thick
     End If
     Arrange size
 End Sub
@@ -450,18 +517,50 @@ Public Property Get NeedsPoll() As Boolean
     NeedsPoll = dragging Or hot <> -1 Or pressed >= 0 Or Not palette Is Nothing
 End Property
 
-Public Sub MouseMove(ByVal x As Long, ByVal y As Long)
-    If Not dragging Then SetHot HitTest(x, y)
+Private Sub surface_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    MouseDown Button, CLng(X), CLng(Y)
+    WakeDocks
 End Sub
 
-Public Sub MouseDown(ByVal button As Integer, ByVal x As Long, ByVal y As Long)
+Private Sub surface_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    Dim position As ScreenPoint
+    If Not dragging Then
+        SetHot HitTest(CLng(X), CLng(Y))
+    ElseIf (Button And 1) = 0 Then
+        EndDrag
+    ElseIf Not byMouse Then
+        position.X = X
+        position.Y = Y
+        If ClientToScreen(panel.hwnd, position) <> 0 Then DragTo position
+    End If
+    WakeDocks
+End Sub
+
+Private Sub surface_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    MouseUp Button, CLng(X), CLng(Y)
+End Sub
+
+Private Sub surface_DblClick()
+    DoubleClick
+    WakeDocks
+End Sub
+
+Private Sub WakeDocks()
+    If Not Docks Is Nothing And NeedsPoll Then Docks.Wake
+End Sub
+
+Private Sub MouseDown(ByVal button As Integer, ByVal x As Long, ByVal y As Long)
     Dim at As Long
     If button <> 1 Then Exit Sub
     at = HitTest(x, y)
     If at = -3 Then
-        If GetCursorPos(startAt) = 0 Then Exit Sub
+        startAt.X = x
+        startAt.Y = y
+        If ClientToScreen(panel.hwnd, startAt) = 0 Then Exit Sub
         dragging = True
         dragged = False
+        byMouse = GetAsyncKeyState(1) < 0
+        If Not Docks Is Nothing Then Docks.BarGrabbed
         grabX = x
         grabY = y
         Call SetCapture(panel.hwnd)
@@ -474,13 +573,17 @@ Public Sub MouseDown(ByVal button As Integer, ByVal x As Long, ByVal y As Long)
     End If
 End Sub
 
-Public Sub MouseUp(ByVal button As Integer, ByVal x As Long, ByVal y As Long)
-    Dim was As Long
+Private Sub MouseUp(ByVal button As Integer, ByVal x As Long, ByVal y As Long)
+    Dim was As Long, position As ScreenPoint
     If button = 2 Then
         RaiseEvent ContextMenu
         Exit Sub
     End If
     If dragging Then
+        ' A quick drag can be ahead of the clock.
+        If byMouse Then
+            If GetCursorPos(position) <> 0 Then DragTo position
+        End If
         EndDrag
         Exit Sub
     End If
@@ -493,7 +596,7 @@ Public Sub MouseUp(ByVal button As Integer, ByVal x As Long, ByVal y As Long)
 End Sub
 
 ' The gripper's double click floats the bar where it floated last.
-Public Sub DoubleClick()
+Private Sub DoubleClick()
     Dim bounds As ScreenRect
     If HitTest(grabX, grabY) <> -3 Then Exit Sub
     dragging = False
@@ -504,18 +607,14 @@ Public Sub DoubleClick()
         floatY = bounds.Top + Pixels(1500)
     End If
     Float floatX, floatY
-    RaiseEvent Placed
+    TellPlaced
 End Sub
 
 Public Sub Poll()
     Dim position As ScreenPoint, corner As ScreenPoint, bounds As ScreenRect
     If GetCursorPos(position) = 0 Then Exit Sub
     If dragging Then
-        If Not dragged Then
-            dragged = Abs(position.X - startAt.X) + Abs(position.Y - startAt.Y) > 5
-        End If
-        If dragged Then Follow position
-        If GetAsyncKeyState(1) >= 0 Then EndDrag
+        If byMouse Then DragTo position
         Exit Sub
     End If
     If hot <> -1 And pressed < 0 Then
@@ -525,23 +624,34 @@ Public Sub Poll()
     End If
     If palette Is Nothing Or Not paneVisible Then Exit Sub
     ' The floating window was moved by its title: near an edge it docks.
+    If GetAsyncKeyState(27) < 0 Then refused = True
     If GetWindowRect(palette.hwnd, bounds) = 0 Then Exit Sub
     If bounds.Left <> floatX Or bounds.Top <> floatY Then
+        If atRest And GetAsyncKeyState(27) >= 0 Then refused = False
         atRest = False
         floatX = bounds.Left
         floatY = bounds.Top
     ElseIf Not atRest And GetAsyncKeyState(1) >= 0 Then
         atRest = True
         grabX = 0: grabY = 0
-        If Len(EdgeAt(position)) > 0 Then Follow position
-        RaiseEvent Placed
+        If Not refused And Len(EdgeAt(position)) > 0 Then Follow position
+        refused = False
+        TellPlaced
     End If
 End Sub
 
+Private Sub DragTo(position As ScreenPoint)
+    If Not dragged Then
+        dragged = Abs(position.X - startAt.X) + Abs(position.Y - startAt.Y) > 5
+    End If
+    If dragged Then Follow position
+End Sub
+
 Private Sub EndDrag()
+    If dragged And Not Docks Is Nothing Then Docks.BarGrabbed
     dragging = False
     Call ReleaseCapture
-    If dragged Then RaiseEvent Placed
+    If dragged Then TellPlaced
 End Sub
 
 ' The edge of the owner a point is at; "" when it is at none, or when Ctrl
@@ -558,20 +668,27 @@ Private Function EdgeAt(position As ScreenPoint) As String
     If x < -reach Or y < -reach Or x > area.Right + reach Or y > area.Bottom + reach Then
         Exit Function
     End If
-    If y <= reach Then
+    If y <= reach + Taken("top") Then
         EdgeAt = "top"
-    ElseIf y >= area.Bottom - 2 * reach Then
+    ElseIf y >= area.Bottom - 2 * reach - Taken("bottom") Then
         EdgeAt = "bottom"
-    ElseIf x <= reach Then
+    ElseIf x <= reach + Taken("left") Then
         EdgeAt = "left"
-    ElseIf x >= area.Right - reach Then
+    ElseIf x >= area.Right - reach - Taken("right") Then
         EdgeAt = "right"
     End If
 End Function
 
+' What the other bars take of an edge, in pixels: past them there is room for
+' a row of its own.
+Private Function Taken(ByVal at As String) As Long
+    If Not Docks Is Nothing Then Taken = Pixels(Docks.DepthWithout(Me, at))
+End Function
+
 ' The bar goes with the pointer: along an edge, to another one, or floating.
 Private Sub Follow(position As ScreenPoint)
-    Dim wanted As String, corner As ScreenPoint, place As Long
+    Dim wanted As String, corner As ScreenPoint, place As Long, was As Long
+    Dim area As ScreenRect, across As Long
     wanted = EdgeAt(position)
     If wanted = "" Then
         Float position.X - Pixels(GripSize), position.Y - Pixels(GripSize)
@@ -584,7 +701,17 @@ Private Sub Follow(position As ScreenPoint)
         place = (position.X - corner.X) * Screen.TwipsPerPixelX - GripSize \ 2
     End If
     If place < 0 Then place = 0
-    If wanted = edge And place = along Then Exit Sub
+    was = Row
+    If Not Docks Is Nothing And GetClientRect(host.hwnd, area) <> 0 Then
+        Select Case wanted
+        Case "top": across = position.Y - corner.Y
+        Case "bottom": across = area.Bottom + corner.Y - position.Y
+        Case "left": across = position.X - corner.X
+        Case "right": across = area.Right + corner.X - position.X
+        End Select
+        Docks.ChooseRow Me, wanted, across * Screen.TwipsPerPixelY
+    End If
+    If wanted = edge And place = wantedAt And Row = was Then Exit Sub
     DockAt wanted, place
 End Sub
 
@@ -602,8 +729,9 @@ Public Sub DockAt(ByVal wanted As String, ByVal place As Long)
     End If
     edge = wanted
     lastEdge = wanted
-    along = place
-    RaiseEvent Moved
+    placedEdge = ""
+    wantedAt = place
+    TellMoved
 End Sub
 
 Public Sub Float(ByVal x As Long, ByVal y As Long)
@@ -613,7 +741,7 @@ Public Sub Float(ByVal x As Long, ByVal y As Long)
     If edge <> "float" Then
         edge = "float"
         SizePalette
-        RaiseEvent Moved
+        TellMoved
         If dragging Then Call SetCapture(panel.hwnd)
     End If
 End Sub
@@ -626,6 +754,7 @@ Private Sub FloatAt(ByVal x As Long, ByVal y As Long)
     If y < GetSystemMetrics(77) Then y = GetSystemMetrics(77) + 80
     floatX = x
     floatY = y
+    placedEdge = ""
     atRest = True
     If palette Is Nothing Then
         Set palette = New frmWfcBarFloat
@@ -703,8 +832,9 @@ Private Sub OptionsMenu()
     If chosen >= 2 * MenuBase Then
         i = chosen - 2 * MenuBase
         buttons(i).Shown = Not buttons(i).Shown
-        RaiseEvent Moved
-        RaiseEvent Placed
+        placedEdge = ""
+        TellMoved
+        TellPlaced
     ElseIf chosen >= MenuBase Then
         RaiseEvent ButtonClick(buttons(chosen - MenuBase).Key)
     End If
@@ -722,5 +852,7 @@ Public Sub Shutdown()
         Unload previous
     End If
     Set panel = Nothing
+    Set surface = Nothing
     Set host = Nothing
+    Set Docks = Nothing
 End Sub

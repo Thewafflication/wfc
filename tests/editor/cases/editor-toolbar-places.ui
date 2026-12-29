@@ -1,6 +1,6 @@
 project Steps.vbp
-setting [Toolbar]
-setting Standard=left,900,left,300,250,1,save build
+setting [View]
+setting Layout=1/c0(r0(g2115(files) m g2520(properties) g3000(watch)) g1830(console))/files+properties+console//|standard/0/left,900,left,300,250,1,save build
 # The toolbar comes back where it was left, here upright at the left edge
 # without two of its buttons. A double click on its gripper floats it.
 # (Holding a button down and leaving it presses nothing.)
@@ -32,5 +32,5 @@ get frmEditor.picTools visible
 click frmEditor.mnuToolsPane
 get frmEditor.picTools visible
 close frmEditor
-contains ../settings.ini Standard=float,900,left,
+contains ../settings.ini |standard/0/float,900,left,
 contains ../settings.ini ,1,save build

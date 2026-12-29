@@ -3,7 +3,7 @@ frmEditor.lblDocument.caption = Steps.bas
 frmEditor.caption = Steps - WFC Editor [break]
 frmEditor.mnuRun.enabled = False
 frmEditor.mnuBuild.enabled = False
-frmEditor.mnuDebug.caption = &Continue	F5
+frmEditor.mnuDebug.caption = &Continue
 frmEditor.mnuStepInto.enabled = True
 frmEditor.mnuEnd.enabled = True
 frmEditor.txtSource.seltext = total = total + i

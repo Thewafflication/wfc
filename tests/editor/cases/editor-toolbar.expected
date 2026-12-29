@@ -14,4 +14,4 @@ frmEditor.lblWorkspace.top = 185
 frmEditor.picTools.visible = True
 frmEditor.lblWorkspace.top = 575
 
-contains ../settings.ini Standard=top,0,top,
+contains ../settings.ini |standard/0/top,0,top,

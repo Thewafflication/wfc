@@ -64,12 +64,25 @@ chevron at its end lists the buttons that do not fit, and **Add or Remove
 Buttons** there chooses which buttons the toolbar has. The icons come from
 Windows.
 
-Drag a pane's header to float it. Drag it back to its dock edge to snap it in.
+Drag the gap between two panels to size them; a line shows the new place until
+you let go. Drag a panel's header to move the panel: to a side of the window,
+beside another panel, or onto a panel's middle or header to share its place as a
+tab. A see-through sheet shows where it will land, and Esc cancels. Let go in
+the middle of the source, or outside the window, and the panel floats; so it
+does anywhere while you hold Ctrl.
 Double-click the header to switch between floating and docked.
-Use a pane's close button to hide it. Restore it from **Window** or by
-right-clicking the menu bar. The console records editor activity and
-streams standard output and errors from builds. The editor remembers its choices in `%APPDATA%\WFC\wfceditor.ini`. See the
-[WFC UI source library](wfc-ui/README.md) for reuse.
+
+A panel's close box hides it. The **View** menu, or a right click on the menu
+bar or a header, brings it back. **View → Collapse Side**, or a double click on
+the gap beside the source, puts a whole side away and back. **View → Reset
+Layout** restores the first arrangement. The editor remembers the arrangement
+and its other choices in `%APPDATA%\WFC\wfceditor.ini`. The docking is part of
+the [WFC UI source library](wfc-ui/README.md), for use in other projects.
+
+![Properties beside the files, the console in a tab](../../evidence/screenshots/wfc-editor-docking.png)
+
+The console records editor activity and streams standard output and errors from
+builds.
 
 **Run**, **Build…**, **Debug**, and **End** use the installed `wfc.exe` or the
 executable selected next to **WFC exe**, as the VB6 IDE's Start, Make, and

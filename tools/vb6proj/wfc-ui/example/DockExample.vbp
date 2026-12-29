@@ -1,0 +1,12 @@
+Type=Exe
+Form=DockExample.frm
+Module=ExampleIcons; ExampleIcons.bas
+Class=WfcDockHost; ..\WfcDockHost.cls
+Class=WfcDockTree; ..\WfcDockTree.cls
+Class=WfcDockPane; ..\WfcDockPane.cls
+Class=WfcDockSplitter; ..\WfcDockSplitter.cls
+Class=WfcCommandBar; ..\WfcCommandBar.cls
+Form=..\WfcDockFloat.frm
+Form=..\WfcBarFloat.frm
+Startup="frmDockExample"
+Name="DockExample"

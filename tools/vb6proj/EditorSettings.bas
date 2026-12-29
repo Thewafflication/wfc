@@ -27,7 +27,7 @@ Public Function EditorSetting(ByVal section As String, ByVal key As String, _
     EditorSetting = fallback
     path = SettingsPath()
     If Len(path) = 0 Then Exit Function
-    text = Space$(1024)
+    text = Space$(4096)
     n = GetPrivateProfileString(section, key, fallback, text, Len(text), path)
     EditorSetting = Left$(text, n)
 End Function

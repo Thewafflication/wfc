@@ -49,4 +49,4 @@ get frmEditor.lblWorkspace top
 click frmEditor.mnuToolsPane
 get frmEditor.picTools visible
 get frmEditor.lblWorkspace top
-contains ../settings.ini Standard=top,0,top,
+contains ../settings.ini |standard/0/top,0,top,
