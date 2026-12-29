@@ -231,6 +231,7 @@ struct Signature final {
     bool is_function{};
     // The classes of the parameters that are objects (-1 elsewhere).
     std::vector<int> parameter_cls;
+    int owner{-1};  // the class it is a member of
 };
 
 // A compiled class: the layout of its fields behind the object header, its
@@ -616,10 +617,8 @@ public:
             }
         };
         add(constants_, {});
-        for (const auto& info : classes_) {
-            local_constants_.clear();
-            declare_constants(info.module->constants, local_constants_);
-            add(local_constants_, info.name + ":");
+        for (std::size_t c = 0; c < classes_.size(); ++c) {
+            add(constants_of(static_cast<int>(c)), classes_[c].name + ":");
         }
         return result;
     }
@@ -1594,8 +1593,9 @@ private:
         for (std::size_t c = 0; c < classes_.size(); ++c) {
             auto& info = classes_[c];
             for (const auto& procedure : info.module->procedures) {
-                const auto signature = declare_function(
+                auto signature = declare_function(
                     procedure, info.name + "." + procedure.name, true);
+                signature.owner = static_cast<int>(c);
                 auto* table = &info.methods;
                 switch (procedure.property) {
                     case PropertyKind::get:
@@ -1768,8 +1768,7 @@ private:
         builder.runtime(Service::object_new, {ir::literal(info.record)}, result,
                         true);
         // The fixed-size arrays of the fields.
-        local_constants_.clear();
-        declare_constants(info.module->constants, local_constants_);
+        see_constants_of(static_cast<int>(c));
         current_class_ = static_cast<int>(c);
         for (std::size_t i = 0; i < info.module->globals.size(); ++i) {
             const auto& declaration = info.module->globals[i];
@@ -1984,12 +1983,7 @@ private:
                                 program_.strings.size() - 1U))});
         }
         late_zero_.clear();
-        local_constants_.clear();
-        if (cls >= 0) {
-            declare_constants(
-                classes_[static_cast<std::size_t>(cls)].module->constants,
-                local_constants_);
-        }
+        see_constants_of(cls);
         labels_.clear();
         defined_labels_.clear();
         sub_returns_.clear();
@@ -3337,8 +3331,7 @@ private:
         if (!locals_.contains(statement.text) &&
             !globals_.contains(statement.text) &&
             !fields_.contains(statement.text) &&
-            (local_constants_.contains(statement.text) ||
-             constants_.contains(statement.text))) {
+            declared_constant(statement.text) != nullptr) {
             fail("'" + statement.text + "' is a constant", statement.at);
         }
         if (statement.target) {
@@ -3713,95 +3706,118 @@ private:
         fill_array(address_of(target.operand), target, source.operand, true);
     }
 
-    // `jag(2)(0) = x`, `v(1)(0) = x`: the array an element holds is changed
-    // by the runtime and put back into the element.
+    // `r.v(0)` where `v` is a Variant in a record: an element of the array the
+    // Variant holds.
+    [[nodiscard]] bool indexes_variant_field(const Expr& expression) {
+        int udt = -1;
+        if (expression.kind != ExprKind::member_call ||
+            !base_udt_of(*expression.operands[0], udt) || udt < 0) {
+            return false;
+        }
+        const auto& fields = udts_[static_cast<std::size_t>(udt)].fields;
+        return std::any_of(
+            fields.begin(), fields.end(), [&](const FieldInfo& field) {
+                return field.name == expression.text && !field.is_array &&
+                       field.type == VbType::variant && field.coerce == '\0';
+            });
+    }
+
+    // The field itself, `r.v`.
+    [[nodiscard]] static ExprPtr variant_field(const Expr& indexed) {
+        auto field = clone_expression(&indexed);
+        field->kind = ExprKind::member;
+        field->operands.resize(1U);
+        return field;
+    }
+
+    // `jag(2)(0) = x`, `Set v(1)(0) = x`: the runtime gets what the first part
+    // of the target names and all the lists of indexes. A Variant (also an
+    // element or a field of a record) is changed where it is; anything else is
+    // a value, so an array in it is a copy, as in Visual Basic 6.
     void lower_index_assignment(const Stmt& statement) {
-        const Expr& target = *statement.target;
-        const Expr& holder = *target.operands[0];
-        const auto value = lower_expression(*statement.expr);
-        const std::string temp = "wfctmp" + std::to_string(temp_counter_++);
-        Declaration declaration;
-        declaration.name = temp;
-        declaration.type = VbType::variant;
-        declaration.type_given = true;
-        declaration.at = statement.at;
-        declare_local(declaration);
-        // The holder's current value goes into the temporary variable; an
-        // object stays the object, it does not give its default member.
-        const auto kept = find_variable(temp, statement.at);
-        const auto held_value =
-            to_variant(lower_expression(holder), statement.at);
-        builder_->runtime(Service::variant_assign,
-                          {address_of(kept.operand), held_value.operand});
-        std::string text = "wfcarg1(";
+        const bool is_set = statement.kind == StmtKind::set_object;
+        const Expr* base = statement.target.get();
+        std::vector<std::vector<const Expr*>> lists;
+        const auto add_list = [&](const Expr& part, const std::size_t first) {
+            auto& list = lists.emplace_back();
+            for (std::size_t i = first; i < part.operands.size(); ++i) {
+                if (!part.operands[i]) {
+                    fail("an index cannot be omitted", statement.at);
+                }
+                list.push_back(part.operands[i].get());
+            }
+        };
+        while (base->kind == ExprKind::index_of) {
+            add_list(*base, 1U);
+            base = base->operands[0].get();
+        }
+        ExprPtr named;  // the variable or field without its first list
+        bool in_place = false;
+        if (indexes_variant_field(*base)) {
+            add_list(*base, 1U);
+            named = variant_field(*base);
+        } else if (base->kind == ExprKind::call && has_variable(base->text) &&
+                   !find_array(base->text)) {
+            const auto variable = find_variable(base->text, statement.at);
+            if (variable.type == VbType::variant && variable.coerce == '\0') {
+                add_list(*base, 0U);
+                named = clone_expression(base);
+                named->kind = ExprKind::name;
+                named->operands.clear();
+            }
+        }
+        if (named != nullptr) {
+            base = named.get();
+            in_place = true;
+        } else if (place_type_of(*base) == VbType::variant) {
+            const auto array = base->kind == ExprKind::call
+                                   ? find_array(base->text)
+                                   : std::nullopt;
+            in_place = !array || array->coerce == '\0';
+        }
+        const bool inert =
+            is_inert(statement.expr.get()) && is_inert(base) &&
+            std::all_of(lists.begin(), lists.end(),
+                        [&](const auto& list) { return are_inert(list); });
+        const auto taken = [&](const Expr& expression) {
+            const auto value = lower_expression(expression);
+            if (is_set && &expression == statement.expr.get() &&
+                value.type != VbType::object && value.type != VbType::variant) {
+                fail("Set needs an object", statement.at);
+            }
+            const auto boxed = to_variant(value, statement.at);
+            return EngineArgument{nullptr, 'i', inert ? boxed : held(boxed)};
+        };
+        // The order of Visual Basic 6: the last list, the value, then the
+        // other lists back to the first.
+        std::vector<std::vector<EngineArgument>> indexes;
+        std::optional<EngineArgument> value;
+        for (const auto& list : lists) {
+            auto& given = indexes.emplace_back();
+            for (const Expr* index : list) {
+                given.push_back(taken(*index));
+            }
+            if (!value) {
+                value = taken(*statement.expr);
+            }
+        }
+        std::string text = is_set ? "Set wfcarg1" : "wfcarg1";
         std::vector<EngineArgument> list;
         list.push_back(EngineArgument{nullptr, 'i'});
-        Expr name;
-        name.kind = ExprKind::name;
-        name.text = temp;
-        name.at = statement.at;
-        list.push_back(EngineArgument{&name, 'b'});
-        for (std::size_t i = 1; i < target.operands.size(); ++i) {
-            if (!target.operands[i]) {
-                fail("an index cannot be omitted", statement.at);
+        list.push_back(in_place ? EngineArgument{base, 'b'} : taken(*base));
+        for (auto part = indexes.rbegin(); part != indexes.rend(); ++part) {
+            const char* separator = "(";
+            for (const auto& index : *part) {
+                text += separator + std::string("wfcarg") +
+                        std::to_string(list.size());
+                separator = ", ";
+                list.push_back(index);
             }
-            text += (i > 1 ? ", wfcarg" : "wfcarg") + std::to_string(i + 1);
-            list.push_back(EngineArgument{target.operands[i].get(), 'i'});
+            text += part->empty() ? "()" : ")";
         }
-        text += ") = wfcarg" + std::to_string(list.size());
-        list.push_back(
-            EngineArgument{nullptr, 'i', to_variant(value, statement.at)});
+        text += " = wfcarg" + std::to_string(list.size());
+        list.push_back(*value);
         static_cast<void>(emit_engine_statement(text, list, statement.at));
-        const bool in_array =
-            holder.kind == ExprKind::call && find_array(holder.text);
-        if ((holder.kind == ExprKind::name && has_variable(holder.text)) ||
-            in_array) {
-            // An array goes back into the element that holds it.
-            const auto place = lower_place(holder);
-            if (place.type == VbType::variant && place.coerce == '\0') {
-                builder_->runtime(
-                    Service::variant_assign,
-                    {address_of(place.operand),
-                     read_handle(find_variable(temp, statement.at))});
-            }
-        } else if (holder.kind == ExprKind::call && has_variable(holder.text)) {
-            // An element of the array that a Variant holds. An object keeps
-            // what its default member gave: that was a copy.
-            const auto outer = find_variable(holder.text, statement.at);
-            if (outer.type != VbType::variant || outer.coerce != '\0') {
-                return;
-            }
-            // Each part releases its temporaries before the next branch: those
-            // of a part that is skipped were never set.
-            const int kept_as_is = builder_->new_label();
-            const auto needs_array = [&](const Variable& variable) {
-                const Value held{read_handle(variable), VbType::variant};
-                const auto is_array = builder_->new_temp();
-                builder_->emit(
-                    Opcode::move, is_array,
-                    from_variant(emit_library_call("isarray", {held}),
-                                 VbType::boolean, statement.at)
-                        .operand);
-                flush_temps();
-                builder_->branch(Opcode::branch_zero, is_array, kept_as_is);
-            };
-            needs_array(outer);
-            needs_array(find_variable(temp, statement.at));
-            Stmt store;
-            store.kind = StmtKind::assign;
-            store.at = statement.at;
-            store.text = holder.text;
-            for (const auto& operand : holder.operands) {
-                store.items.push_back(clone_expression(operand.get()));
-            }
-            store.expr = std::make_unique<Expr>();
-            store.expr->kind = ExprKind::name;
-            store.expr->text = temp;
-            store.expr->at = statement.at;
-            lower_assignment(store);
-            flush_temps();
-            builder_->place(kept_as_is);
-        }
     }
 
     [[nodiscard]] static ExprPtr clone_expression(const Expr* expression) {
@@ -3827,7 +3843,8 @@ private:
 
     void lower_place_assignment(const Stmt& statement) {
         const Expr& target_expression = *statement.target;
-        if (target_expression.kind == ExprKind::index_of) {
+        if (target_expression.kind == ExprKind::index_of ||
+            indexes_variant_field(target_expression)) {
             lower_index_assignment(statement);
             return;
         }
@@ -5172,17 +5189,72 @@ private:
         }
     }
 
+    // The constants a class declares for its members; none for -1, a module.
+    [[nodiscard]] const std::map<std::string, Value>& constants_of(
+        const int cls) {
+        const auto [entry, is_new] = class_constants_.try_emplace(cls);
+        if (is_new && cls >= 0) {
+            const auto* module = classes_[static_cast<std::size_t>(cls)].module;
+            if (module != nullptr) {
+                // They see each other, not those of the procedure being
+                // lowered.
+                const int seen = std::exchange(constant_class_, -1);
+                auto procedure = std::exchange(local_constants_, {});
+                declare_constants(module->constants, local_constants_);
+                entry->second =
+                    std::exchange(local_constants_, std::move(procedure));
+                constant_class_ = seen;
+            }
+        }
+        return entry->second;
+    }
+
+    // From here on names mean the constants of this class (-1: none) and the
+    // module-level ones, until a procedure declares its own.
+    void see_constants_of(const int cls) {
+        static_cast<void>(constants_of(cls));
+        constant_class_ = cls;
+        local_constants_.clear();
+    }
+
+    // The constant of the program that the name means here.
+    [[nodiscard]] const Value* declared_constant(
+        const std::string& name) const {
+        const auto of_class = class_constants_.find(constant_class_);
+        for (const auto* constants :
+             {&local_constants_,
+              of_class != class_constants_.end() ? &of_class->second : nullptr,
+              &constants_}) {
+            if (constants == nullptr) {
+                continue;
+            }
+            if (const auto found = constants->find(name);
+                found != constants->end()) {
+                return &found->second;
+            }
+        }
+        return nullptr;
+    }
+
+    // `Color.Red`: a member of an Enum.
+    [[nodiscard]] std::optional<Value> enum_member(
+        const Expr& expression) const {
+        if (expression.operands[0]->kind == ExprKind::name) {
+            const auto found = constants_.find(expression.operands[0]->text +
+                                               "." + expression.text);
+            if (found != constants_.end()) {
+                return found->second;
+            }
+        }
+        return std::nullopt;
+    }
+
     // The constants of the other libraries (vbSrcCopy, tabTabs) are left out
     // when `name` stands after the name of a class.
     [[nodiscard]] std::optional<Value> find_constant(
         const std::string& name, const bool libraries = true) const {
-        if (const auto found = local_constants_.find(name);
-            found != local_constants_.end()) {
-            return found->second;
-        }
-        if (const auto found = constants_.find(name);
-            found != constants_.end()) {
-            return found->second;
+        if (const auto* found = declared_constant(name)) {
+            return *found;
         }
         // The constants of the language: vbCrLf, vbYesNo, vbRed, ... The
         // numbers are members of enumerations, which are Long.
@@ -5376,6 +5448,11 @@ private:
                 fail("'" + expression.text + "' is not a constant",
                      expression.at);
             }
+            case ExprKind::member:
+                if (const auto found = enum_member(expression)) {
+                    return *found;
+                }
+                break;
             case ExprKind::date_literal:
                 return date_constant(expression.real, expression.at);
             case ExprKind::call:
@@ -6461,9 +6538,8 @@ private:
                                 : kind == "set" ? info.setters
                                                 : info.methods;
             const auto& target = table.at(key.substr(split + 1U));
-            return omitted_value(target.parameters.at(static_cast<std::size_t>(
-                                     arguments[0]->number)),
-                                 at);
+            return omitted_value(
+                target, static_cast<std::size_t>(arguments[0]->number), at);
         }
         if (arguments.size() < 2U || !arguments[1]) {
             fail("WfcStoreArg needs a value", at);
@@ -6628,13 +6704,26 @@ private:
     }
 
     // The value an omitted Optional parameter receives.
-    [[nodiscard]] Value omitted_value(const Parameter& parameter,
+    [[nodiscard]] Value omitted_value(const Signature& signature,
+                                      const std::size_t index,
                                       const Position at) {
+        const Parameter& parameter = signature.parameters.at(index);
         if (!parameter.is_optional) {
             fail("Argument not optional", at);
         }
-        if (parameter.default_value) {
-            return constant_value(fold(*parameter.default_value), at);
+        // `As Object = Nothing` is what it is without a default.
+        if (parameter.default_value &&
+            (parameter.default_value->kind != ExprKind::name ||
+             parameter.default_value->text != "nothing")) {
+            // It names constants of the module that declares the procedure,
+            // not those of the calling one.
+            const int caller = constant_class_;
+            auto constants = std::exchange(local_constants_, {});
+            see_constants_of(signature.owner);
+            const auto value = fold(*parameter.default_value);
+            constant_class_ = caller;
+            local_constants_ = std::move(constants);
+            return constant_value(value, at);
         }
         switch (parameter.type) {
             case VbType::variant: {
@@ -6802,7 +6891,7 @@ private:
                 if (parameter.by_value && is_float(parameter.type)) {
                     double_args |= 1U << (i + shift);
                 }
-                const auto value = omitted_value(parameter, at);
+                const auto value = omitted_value(signature, i, at);
                 passed.push_back(
                     parameter.by_value
                         ? pass_value(parameter, signature.parameter_cls[i],
@@ -8809,25 +8898,10 @@ private:
     // A Const declared in a class, read from outside (`Rect.Tag`, `obj.Tag`).
     [[nodiscard]] std::optional<Value> class_constant(const int cls,
                                                       const std::string& name) {
-        const auto& info = classes_[static_cast<std::size_t>(cls)];
-        if (info.module == nullptr) {
-            return std::nullopt;
-        }
-        for (const auto& constant : info.module->constants) {
-            if (constant.name != name) {
-                continue;
-            }
-            const auto saved = local_constants_;
-            declare_constants(info.module->constants, local_constants_);
-            std::optional<Value> found;
-            if (const auto it = local_constants_.find(name);
-                it != local_constants_.end()) {
-                found = it->second;
-            }
-            local_constants_ = saved;
-            return found;
-        }
-        return std::nullopt;
+        const auto& constants = constants_of(cls);
+        const auto found = constants.find(name);
+        return found != constants.end() ? std::optional<Value>{found->second}
+                                        : std::nullopt;
     }
 
     // The class whose members are global (`VB_GlobalNameSpace`) and that has
@@ -9338,6 +9412,11 @@ private:
     // `Set target = value`.
     void lower_set(const Stmt& statement) {
         const Expr& target = *statement.target;
+        if (target.kind == ExprKind::index_of ||
+            indexes_variant_field(target)) {
+            lower_index_assignment(statement);
+            return;
+        }
         auto value = lower_expression(*statement.expr);
         if (value.type != VbType::object && value.type != VbType::variant) {
             fail("Set needs an object", statement.at);
@@ -10469,10 +10548,8 @@ private:
             case ExprKind::member: {
                 if (expression.operands[0]->kind == ExprKind::name &&
                     !has_variable(expression.operands[0]->text)) {
-                    const auto qualified = constants_.find(
-                        expression.operands[0]->text + "." + expression.text);
-                    if (qualified != constants_.end()) {
-                        return constant_value(qualified->second, expression.at);
+                    if (const auto found = enum_member(expression)) {
+                        return constant_value(*found, expression.at);
                     }
                     if (const auto cls =
                             class_index_.find(expression.operands[0]->text);
@@ -10507,6 +10584,16 @@ private:
             case ExprKind::member_call: {
                 if (!is_record_place(*expression.operands[0])) {
                     return lower_object_call(expression, true);
+                }
+                if (indexes_variant_field(expression)) {
+                    std::vector<const Expr*> indexes;
+                    for (std::size_t i = 1; i < expression.operands.size();
+                         ++i) {
+                        indexes.push_back(expression.operands[i].get());
+                    }
+                    const auto field = variant_field(expression);
+                    return index_value(lower_expression(*field), indexes,
+                                       expression.at);
                 }
                 const auto place = lower_place(expression);
                 if (place.is_array) {
@@ -11052,6 +11139,8 @@ private:
         free_holds_;
     std::map<std::string, Value> constants_;        // module constants
     std::map<std::string, Value> local_constants_;  // a procedure's constants
+    std::map<int, std::map<std::string, Value>> class_constants_;
+    int constant_class_{-1};  // the class whose constants are seen
     std::map<std::string, int> labels_;
     std::set<std::string> defined_labels_;
     std::vector<int> sub_returns_;      // where each GoSub goes on
@@ -11061,7 +11150,6 @@ private:
     std::size_t entry_index_{};
     const Procedure* current_{};
     int error_label_{-1};
-    int temp_counter_{0};
     bool uses_errors_{};
     bool hold_field_owner_{};  // the place is lowered to pass it ByRef
     Operand handler_slot_;

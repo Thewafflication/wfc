@@ -1578,6 +1578,11 @@ private:
     // written in a copy, as in VB6.
     [[nodiscard]] bool assign_through(Value base, std::size_t offset);
 
+    // The same after `Set`; an array in `base` is changed where it is. The
+    // second one takes a value of its own, which ends with the statement.
+    [[nodiscard]] bool set_through(Value& base, std::size_t offset);
+    [[nodiscard]] bool set_in_copy(Value base, std::size_t offset);
+
     std::size_t chain_counter_{};
 
     // Whether `identifier` is the name of the function (or Property Get)
@@ -1635,8 +1640,10 @@ private:
         const std::string& declared_class_name) const;
 
     [[nodiscard]] bool set_takes(const Value& value, const std::size_t offset);
+    // `in_variant`: the array is the value of a Variant, not a declared one.
     [[nodiscard]] bool parse_set_element(ArrayValue& array,
-                                         const std::size_t identifier_offset);
+                                         const std::size_t identifier_offset,
+                                         bool in_variant);
     // Whether a variable of the declared class can hold the object.
     [[nodiscard]] bool object_fits(
         const Value& value, const std::string& declared_class_name) const;

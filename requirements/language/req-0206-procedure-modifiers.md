@@ -152,9 +152,10 @@ uses:
 - `TC-MP0002-procedure-modifiers-cli` verifies `Optional` with a default,
   `ParamArray`, `Static`, and a `Private` field/method pair together
   through `wfc --class ... --eval`.
-- `TC-MP0002-corpus-331-default-constants` (also compiled) and
-  `TC-MP0002-corpus-333-class-default-constants` verify defaults that name
-  constants, with VB6's answers.
+- `TC-MP0002-corpus-331-default-constants`, `-333-class-default-constants`
+  and `-334-default-scopes` (all also compiled) verify defaults that name
+  constants: those of the module that declares the procedure, also as
+  `Enum.Member`. The answers are VB6's.
 
 ## Traceability
 

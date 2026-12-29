@@ -1,0 +1,5 @@
+Type=Exe
+Module=SetNestedMain; 336-set-nested-element.bas
+Class=SetNestedItem; 336-set-nested-item.cls
+Startup="Sub Main"
+Name="SetNested"

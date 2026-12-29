@@ -821,6 +821,24 @@ struct NativeSupport {
         return true;
     }
 
+    // `v(0) = x`, `Set v(0) = x`, `x = v(0)`: the error when the value `v`
+    // cannot be indexed, 0 when it can.
+    static int index_error(const std::string_view code,
+                           const std::vector<Value>& values) {
+        if (values.size() < 2U || (code.rfind("wfcarg1(", 0) != 0 &&
+                                   code.rfind("Set wfcarg1(", 0) != 0 &&
+                                   code.rfind("?wfcarg0 = wfcarg1(", 0) != 0)) {
+            return 0;
+        }
+        // An array was moved to its variable (lend_value) and left one here.
+        const Value& held = values[1];
+        if (std::holds_alternative<ArrayValue>(held) ||
+            std::holds_alternative<ObjectInstance>(held)) {
+            return 0;
+        }
+        return std::holds_alternative<Nothing>(held) ? 91 : 13;
+    }
+
     static bool run_statement(Interpreter& in, const std::string& text,
                               std::vector<Value>& values,
                               const std::uint32_t variant_mask,
@@ -893,7 +911,10 @@ struct NativeSupport {
             return in.parse_statement();
         };
         bool ok = false;
-        if (!code.empty() && code.front() == '?') {
+        if (const int number = index_error(code, values); number != 0) {
+            static_cast<void>(in.raise_runtime(
+                number, Interpreter::vb_error_description(number), 0U));
+        } else if (!code.empty() && code.front() == '?') {
             // "?target = value": the value is an object when it is one (Set),
             // else it is the value of a Let.
             code.remove_prefix(1);

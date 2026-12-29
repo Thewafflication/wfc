@@ -1,0 +1,5 @@
+Type=Exe
+Module=DefaultScopesMain; 334-default-scopes.bas
+Class=DefaultScopesHolder; 334-default-scopes-holder.cls
+Startup="Sub Main"
+Name="DefaultScopes"

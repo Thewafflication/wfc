@@ -4504,19 +4504,29 @@ void run_forms() {
     return std::holds_alternative<ObjectInstance>(element) ? nullptr : &element;
 }
 
-// `v(i) = value` of a Variant that alone holds a one-dimensional array: the
-// element is changed in place. False when the engine has to do it: another
-// Variant shares the array, the value needs a conversion that can fail, or an
-// object comes or goes.
-[[nodiscard]] bool store_plain_element(RtVariant* holder,
+// The place of `v(i)` when `plain_element` finds one.
+[[nodiscard]] wfc::detail::Value* plain_place(wfc::detail::Value& holder,
+                                              const wfc::detail::Value& index) {
+    const auto* found = plain_element(holder, index);
+    if (found == nullptr) {
+        return nullptr;
+    }
+    auto& elements = std::get<wfc::detail::ArrayValue>(holder).elements;
+    return &elements[static_cast<std::size_t>(found - elements.data())];
+}
+
+// `v(i) = value` of a one-dimensional array that nothing else shares: the
+// element is changed in place. False when the engine has to do it: the value
+// needs a conversion that can fail, or an object comes or goes.
+[[nodiscard]] bool store_plain_element(wfc::detail::Value& holder,
                                        const wfc::detail::Value& index,
                                        const wfc::detail::Value& value) {
     using namespace wfc::detail;
-    if (holder == nullptr || holder->refs != 1 ||
-        plain_element(holder->value, index) == nullptr) {
+    auto* place = plain_place(holder, index);
+    if (place == nullptr) {
         return false;
     }
-    auto& array = std::get<ArrayValue>(holder->value);
+    const auto& array = std::get<ArrayValue>(holder);
     if (array.is_object_element || array.element_fixed_length != 0) {
         return false;
     }
@@ -4533,23 +4543,33 @@ void run_forms() {
         }
         stored = Value{static_cast<Byte>(*small)};
     }
-    const auto* place = plain_element(holder->value, index);
-    array.elements[static_cast<std::size_t>(place - array.elements.data())] =
-        std::move(stored);
+    *place = std::move(stored);
     return true;
 }
 
 void engine_statement(const RtString* text, const std::int32_t count,
                       const char* in_block, char* out_block,
                       const std::int32_t variant_mask) {
-    if (count == 4 && view_of(text) == "wfcarg1(wfcarg2) = wfcarg3") {
-        RtVariant* given[4];
-        for (std::int32_t i = 0; i < 4; ++i) {
+    // `v(i) = x` and `v(i)(j) = x`.
+    const bool nested =
+        count == 5 && view_of(text) == "wfcarg1(wfcarg2)(wfcarg3) = wfcarg4";
+    if (nested ||
+        (count == 4 && view_of(text) == "wfcarg1(wfcarg2) = wfcarg3")) {
+        RtVariant* given[5];
+        for (std::int32_t i = 0; i < count; ++i) {
             std::memcpy(&given[i], in_block + 8 * i, sizeof(given[i]));
         }
-        if (store_plain_element(given[1], value_of(given[2]),
-                                value_of(given[3]))) {
-            for (std::int32_t i = 0; i < 4; ++i) {
+        // Another Variant may share the array.
+        wfc::detail::Value* holder = given[1] != nullptr && given[1]->refs == 1
+                                         ? &given[1]->value
+                                         : nullptr;
+        if (nested && holder != nullptr) {
+            holder = plain_place(*holder, value_of(given[2]));
+        }
+        if (holder != nullptr &&
+            store_plain_element(*holder, value_of(given[count - 2]),
+                                value_of(given[count - 1]))) {
+            for (std::int32_t i = 0; i < count; ++i) {
                 RtVariant* const same = variant_retain(given[i]);
                 std::memcpy(out_block + 8 * i, &same, sizeof(same));
             }

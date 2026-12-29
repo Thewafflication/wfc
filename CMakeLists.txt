@@ -610,6 +610,10 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       293-popup-menu
       331-default-constants
       332-collection-array-element
+      333-class-default-constants
+      334-default-scopes
+      335-element-errors
+      336-set-nested-element
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

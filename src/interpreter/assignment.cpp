@@ -592,6 +592,84 @@ bool Interpreter::assign_through(Value base, const std::size_t offset) {
     return assigned;
 }
 
+bool Interpreter::set_through(Value& base, const std::size_t offset) {
+    skip_horizontal_whitespace();
+    if (!execute_) {
+        while (!at_end() && (current() == '(' || current() == '.')) {
+            if (current() == '(') {
+                if (!parse_call_argument_list().has_value()) {
+                    return false;
+                }
+            } else {
+                advance();
+                if (!parse_identifier(nullptr).has_value()) {
+                    set_error("WFC0011", "expected member name after '.'",
+                              offset_);
+                    return false;
+                }
+            }
+            skip_horizontal_whitespace();
+        }
+        if (!consume('=')) {
+            set_error("WFC0014", "expected assignment operator", offset_);
+            return false;
+        }
+        skip_horizontal_whitespace();
+        return parse_expression().has_value();
+    }
+    const auto* const object = std::get_if<ObjectInstance>(&base);
+    const bool is_nothing = std::holds_alternative<Nothing>(base);
+    if (!at_end() && current() == '.') {
+        if (object == nullptr && !is_nothing) {
+            return raise_runtime(424, vb_error_description(424), offset);
+        }
+        advance();
+        return parse_member_set_assignment(base, offset);
+    }
+    if (at_end() || current() != '(') {
+        set_error("WFC0014", "expected assignment operator", offset_);
+        return false;
+    }
+    if (auto* const array = std::get_if<ArrayValue>(&base)) {
+        return parse_set_element(*array, offset, /*in_variant=*/true);
+    }
+    if (object == nullptr) {
+        const Integer number = is_nothing ? 91 : 13;
+        return raise_runtime(number, vb_error_description(number), offset);
+    }
+    const ObjectInstance held = *object;
+    if (paren_followed_by(offset_, '(') || paren_followed_by(offset_, '.')) {
+        auto part = call_default_member(held, offset);
+        return part.has_value() && set_in_copy(std::move(*part), offset);
+    }
+    // `Set d("key") = object`: the default member of the object.
+    InstanceData& instance = *held.data;
+    if (instance.com != nullptr) {
+        return com_set_member(base, std::string{}, offset);
+    }
+    if (instance.native != nullptr && instance.class_name == "wfcnative") {
+        return native_set_member(base, "_default", offset);
+    }
+    const auto found = class_definitions_.find(instance.class_name);
+    if (found != class_definitions_.end()) {
+        const auto& class_def = found->second;
+        const auto setter =
+            class_def.property_set.find(class_def.default_member);
+        if (!class_def.default_member.empty() &&
+            setter != class_def.property_set.end()) {
+            return invoke_property_let_or_set(instance, class_def,
+                                              setter->second,
+                                              class_def.default_member, offset);
+        }
+    }
+    return raise_runtime(438, vb_error_description(438), offset);
+}
+
+bool Interpreter::set_in_copy(Value base, const std::size_t offset) {
+    return set_through(base, offset) &&
+           (!execute_ || terminate_if_last_reference(base));
+}
+
 // REQ-0265: without Option Explicit a name used as an assignment target or
 // loop variable declares itself (a Variant, or the suffix's type).
 bool Interpreter::declare_implicit(const std::string& identifier,
@@ -1133,11 +1211,39 @@ bool Interpreter::parse_member_set_assignment(
         return false;
     }
     InstanceData& instance = *std::get<ObjectInstance>(base).data;
+    // `Set obj.Prop(1)(0) = x`: what the member gives is changed, in a copy
+    // when it is an array; the array of a record is the array itself.
+    const auto list = source_.find_first_not_of(" \t", offset_);
+    const bool has_list =
+        list != std::string_view::npos && source_[list] == '(';
+    const bool more_lists = has_list && paren_followed_by(list, '(');
+    const bool more_parts = has_list && paren_followed_by(list, '.');
+    const auto set_on_member = [&]() {
+        if (const auto field = instance.fields.variables.find(*member_name);
+            !execute_ || (field != instance.fields.variables.end() &&
+                          is_udt_class(instance.class_name))) {
+            Value nothing{Nothing{}};
+            return set_through(execute_ ? field->second : nothing,
+                               member_offset);
+        }
+        offset_ = member_offset;
+        auto part = parse_member_access_after_dot(base, base_offset,
+                                                  /*require_function=*/true,
+                                                  via_interface_class);
+        return part.has_value() && set_in_copy(std::move(*part), base_offset);
+    };
+    if (more_lists || (more_parts && instance.com != nullptr)) {
+        return set_on_member();
+    }
     if (instance.com != nullptr) {
         return com_set_member(base, *member_name, member_offset);
     }
     if (instance.native != nullptr && native_owns(instance, *member_name)) {
         return native_set_member(base, *member_name, member_offset);
+    }
+    if (more_parts) {
+        // `Set obj.Prop(1).Name = x`.
+        return set_on_member();
     }
     const auto class_iterator = class_definitions_.find(instance.class_name);
     const ClassDef& class_def = class_iterator->second;
@@ -1189,8 +1295,16 @@ bool Interpreter::parse_member_set_assignment(
         current() == '(' && is_udt_class(instance.class_name) &&
         std::holds_alternative<ArrayValue>(field_iterator->second)) {
         // `Set record.Items(i) = object`.
-        return parse_set_element(std::get<ArrayValue>(field_iterator->second),
-                                 member_offset);
+        return parse_set_element(
+            std::get<ArrayValue>(field_iterator->second), member_offset,
+            instance.fields.variant_variables.contains(*member_name));
+    }
+    if (field_iterator != instance.fields.variables.end() && !at_end() &&
+        current() == '(' &&
+        instance.fields.variant_variables.contains(*member_name)) {
+        // `Set obj.Field(0) = x`: a Variable of a class is read like a
+        // property, so an array in it is a copy.
+        return set_in_copy(field_iterator->second, member_offset);
     }
     if (field_iterator == instance.fields.variables.end() ||
         (!instance.fields.object_variables.contains(*member_name) &&
@@ -1245,12 +1359,17 @@ bool Interpreter::parse_member_set_assignment(
 
 // `(index [, index...]) = object` after `Set` and the name of an array.
 bool Interpreter::parse_set_element(ArrayValue& array,
-                                    const std::size_t identifier_offset) {
+                                    const std::size_t identifier_offset,
+                                    const bool in_variant) {
     const bool record_elements =
         !array.elements.empty() &&
         std::holds_alternative<ObjectInstance>(array.elements.front());
     if (!array.is_object_element && !array.is_variant_element &&
         !record_elements) {
+        if (in_variant && execute_) {
+            return raise_runtime(13, vb_error_description(13),
+                                 identifier_offset);
+        }
         set_error("WFC0109", "Set requires an Object or Variant target",
                   identifier_offset);
         return false;
@@ -1262,6 +1381,16 @@ bool Interpreter::parse_set_element(ArrayValue& array,
         return false;
     }
     skip_horizontal_whitespace();
+    if (!at_end() && current() == '(') {
+        // `Set jag(1)(2) = expression`.
+        if (!execute_) {
+            Value nothing{Nothing{}};
+            return set_through(nothing, identifier_offset);
+        }
+        const auto element_offset = array_flat_offset(array, *indices);
+        return element_offset.has_value() &&
+               set_through(array.elements[*element_offset], identifier_offset);
+    }
     if (!at_end() && current() == '.') {
         // `Set list(i).field = expression`: the member of the element.
         Value base{Nothing{}};
@@ -1292,7 +1421,8 @@ bool Interpreter::parse_set_element(ArrayValue& array,
     if (!flat_offset.has_value()) {
         return false;
     }
-    if (array.is_variant_element && !set_takes(*value, identifier_offset)) {
+    if (array.is_variant_element && !in_variant &&
+        !set_takes(*value, identifier_offset)) {
         return false;
     }
     return assign_object_reference(array.elements[*flat_offset],
@@ -1337,6 +1467,15 @@ bool Interpreter::parse_set_statement() {
             (source_[look] == '.' || source_[look] == '(')) {
             variable = find_variable(*identifier);
         }
+    }
+    if (variable.value == nullptr && type_character == '\0' &&
+        offset_ < source_.size() && current() == '(' &&
+        paren_followed_by(offset_, '(') && names_function(*identifier)) {
+        // `Set Made(1)(0) = x`: an element of the array a function returns.
+        offset_ = identifier_offset;
+        auto made = parse_primary_base();
+        return made.has_value() &&
+               set_in_copy(std::move(*made), identifier_offset);
     }
     if (variable.value == nullptr && type_character == '\0' &&
         starts_function_member_chain(*identifier)) {
@@ -1402,22 +1541,13 @@ bool Interpreter::parse_set_statement() {
 
     const auto after_identifier_offset = offset_;
     skip_horizontal_whitespace();
+    const bool is_variant =
+        variable.scope->variant_variables.contains(*identifier);
     if (type_character == '\0' && !at_end() && current() == '(' &&
-        std::holds_alternative<ObjectInstance>(*variable.value)) {
-        auto& instance_data = *std::get<ObjectInstance>(*variable.value).data;
-        const auto class_iterator =
-            class_definitions_.find(instance_data.class_name);
-        if (class_iterator != class_definitions_.end() &&
-            !class_iterator->second.default_member.empty()) {
-            const auto& class_def = class_iterator->second;
-            const auto setter =
-                class_def.property_set.find(class_def.default_member);
-            if (setter != class_def.property_set.end()) {
-                return invoke_property_let_or_set(
-                    instance_data, class_def, setter->second,
-                    class_def.default_member, identifier_offset);
-            }
-        }
+        (is_variant ||
+         std::holds_alternative<ObjectInstance>(*variable.value) ||
+         std::holds_alternative<Nothing>(*variable.value))) {
+        return set_through(*variable.value, identifier_offset);
     }
     if (type_character == '\0' && !at_end() && current() == '.' &&
         (std::holds_alternative<Nothing>(*variable.value) ||
@@ -1439,7 +1569,7 @@ bool Interpreter::parse_set_statement() {
     if (type_character == '\0' && !at_end() && current() == '(' &&
         std::holds_alternative<ArrayValue>(*variable.value)) {
         return parse_set_element(std::get<ArrayValue>(*variable.value),
-                                 identifier_offset);
+                                 identifier_offset, /*in_variant=*/false);
     }
     offset_ = after_identifier_offset;
 
@@ -2042,6 +2172,22 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                 }
             }
             offset_ = saved_offset;
+        }
+        if (variable.value != nullptr && execute_ &&
+            (variable.scope->variant_variables.contains(identifier) ||
+             identifier.starts_with("wfcchain"))) {
+            // `v(0) = x` of a Variant that holds no array, or an object
+            // without a default Property Let.
+            const auto look = source_.find_first_not_of(" \t", offset_);
+            if (look != std::string_view::npos && source_[look] == '(') {
+                const Integer number =
+                    std::holds_alternative<Nothing>(*variable.value) ? 91
+                    : std::holds_alternative<ObjectInstance>(*variable.value)
+                        ? 438
+                        : 13;
+                return raise_runtime(number, vb_error_description(number),
+                                     offset_);
+            }
         }
         if (variable.value != nullptr &&
             (std::holds_alternative<Nothing>(*variable.value) ||
