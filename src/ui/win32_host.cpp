@@ -1655,10 +1655,11 @@ std::optional<WindowId> Win32Host::popup_menu(const PopupMenuRequest& request) {
     }
     POINT at{};
     GetCursorPos(&at);
-    POINT given{std::lround(request.x.value_or(0.0) *
-                            static_cast<double>(dpi_x_) / 1440.0),
-                std::lround(request.y.value_or(0.0) *
-                            static_cast<double>(dpi_y_) / 1440.0)};
+    POINT given{
+        static_cast<LONG>(std::lround(request.x.value_or(0.0) *
+                                      static_cast<double>(dpi_x_) / 1440.0)),
+        static_cast<LONG>(std::lround(request.y.value_or(0.0) *
+                                      static_cast<double>(dpi_y_) / 1440.0))};
     ClientToScreen(surface->hwnd, &given);
     if (request.x) {
         at.x = given.x;
