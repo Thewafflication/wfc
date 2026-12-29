@@ -3664,6 +3664,7 @@ Print v.x & q.x]=]
         "-DREFERENCE=${control2_dir}/vb6-reference.txt"
         "-DKNOWN=${control2_dir}/known-differences.txt"
         "-DWORK=${CMAKE_BINARY_DIR}/control-probe-2-interpret"
+        "-DNO_FEBRUARY=MonthView | Month | set 2 = err380"
         "-DPROJECT=ControlProbe2.vbp" "-DOUTPUT=control-probe.txt"
         "-DMODE=interpret" -P
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"

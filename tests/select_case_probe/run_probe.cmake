@@ -24,6 +24,9 @@
 # With -DREQUIRE_NATIVE=ON the native mode fails when the program cannot be
 # compiled; without it WFC falls back to the interpreter and says nothing.
 # -DSEPARATOR=<text> is what ends a label instead of " = ".
+# -DNO_FEBRUARY=<line> is the answer on a day that February does not have this
+# year (the 29th to the 31st) to a line that puts today in February. The
+# reference was measured on the 7th. -DDAY=<1 to 31> sets the day, for a test.
 
 # Preserve empty list entries and enable IN_LIST in script mode.
 cmake_policy(SET CMP0007 NEW)
@@ -107,6 +110,36 @@ if(LOOPBACK AND EXISTS "${SOURCE}/loopback-differences.txt")
 endif()
 if(NOT DEFINED SEPARATOR)
   set(SEPARATOR " = ")
+endif()
+if(DEFINED NO_FEBRUARY)
+  if(NOT DEFINED DAY)
+    string(TIMESTAMP DAY "%d")
+  endif()
+  string(TIMESTAMP year "%Y")
+  # No century year without a leap day comes before 2100.
+  math(EXPR year_of_four "${year} % 4")
+  set(last_of_february 28)
+  if(year_of_four EQUAL 0)
+    set(last_of_february 29)
+  endif()
+  if(DAY GREATER last_of_february)
+    string(FIND "${NO_FEBRUARY}" "${SEPARATOR}" split)
+    string(SUBSTRING "${NO_FEBRUARY}" 0 ${split} late_label)
+    set(late_lines 0)
+    set(late_wanted "")
+    foreach(want IN LISTS wanted)
+      string(FIND "${want}" "${late_label}${SEPARATOR}" at)
+      if(at EQUAL 0)
+        math(EXPR late_lines "${late_lines} + 1")
+        set(want "${NO_FEBRUARY}")
+      endif()
+      list(APPEND late_wanted "${want}")
+    endforeach()
+    if(NOT late_lines EQUAL 1)
+      message(FATAL_ERROR "${late_lines} lines have the label ${late_label}")
+    endif()
+    set(wanted "${late_wanted}")
+  endif()
 endif()
 set(different 0)
 set(report "")
