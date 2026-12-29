@@ -4225,6 +4225,15 @@ void Win32Host::refresh_window(const WindowId window) {
     }
 }
 
+void Win32Host::wake() {
+    // One is enough: the program looks at all its sockets.
+    if (std::none_of(queue_.begin(), queue_.end(), [](const UiEvent& event) {
+            return event.name == "WfcWake";
+        })) {
+        queue(UiEvent{kNoWindow, "WfcWake", {}});
+    }
+}
+
 void Win32Host::wake_timer(const int slot, const long interval_ms) {
     if (slot < 0 || slot > 1) {
         return;

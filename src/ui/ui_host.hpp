@@ -847,8 +847,12 @@ public:
     // returns to the message loop.
     virtual void refresh_window(WindowId window) { static_cast<void>(window); }
 
+    // Has a blocking message loop deliver "WfcWake", so that the program polls
+    // its sockets. Called from the message loop.
+    virtual void wake() {}
+
     // A host-wide wake-up timer (not tied to a window) so a blocking message
-    // loop can poll sockets or end after a deadline. Slot 0 delivers
+    // loop can end after a deadline. Slot 0 delivers
     // "WfcWake" every `interval_ms`, slot 1 delivers "WfcExit" once;
     // `interval_ms` 0 stops the timer.
     virtual void wake_timer(int slot, long interval_ms) {

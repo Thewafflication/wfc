@@ -122,6 +122,7 @@ public:
     [[nodiscard]] std::optional<FontDialogRequest> font_dialog(
         WindowId owner, const FontDialogRequest& request,
         bool& supported) override;
+    void wake() override;
     void wake_timer(int slot, long interval_ms) override;
     [[nodiscard]] std::intptr_t native_handle(WindowId window) const override;
     [[nodiscard]] std::intptr_t surface_dc(WindowId window) override;

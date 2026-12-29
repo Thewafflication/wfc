@@ -21,8 +21,9 @@ DLL share one engine with sockets and events (2026-12-28). See
    event order, errors and edge cases against the Microsoft control.
 3. **Close gaps:** byte arrays, name resolution and its states, SendProgress and
    the order of the events are done (`control-probe-7`), and so are the socket
-   options, ports, `Bind` and arguments (`control-probe-11`) and the sockets
-   and events of COM objects outside a form.
+   options, ports, `Bind` and arguments (`control-probe-11`), the sockets
+   and events of COM objects outside a form, and large transfers, quick answers
+   and the error texts for COM clients (`control-probe-12`).
 4. **Interoperability:** test a Microsoft-compiled client, activation and
    registration restoration, WFC programs and loopback regression cases.
 5. **Evidence:** document supported networking and platform limits; complete

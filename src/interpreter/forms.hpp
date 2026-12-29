@@ -48,8 +48,6 @@ struct FormRuntime {
     // whether it has fired.
     bool exit_armed{false};
     bool exit_requested{false};
-    // Winsock controls need the real host's loop to wake and poll.
-    bool sockets_awake{false};
     // `End` ran: no more events are delivered and no forms are unloaded.
     bool ended{false};
     // Where the mouse event that runs happened, in twips of the control.

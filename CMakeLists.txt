@@ -3884,6 +3884,33 @@ Print v.x & q.x]=]
     )
   endforeach()
 
+  # Winsock: much data, quick answers and what Close does with them.
+  set(
+    control12_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/control-probe-12"
+  )
+  foreach(control_mode IN ITEMS interpret native)
+    add_test(
+      NAME TC-MP0010-control-probe-12-${control_mode}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DSOURCE=${control12_dir}"
+        "-DREFERENCE=${control12_dir}/capture/control-probe.txt"
+        "-DKNOWN=${control12_dir}/known-differences.txt"
+        "-DWORK=${CMAKE_BINARY_DIR}/control-probe-12-${control_mode}"
+        "-DPROJECT=ControlProbe12.vbp" "-DOUTPUT=control-probe.txt"
+        "-DMODE=${control_mode}" "-DREQUIRE_NATIVE=ON" -DGUI=ON -DLOOPBACK=ON -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_case_probe/run_probe.cmake"
+    )
+    set_tests_properties(
+      TC-MP0010-control-probe-12-${control_mode}
+      PROPERTIES
+        RESOURCE_LOCK desktop
+        LABELS "integration;windows;mp-0010;control"
+        TIMEOUT 120
+    )
+  endforeach()
+
   # UpDown and DTPicker: the arrows, the buddy and the callback fields.
   set(
     control8_dir
