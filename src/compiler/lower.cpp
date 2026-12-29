@@ -3697,23 +3697,26 @@ private:
         } else if (holder.kind == ExprKind::call && has_variable(holder.text)) {
             // An element of the array that a Variant holds. An object keeps
             // what its default member gave: that was a copy.
-            const int kept_as_is = builder_->new_label();
-            const auto is_array = [&](const Operand& handle) {
-                const Value held{handle, VbType::variant};
-                return from_variant(emit_library_call("isarray", {held}),
-                                    VbType::boolean, statement.at)
-                    .operand;
-            };
             const auto outer = find_variable(holder.text, statement.at);
             if (outer.type != VbType::variant || outer.coerce != '\0') {
                 return;
             }
-            builder_->branch(Opcode::branch_zero, is_array(read_handle(outer)),
-                             kept_as_is);
-            builder_->branch(
-                Opcode::branch_zero,
-                is_array(read_handle(find_variable(temp, statement.at))),
-                kept_as_is);
+            // Each part releases its temporaries before the next branch: those
+            // of a part that is skipped were never set.
+            const int kept_as_is = builder_->new_label();
+            const auto needs_array = [&](const Variable& variable) {
+                const Value held{read_handle(variable), VbType::variant};
+                const auto is_array = builder_->new_temp();
+                builder_->emit(
+                    Opcode::move, is_array,
+                    from_variant(emit_library_call("isarray", {held}),
+                                 VbType::boolean, statement.at)
+                        .operand);
+                flush_temps();
+                builder_->branch(Opcode::branch_zero, is_array, kept_as_is);
+            };
+            needs_array(outer);
+            needs_array(find_variable(temp, statement.at));
             Stmt store;
             store.kind = StmtKind::assign;
             store.at = statement.at;
@@ -3726,6 +3729,7 @@ private:
             store.expr->text = temp;
             store.expr->at = statement.at;
             lower_assignment(store);
+            flush_temps();
             builder_->place(kept_as_is);
         }
     }
