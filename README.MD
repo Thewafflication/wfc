@@ -435,6 +435,10 @@ out/build/windows-x64-debug/Debug/wfc.exe tests/vb6games/captureking/CaptureKing
   --gui --exit-after 6000 --screenshots out/screenshots/captureking
 ```
 
+On GitHub every push also runs all tests of the current games (the job "VB6
+games x64"), and a release is packaged only when they pass. To register them
+locally, configure with `-DWFC_VB6GAMES_FULL=ON`.
+
 Run only the form tests:
 
 ```powershell

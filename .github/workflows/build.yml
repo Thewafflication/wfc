@@ -519,6 +519,58 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  games:
+    name: VB6 games x64
+    # Every game test of the vb6games repository, with its master branch (the
+    # submodule may lag behind it). The other jobs run only a few of them;
+    # the network games found faults of Winsock that nothing else did.
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: true
+
+      - name: Remove the pinned games
+        shell: pwsh
+        run: Remove-Item -LiteralPath tests/vb6games -Recurse -Force
+
+      - name: Check out the current games
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Thewafflication/vb6games
+          ref: master
+          path: tests/vb6games
+
+      - name: Configure with every game test
+        shell: pwsh
+        run: cmake --preset windows-x64-debug -DWFC_VB6GAMES_FULL=ON
+
+      - name: Build
+        shell: pwsh
+        run: ./scripts/Invoke-Build.ps1 -Preset windows-x64-debug
+
+      # The same tests as the Games workflow of vb6games.
+      - name: Test the games
+        shell: pwsh
+        run: |
+          $packages = '(package|dynamic-package|native-package)'
+          $games = 'clix|connect4|executioner|pipes|restaum|sumboku'
+          $pattern = "vb6games|$packages-($games|icon|standalone)"
+          ctest --test-dir out/build/windows-x64-debug -C Debug `
+            --tests-regex $pattern --no-tests=error --output-on-failure
+          exit $LASTEXITCODE
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wfc-games-screenshots-${{ github.sha }}
+          path: out/build/windows-x64-debug/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+
   package:
     name: Signed WPM packages
     # Only a version tag builds the signed packages; publishing stays a
@@ -526,7 +578,7 @@ jobs:
     if: >-
       startsWith(github.ref, 'refs/tags/') ||
       (github.event_name == 'workflow_dispatch' && inputs.package_version != '')
-    needs: [build, release, linux]
+    needs: [build, release, linux, games]
     runs-on: windows-2022
     timeout-minutes: 30
     environment: release
