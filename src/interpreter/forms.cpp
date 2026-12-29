@@ -757,6 +757,9 @@ public:
                            std::vector<CallArgument>& arguments,
                            const Value& value, NativeFailure& failure);
 
+// Drops what a control holds outside its values when its form is unloaded.
+void ocx_unloaded(ControlObject& control);
+
 struct ComctlSupport {
     static void init(ControlObject& control);
     // One tab and one panel for a control the form file left empty.
@@ -5896,6 +5899,7 @@ struct FormSupport {
         object.focus_index = -1;
         object.window = ui::kNoWindow;
         const auto reset = [](ControlObject& item) {
+            ocx_unloaded(item);
             item.values = item.design;
             item.window = ui::kNoWindow;
             item.control_shown = false;
