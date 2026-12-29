@@ -398,17 +398,8 @@ std::optional<CallArgument> Interpreter::parse_call_argument(
                         element.target_class = target.class_name;
                         element.fixed_length = target.fixed;
                         mark_target_type(element, target.any_type);
-                        auto* const array =
-                            std::get_if<ArrayValue>(variable.value);
-                        if (array != nullptr && array->dimensions.empty() &&
-                            !array->elements.empty() &&
-                            target.ptr >= array->elements.data() &&
-                            target.ptr < array->elements.data() +
-                                             array->elements.size()) {
-                            element.element_array = array;
-                            element.element_index = static_cast<std::size_t>(
-                                target.ptr - array->elements.data());
-                        }
+                        element.element_array = target.array;
+                        element.element_index = target.index;
                         return element;
                     }
                 }

@@ -262,6 +262,7 @@ struct DeclareDecl final {
     bool is_function{};
     VbType return_type{VbType::none};
     Position at;
+    std::vector<bool> by_value;  // for each parameter
 };
 
 struct Module final {

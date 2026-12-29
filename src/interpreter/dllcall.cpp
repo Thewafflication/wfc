@@ -291,27 +291,71 @@ template <typename R>
     return ExternalType::Udt;
 }
 
-// The bytes of one element of an array handed to a DLL (`bytes(0)`): 1 for
-// Byte, 2 for Integer, 4 for Long and Single, 8 for Double and Currency; 0
-// when the elements have no fixed layout (Variant, String, objects).
-[[nodiscard]] std::size_t element_width(const ArrayValue& array) {
+// Whether the elements of an array handed to a DLL (`bytes(0)`) are numbers,
+// which lie in memory one after the other. (Strings, Variants and objects do
+// not reach a routine that way.)
+[[nodiscard]] bool holds_numbers(const ArrayValue& array) {
     if (array.is_variant_element || array.is_object_element) {
-        return 0U;
+        return false;
     }
     const std::size_t type = array.element_type_index;
-    if (type == Value{Byte{}}.index()) {
-        return 1U;
+    return type == Value{Byte{}}.index() || type == Value{Int16{}}.index() ||
+           type == Value{Integer{}}.index() || type == Value{false}.index() ||
+           type == Value{0.0F}.index() || type == Value{0.0}.index() ||
+           type == Value{Currency{}}.index() ||
+           type == Value{DateValue{}}.index();
+}
+
+// Whether a record has a String in it, whose characters a routine of a DLL
+// would get as ANSI ones.
+[[nodiscard]] bool holds_text(const Value& value) {
+    if (const auto* array = std::get_if<ArrayValue>(&value)) {
+        return !array->elements.empty() && holds_text(array->elements.front());
     }
-    if (type == Value{Int16{}}.index()) {
-        return 2U;
+    if (const auto* record = std::get_if<ObjectInstance>(&value)) {
+        return record->data != nullptr &&
+               std::any_of(
+                   record->data->fields.variables.begin(),
+                   record->data->fields.variables.end(),
+                   [](const auto& field) { return holds_text(field.second); });
     }
-    if (type == Value{Integer{}}.index() || type == Value{0.0F}.index()) {
-        return 4U;
+    return std::holds_alternative<std::string>(value);
+}
+
+// Where each element of an array lies in memory, counted in elements: the
+// first index runs fastest there, the last one in `elements`. Empty for one
+// dimension, where both are the same.
+[[nodiscard]] std::vector<std::size_t> memory_positions(
+    const ArrayValue& array) {
+    std::vector<std::size_t> positions;
+    const std::size_t dimensions = array.dimensions.size();
+    if (dimensions < 2U) {
+        return positions;
     }
-    if (type == Value{0.0}.index() || type == Value{Currency{}}.index()) {
-        return 8U;
+    std::vector<std::size_t> extents;
+    std::vector<std::size_t> strides;
+    std::size_t stride = 1;
+    for (const auto& [lower_bound, upper_bound] : array.dimensions) {
+        extents.push_back(static_cast<std::size_t>(
+            static_cast<std::int64_t>(upper_bound) - lower_bound + 1));
+        strides.push_back(stride);
+        stride *= extents.back();
     }
-    return 0U;
+    positions.reserve(array.elements.size());
+    std::vector<std::size_t> index(dimensions, 0U);
+    std::size_t position = 0;
+    for (std::size_t k = 0; k < array.elements.size(); ++k) {
+        positions.push_back(position);
+        for (std::size_t d = dimensions; d-- > 0U;) {
+            position += strides[d];
+            if (++index[d] < extents[d]) {
+                break;
+            }
+            position -= strides[d] * extents[d];
+            index[d] = 0U;
+        }
+    }
+    return positions;
 }
 
 }  // namespace
@@ -438,8 +482,20 @@ std::optional<Value> Interpreter::call_declared_dll(
     // gets the address of a user-defined type or a number.
     auto parameters = definition.external_parameters;
     for (std::size_t i = 0; i < arguments.size(); ++i) {
+        if (const auto* array = arguments[i].element_array;
+            array != nullptr && !holds_numbers(*array) &&
+            (array->element_class_name.empty() ||
+             !is_udt_class(array->element_class_name))) {
+            arguments[i].element_array = nullptr;  // that element only
+        }
         if (parameters[i].type != ExternalType::Any || parameters[i].by_val ||
             arguments[i].by_value || arguments[i].omitted) {
+            continue;
+        }
+        if (const auto* array = arguments[i].element_array;
+            array != nullptr && array->is_object_element) {
+            parameters[i].type = ExternalType::Udt;
+            parameters[i].udt = array->element_class_name;
             continue;
         }
         const Value& value = arguments[i].value;
@@ -503,9 +559,12 @@ std::optional<Value> Interpreter::call_declared_dll(
         std::string bytes;
         std::string udt;
         // An array element passed by reference: the elements of its array,
-        // `width` bytes each, as the routine sees them.
+        // `width` bytes each, as the routine sees them, where each lies and
+        // what the bytes were before the call.
         ArrayValue* array{};
         std::size_t width{};
+        std::vector<std::size_t> positions{};
+        std::string before{};
     };
     std::vector<Buffer> buffers;
     buffers.reserve(parameters.size());
@@ -550,107 +609,82 @@ std::optional<Value> Interpreter::call_declared_dll(
                 reinterpret_cast<std::intptr_t>(buffers.back().bytes.data());
             continue;
         }
-        if (parameter.type == ExternalType::Udt) {
-            const auto* holder = std::get_if<ObjectInstance>(&value);
-            const auto definition_found =
-                class_definitions_.find(parameter.udt);
-            if (holder == nullptr || holder->data == nullptr ||
-                definition_found == class_definitions_.end()) {
+        if (!parameter.by_val && i < arguments.size() &&
+            arguments[i].element_array != nullptr) {
+            // `bytes(0)`: the address of the element in a copy of the
+            // whole array, as in VB6's contiguous arrays. Two elements of
+            // one array (`Copy a(1), a(0), n`) are places in one copy.
+            ArrayValue& array = *arguments[i].element_array;
+            if ((parameter.type == ExternalType::Udt) !=
+                array.is_object_element) {
                 return std::nullopt;
             }
-            // Fields in declaration order with natural alignment.
-            std::string bytes;
-            for (const auto& field_name :
-                 definition_found->second.field_order) {
-                const auto found =
-                    holder->data->fields.variables.find(field_name);
-                if (found == holder->data->fields.variables.end()) {
+            auto shared = std::find_if(
+                buffers.begin(), buffers.end(),
+                [&](const Buffer& one) { return one.array == &array; });
+            if (shared == buffers.end()) {
+                // Compiled code gives records as the bytes they are.
+                const auto* packed =
+                    std::get_if<std::string>(&array.elements.front());
+                if (packed == nullptr && holds_text(array.elements.front())) {
                     return std::nullopt;
                 }
-                std::size_t size = 0;
-                std::array<char, 8> raw{};
-                const Value& field = found->second;
-                if (const auto* v = std::get_if<Integer>(&field)) {
-                    size = 4;
-                    std::memcpy(raw.data(), v, 4);
-                } else if (const auto* v16 = std::get_if<Int16>(&field)) {
-                    size = 2;
-                    std::memcpy(raw.data(), v16, 2);
-                } else if (const auto* v8 = std::get_if<Byte>(&field)) {
-                    size = 1;
-                    std::memcpy(raw.data(), v8, 1);
-                } else if (const auto* vf = std::get_if<float>(&field)) {
-                    size = 4;
-                    std::memcpy(raw.data(), vf, 4);
-                } else if (const auto* vd = std::get_if<double>(&field)) {
-                    size = 8;
-                    std::memcpy(raw.data(), vd, 8);
-                } else {
-                    return std::nullopt;
+                const std::size_t width =
+                    packed != nullptr
+                        ? packed->size()
+                        : udt_memory_layout(array.elements.front(), false,
+                                            false)
+                              .first;
+                // Never an empty buffer: the routine gets a valid address.
+                Buffer whole{
+                    i,
+                    parameter.type,
+                    std::string(array.elements.size() * width + 1U, '\0'),
+                    {},
+                    &array,
+                    width,
+                    memory_positions(array)};
+                for (std::size_t k = 0; k < array.elements.size(); ++k) {
+                    const std::size_t place =
+                        whole.positions.empty() ? k : whole.positions[k];
+                    if (packed != nullptr) {
+                        whole.bytes.replace(
+                            place * width, width,
+                            std::get<std::string>(array.elements[k]));
+                    } else if (!transfer_udt_memory(array.elements[k], false,
+                                                    false, whole.bytes,
+                                                    place * width, true)) {
+                        return std::nullopt;
+                    }
                 }
-                while (bytes.size() % size != 0U) {
-                    bytes.push_back('\0');
-                }
-                bytes.append(raw.data(), size);
+                whole.before = whole.bytes;
+                buffers.push_back(std::move(whole));
+                shared = buffers.end() - 1;
             }
-            while (bytes.size() % 4U != 0U) {
-                bytes.push_back('\0');
+            const std::size_t k = arguments[i].element_index;
+            slots[i] = reinterpret_cast<std::intptr_t>(
+                shared->bytes.data() +
+                (shared->positions.empty() ? k : shared->positions[k]) *
+                    shared->width);
+            continue;
+        }
+        if (parameter.type == ExternalType::Udt) {
+            // Modules may declare the routine each with a type of its own:
+            // the record tells how it lies in memory, not the parameter.
+            const auto* holder = std::get_if<ObjectInstance>(&value);
+            if (holder == nullptr || holder->data == nullptr ||
+                !is_udt_class(holder->data->class_name) || holds_text(value)) {
+                return std::nullopt;
+            }
+            std::string bytes(udt_memory_layout(value, false, false).first,
+                              '\0');
+            if (!transfer_udt_memory(value, false, false, bytes, 0U, true)) {
+                return std::nullopt;
             }
             buffers.push_back(
                 Buffer{i, parameter.type, std::move(bytes), parameter.udt});
             slots[i] =
                 reinterpret_cast<std::intptr_t>(buffers.back().bytes.data());
-            continue;
-        }
-        if (!parameter.by_val && i < arguments.size() &&
-            arguments[i].element_array != nullptr &&
-            (parameter.type == ExternalType::Byte ||
-             parameter.type == ExternalType::Integer ||
-             parameter.type == ExternalType::Long ||
-             parameter.type == ExternalType::Any)) {
-            // `bytes(0)`: the address of the element in a copy of the
-            // whole array, as in VB6's contiguous arrays. Two elements of
-            // one array (`Copy a(1), a(0), n`) are places in one copy.
-            ArrayValue& array = *arguments[i].element_array;
-            const std::size_t width = element_width(array);
-            if (width == 0U) {
-                return std::nullopt;
-            }
-            const std::size_t at = arguments[i].element_index * width;
-            const auto shared = std::find_if(
-                buffers.begin(), buffers.end(),
-                [&](const Buffer& one) { return one.array == &array; });
-            if (shared != buffers.end()) {
-                slots[i] =
-                    reinterpret_cast<std::intptr_t>(shared->bytes.data() + at);
-                continue;
-            }
-            std::string bytes;
-            bytes.reserve(array.elements.size() * width + 1U);
-            for (std::size_t k = 0; k < array.elements.size(); ++k) {
-                std::array<char, 8> raw{};
-                const Value& element = array.elements[k];
-                if (const auto* v8 = std::get_if<Byte>(&element)) {
-                    std::memcpy(raw.data(), v8, 1);
-                } else if (const auto* v16 = std::get_if<Int16>(&element)) {
-                    std::memcpy(raw.data(), v16, 2);
-                } else if (const auto* v32 = std::get_if<Integer>(&element)) {
-                    std::memcpy(raw.data(), v32, 4);
-                } else if (const auto* vf = std::get_if<float>(&element)) {
-                    std::memcpy(raw.data(), vf, 4);
-                } else if (const auto* vd = std::get_if<double>(&element)) {
-                    std::memcpy(raw.data(), vd, 8);
-                } else if (const auto* vc = std::get_if<Currency>(&element)) {
-                    std::memcpy(raw.data(), &vc->scaled, 8);
-                }
-                bytes.append(raw.data(), width);
-            }
-            // Never an empty buffer: the routine gets a valid address.
-            bytes.push_back('\0');
-            buffers.push_back(
-                Buffer{i, parameter.type, std::move(bytes), {}, &array, width});
-            slots[i] = reinterpret_cast<std::intptr_t>(
-                buffers.back().bytes.data() + at);
             continue;
         }
         if (parameter.type == ExternalType::Single ||
@@ -725,41 +759,28 @@ std::optional<Value> Interpreter::call_declared_dll(
     form_refresh_surfaces();
 
     // Copy the buffers back into the caller's variables.
-    for (const auto& buffer : buffers) {
+    for (auto& buffer : buffers) {
         if (buffer.argument >= arguments.size()) {
             continue;
         }
         if (buffer.array != nullptr) {
             // What the routine wrote into the buffer goes back into the
-            // elements, each keeping the type of the array.
+            // elements, each keeping the type of the array. The others stay:
+            // another argument may be a field of one.
             auto& elements = buffer.array->elements;
             for (std::size_t k = 0; k < elements.size(); ++k) {
-                const char* const at = buffer.bytes.data() + k * buffer.width;
-                Value& element = elements[k];
-                if (std::holds_alternative<Byte>(element)) {
-                    Byte v{};
-                    std::memcpy(&v, at, 1);
-                    element = Value{v};
-                } else if (std::holds_alternative<Int16>(element)) {
-                    Int16 v{};
-                    std::memcpy(&v, at, 2);
-                    element = Value{v};
-                } else if (std::holds_alternative<Integer>(element)) {
-                    Integer v{};
-                    std::memcpy(&v, at, 4);
-                    element = Value{v};
-                } else if (std::holds_alternative<float>(element)) {
-                    float v{};
-                    std::memcpy(&v, at, 4);
-                    element = Value{v};
-                } else if (std::holds_alternative<double>(element)) {
-                    double v{};
-                    std::memcpy(&v, at, 8);
-                    element = Value{v};
-                } else if (std::holds_alternative<Currency>(element)) {
-                    Currency v{};
-                    std::memcpy(&v.scaled, at, 8);
-                    element = Value{v};
+                const std::size_t at =
+                    (buffer.positions.empty() ? k : buffer.positions[k]) *
+                    buffer.width;
+                if (buffer.bytes.compare(at, buffer.width, buffer.before, at,
+                                         buffer.width) == 0) {
+                    continue;
+                }
+                if (auto* packed = std::get_if<std::string>(&elements[k])) {
+                    packed->assign(buffer.bytes, at, buffer.width);
+                } else {
+                    static_cast<void>(transfer_udt_memory(
+                        elements[k], false, false, buffer.bytes, at, false));
                 }
             }
             continue;
@@ -775,39 +796,9 @@ std::optional<Value> Interpreter::call_declared_dll(
             text.pop_back();  // the terminator added for the call
             *target = Value{ansi_bytes_to_text(text)};
         } else if (buffer.type == ExternalType::Udt) {
-            auto* holder = std::get_if<ObjectInstance>(target);
-            const auto found = class_definitions_.find(buffer.udt);
-            if (holder == nullptr || holder->data == nullptr ||
-                found == class_definitions_.end()) {
-                continue;
-            }
-            std::size_t at = 0;
-            for (const auto& field_name : found->second.field_order) {
-                auto slot = holder->data->fields.variables.find(field_name);
-                if (slot == holder->data->fields.variables.end()) {
-                    break;
-                }
-                Value& field = slot->second;
-                const auto take = [&](auto zero) {
-                    constexpr std::size_t size = sizeof(zero);
-                    while (at % size != 0U) {
-                        ++at;
-                    }
-                    std::memcpy(&zero, buffer.bytes.data() + at, size);
-                    at += size;
-                    return zero;
-                };
-                if (std::holds_alternative<Integer>(field)) {
-                    field = Value{take(Integer{})};
-                } else if (std::holds_alternative<Int16>(field)) {
-                    field = Value{take(Int16{})};
-                } else if (std::holds_alternative<Byte>(field)) {
-                    field = Value{take(Byte{})};
-                } else if (std::holds_alternative<float>(field)) {
-                    field = Value{take(0.0F)};
-                } else if (std::holds_alternative<double>(field)) {
-                    field = Value{take(0.0)};
-                }
+            if (std::holds_alternative<ObjectInstance>(*target)) {
+                static_cast<void>(transfer_udt_memory(*target, false, false,
+                                                      buffer.bytes, 0U, false));
             }
         } else if (buffer.type == ExternalType::Single) {
             float v{};

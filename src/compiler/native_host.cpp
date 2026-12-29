@@ -2973,7 +2973,9 @@ void array_from_string(RtArray** variable, const RtString* text);
 // lower-case name, the size, the count and the offsets of the handles inside,
 // a count and for each field its name, its kind and its offset. The kinds are
 // 1 Integer, 2 Long, 3 Byte, 4 Boolean, 5 Single, 6 Double, 7 String,
-// 8 Variant, 9 a record, 10 an array in place and 11 a dynamic array.
+// 8 Variant, 9 a record, 10 an array in place and 11 a dynamic array. A 1
+// before the name: the runtime gets such a record, which has numbers only, as
+// a String of the bytes it has in memory in VB6 (for a routine of a DLL).
 
 struct RecordShape;
 
@@ -2991,6 +2993,7 @@ struct RecordField final {
 
 struct RecordShape final {
     std::string type;
+    bool packed{};
     std::int32_t size{};
     const std::int32_t* handles{};  // a count, then the offsets
     std::vector<RecordField> fields;
@@ -3011,6 +3014,10 @@ struct RecordShape final {
         return text;
     };
     shape.type = read_text();
+    if (shape.type.starts_with('\1')) {
+        shape.packed = true;
+        shape.type.erase(0, 1);
+    }
     shape.size = read_int();
     shape.handles = reinterpret_cast<const std::int32_t*>(at);
     const auto handles = read_int();
@@ -3503,10 +3510,93 @@ void store_cell(const std::int32_t kind, char* where,
     }
 }
 
+// Hands `visit` each field of a packed record: its place in the compiled
+// record, the bytes of a value of its type and their place in memory, where a
+// field is aligned to its size, at most 4. Gives the size in memory.
+template <typename Visit>
+std::size_t each_packed_field(const RecordShape& shape, const Visit& visit) {
+    std::size_t at = 0;
+    std::size_t alignment = 1;
+    for (const auto& field : shape.fields) {
+        const std::size_t size = field.kind == 3                      ? 1U
+                                 : field.kind == 1 || field.kind == 4 ? 2U
+                                 : field.kind == 6                    ? 8U
+                                                                      : 4U;
+        const std::size_t align = std::min<std::size_t>(size, 4U);
+        at = (at + align - 1U) / align * align;
+        alignment = std::max(alignment, align);
+        visit(field, at, size);
+        at += size;
+    }
+    return (at + alignment - 1U) / alignment * alignment;
+}
+
+// A compiled record keeps whole numbers in 4 bytes (True is not 0) and
+// fractions as a Double.
+[[nodiscard]] std::string packed_record(const RecordShape& shape,
+                                        const char* record) {
+    std::string bytes;
+    const std::size_t whole = each_packed_field(
+        shape, [&](const RecordField& field, const std::size_t at,
+                   const std::size_t size) {
+            bytes.resize(at + size, '\0');
+            const char* where = record + field.offset;
+            if (field.kind == 5) {
+                double number = 0;
+                std::memcpy(&number, where, sizeof(number));
+                const auto single = static_cast<float>(number);
+                std::memcpy(bytes.data() + at, &single, size);
+            } else if (field.kind == 4) {
+                std::int32_t flag = 0;
+                std::memcpy(&flag, where, sizeof(flag));
+                const std::int16_t word = flag != 0 ? -1 : 0;
+                std::memcpy(bytes.data() + at, &word, size);
+            } else {
+                std::memcpy(bytes.data() + at, where, size);
+            }
+        });
+    bytes.resize(whole, '\0');
+    return bytes;
+}
+
+void unpack_record(const RecordShape& shape, char* record,
+                   const std::string& bytes) {
+    static_cast<void>(each_packed_field(
+        shape, [&](const RecordField& field, const std::size_t at,
+                   const std::size_t size) {
+            if (at + size > bytes.size()) {
+                return;
+            }
+            const char* from = bytes.data() + at;
+            char* where = record + field.offset;
+            if (field.kind == 5) {
+                float single = 0;
+                std::memcpy(&single, from, size);
+                const double number = single;
+                std::memcpy(where, &number, sizeof(number));
+            } else if (field.kind == 6) {
+                std::memcpy(where, from, size);
+            } else {
+                std::int32_t number = 0;
+                if (size == 2U) {
+                    std::int16_t word = 0;
+                    std::memcpy(&word, from, size);
+                    number = field.kind == 4 ? (word != 0 ? -1 : 0) : word;
+                } else {
+                    std::memcpy(&number, from, size);
+                }
+                std::memcpy(where, &number, sizeof(number));
+            }
+        }));
+}
+
 // The record of the engine that has the fields of a compiled one.
 std::optional<wfc::detail::Value> record_value(const RecordShape& shape,
                                                const char* record) {
     using wfc::detail::NativeEngine;
+    if (shape.packed) {
+        return wfc::detail::Value{packed_record(shape, record)};
+    }
     wfc::detail::NativeError problem;
     auto made = engine().new_record(shape.type, problem);
     if (!made.has_value()) {
@@ -3572,6 +3662,11 @@ std::optional<wfc::detail::Value> record_value(const RecordShape& shape,
 bool read_record(const RecordShape& shape, char* record,
                  const wfc::detail::Value& held) {
     using wfc::detail::NativeEngine;
+    if (const auto* bytes = std::get_if<std::string>(&held);
+        shape.packed && bytes != nullptr) {
+        unpack_record(shape, record, *bytes);
+        return true;
+    }
     if (engine().record_type(held) != shape.type) {
         raise_error(13);
         return false;

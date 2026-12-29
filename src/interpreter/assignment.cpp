@@ -234,6 +234,8 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                     return false;
                 }
                 result.ptr = &array.elements[*flat_offset];
+                result.array = &array;
+                result.index = *flat_offset;
                 result.fixed =
                     result.for_argument ? array.element_fixed_length : 0U;
                 result.variant = false;
@@ -290,6 +292,7 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
             result.class_name =
                 declared_class(instance->data->fields, *field_name);
             result.ptr = &field->second;
+            result.array = nullptr;
             result.any_type =
                 instance->data->fields.variant_variables.contains(*field_name);
             const auto fixed =

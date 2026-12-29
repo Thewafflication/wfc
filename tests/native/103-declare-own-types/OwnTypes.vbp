@@ -1,0 +1,6 @@
+Type=Exe
+Module=One; One.bas
+Module=Two; Two.bas
+Startup="Sub Main"
+ExeName32="OwnTypes.exe"
+Name="OwnTypes"

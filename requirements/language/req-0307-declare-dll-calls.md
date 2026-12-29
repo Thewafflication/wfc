@@ -19,17 +19,20 @@
   - A `String` is passed as a NUL-terminated ANSI buffer; a `ByRef` string is
     copied back at its full length (the callee's NUL and what follows stay in
     the string, as in VB).
-  - An element of a one-dimensional `Byte`, `Integer`, `Long`, `Single`,
-    `Double` or `Currency` array passed to a `ByRef` `Byte`, `Integer`,
-    `Long` or `Any` parameter (`Call F(bytes(0), n)`) passes the address of
-    the element in a contiguous copy of the elements from it to the end of
-    the array, each with the width of the array's type; what the routine
-    writes there is copied back into the elements. This is how VB6 code
-    hands a buffer to the API (`RtlMoveMemory`, `BCryptGenRandom`). Compiled
+  - An element of an array of numbers (`Byte`, `Integer`, `Long`, `Boolean`,
+    `Single`, `Double`, `Currency`, `Date`) or of records passed to a `ByRef`
+    parameter (`Call F(bytes(0), n)`, `Polygon(hdc, pts(0), n)`) passes the
+    address of the element in a contiguous copy of the array, each element
+    with the width of its type; the elements that the routine changes there
+    are copied back. The array may be a field of a record (`r.L(1)`), of
+    fixed or dynamic size, and may have more dimensions: the first index
+    then runs fastest, as in memory in VB6. This is how VB6 code hands a
+    buffer to the API (`RtlMoveMemory`, `BCryptGenRandom`). Compiled
     programs pass the array through the runtime and take it back.
   - A user-defined type is passed as a pointer to its fields in declaration
-    order with natural alignment (`Long`, `Integer`, `Byte`, `Single`,
-    `Double` fields) and copied back.
+    order as VB6 has them in memory (`LenB`: each aligned to its size, a
+    `Double` to 4 bytes) and copied back. One that holds a `String` is not
+    supported.
   - A `Single` or `Double` goes `ByVal` as the platform passes it (x86 on
     the stack, a `Double` in two words; x64 in XMM0 to XMM3 by position,
     then on the stack; ARM64 in V0 to V7, counted apart from the whole
@@ -74,7 +77,9 @@ Corpus `199-declare-dll-calls` (a cursor query with a user-defined type, a
 corpus `239-declare-array-buffer` and native `78-declare-array-buffer`
 (array elements as buffers to `RtlMoveMemory`, `RtlFillMemory` and
 `RtlZeroMemory` across `Byte`, `Integer` and `Long` arrays, and `ByVal`
-elements); `TC-MP0010-declare-floats` and `-native` (a test DLL of stdcall
+elements); native `102-declare-array-places` (arrays of records, inside
+records and of more dimensions, as measured with VB6);
+`TC-MP0010-declare-floats` and `-native` (a test DLL of stdcall
 routines taking and returning `Single` and `Double` among whole numbers, in
 registers and on the stack, `ByVal` and `ByRef`); `TC-MP0010-addressof`
 (`CallWindowProc`, `EnumWindows` and a routine of the test DLL calling back

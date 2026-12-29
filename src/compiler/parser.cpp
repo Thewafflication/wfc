@@ -565,11 +565,19 @@ private:
         }
         if (is_symbol("(")) {
             int depth = 0;
+            bool starts = false;  // a parameter
             do {
+                const bool first = std::exchange(starts, false);
                 if (is_symbol("(")) {
-                    ++depth;
+                    starts = ++depth == 1;
                 } else if (is_symbol(")")) {
                     --depth;
+                } else if (is_symbol(",")) {
+                    starts = depth == 1;
+                } else if (first && is_word("optional")) {
+                    starts = true;
+                } else if (first) {
+                    declared.by_value.push_back(is_word("byval"));
                 }
                 advance();
             } while (depth > 0 && !at_end_of_statement());

@@ -100,7 +100,7 @@ Private Sub Fields()
     outers(1).M.I = 7
     outers(1).M.B = 200
     outers(1).M.G = 1.5
-    CopyAny whole.M, outers(1).M, 24
+    CopyAny whole.M, outers(1).M, LenB(whole.M)
     Print "mixed: "; whole.M.I; whole.M.D; whole.M.B; whole.M.G
 End Sub
 

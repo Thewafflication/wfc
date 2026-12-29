@@ -558,10 +558,10 @@ struct CallArgument {
     bool declared_target{};
     // Compiled code does not say how the target is declared.
     bool unknown_target{};
-    // `arr(i)`: the target is an element of this one-dimensional array, at
-    // this position of `elements`. A routine of a DLL gets the address of
-    // the element, so it reaches the elements after it as well (the VB6
-    // way of handing a buffer to the API: `Call F(bytes(0), n)`).
+    // `arr(i)`, `rec.arr(i)`: the target is an element of this array, at this
+    // position of `elements`. A routine of a DLL gets the address of the
+    // element, so it reaches the elements after it as well (the VB6 way of
+    // handing a buffer to the API: `Call F(bytes(0), n)`).
     ArrayValue* element_array{};
     std::size_t element_index{};
     // A whole array variable passed without a copy: `value` is empty and
@@ -1301,6 +1301,9 @@ private:
         // kept only until its value is taken.
         bool for_argument{};
         std::vector<Value> owners{};
+        // `arr(i)`, `rec.arr(i)`: the array and the position in `elements`.
+        ArrayValue* array{};
+        std::size_t index{};
     };
 
     // `name`, `name(i, ...)`, `.field` chains: a storage location for Get.

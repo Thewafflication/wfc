@@ -5231,15 +5231,158 @@ private:
         return emit_call(signature, name, pointers, std::nullopt, nullptr, at);
     }
 
-    // Whether a routine of a DLL that gets an element of the array reaches
-    // the elements after it: an array of numbers.
-    [[nodiscard]] static bool is_buffer(const Variable& variable) {
-        return variable.is_array &&
-               (variable.type == VbType::byte ||
-                variable.type == VbType::integer ||
-                variable.type == VbType::long_integer ||
-                is_float(variable.type) ||
-                (variable.type == VbType::variant && variable.coerce == 'c'));
+    // Whether a routine of a DLL that gets an element of an array of this type
+    // reaches the elements after it.
+    [[nodiscard]] static bool is_buffer(const VbType type, const char coerce) {
+        return type == VbType::byte || type == VbType::integer ||
+               type == VbType::long_integer || type == VbType::boolean ||
+               is_float(type) || type == VbType::record ||
+               (type == VbType::variant && (coerce == 'c' || coerce == 'd'));
+    }
+
+    // The type code of an array of numbers handed to such a routine: a Single
+    // is told from a Double, an array without elements has a type too.
+    [[nodiscard]] static int buffer_type_code(const VbType type) {
+        const int code = array_type_code(type);
+        return type == VbType::single_precision ? 5 : code == 0 ? 6 : code;
+    }
+
+    // An array whose element is given to a routine of a DLL, `bytes(0)` or
+    // `record.bytes(0)`: the whole array goes to the runtime and comes back,
+    // so the routine gets the address of an element in it (a buffer).
+    struct ArrayArgument final {
+        std::size_t index{};
+        const Expr* expr{};
+        Variable array;     // `bytes(0)`
+        int descriptor{};   // of the records, or of the record and the field
+        bool field{};       // `record.bytes(0)`:
+        Operand pointer{};  // the address of the record
+    };
+
+    // The array that the argument is an element of, when it is a buffer.
+    [[nodiscard]] std::optional<ArrayArgument> array_argument(
+        const Expr& argument) {
+        const auto& operands = argument.operands;
+        if (argument.parenthesized || argument.by_value ||
+            std::any_of(operands.begin(), operands.end(),
+                        [](const ExprPtr& operand) { return !operand; })) {
+            return std::nullopt;
+        }
+        ArrayArgument result;
+        result.expr = &argument;
+        if (argument.kind == ExprKind::call && !operands.empty() &&
+            has_variable(argument.text)) {
+            result.array = find_variable(argument.text, argument.at);
+            if (!result.array.is_array ||
+                !is_buffer(result.array.type, result.array.coerce)) {
+                return std::nullopt;
+            }
+            if (result.array.type == VbType::record) {
+                static_cast<void>(
+                    api_descriptor_of(result.array.udt, argument.at));
+                result.descriptor = record_descriptor(
+                    result.array.udt, is_packed(result.array.udt));
+            }
+            return result;
+        }
+        int udt = -1;
+        if (argument.kind != ExprKind::member_call || operands.size() < 2U ||
+            is_member_of_object(argument) || !base_udt_of(*operands[0], udt) ||
+            udt < 0) {
+            return std::nullopt;
+        }
+        for (const auto& field : udts_[static_cast<std::size_t>(udt)].fields) {
+            if (field.name != argument.text) {
+                continue;
+            }
+            if (!field.is_array || !is_buffer(field.type, field.coerce)) {
+                return std::nullopt;
+            }
+            if (field.type == VbType::record) {
+                static_cast<void>(api_descriptor_of(field.udt, argument.at));
+            }
+            result.descriptor = field_descriptor(udt, field);
+            result.field = true;
+            return result;
+        }
+        return std::nullopt;
+    }
+
+    // Whether a record has only fields that the runtime takes as bytes (see
+    // `write_shape`), many times quicker than as a record of its own.
+    [[nodiscard]] bool is_packed(const int udt) const {
+        const auto& fields = udts_[static_cast<std::size_t>(udt)].fields;
+        return std::all_of(
+            fields.begin(), fields.end(), [](const FieldInfo& field) {
+                return !field.is_array &&
+                       (is_float(field.type) || field.type == VbType::byte ||
+                        field.type == VbType::integer ||
+                        field.type == VbType::long_integer ||
+                        field.type == VbType::boolean);
+            });
+    }
+
+    // Whether two expressions are written the same.
+    [[nodiscard]] static bool same_text(const Expr& one, const Expr& other) {
+        return one.kind == other.kind && one.text == other.text &&
+               one.number == other.number && one.real == other.real &&
+               std::equal(one.operands.begin(), one.operands.end(),
+                          other.operands.begin(), other.operands.end(),
+                          [](const ExprPtr& a, const ExprPtr& b) {
+                              return a && b ? same_text(*a, *b) : a == b;
+                          });
+    }
+
+    // Whether both arguments are elements of one array.
+    [[nodiscard]] bool same_array(const ArrayArgument& one,
+                                  const ArrayArgument& other) {
+        return one.field == other.field && one.expr->text == other.expr->text &&
+               (!one.field ||
+                (is_inert_field(*one.expr->operands[0]) &&
+                 same_text(*one.expr->operands[0], *other.expr->operands[0])));
+    }
+
+    // The array as the runtime has it: itself, or the record it is in with
+    // nothing else in it.
+    [[nodiscard]] Value array_to_engine(const ArrayArgument& argument) {
+        Value whole;
+        whole.type = VbType::variant;
+        whole.operand = new_owned_variant();
+        if (argument.field) {
+            builder_->runtime(
+                Service::udt_to_engine,
+                {ir::literal(argument.descriptor), argument.pointer},
+                whole.operand, true);
+            return whole;
+        }
+        const auto handle = builder_->new_temp();
+        builder_->move_wide(handle, argument.array.operand);
+        if (argument.array.type == VbType::record) {
+            builder_->runtime(Service::records_to_variant,
+                              {handle, ir::literal(argument.descriptor)},
+                              whole.operand, true);
+        } else {
+            builder_->runtime(
+                Service::array_to_variant,
+                {handle, ir::immediate(buffer_type_code(argument.array.type))},
+                whole.operand, true);
+        }
+        return whole;
+    }
+
+    void array_from_engine(const ArrayArgument& argument, const Operand& held) {
+        if (argument.field) {
+            builder_->runtime(
+                Service::udt_from_engine,
+                {ir::literal(argument.descriptor), argument.pointer, held});
+        } else if (argument.array.type == VbType::record) {
+            builder_->runtime(Service::records_from_variant,
+                              {address_of(argument.array.operand), held,
+                               ir::literal(argument.descriptor)});
+        } else {
+            fill_array(address_of(argument.array.operand), argument.array, held,
+                       false);
+        }
     }
 
     // A routine of a DLL: the shared runtime calls it with the arguments; a
@@ -5257,13 +5400,6 @@ private:
             Operand pointer;
         };
         std::vector<RecordArgument> records;
-        // `bytes(0)`: the array goes to the runtime and comes back, so the
-        // routine can be handed the address of an element (a buffer).
-        struct ArrayArgument final {
-            std::size_t index;
-            Variable variable;
-            std::string name;
-        };
         std::vector<ArrayArgument> array_arguments;
         for (std::size_t i = 0; i < arguments.size(); ++i) {
             if (!arguments[i]) {
@@ -5277,45 +5413,38 @@ private:
                 i == 0 ? (declared.is_function ? "(" : " ") : ", ";
             const std::string slot =
                 std::string("wfcarg") + std::to_string(list.size());
-            if (argument.kind == ExprKind::call && !argument.parenthesized &&
-                argument.operands.size() == 1U && argument.operands[0] &&
-                has_variable(argument.text)) {
-                const auto variable = find_variable(argument.text, at);
+            const bool by_value =
+                i < declared.by_value.size() && declared.by_value[i];
+            if (auto array = by_value ? std::nullopt : array_argument(argument);
+                array.has_value()) {
                 // `Copy a(1), a(0), n`: both are places in one array.
-                const auto given = std::find_if(
+                auto given = std::find_if(
                     array_arguments.begin(), array_arguments.end(),
-                    [&](const auto& one) { return one.name == argument.text; });
-                if (given != array_arguments.end()) {
-                    text += separator + "wfcarg" +
-                            std::to_string(given->index) + "(" + slot + ")";
-                    list.push_back(EngineArgument{argument.operands[0].get(),
-                                                  'i', std::nullopt});
-                    continue;
+                    [&](const auto& one) { return same_array(one, *array); });
+                if (given == array_arguments.end()) {
+                    array->index = list.size();
+                    if (array->field) {
+                        array->pointer =
+                            struct_pointer(lower_place(*argument.operands[0]));
+                    }
+                    array_arguments.push_back(*array);
+                    given = array_arguments.end() - 1;
+                    // The other arguments may still change the array.
+                    list.push_back(
+                        EngineArgument{nullptr, 'i', std::nullopt, *array});
                 }
-                if (is_buffer(variable)) {
-                    const auto handle = builder_->new_temp();
-                    builder_->move_wide(handle, variable.operand);
-                    Value whole;
-                    whole.type = VbType::variant;
-                    whole.operand = new_owned_variant();
-                    const int type = array_type_code(variable);
-                    builder_->runtime(
-                        Service::array_to_variant,
-                        {handle,
-                         ir::immediate(variable.type == VbType::single_precision
-                                           ? 5
-                                       : type == 0 ? 6
-                                                   : type)},
-                        whole.operand, true);
-                    array_arguments.push_back(
-                        ArrayArgument{list.size(), variable, argument.text});
-                    list.push_back(EngineArgument{nullptr, 'i', whole});
-                    text += separator + slot + "(wfcarg" +
-                            std::to_string(list.size()) + ")";
-                    list.push_back(EngineArgument{argument.operands[0].get(),
+                text += separator + "wfcarg" + std::to_string(given->index) +
+                        (array->field ? "." + argument.text : "");
+                for (std::size_t k = array->field ? 1U : 0U;
+                     k < argument.operands.size(); ++k) {
+                    text += (k == (array->field ? 1U : 0U) ? "(wfcarg"
+                                                           : ", wfcarg") +
+                            std::to_string(list.size());
+                    list.push_back(EngineArgument{argument.operands[k].get(),
                                                   'i', std::nullopt});
-                    continue;
                 }
+                text += ")";
+                continue;
             }
             text += separator + (argument.by_value ? "ByVal " : "") + slot;
             if (argument.kind == ExprKind::name && !argument.parenthesized &&
@@ -5357,18 +5486,17 @@ private:
         } else if (declared.is_function) {
             text += ")";
         }
-        const auto outputs = emit_engine_statement(text, list, at);
-        for (const auto& record : records) {
-            builder_->runtime(Service::udt_from_engine,
-                              {ir::literal(record.descriptor), record.pointer,
-                               outputs[record.index]});
-        }
-        for (const auto& array : array_arguments) {
-            const auto kind = element_kind(array.variable.type);
-            builder_->runtime(Service::array_from_variant,
-                              {address_of(array.variable.operand),
-                               outputs[array.index], ir::immediate(kind)});
-        }
+        const auto outputs = emit_engine_statement(
+            text, list, at, [&](const std::vector<Operand>& after) {
+                for (const auto& record : records) {
+                    builder_->runtime(Service::udt_from_engine,
+                                      {ir::literal(record.descriptor),
+                                       record.pointer, after[record.index]});
+                }
+                for (const auto& array : array_arguments) {
+                    array_from_engine(array, after[array.index]);
+                }
+            });
         if (!declared.is_function) {
             return Value{builder_->new_temp(), VbType::none};
         }
@@ -5403,20 +5531,41 @@ private:
     // 8 Variant, 9 a record (its shape follows), 10 an array in place (its
     // first index, its length, the size and the kind of an element follow)
     // and 11 a dynamic array (its element kind and type code follow).
-    [[nodiscard]] int record_descriptor(const int udt) {
-        if (const auto found = record_descriptors_.find(udt);
+    // `packed`: the runtime gets the record as its bytes in memory.
+    [[nodiscard]] int record_descriptor(const int udt,
+                                        const bool packed = false) {
+        const auto key = std::make_pair(udt, packed);
+        if (const auto found = record_descriptors_.find(key);
             found != record_descriptors_.end()) {
             return found->second;
         }
         std::string blob;
-        write_shape(blob, udt);
+        write_shape(blob, udt, nullptr, packed);
         program_.strings.push_back(std::move(blob));
         const int index = static_cast<int>(program_.strings.size() - 1U);
-        record_descriptors_[udt] = index;
+        record_descriptors_[key] = index;
         return index;
     }
 
-    void write_shape(std::string& blob, const int udt) const {
+    // The same of a record with this field only.
+    [[nodiscard]] int field_descriptor(const int udt, const FieldInfo& field) {
+        const auto key = std::make_pair(udt, field.name);
+        if (const auto found = field_descriptors_.find(key);
+            found != field_descriptors_.end()) {
+            return found->second;
+        }
+        std::string blob;
+        write_shape(blob, udt, &field);
+        program_.strings.push_back(std::move(blob));
+        const int index = static_cast<int>(program_.strings.size() - 1U);
+        field_descriptors_[key] = index;
+        return index;
+    }
+
+    // `only`: the one field to describe, for a routine of a DLL.
+    void write_shape(std::string& blob, const int udt,
+                     const FieldInfo* only = nullptr,
+                     const bool packed = false) const {
         const auto& info = udts_[static_cast<std::size_t>(udt)];
         const auto put = [&blob](const std::int32_t value) {
             blob.append(reinterpret_cast<const char*>(&value), sizeof(value));
@@ -5437,20 +5586,24 @@ private:
                    : type == VbType::record           ? 9
                                                       : 7;
         };
-        put_text(info.name);
+        put_text(packed ? "\1" + info.name : info.name);
         put(static_cast<std::int32_t>(info.size));
         put(static_cast<std::int32_t>(info.string_offsets.size()));
         for (const auto offset : info.string_offsets) {
             put(static_cast<std::int32_t>(offset));
         }
-        put(static_cast<std::int32_t>(info.fields.size()));
+        put(only != nullptr ? 1
+                            : static_cast<std::int32_t>(info.fields.size()));
         for (const auto& field : info.fields) {
+            if (only != nullptr && field.name != only->name) {
+                continue;
+            }
             put_text(field.name);
             put(field.dynamic ? 11 : field.is_array ? 10 : kind_of(field.type));
             put(static_cast<std::int32_t>(field.offset));
             if (field.dynamic) {
                 put(element_kind(field.type));
-                put(array_type_code(field.type));
+                put(buffer_type_code(field.type));
             } else if (field.is_array) {
                 put(static_cast<std::int32_t>(field.lower));
                 put(static_cast<std::int32_t>(field.count));
@@ -5458,7 +5611,8 @@ private:
                 put(kind_of(field.type));
             }
             if (field.type == VbType::record) {
-                write_shape(blob, field.udt);
+                write_shape(blob, field.udt, nullptr,
+                            only != nullptr && is_packed(field.udt));
             }
         }
     }
@@ -8729,6 +8883,8 @@ private:
         const Expr* expr{};
         char mode{'i'};
         std::optional<Value> value;  // already lowered (a record's value)
+        // An array, taken when all the other arguments have their values.
+        std::optional<ArrayArgument> array{};
     };
 
     // `bytes` or `bytes()` naming a whole one-dimensional array whose
@@ -8766,10 +8922,16 @@ private:
 
     // Runs the statement `text` in the shared runtime with the arguments as
     // wfcarg0, wfcarg1, ...; returns the slots that hold the values the
-    // arguments have afterwards (owned Variants), in order.
+    // arguments have afterwards (owned Variants), in order. `before_places`
+    // gets them before the arguments that are read and written do: those may
+    // lie in what it fills.
+    struct NothingBefore final {
+        void operator()(const std::vector<Operand>& /*results*/) const {}
+    };
+    template <typename BeforePlaces = NothingBefore>
     [[nodiscard]] std::vector<Operand> emit_engine_statement(
         const std::string& text, const std::vector<EngineArgument>& list,
-        const Position at) {
+        const Position at, const BeforePlaces& before_places = {}) {
         const std::size_t count = list.size();
         std::vector<Operand> inputs;
         std::vector<Operand> outputs;
@@ -8842,6 +9004,13 @@ private:
                     Owned{outputs[count - 1 - i], Service::variant_release});
                 continue;
             }
+            if (list[i].array.has_value()) {
+                variant_mask |= std::int64_t{1} << i;
+                builder_->move_wide(outputs[count - 1 - i], ir::immediate(0));
+                pending_.push_back(
+                    Owned{outputs[count - 1 - i], Service::variant_release});
+                continue;
+            }
             if (list[i].value.has_value()) {
                 boxed = *list[i].value;
                 variant_mask |= std::int64_t{1} << i;
@@ -8888,6 +9057,12 @@ private:
             pending_.push_back(
                 Owned{outputs[count - 1 - i], Service::variant_release});
         }
+        for (std::size_t i = 0; i < count; ++i) {
+            if (list[i].array.has_value()) {
+                builder_->move_wide(inputs[count - 1 - i],
+                                    array_to_engine(*list[i].array).operand);
+            }
+        }
         Operand in_block = ir::immediate(0);
         Operand out_block = ir::immediate(0);
         if (count > 0) {
@@ -8907,6 +9082,7 @@ private:
         for (std::size_t i = 0; i < count; ++i) {
             results.push_back(outputs[count - 1 - i]);
         }
+        before_places(results);
         for (const auto& back : record_backs) {
             builder_->runtime(Service::udt_from_engine,
                               {ir::literal(back.descriptor), back.pointer,
@@ -9779,9 +9955,10 @@ private:
     std::vector<UdtInfo> udts_;
     std::map<std::string, int> udt_index_;
     std::vector<OwnedRecord> owned_records_;
-    std::map<int, int> record_descriptors_;  // by record type: the literal
-    std::map<int, int> descriptors_;         // record type -> string blob index
-    std::vector<Owned> pending_;  // handle temporaries of a statement
+    std::map<std::pair<int, std::string>, int> field_descriptors_;
+    std::map<std::pair<int, bool>, int> record_descriptors_;  // the literal
+    std::map<int, int> descriptors_;  // record type -> string blob index
+    std::vector<Owned> pending_;      // handle temporaries of a statement
     std::vector<Variable> pending_records_;  // and its records
     std::vector<Owned> holds_;        // every slot that can hold a handle
     std::vector<Hold> active_holds_;  // those the statement uses
