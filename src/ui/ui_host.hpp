@@ -312,6 +312,29 @@ public:
     [[nodiscard]] virtual bool failed() const = 0;
 };
 
+// A menu's Shortcut as VB6 writes it at the right of the item: Ctrl+O,
+// Shift+Ctrl+F8, Ctrl+Ins, Del, Alt+Bksp. Empty for no shortcut.
+[[nodiscard]] inline std::string menu_shortcut_text(const long code,
+                                                    const long shift) {
+    std::string key;
+    if (code >= 112 && code <= 135) {
+        key = "F" + std::to_string(code - 111);
+    } else if (code == 45) {
+        key = "Ins";
+    } else if (code == 46) {
+        key = "Del";
+    } else if (code == 8) {
+        key = "Bksp";
+    } else if (code > 32 && code < 127) {
+        key = static_cast<char>(code);
+    } else {
+        return {};
+    }
+    return std::string((shift & 1) != 0 ? "Shift+" : "") +
+           ((shift & 2) != 0 ? "Ctrl+" : "") +
+           ((shift & 4) != 0 ? "Alt+" : "") + key;
+}
+
 class UiHost {
 public:
     UiHost() = default;
@@ -452,7 +475,7 @@ public:
     // A menu's Shortcut as a key code with the Shift/Ctrl/Alt bits (0 for
     // none): the host keeps that key from the focused control, as VB's
     // accelerator table does, so that Ctrl+V on a text box does not paste
-    // there before Edit > Paste runs.
+    // there before Edit > Paste runs. The menu shows the key beside the item.
     virtual void set_menu_shortcut(WindowId menu, long code, long shift) {
         static_cast<void>(menu);
         static_cast<void>(code);

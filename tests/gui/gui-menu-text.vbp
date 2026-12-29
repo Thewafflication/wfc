@@ -1,0 +1,5 @@
+Type=Exe
+Form=gui-menu-text.frm
+Startup="frmMenuText"
+Name="guimenutext"
+ExeName32="gui-menu-text.exe"

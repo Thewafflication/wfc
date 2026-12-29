@@ -638,10 +638,15 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
   # Window behavior EDID Manager found different from VB6, each measured
   # against a VB6 build of the same program, interpreted and native: the
   # form's Icon in its title bar; Ctrl+V with an Edit > Paste ^V shortcut
-  # pastes once (and as usual where no menu has ^V); a ListView keeps the
+  # pastes once (and as usual where no menu has ^V); a menu item shows its
+  # Shortcut as VB6 names it, and Caption is without it; a ListView keeps the
   # header dragging and column order given through its hWnd when a row is
   # added; a drop-down combo of Height 315 still opens eight rows.
-  foreach(gui_case IN ITEMS form-icon menu-shortcut listview-native combo-drop)
+  foreach(
+    gui_case
+    IN
+    ITEMS form-icon menu-shortcut menu-text listview-native combo-drop
+  )
     foreach(gui_mode IN ITEMS native interpret)
       if(gui_mode STREQUAL "interpret")
         set(gui_flag --interpret)

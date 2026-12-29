@@ -47,6 +47,7 @@ public:
                     long small_change, long large_change) override;
     void set_alignment(WindowId window, int alignment) override;
     void set_form_style(WindowId window, int border_style) override;
+    void set_menu_shortcut(WindowId menu, long code, long shift) override;
     [[nodiscard]] bool screen_metric(long index, long& value) const override;
     [[nodiscard]] std::optional<long> message_box(WindowId owner,
                                                   const std::string& text,
@@ -81,6 +82,7 @@ private:
         long value{0};
         int alignment{0};
         int border_style{2};
+        std::string shortcut;  // a menu's Shortcut, as shown beside it
         // A text box: the caret and the first character shown, counted in
         // characters.
         std::size_t caret{0};

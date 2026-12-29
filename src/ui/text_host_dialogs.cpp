@@ -81,6 +81,14 @@ std::vector<WindowId> TextHost::menu_items(const WindowId owner) const {
     return items;
 }
 
+void TextHost::set_menu_shortcut(const WindowId menu, const long code,
+                                 const long shift) {
+    if (Window* entry = find(menu)) {
+        entry->shortcut = menu_shortcut_text(code, shift);
+        changed();
+    }
+}
+
 // F10, or Alt and the access key of a title on the active form's menu bar,
 // opens that menu.
 bool TextHost::menu_opener(const int character, const int code) {
@@ -302,13 +310,19 @@ void TextHost::paint_menus() {
             continue;
         }
         int longest = 0;
+        int keys = 0;
         for (const WindowId id : items) {
             longest = std::max(
                 longest,
                 static_cast<int>(screen_caption(find(id)->text).text.size()));
+            if (menu_items(id).empty()) {
+                keys =
+                    std::max(keys, static_cast<int>(find(id)->shortcut.size()));
+            }
         }
-        // A check mark, a blank, the caption, two blanks and an arrow.
-        const int width = longest + 7;
+        // A check mark, a blank, the caption, two blanks and an arrow; the
+        // shortcuts are a column of their own before the arrow.
+        const int width = longest + 7 + (keys > 0 ? keys + 1 : 0);
         const int height = static_cast<int>(items.size()) + 2;
         int top = 0;
         int left = 0;
@@ -354,6 +368,9 @@ void TextHost::paint_menus() {
             line.replace(2, caption.text.size(), caption.text);
             if (!menu_items(items[i]).empty()) {
                 line.back() = '\x10';  // an arrow: the item opens a menu
+            } else {
+                line.replace(static_cast<std::size_t>(longest) + 4U,
+                             item->shortcut.size(), item->shortcut);
             }
             write(row, left + 1, line, attribute, all);
             if (attribute == brun71::kWindowAttribute && caption.access >= 0) {

@@ -1,0 +1,2 @@
+wait 1500
+get frmMenuText caption

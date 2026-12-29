@@ -1544,7 +1544,7 @@ void Win32Host::refresh_menu_bar(WindowId form) {
             UINT flags = MF_STRING;
             flags |= entry->enabled ? MF_ENABLED : MF_GRAYED;
             flags |= entry->checked ? MF_CHECKED : MF_UNCHECKED;
-            const auto text = widen(entry->caption);
+            auto text = widen(entry->caption);
             if (entry->caption == "-") {
                 AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
             } else if (has_children || entry->window_list) {
@@ -1552,6 +1552,12 @@ void Win32Host::refresh_menu_bar(WindowId form) {
                             reinterpret_cast<UINT_PTR>(self(self, id)),
                             text.c_str());
             } else {
+                // The Shortcut shows after a tab; Caption does not have it.
+                const std::string key = menu_shortcut_text(
+                    entry->shortcut_code, entry->shortcut_shift);
+                if (!key.empty()) {
+                    text += L'\t' + widen(key);
+                }
                 AppendMenuW(menu, flags, static_cast<UINT_PTR>(entry->command),
                             text.c_str());
             }
@@ -1667,10 +1673,21 @@ void Win32Host::destroy_window(const WindowId window) {
 
 void Win32Host::set_menu_shortcut(const WindowId menu, const long code,
                                   const long shift) {
-    if (auto* entry = find(menu); entry != nullptr && entry->is_menu) {
-        entry->shortcut_code = code;
-        entry->shortcut_shift = shift;
+    auto* entry = find(menu);
+    if (entry == nullptr || !entry->is_menu ||
+        (entry->shortcut_code == code && entry->shortcut_shift == shift)) {
+        return;
     }
+    entry->shortcut_code = code;
+    entry->shortcut_shift = shift;
+    WindowId form = entry->parent;
+    while (const auto* up = find(form)) {
+        if (up->is_form) {
+            break;
+        }
+        form = up->parent;
+    }
+    refresh_menu_bar(form);
 }
 
 bool Win32Host::is_menu_shortcut(HWND__* const target, const long code,

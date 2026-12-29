@@ -1,0 +1,4 @@
+Type=Exe
+Form=292-text-menu-shortcut.frm
+Startup="Form1"
+WfcTextUI=1
