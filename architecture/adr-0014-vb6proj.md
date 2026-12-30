@@ -31,7 +31,7 @@ records) and `src/interpreter/resources.cpp` (`.res`).
 
 ## Decision
 
-1. **Written in VB6, in `tools/vb6proj`.** `Vb6Files.bas` reads the formats
+1. **Written in VB6, in `tools/wfc-editor`.** `Vb6Files.bas` reads the formats
    and returns their parts as user-defined types (`KeyEntry`, `FormObject`,
    `BinaryReference`, `BinaryRecord`, `ResourceEntry`). `Vb6Proj.bas` is the
    console front end. A forms front end comes later and reuses
@@ -104,7 +104,7 @@ records) and `src/interpreter/resources.cpp` (`.res`).
 - wfc compiles vb6proj to machine code. Slice 1 ran interpreted: the
   compiler could not `Get` into an array ("this variable cannot be read from
   a file here"), so wfc fell back to the interpreter. Since 2026-12-02 it
-  reads a whole array (corpus 250), and `wfc tools/vb6proj/vb6proj.vbp`
+  reads a whole array (corpus 250), and `wfc tools/wfc-editor/vb6proj.vbp`
   runs native code.
 - vb6proj keeps the bytes of the file it reads in one module-level array
   (`ByteAt`, `WordAt`, `DWordAt`). In slice 1 wfc's interpreter copied an
@@ -113,7 +113,7 @@ records) and `src/interpreter/resources.cpp` (`.res`).
   vb6proj ran interpreted. Since 2026-12-02 the interpreter lends the
   array to the parameter (0.01 ms per call, corpus 254).
 - `wfc <project>` runs a project in the project's folder, so arguments
-  given to `wfc tools/vb6proj/vb6proj.vbp -- ...` must be full paths. A
+  given to `wfc tools/wfc-editor/vb6proj.vbp -- ...` must be full paths. A
   built `vb6proj.exe` takes relative paths.
 
 ## What Is Built
@@ -136,10 +136,10 @@ bytes no property owns, and a `.res` that stops early. Run on the vb6games
 projects it found one real problem (`connect4/PConnect4.vbp` names
 `..\Win_Dialogs\Classes\ColorDialog.cls`, which does not exist).
 
-Tests: `tests/vb6proj/cases/<name>.args` run through wfc
+Tests: `tools/wfc-editor/tests/vb6proj/cases/<name>.args` run through wfc
 (`TC-ADR0014-vb6proj-<name>`) against fixtures that cover every record kind
 and a damaged form, project and resource file
-(`tests/vb6proj/fixtures`). `TC-ADR0014-vb6proj-built` builds vb6proj and
+(`tools/wfc-editor/tests/vb6proj/fixtures`). `TC-ADR0014-vb6proj-built` builds vb6proj and
 runs the program on its own. `TC-MP0010-cli-command-*` test `Command$`.
 Corpus case 249 tests `Access Read`.
 
@@ -162,7 +162,7 @@ Round trips: extract then replace of every binary property of every
 vb6games form (401 properties) leaves each `.frm` and `.frx` byte for byte the
 same; so do the `.steps` tests below, and add then remove for `.vbp`.
 
-Tests (slice 2): `tests/vb6proj/cases/<name>.steps` edit a copy of the
+Tests (slice 2): `tools/wfc-editor/tests/vb6proj/cases/<name>.steps` edit a copy of the
 fixtures, run each command, and check with `same <file>` that a file is
 byte for byte the fixture again.
 
@@ -188,7 +188,7 @@ in the MSFT layout, alone and after a PE header), `library-edit` and
 Forms front end (2026-12-02): `vb6projw.vbp`. A file and Show (or the
 file on the command line) fill a read-only report and a list of what can be
 edited; Extract, Replace and Clear act on a form's binary property, Add,
-Remove and Check on a project. Test: `tests/vb6proj/cases/forms-program.ui`
+Remove and Check on a project. Test: `tools/wfc-editor/tests/vb6proj/cases/forms-program.ui`
 drives the window through a wfc UI script on a copy of the fixtures
 (extract and replace give `Form1.frx` back byte for byte; add then remove
 gives `Sample.vbp` back).
@@ -284,4 +284,4 @@ readers and edits.
 ## References
 
 - [ADR-0005](adr-0005-ui-platform.md): forms and the `.frx` reader
-- [`tools/vb6proj/README.md`](../tools/vb6proj/README.md): usage
+- [`tools/wfc-editor/vb6proj.md`](https://github.com/Thewafflication/wfc-editor/blob/master/vb6proj.md): usage

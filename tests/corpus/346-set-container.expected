@@ -1,0 +1,25 @@
+inner: box(0) 100,100,900,300
+inner to box(1): error 0 
+  now: box(1) 100,100,900,300
+arr(1) to box(1): error 0 
+  now: box(1) 300,4600,900,300
+arr(0): Places 300,4600,900,300
+arr(2): Places 300,4600,900,300
+cmd to pix: error 0 
+  now: pix 40,333.3333,80,30
+cmd to fra: error 0 
+  now: fra 600,5000,1200,450
+lab to pix: error 0 
+  now: pix 10,20,40,20
+cmd to form: error 0 
+  now: Places 600,5000,1200,450
+cmd to a text box: error 425 Invalid object use
+  now: Places 600,5000,1200,450
+cmd to nothing: error 425 Invalid object use
+  now: Places 600,5000,1200,450
+fra to pix: error 0 
+  now: pix 0,200,200,100
+pix to fra inside it: error 425 Invalid object use
+  now: Places 4000,0,3000,2000
+pix to itself: error 425 Invalid object use
+  now: Places 4000,0,3000,2000

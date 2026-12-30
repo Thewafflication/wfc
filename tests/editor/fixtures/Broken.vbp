@@ -1,4 +1,0 @@
-Type=Exe
-Module=Broken; Broken.bas
-Startup="Sub Main"
-Name="Broken"

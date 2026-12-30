@@ -1,5 +1,0 @@
-Type=Exe
-Form=HelloForm.frm
-Startup="HelloForm"
-Name="Hello"
-ExeName32="Hello Built.exe"

@@ -114,14 +114,14 @@ function Invoke-Collect([string]$Architecture) {
 
     $compiler = Join-Path $build 'wfc.exe'
     foreach ($name in 'vb6proj', 'vb6projw', 'wfceditor') {
-        & $compiler build "tools/vb6proj/$name.vbp" --link dynamic `
+        & $compiler build "tools/wfc-editor/$name.vbp" --link dynamic `
             -o (Join-Path $target "$name.exe")
         if ($LASTEXITCODE -ne 0) {
             throw "Could not build $name for $Architecture."
         }
     }
 
-    $tests = Join-Path $root 'tests/vb6proj'
+    $tests = Join-Path $root 'tools/wfc-editor/tests/vb6proj'
     foreach ($test in @(
         @{ Tool = 'vb6proj'; Case = 'cases/show-project'; Extension = 'args' }
         @{ Tool = 'vb6projw'; Case = 'release/forms-smoke'; Extension = 'ui' }
@@ -139,8 +139,8 @@ function Invoke-Collect([string]$Architecture) {
     }
     # Drive the editor from its project so WFC supplies the headless UI host.
     $scratch = Join-Path $root "out/package-test/$Architecture/editor"
-    & cmake "-DWFC=$compiler" "-DTOOL=$root/tools/vb6proj/vb6proj.vbp" `
-        "-DFORM_PROJECT=$root/tools/vb6proj/wfceditor.vbp" `
+    & cmake "-DWFC=$compiler" "-DTOOL=$root/tools/wfc-editor/vb6proj.vbp" `
+        "-DFORM_PROJECT=$root/tools/wfc-editor/wfceditor.vbp" `
         "-DFIXTURES=$tests/fixtures" "-DCASE=$tests/release/editor-smoke.ui" `
         "-DEXPECTED=$tests/release/editor-smoke.expected" "-DSCRATCH=$scratch" `
         -P "$tests/run_vb6proj_case.cmake"

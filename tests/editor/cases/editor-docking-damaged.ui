@@ -1,8 +1,0 @@
-project Steps.vbp
-setting [View]
-setting Layout=1/c0(r0(g2115(files) m g1830(console)/files+console//
-# A damaged layout leaves the first one.
-wait 200
-get frmEditor.paneFiles left
-get frmEditor.paneFiles width
-get frmEditor.paneConsole height

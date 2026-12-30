@@ -39,6 +39,15 @@ WindowId HeadlessHost::create_window(const std::string& kind,
     return id;
 }
 
+void HeadlessHost::set_parent(const WindowId window, const WindowId parent) {
+    if (auto* existing = find(window)) {
+        existing->parent = parent;
+        trace_.push_back("parent " + existing->kind + "#" +
+                         std::to_string(window) + " #" +
+                         std::to_string(parent));
+    }
+}
+
 void HeadlessHost::destroy_window(const WindowId window) {
     const auto* existing = find(window);
     if (existing == nullptr) {

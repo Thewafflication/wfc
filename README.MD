@@ -70,18 +70,21 @@ one in a native window and takes a frame after each move. The test suite plays
 the games too, two copies of Capture King against each other over real
 sockets among them.
 
-**WFC Editor** is itself a VB6 project built by WFC. It edits the source and
-the layout of forms, and runs, builds and debugs projects
-([guide](tools/vb6proj/WFC-Editor.md)). Its panels and toolbar dock wherever the
-mouse puts them. Design view shows a form in the window it has when it runs,
+**WFC Editor** ([`tools/wfc-editor`](https://github.com/Thewafflication/wfc-editor))
+is itself a VB6 project built by WFC. It shows a project as a tree, edits its
+source and the layout of its forms in tabs, and runs, builds and debugs it
+([guide](https://github.com/Thewafflication/wfc-editor/blob/master/WFC-Editor.md)).
+Files, panels and toolbar dock wherever the mouse puts them. The docking comes
+from [`tools/wfc-ui`](https://github.com/Thewafflication/wfc-ui), which any VB6
+project can use. Design view shows a form in the window it has when it runs,
 drawn by Windows:
 
-![WFC Editor with a form in Design view](evidence/screenshots/wfc-editor-design.png)
+![WFC Editor with a form in Design view](https://raw.githubusercontent.com/Thewafflication/wfc-editor/master/images/wfc-editor-design.png)
 
 It debugs with breakpoints, stepping and a watch list, and opens the installed
 shells in tabs:
 
-![WFC Editor at a breakpoint](evidence/screenshots/wfc-editor-debug.png)
+![WFC Editor at a breakpoint](https://raw.githubusercontent.com/Thewafflication/wfc-editor/master/images/wfc-editor-debug.png)
 
 **Windows Common Controls**, from `lib/wfc-mscomctl`
 ([project](https://github.com/Thewafflication/wfc-mscomctl/tree/master/examples/common-controls)):
@@ -200,7 +203,7 @@ wfc help [command]
 
 Arguments after `--` go to the program: `wfc tool.vbp -- a "b c"` runs
 it with `Command$` = `a "b c"`; a built program gets its own command
-line. `tools/vb6proj` is such a tool, written in VB6: it shows what the
+line. `tools/wfc-editor` is such a tool, written in VB6: it shows what the
 files of a VB6 project hold (`.vbp`, `.frm` with `.frx`, `.res` and the
 rest) and checks a project's binary records (ADR-0014).
 
@@ -288,7 +291,8 @@ back end without building. `wfc run` compiles for this wfc only. Linux
 wfc itself.
 
 The libraries are submodules below `lib/`, each with its own sources,
-`VERSION` and version resource.
+`VERSION` and version resource. WFC Editor (`tools/wfc-editor`) and its UI
+library (`tools/wfc-ui`) are submodules too.
 
 **Text-mode programs.** `lib/wfc-brun71` is a BASIC PDS 7.1 runtime (`BRUN71`): the
 text screen of `SCREEN 0`, `INKEY$` and a Windows console host. wfc runs PDS

@@ -1,0 +1,58 @@
+name: Repeat tests
+
+# Runs chosen tests over and over on one platform, to find what makes a test
+# fail now and then, or to show that a fix holds. Started by hand:
+#   gh workflow run stress.yml -f arch=arm64 -f tests=vb6proj -f times=50
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: x86, x64 or arm64
+        type: choice
+        options: [x64, x86, arm64]
+        default: x64
+      configuration:
+        description: Release or Debug
+        type: choice
+        options: [release, debug]
+        default: release
+      tests:
+        description: The tests, as a regular expression for ctest
+        required: true
+      times:
+        description: How often each test runs, until one fails
+        default: '50'
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    name: ${{ inputs.tests }} on ${{ inputs.arch }} ${{ inputs.configuration }}
+    runs-on: ${{ inputs.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: true
+
+      - name: Build
+        shell: pwsh
+        run: >
+          ./scripts/Invoke-Build.ps1
+          -Preset 'windows-${{ inputs.arch }}-${{ inputs.configuration }}'
+
+      # WFC_CRASH_STACK: a crash of wfc says where it was.
+      - name: Repeat the tests
+        shell: pwsh
+        env:
+          TESTS: ${{ inputs.tests }}
+          TIMES: ${{ inputs.times }}
+          WFC_CRASH_STACK: '1'
+        run: >
+          ctest --preset
+          'windows-${{ inputs.arch }}-${{ inputs.configuration }}'
+          --tests-regex $env:TESTS --repeat "until-fail:$env:TIMES"
+          --no-tests=error --output-on-failure

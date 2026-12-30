@@ -49,6 +49,7 @@ public:
     [[nodiscard]] WindowId create_window(const std::string& kind,
                                          WindowId parent) override;
     void destroy_window(WindowId window) override;
+    void set_parent(WindowId window, WindowId parent) override;
     void set_bounds(WindowId window, const Rect& bounds) override;
     [[nodiscard]] Rect bounds(WindowId window) const override;
     void set_visible(WindowId window, bool visible) override;

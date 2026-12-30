@@ -40,7 +40,7 @@ not an implicit scope decision.
   `wfc-comdlg32` and `wfc-mswinsck`.
 
 - [WFC Editor](editor/README.md) contains the debugging and tool window
-  requirements of the editor in `tools/vb6proj`.
+  requirements of the editor in `tools/wfc-editor`.
 
 The initial [control behavioral requirements](../lib/wfc-mscomctl/requirements/behavior/README.md) are
 derived from the installed Microsoft Common Controls help. Executable VB6

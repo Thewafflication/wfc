@@ -97,6 +97,9 @@
 - **Collections and dynamic controls.** `Controls` lists every control of a
   form in creation order (`Count`, `Item(index|name)`, `Controls(i)`,
   `For Each`); `Parent` and `Container` give the form and the enclosing frame;
+  `Set control.Container` moves the control to another frame or picture box of
+  the form, or to the form itself, where it keeps its place and size in twips;
+  any other holder raises 425 (corpus 346, checked against VB6);
   `ActiveControl` and `Screen.ActiveForm`/`ActiveControl` follow the focus (the
   first tab stop is active while `Activate` runs). `Load Control(i)` creates a
   new element of a control array from the lowest element's design-time values

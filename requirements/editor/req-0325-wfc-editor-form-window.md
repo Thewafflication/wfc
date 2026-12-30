@@ -36,7 +36,7 @@ MDI form's menu bar.
 
 ## Verification
 
-`TC-EDITOR-*` (`tests/editor/cases`) reads what the frame has in words, not its
+`TC-EDITOR-*` (`tools/wfc-editor/tests/editor/cases`) reads what the frame has in words, not its
 pixels, which differ between versions of Windows:
 
 - `editor-frame`: the border styles, hidden menus, a form without title bar or

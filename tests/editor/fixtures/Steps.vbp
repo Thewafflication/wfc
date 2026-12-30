@@ -1,4 +1,0 @@
-Type=Exe
-Module=Steps; Steps.bas
-Startup="Sub Main"
-Name="Steps"

@@ -30,6 +30,14 @@
       "label": "vbrun"
     },
     {
+      "prefix": "tools/wfc-ui",
+      "label": "editor"
+    },
+    {
+      "prefix": "tools/wfc-editor",
+      "label": "editor|vb6proj"
+    },
+    {
       "prefix": "tests/vb6games",
       "label": "vb6games"
     },

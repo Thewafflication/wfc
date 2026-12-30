@@ -4,7 +4,7 @@
 
 **Status:** Implemented
 
-WFC Editor is `tools/vb6proj/wfceditor.vbp`, a VB6 project compiled by WFC.
+WFC Editor is `tools/wfc-editor/wfceditor.vbp`, a VB6 project compiled by WFC.
 It debugs with `wfc debug` (ADR-0013).
 
 ## Statement
@@ -72,7 +72,7 @@ It debugs with `wfc debug` (ADR-0013).
 
 ## Verification
 
-`TC-EDITOR-*` drives the editor with UI scripts (`tests/editor/cases`), each
+`TC-EDITOR-*` drives the editor with UI scripts (`tools/wfc-editor/tests/editor/cases`), each
 with its own settings file:
 
 - `editor-margin`: double-clicks, a breakpoint that moves, hidden numbers and

@@ -64,17 +64,27 @@ LONG WINAPI report(EXCEPTION_POINTERS* const exception) {
     const DWORD code = exception->ExceptionRecord->ExceptionCode;
     const auto address =
         reinterpret_cast<DWORD64>(exception->ExceptionRecord->ExceptionAddress);
+    // What the access was for, and where: "reading 0x8".
+    char access[48] = "";
+    const EXCEPTION_RECORD& record = *exception->ExceptionRecord;
+    if (code == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
+        const auto how = record.ExceptionInformation[0];
+        std::snprintf(
+            access, sizeof(access), ", %s 0x%llx",
+            how == 0 ? "reading" : (how == 1 ? "writing" : "executing"),
+            static_cast<unsigned long long>(record.ExceptionInformation[1]));
+    }
     std::fprintf(stderr,
-                 "wfc: internal error: %s (0x%08lx) at 0x%llx; this is a bug "
+                 "wfc: internal error: %s (0x%08lx) at 0x%llx%s; this is a bug "
                  "in wfc, please report it with the program that caused it\n",
                  describe(code), static_cast<unsigned long>(code),
-                 static_cast<unsigned long long>(address));
+                 static_cast<unsigned long long>(address), access);
     if (GetEnvironmentVariableA("WFC_CRASH_STACK", nullptr, 0) != 0) {
         const HANDLE process = GetCurrentProcess();
         SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES);
         SymInitialize(process, nullptr, TRUE);
         print_frame(process, address);
-#if defined(_M_X64) || defined(_M_IX86)
+#if defined(_M_X64) || defined(_M_IX86) || defined(_M_ARM64)
         CONTEXT context = *exception->ContextRecord;
         STACKFRAME64 frame{};
 #if defined(_M_X64)
@@ -82,6 +92,11 @@ LONG WINAPI report(EXCEPTION_POINTERS* const exception) {
         frame.AddrPC.Offset = context.Rip;
         frame.AddrFrame.Offset = context.Rbp;
         frame.AddrStack.Offset = context.Rsp;
+#elif defined(_M_ARM64)
+        constexpr DWORD machine = IMAGE_FILE_MACHINE_ARM64;
+        frame.AddrPC.Offset = context.Pc;
+        frame.AddrFrame.Offset = context.Fp;
+        frame.AddrStack.Offset = context.Sp;
 #else
         constexpr DWORD machine = IMAGE_FILE_MACHINE_I386;
         frame.AddrPC.Offset = context.Eip;

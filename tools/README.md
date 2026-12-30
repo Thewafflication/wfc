@@ -6,8 +6,9 @@
 
 | Tool | What it is |
 | --- | --- |
-| [`vb6proj/`](vb6proj/README.md) | A tool written in VB6 that looks inside the files of a VB6 project (`.vbp`, `.frm` and `.frx`, `.res` and the rest), checks and edits them (ADR-0014) |
-| [`vb6proj/wfceditor.vbp`](vb6proj/WFC-Editor.md) | WFC Editor, a standalone editor for VB6 projects, also written in VB6 |
+| [`wfc-editor/`](https://github.com/Thewafflication/wfc-editor) | WFC Editor, a standalone editor for VB6 projects written in VB6, a submodule |
+| `wfc-editor/vb6proj.vbp` | A tool written in VB6 that looks inside the files of a VB6 project (`.vbp`, `.frm` and `.frx`, `.res` and the rest), checks and edits them (ADR-0014) |
+| [`wfc-ui/`](https://github.com/Thewafflication/wfc-ui) | Docking panels, documents and toolbars, a console and a terminal for VB6 forms, a submodule; the editor uses it |
 | [`vscode-wfc/`](vscode-wfc/README.md) | The VS Code extension: the debugger and the form editor |
 | `file-icons/` | The icons the installer gives the Visual Basic file types |
 | `fuzz_native_vs_interpreter.py` | Writes random programs, runs each with `--interpret` and with `--native`, and keeps the ones that differ (see MP-0010) |

@@ -6,7 +6,7 @@ const { join } = require("node:path");
 const { test } = require("node:test");
 const { readLayout, describe, editLayout } = require("./frm-layout");
 
-const fixture = readFileSync(join(__dirname, "../../tests/vb6proj/fixtures/Form1.frm"), "utf8");
+const fixture = readFileSync(join(__dirname, "../wfc-editor/tests/vb6proj/fixtures/Form1.frm"), "utf8");
 
 function edit(source, message) {
   const eol = source.includes("\r\n") ? "\r\n" : "\n";

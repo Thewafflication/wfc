@@ -1,4 +1,0 @@
-Type=Exe
-Module=Fails; Fails.bas
-Startup="Sub Main"
-Name="Fails"

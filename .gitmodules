@@ -31,3 +31,9 @@
 [submodule "lib/wfc-gauge32"]
 	path = lib/wfc-gauge32
 	url = https://github.com/Thewafflication/wfc-gauge32.git
+[submodule "tools/wfc-ui"]
+	path = tools/wfc-ui
+	url = https://github.com/Thewafflication/wfc-ui.git
+[submodule "tools/wfc-editor"]
+	path = tools/wfc-editor
+	url = https://github.com/Thewafflication/wfc-editor.git

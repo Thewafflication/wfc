@@ -97,6 +97,13 @@ WindowId TextHost::create_window(const std::string& kind,
     return id;
 }
 
+void TextHost::set_parent(const WindowId window, const WindowId parent) {
+    if (const auto found = windows_.find(window); found != windows_.end()) {
+        found->second.parent = parent;
+        changed();
+    }
+}
+
 void TextHost::destroy_window(const WindowId window) {
     std::vector<WindowId> children;
     for (const auto& [id, entry] : windows_) {

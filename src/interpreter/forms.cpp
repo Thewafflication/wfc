@@ -507,6 +507,7 @@ public:
     std::weak_ptr<InstanceData> form;  // the owning form (itself for a form)
     std::weak_ptr<InstanceData> self;  // the instance this object belongs to
     std::string container;             // enclosing frame/picture box, or empty
+    long container_index{-1};          // its element of a control array
     ui::WindowId window{ui::kNoWindow};
     std::map<std::string, Value> values;
     std::map<std::string, Value> design;  // values at load time
@@ -3147,8 +3148,9 @@ struct FormSupport {
         if (object.container.empty()) {
             return true;
         }
-        const ControlObject* holder = control_named(
-            const_cast<InstanceData&>(form), object.container, -1);
+        const ControlObject* holder =
+            control_named(const_cast<InstanceData&>(form), object.container,
+                          object.container_index);
         return holder != nullptr && holder->class_key == "picturebox";
     }
 
@@ -3165,8 +3167,9 @@ struct FormSupport {
         dx = 0.0;
         dy = 0.0;
         std::string container = object.container;
+        long index = object.container_index;
         for (int depth = 0; depth < 8 && !container.empty(); ++depth) {
-            ControlObject* holder = control_named(form, container, -1);
+            ControlObject* holder = control_named(form, container, index);
             if (holder == nullptr) {
                 break;
             }
@@ -3176,6 +3179,7 @@ struct FormSupport {
             dx += number_of(*holder, "left");
             dy += number_of(*holder, "top");
             container = holder->container;
+            index = holder->container_index;
         }
         return control_of(form);
     }
@@ -4469,12 +4473,47 @@ struct FormSupport {
         const ControlObject& object) {
         if (!object.container.empty()) {
             const ControlObject* holder =
-                control_named(form, object.container, -1);
+                control_named(form, object.container, object.container_index);
             if (holder != nullptr && holder->window != ui::kNoWindow) {
                 return holder->window;
             }
         }
         return form_object.window;
+    }
+
+    // `Set control.Container = holder`: the control goes to another frame or
+    // picture box of its form, or to the form. It keeps its place and size in
+    // twips, as VB6 does.
+    static void move_into(Interpreter& in, ControlObject& self,
+                          const Value& value, NativeFailure& failure) {
+        const auto form = self.form.lock();
+        ControlObject* owner = form != nullptr ? control_of(*form) : nullptr;
+        ControlObject* holder = control_of(value);
+        bool usable = owner != nullptr && holder != nullptr &&
+                      (holder == owner || holder->class_key == "frame" ||
+                       holder->class_key == "picturebox") &&
+                      holder->form.lock() == form;
+        // Nor into itself or something inside it.
+        const ControlObject* at = holder;
+        while (usable && at != nullptr && at != owner) {
+            usable = at != &self;
+            at = at->container.empty()
+                     ? nullptr
+                     : control_named(*form, at->container, at->container_index);
+        }
+        if (!usable) {
+            failure = NativeFailure{425, "Invalid object use"};
+            return;
+        }
+        self.container = holder == owner ? std::string{} : holder->name;
+        self.container_index = holder == owner ? -1L : holder->index;
+        if (self.window == ui::kNoWindow || owner->window == ui::kNoWindow) {
+            return;
+        }
+        auto& host = *runtime(in).host;
+        host.set_parent(self.window, parent_window(*form, *owner, self));
+        mirror_all(in, self);
+        repaint_lightweight_surfaces(in, *form);
     }
 
     // Creates the host windows of a form and its controls and applies their
@@ -4580,7 +4619,8 @@ struct FormSupport {
                                    const ControlObject& selected) {
         for_each_control(form, [&](ControlObject& other) {
             if (&other != &selected && other.class_key == "optionbutton" &&
-                other.container == selected.container) {
+                other.container == selected.container &&
+                other.container_index == selected.container_index) {
                 other.values["value"] = Value{false};
                 push_state(in, other);
             }
@@ -9306,8 +9346,9 @@ void FormSupport::fill_ambient(const ControlObject& control) {
     fields["mfont"] = view.clone();
     // The units of the direct container; a Frame has none of its own.
     const ControlObject* holder =
-        host->container.empty() ? owner
-                                : control_named(*form, host->container, -1);
+        host->container.empty()
+            ? owner
+            : control_named(*form, host->container, host->container_index);
     static const std::array<const char*, 8> units = {
         "User",      "Twip", "Point",      "Pixel",
         "Character", "Inch", "Millimeter", "Centimeter"};
@@ -9713,6 +9754,10 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
             return current_program().hooks->put(*owner, member, arguments,
                                                 value, failure);
         }
+    }
+    if (member == "container" && !is_form && class_key != "menu") {
+        FormSupport::move_into(in, *this, value, failure);
+        return true;
     }
     if (is_activex() && FormSupport::activex_forwards(*this, member)) {
         return FormSupport::activex_put(in, *this, member, arguments, value,
@@ -10451,6 +10496,10 @@ bool Interpreter::create_form_instance(
         }
         if (&parent != &root) {
             object->container = lower_text(parent.name);
+            if (const auto* index = parent.find("Index"); index != nullptr) {
+                object->container_index =
+                    std::strtol(index->value.c_str(), nullptr, 10);
+            }
         }
         apply(*object, source);
         comctl_load_persisted(*this, *object, source, frx_directory);
@@ -10860,6 +10909,7 @@ bool FormSupport::array_element(Interpreter& in, ControlArray& array,
         first->cls, first->display_name, index, false);
     object->form = first->form;
     object->container = first->container;
+    object->container_index = first->container_index;
     object->values = menu ? first->values : first->design;
     object->design = first->design;
     if (!menu) {
@@ -11024,6 +11074,7 @@ bool FormSupport::controls_edit(Interpreter& in,
     if (arguments.size() == 3U) {
         if (const ControlObject* holder = control_of(arguments[2].value)) {
             object->container = holder->name;
+            object->container_index = holder->index;
         }
     }
     object->values["visible"] = Value{false};
@@ -11194,8 +11245,8 @@ bool FormSupport::form_member(Interpreter& in, ControlObject& self,
     if (!self.is_form && member == "container") {
         result = Value{ObjectInstance{form}};
         if (!self.container.empty()) {
-            if (const ControlObject* holder =
-                    control_named(*form, self.container, -1)) {
+            if (const ControlObject* holder = control_named(
+                    *form, self.container, self.container_index)) {
                 result = control_value(*form, *holder);
             }
         }

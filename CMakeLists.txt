@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   WFC
-  VERSION 0.9.17
+  VERSION 0.9.18
   DESCRIPTION "Waughtal Foundation Classes"
   LANGUAGES CXX
 )
@@ -624,6 +624,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       343-property-values
       344-module-names
       345-new-again
+      346-set-container
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
@@ -4107,149 +4108,10 @@ Print v.x & q.x]=]
     "-DOUT_MATCHES=^..[^a-z]*$"
   )
 
-  # vb6proj, the project-file tool written in VB6 (ADR-0014): each
-  # tests/vb6proj/cases/<name>.args runs through wfc; show-project also runs
-  # as a built program (Command$ of a built program). A <name>.steps case
-  # edits a copy of the fixtures; a <name>.ui case drives the forms program
-  # (vb6projw.vbp) with a UI script.
-  file(
-    GLOB vb6proj_cases
-    CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/cases/*.args"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/cases/*.steps"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/cases/*.ui"
-  )
-  foreach(vb6proj_case IN LISTS vb6proj_cases)
-    get_filename_component(vb6proj_name "${vb6proj_case}" NAME_WE)
-    get_filename_component(vb6proj_dir "${vb6proj_case}" DIRECTORY)
-    set(
-      vb6proj_options
-      "-DWFC=$<TARGET_FILE:wfc>"
-      "-DTOOL=${CMAKE_CURRENT_SOURCE_DIR}/tools/vb6proj/vb6proj.vbp"
-      "-DCASE=${vb6proj_case}"
-      "-DEXPECTED=${vb6proj_dir}/${vb6proj_name}.expected"
-      "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/fixtures"
-      "-DSCRATCH=${CMAKE_BINARY_DIR}/vb6proj-work/${vb6proj_name}"
-    )
-    add_test(
-      NAME TC-ADR0014-vb6proj-${vb6proj_name}
-      COMMAND
-        "${CMAKE_COMMAND}" ${vb6proj_options} -P
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/run_vb6proj_case.cmake"
-    )
-    set_tests_properties(
-      TC-ADR0014-vb6proj-${vb6proj_name}
-      PROPERTIES LABELS "integration;adr-0014;vb6proj"
-    )
-    if(vb6proj_name STREQUAL "show-project")
-      add_test(
-        NAME TC-ADR0014-vb6proj-built
-        COMMAND
-          "${CMAKE_COMMAND}" ${vb6proj_options}
-          "-DWORK=${CMAKE_BINARY_DIR}/vb6proj-built" -P
-          "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj/run_vb6proj_case.cmake"
-      )
-      set_tests_properties(
-        TC-ADR0014-vb6proj-built
-        PROPERTIES LABELS "integration;adr-0014;vb6proj"
-      )
-    endif()
-  endforeach()
+  # WFC Editor with vb6proj, and the docking library, bring their own tests.
+  add_subdirectory(tools/wfc-editor/tests)
   if(WIN32)
-    # WFC Editor's Run, Build, Debug and End (tools/vb6proj/wfceditor.vbp):
-    # each tests/editor/cases/<name>.ui presses them with a UI script on a
-    # copy of tests/editor/fixtures in a folder whose path has spaces. The
-    # programs show real windows, so the cases hold the desktop.
-    file(
-      GLOB editor_cases
-      CONFIGURE_DEPENDS
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/cases/*.ui"
-    )
-    foreach(editor_case IN LISTS editor_cases)
-      get_filename_component(editor_name "${editor_case}" NAME_WE)
-      get_filename_component(editor_dir "${editor_case}" DIRECTORY)
-      add_test(
-        NAME TC-EDITOR-${editor_name}
-        COMMAND
-          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-          "-DEDITOR=${CMAKE_CURRENT_SOURCE_DIR}/tools/vb6proj/wfceditor.vbp"
-          "-DCASE=${editor_case}"
-          "-DEXPECTED=${editor_dir}/${editor_name}.expected"
-          "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/fixtures"
-          "-DSCRATCH=${CMAKE_BINARY_DIR}/editor work/${editor_name}" -P
-          "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/run_editor_case.cmake"
-      )
-      set_tests_properties(
-        TC-EDITOR-${editor_name}
-        PROPERTIES
-          LABELS "integration;editor;gui"
-          RESOURCE_LOCK desktop
-          TIMEOUT 300
-      )
-    endforeach()
-    # The headless run that also checks the packages (Build-WpmPackage.ps1).
-    set(vb6proj_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/vb6proj")
-    set(vb6proj_tools "${CMAKE_CURRENT_SOURCE_DIR}/tools/vb6proj")
-    add_test(
-      NAME TC-EDITOR-smoke
-      COMMAND
-        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-        "-DTOOL=${vb6proj_tools}/vb6proj.vbp"
-        "-DFORM_PROJECT=${vb6proj_tools}/wfceditor.vbp"
-        "-DFIXTURES=${vb6proj_tests}/fixtures"
-        "-DCASE=${vb6proj_tests}/release/editor-smoke.ui"
-        "-DEXPECTED=${vb6proj_tests}/release/editor-smoke.expected"
-        "-DSCRATCH=${CMAKE_BINARY_DIR}/editor-smoke" -P
-        "${vb6proj_tests}/run_vb6proj_case.cmake"
-    )
-    set_tests_properties(TC-EDITOR-smoke PROPERTIES LABELS "integration;editor")
-    # Parts of the editor without its window: tests/editor/units/<name>.vbp
-    # prints what <name>.expected holds.
-    set(editor_units "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor/units")
-    add_test(
-      NAME TC-EDITOR-breakpoints-unit
-      COMMAND
-        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-        "-DINPUT=${editor_units}/Breakpoints.vbp"
-        "-DEXPECTED=${editor_units}/Breakpoints.expected" -P
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
-    )
-    set_tests_properties(
-      TC-EDITOR-breakpoints-unit
-      PROPERTIES LABELS "integration;editor"
-    )
-    add_test(
-      NAME TC-EDITOR-dock-tree-unit
-      COMMAND
-        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-        "-DINPUT=${editor_units}/DockTree.vbp"
-        "-DEXPECTED=${editor_units}/DockTree.expected" -P
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
-    )
-    set_tests_properties(
-      TC-EDITOR-dock-tree-unit
-      PROPERTIES LABELS "integration;editor"
-    )
-    # The docking library in a project that is not the editor.
-    set(library_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/editor")
-    add_test(
-      NAME TC-EDITOR-docking-library
-      COMMAND
-        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-        "-DEDITOR=${vb6proj_tools}/wfc-ui/example/DockExample.vbp"
-        "-DCASE=${library_tests}/library/docking-library.ui"
-        "-DEXPECTED=${library_tests}/library/docking-library.expected"
-        "-DFIXTURES=${library_tests}/fixtures"
-        "-DSCRATCH=${CMAKE_BINARY_DIR}/editor work/docking-library" -P
-        "${library_tests}/run_editor_case.cmake"
-    )
-    set_tests_properties(
-      TC-EDITOR-docking-library
-      PROPERTIES
-        LABELS "integration;editor;gui"
-        RESOURCE_LOCK desktop
-        TIMEOUT 300
-    )
+    add_subdirectory(tools/wfc-ui/tests)
     # A fault inside wfc says so (WFC_CRASH_TEST makes one on purpose).
     add_cli_test(
       crash-report

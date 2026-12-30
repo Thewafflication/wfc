@@ -1,5 +1,0 @@
-Type=Exe
-Module=BreakpointChecks; Breakpoints.bas
-Module=EditorBreakpoints; ..\..\..\tools\vb6proj\EditorBreakpoints.bas
-Startup="Sub Main"
-Name="Breakpoints"

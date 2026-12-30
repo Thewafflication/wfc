@@ -2019,6 +2019,21 @@ void Win32Host::set_menu_window_list(const WindowId menu, const bool list) {
     refresh_menu_bar(form);
 }
 
+void Win32Host::set_parent(const WindowId window, const WindowId parent) {
+    auto* entry = find(window);
+    const auto* holder = find(parent);
+    if (entry == nullptr || holder == nullptr) {
+        return;
+    }
+    entry->parent = parent;
+    if (entry->hwnd != nullptr && holder->hwnd != nullptr) {
+        SetParent(entry->hwnd, holder->hwnd);
+        // Above the controls already there.
+        SetWindowPos(entry->hwnd, HWND_TOP, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
 void Win32Host::set_bounds(const WindowId window, const Rect& bounds) {
     auto* entry = find(window);
     if (entry == nullptr) {

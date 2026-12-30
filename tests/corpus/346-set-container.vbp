@@ -1,0 +1,5 @@
+Type=Exe
+Form=346-set-container.frm
+Module=Main; 346-set-container.bas
+Startup="Sub Main"
+Name="SetContainer"

@@ -30,7 +30,7 @@ console) and its toolbar with the mouse.
   View menu restores the first layout.
 
 Everything but the list of panels is in the UI library
-(`tools/vb6proj/wfc-ui`), which has nothing of the editor in it, so that other
+(`tools/wfc-ui`), which has nothing of the editor in it, so that other
 Visual Basic projects can use it. `WfcDockTree` computes the places without
 windows.
 

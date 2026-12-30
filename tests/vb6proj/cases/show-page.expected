@@ -1,4 +1,0 @@
-GaugePage.pag: property page
-objects:
-  GaugePage (VB.PropertyPage)
-    txtValue (VB.TextBox)

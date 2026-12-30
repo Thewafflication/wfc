@@ -365,6 +365,8 @@ public:
     [[nodiscard]] virtual WindowId create_window(const std::string& kind,
                                                  WindowId parent) = 0;
     virtual void destroy_window(WindowId window) = 0;
+    // Moves a control into another container; the caller sets its bounds.
+    virtual void set_parent(WindowId window, WindowId parent) = 0;
 
     virtual void set_bounds(WindowId window, const Rect& bounds) = 0;
     [[nodiscard]] virtual Rect bounds(WindowId window) const = 0;
