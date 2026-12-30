@@ -77,11 +77,24 @@ End Property
   see the names of that class. A constant of the class or of the running
   procedure hides what a standard module declares in the same way, and a
   constant of the procedure also hides a field. A `Property Get` or
-  `Let` of a standard module is used in a class as in a module. `Module.Name`
-  means what that module declares, whatever the class calls so. Compiled code
+  `Let` of a standard module, also one with an index, is used in a class as in
+  a module. `Module.Name` means what that module declares, whatever the class
+  or the running procedure calls so; in the function `Name` itself it calls
+  that function. Compiled code
   refuses an own member used as it cannot be: a value given to a Sub, a
   Function or a Property without a `Let`, or the value of a Property without
   a `Get`.
+- The members of an `Enum` of a class are constants of that class: they hide
+  what a standard module declares inside the class only, and those of a
+  `Private Enum` are not seen outside it. `EnumName.Member` means the member of
+  that Enum, whatever the class or the running procedure calls `Member`; an
+  Enum of the class comes before one of a standard module with its name.
+- A variable declared `As New`, of a class of the project or of a library
+  (`StdFont`), gets its object when it is used and holds none, also after
+  `Set variable = Nothing`.
+- `Cls`, `Locate`, `Color`, `Key` and `Width` are statements of the text screen
+  (ADR-0011) only in a program whose standard modules have no Sub or Function
+  of that name.
 - In the code of a form, an MDIForm or a UserControl its controls and every
   built-in member of that class (`Caption`, `Tag`, `Move`, `Font`) are members
   of the class in this order too: they come before a procedure, variable,
@@ -203,10 +216,14 @@ This is a foundation, not a complete VB6 object model. It does not add:
   in compiled code), `TC-MP0002-corpus-338-own-names-variables` and
   `TC-MP0002-corpus-339-own-names-kinds` (`TC-MP0010-corpus-...-native`)
   verify the order of names against the output of VB6;
-  `TC-MP0010-native-module-names` verifies `Module.Name` in compiled code.
+  `TC-MP0010-native-module-names` verifies `Module.Name` in both modes.
 - `TC-MP0002-corpus-340-form-names` (`TC-MP0010-corpus-340-form-names-native`
   in compiled code) verifies the same for the built-in members and the controls
   of a form, an MDIForm and a UserControl.
+- `TC-MP0002-corpus-344-module-names` and `TC-MP0002-corpus-342-own-enums`
+  (`TC-MP0010-corpus-...-native` in compiled code) verify `Module.Name` beside
+  local names, properties with an index, `As New StdFont`, a `Sub Cls` and the
+  members of Enums against the output of VB6.
 - `TC-MP0002-class-cli` verifies a field, a method, `Property Get`/`Let`,
   `New`, `TypeName`/`VarType`/`IsObject`, and `Is` identity through
   `wfc --class ... --eval`.

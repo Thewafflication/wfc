@@ -2017,6 +2017,15 @@ void Interpreter::scan_program_constants() {
             };
             if (declaration.own != nullptr) {
                 keep(*declaration.own);
+                if (declaration.is_enum) {
+                    offset_ = declaration.offset;
+                    skip_horizontal_whitespace();
+                    const auto enum_name = parse_identifier();
+                    for (const auto& [name, value] : found.variables) {
+                        class_enum_members_[declaration.own].insert(
+                            enum_name.value_or(std::string{}) + "." + name);
+                    }
+                }
             }
             if (declaration.own == nullptr || !declaration.is_private) {
                 keep(program_constants_);

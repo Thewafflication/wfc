@@ -36,6 +36,33 @@ struct ParseFailure final {
     Position at;
 };
 
+// The type that a type character at the end of a name gives it.
+[[nodiscard]] VbType suffix_type(const std::string& name) {
+    switch (name.back()) {
+        case '%':
+            return VbType::integer;
+        case '&':
+            return VbType::long_integer;
+        case '!':
+            return VbType::single_precision;
+        case '#':
+            return VbType::double_precision;
+        case '$':
+            return VbType::string;
+        default:
+            return VbType::none;
+    }
+}
+
+[[nodiscard]] std::string without_suffix(std::string name) {
+    if (!name.empty() && suffix_type(name) != VbType::none) {
+        name.pop_back();
+    } else if (!name.empty() && name.back() == '@') {
+        name.pop_back();
+    }
+    return name;
+}
+
 class Parser final {
 public:
     Parser(std::vector<Token> tokens, const ParseOptions& options)
@@ -216,32 +243,6 @@ private:
                  " is not compiled yet");
         }
         fail("Option " + current().spelling + " is not compiled yet");
-    }
-
-    [[nodiscard]] static VbType suffix_type(const std::string& name) {
-        switch (name.back()) {
-            case '%':
-                return VbType::integer;
-            case '&':
-                return VbType::long_integer;
-            case '!':
-                return VbType::single_precision;
-            case '#':
-                return VbType::double_precision;
-            case '$':
-                return VbType::string;
-            default:
-                return VbType::none;
-        }
-    }
-
-    [[nodiscard]] static std::string without_suffix(std::string name) {
-        if (!name.empty() && suffix_type(name) != VbType::none) {
-            name.pop_back();
-        } else if (!name.empty() && name.back() == '@') {
-            name.pop_back();
-        }
-        return name;
     }
 
     // The types of the objects the engine provides (forms and controls).
@@ -488,7 +489,7 @@ private:
             fail("Static is not compiled yet");
         }
         if (is_word("enum")) {
-            enum_block(module);
+            enum_block(module, is_public);
             return;
         }
         if (is_word("declare")) {
@@ -590,8 +591,9 @@ private:
     }
 
     // Enum Name / members / End Enum
-    void enum_block(Module& module) {
+    void enum_block(Module& module, const bool is_public) {
         EnumDecl declaration;
+        declaration.is_public = is_public;
         declaration.at = here();
         advance();
         if (current().kind != TokenKind::identifier) {
@@ -1458,10 +1460,11 @@ private:
     // The statements of the PDS text screen in a standard module (ADR-0011):
     // CLS, LOCATE, COLOR, WIDTH (not `Width #n`), VIEW PRINT and KEY (ON,
     // OFF, LIST, n, text$), unless the word is followed by `=`, `.`, `#` or
-    // `(` (an assignment, a member, a file, an array element). The shared
-    // runtime runs them.
+    // `(` (an assignment, a member, a file, an array element) or the program
+    // has a procedure of that name. The shared runtime runs them.
     [[nodiscard]] bool starts_pds_statement(const std::string& word) const {
-        if (options_.is_form || options_.is_class) {
+        if (options_.is_form || options_.is_class ||
+            options_.procedure_names.contains(word)) {
             return false;
         }
         const Token& next = ahead(1);
@@ -2918,15 +2921,14 @@ ParseResult parse_module(const std::string_view source,
                     member.kind = TokenKind::integer;
                     member.number = *value;
                     member.long_literal = true;
-                } else if (options.is_class &&
-                           options.module_names.contains(token.text)) {
-                    references.insert(member.text);
+                } else if (options.module_names.contains(token.text)) {
+                    const auto name = without_suffix(member.text);
+                    references.insert(name);
                     const bool names_type =
                         !kept.empty() &&
                         kept.back().kind == TokenKind::identifier &&
                         kept.back().text == "as";
-                    if (options.own_names.contains(member.text) &&
-                        !names_type) {
+                    if (options.own_names.contains(name) && !names_type) {
                         member.text.insert(0, kOfModule);
                     }
                 }

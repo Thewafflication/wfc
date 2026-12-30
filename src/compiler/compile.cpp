@@ -140,6 +140,30 @@ void collect_names(const std::string& source, const std::string& keyword,
     }
 }
 
+// The Subs and Functions that the source declares, those of DLLs too.
+[[nodiscard]] std::set<std::string> procedure_names(const std::string& source) {
+    std::set<std::string> result;
+    std::istringstream lines(source);
+    std::string line;
+    while (std::getline(lines, line)) {
+        std::istringstream words(lower_case(line));
+        std::string word;
+        words >> word;
+        while (word == "public" || word == "private" || word == "friend" ||
+               word == "static" || word == "declare") {
+            words >> word;
+        }
+        if (word == "sub" || word == "function") {
+            std::string name;
+            words >> name;
+            const auto end =
+                std::find_if_not(name.begin(), name.end(), identifier_part);
+            result.emplace(name.begin(), end);
+        }
+    }
+    return result;
+}
+
 void collect_enum_names(const std::string& source,
                         std::set<std::string>& into) {
     collect_names(source, "enum", into);
@@ -573,18 +597,68 @@ static bool has_user_control_member(const std::string_view name) {
     return control && ui::find_member(*control, name, '*');
 }
 
+// The variables and constants that the statements declare.
+static void collect_locals(const std::vector<StmtPtr>& statements,
+                           std::set<std::string>& into) {
+    for (const auto& statement : statements) {
+        for (const auto& declaration : statement->declarations) {
+            into.insert(declaration.name);
+        }
+        for (const auto& constant : statement->constants) {
+            into.insert(constant.name);
+        }
+        for (const auto& block : statement->blocks) {
+            collect_locals(block, into);
+        }
+        for (const auto& block : statement->cases) {
+            collect_locals(block.body, into);
+        }
+        collect_locals(statement->body, into);
+    }
+}
+
+// The names that a procedure of the module declares for itself, its own name
+// too (`Module.F` in F calls F), and that the module also uses as
+// `Module.name`.
+[[nodiscard]] static std::set<std::string> local_references(
+    const Module& module) {
+    std::set<std::string> result;
+    if (module.module_references.empty()) {
+        return result;
+    }
+    std::set<std::string> locals;
+    for (const auto& procedure : module.procedures) {
+        locals.insert(procedure.name);
+        for (const auto& parameter : procedure.parameters) {
+            locals.insert(parameter.name);
+        }
+        collect_locals(procedure.body, locals);
+    }
+    std::copy_if(
+        module.module_references.begin(), module.module_references.end(),
+        std::inserter(result, result.end()),
+        [&](const std::string& name) { return locals.contains(name); });
+    return result;
+}
+
 // The names that a class has itself (in a form also the built-in members and
-// the controls) and also uses as `Module.name`.
+// the controls), or a procedure of it, and also uses as `Module.name`.
 [[nodiscard]] static std::set<std::string> own_references(
     const ClassSource& item, const Module& module) {
     const std::set<std::string> references(module.module_references.begin(),
                                            module.module_references.end());
-    std::set<std::string> result;
+    std::set<std::string> result = local_references(module);
     const auto check = [&](const std::string& name) {
         if (references.contains(name)) {
             result.insert(name);
         }
     };
+    for (const auto& declaration : module.enums) {
+        check(declaration.name);
+        for (const auto& member : declaration.members) {
+            check(member.name);
+        }
+    }
     for (const auto& procedure : module.procedures) {
         check(procedure.name);
     }
@@ -707,6 +781,7 @@ CompileResult compile_project(const std::string_view raw_source,
     }
     collect_enum_names(std::string(source), options.enum_names);
     collect_names(std::string(source), "type", options.type_names);
+    options.procedure_names = procedure_names(std::string(source));
     std::vector<Module> class_modules;
     class_modules.reserve(all.size());
     for (const auto& item : all) {
@@ -871,6 +946,11 @@ CompileResult compile_project(const std::string_view raw_source,
         }
     }
     auto parsed = parse_module(extended, options);
+    options.own_names = local_references(parsed.module);
+    if (parsed.error.empty() && !options.own_names.empty()) {
+        // `Module.Name` where a procedure has a Name of its own.
+        parsed = parse_module(extended, options);
+    }
     if (!parsed.error.empty()) {
         result.error = parsed.error;
         result.error_at = parsed.error_at;

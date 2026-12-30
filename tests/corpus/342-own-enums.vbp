@@ -1,0 +1,9 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+Form=342-own-enums.frm
+Module=EMain; 342-own-enums.bas
+Module=Mm; 342-own-enums-mm.bas
+Module=QSay; 342-own-enums-say.bas
+Class=ECls; 342-own-enums.cls
+Startup="Sub Main"
+Name="OwnEnums"

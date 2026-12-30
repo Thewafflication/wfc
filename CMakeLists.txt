@@ -619,6 +619,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       339-own-names-kinds
       340-form-names
       341-form-members
+      342-own-enums
+      344-module-names
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
@@ -633,7 +635,6 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
     )
   endforeach()
   # `Module.Name` in a class that has a Name of its own, as VB6 answers.
-  # Compiled only: the interpreter takes the member of the class there.
   set(
     module_names_dir
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/native-module-names"
@@ -642,9 +643,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
     NAME TC-MP0010-native-module-names
     COMMAND
       "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-      "-DINPUT=${module_names_dir}/ModuleNames.vbp"
-      "-DEXPECTED=${module_names_dir}/ModuleNames.expected" -DPACKAGED=1 -P
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus/run_corpus_case.cmake"
+      "-DPROGRAM=${module_names_dir}/ModuleNames.vbp" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/native/run_native_compare.cmake"
   )
   set_tests_properties(
     TC-MP0010-native-module-names

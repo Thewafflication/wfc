@@ -2053,6 +2053,8 @@ private:
     // Whether `name` is the one just read as `Module.name`: then neither a
     // variable of the procedure nor a member of the class is meant.
     [[nodiscard]] bool means_module(const std::string& name) const;
+    // The constants of the class whose code runs or is scanned, if any.
+    [[nodiscard]] Scope* own_class_constants();
     // The method `name` of the class running, or nullptr.
     [[nodiscard]] const ProcedureDef* own_method(const std::string& name);
     // The procedure of a standard module that `name` means here, or nullptr
@@ -2887,11 +2889,15 @@ private:
     std::string current_class_scan_name_;
     // Public Enum/Const members declared in class modules.
     std::unordered_map<std::string, Value> global_class_constants_;
-    // While the declarations are scanned: the constants every module sees, and
-    // those of each class module by its name (scan_program_constants).
+    // While the declarations are scanned: the constants every module sees
+    // (named_constants_ afterwards, for `Enum.Member`), and those of each class
+    // module by its name (scan_program_constants).
     Scope program_constants_;
+    Scope named_constants_;
     std::unordered_map<std::string, Scope> class_constants_;
     Scope* scanned_class_constants_{};
+    // By the constants of a class: the members of its Enums (`own.two`).
+    std::map<const Scope*, std::set<std::string>> class_enum_members_;
     // REQ-0238 error-handling state.
     Integer err_number_{};
     Integer erl_{};      // the last numbered line executed (VB's Erl)
@@ -2943,7 +2949,12 @@ private:
     std::unordered_set<std::string> module_names_;
     // The identifier read last when a module's name stood before it, and
     // where it is: read again from there, it still means the module's.
-    std::string of_module_;
+    // Or the name of an Enum of the class whose code runs.
+    struct Qualified final {
+        std::string name;
+        bool of_own_enum{};
+    };
+    Qualified of_module_;
     const char* of_module_at_{};
     bool end_requested_{};
     std::map<Integer, OpenFile> files_;

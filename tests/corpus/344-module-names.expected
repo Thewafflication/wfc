@@ -1,0 +1,97 @@
+a local xy 1 11 12
+b 2 21 lv 12.5 4 17
+c 1 70 tx mtx 2 15rec
+d 1 4 16 9 17
+e 5 500 5 6 6 6
+doit 21
+doit 22
+doit 23
+bare
+f 17 12 mtx! 0 77 77
+g 16 18 24 26
+h 3 7
+i []
+j QyQy 4 4
+k 1 0
+l True False Empty QyQy
+right
+a local xy 1 11 12
+b 2 21 lv 12.5 4 17
+c 2 70 tx mtx 2 15rec
+d 1 4 16 9 17
+e 5 500 5 6 6 6
+doit 21
+doit 22
+doit 23
+bare
+f 17 12 mtx! 0 77 77
+g 16 18 24 26
+h 3 7
+i []
+j QyQy 4 4
+k 1 0
+l True False Empty QyQy
+right
+rf 3 44
+s tx 3
+same 1 in Mm
+doit 5
+doit 3
+go 7 class 34 3 31
+mi 20 26 40 55
+tw 1 2 t
+tw 20 2 u2
+202:3:4
+end class 34
+tw 1 6 m
+tw 2 3 n
+indexed 3 66 69 23:8:9
+plain 88 89
+31
+lone 2 7
+lone 1 7
+7
+prp 5 8
+prp 4 8
+8
+4
+new True 8.25 Font
+again False False
+byref True
+byval True
+object 12
+swap 24
+any Font
+with True
+set Font True
+give Font True
+local True False
+local2 False Font
+coll 0
+field True
+inside True True
+inside3 True
+same 18
+sub cls
+sub cls
+sub cls
+sub locate 1 2
+sub locate 3 9
+sub locate 4 5
+sub color False False
+sub color True True
+sub color True False
+sub color False True
+sub key 1 k
+sub cls
+sub color False True
+sub cls
+sub cls
+sub locate 7 8
+sub color False True
+sub key 7 w
+sub width 81
+sub cls
+sub locate 5 9
+sub color False True
+sub key 5 c

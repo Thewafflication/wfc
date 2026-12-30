@@ -256,6 +256,7 @@ struct EnumMember final {
 
 struct EnumDecl final {
     std::string name;  // lower-case
+    bool is_public{true};
     std::vector<EnumMember> members;
     Position at;
 };
@@ -294,9 +295,9 @@ struct Module final {
     // The type suffix a name was first written with, for variables that are
     // never declared.
     std::vector<std::pair<std::string, char>> name_suffixes;
-    // The names a class uses as `Module.name`; those that the class declares
-    // itself (ParseOptions::own_names) stand in the tree with kOfModule
-    // before them.
+    // The names the text uses as `Module.name`; those that mean something else
+    // without the module (ParseOptions::own_names) stand in the tree with
+    // kOfModule before them.
     std::vector<std::string> module_references;
 };
 

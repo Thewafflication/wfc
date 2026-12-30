@@ -70,6 +70,8 @@ struct Variable final {
     std::optional<ir::ArrayResult> array_result{};
     // A ByRef Variant parameter: it may stand for an array of the caller.
     bool may_be_lent{};
+    // `As New` with a class of the runtime (StdFont): what to make.
+    std::string new_class{};
 };
 
 // The type a Variant variable keeps: Date, Currency and Decimal values are
@@ -187,6 +189,7 @@ struct FieldInfo final {
     std::int64_t element_size{};  // and the size of an element
     std::string com_class{};      // see Variable
     int object_cls{-1};           // see Variable
+    std::string new_class{};      // see Variable
 };
 
 struct UdtInfo final {
@@ -1279,6 +1282,7 @@ private:
             if (declaration.type == VbType::variant) {
                 variable.com_class = com_class_of(declaration.type_name);
                 variable.coerce = coerce_kind(declaration.type_name);
+                variable.new_class = new_class_of(declaration);
             }
             globals_[declaration.name] = variable;
             global_spellings_[declaration.name] = declaration.spelling;
@@ -1319,22 +1323,35 @@ private:
         }
     }
 
-    // `Module.Name` in a class that has a Name of its own: the parser marks
-    // such a name, and the marked one means what the module declares.
+    // `Module.Name` in a class or a procedure that has a Name of its own: the
+    // parser marks such a name, and the marked one means what the module
+    // declares.
     void declare_module_references() {
         const auto declare = [](auto& table, const std::string& name) {
             if (const auto found = table.find(name); found != table.end()) {
                 table.emplace(std::string(kOfModule) + name, found->second);
             }
         };
-        for (const auto* module : class_modules_) {
-            for (const auto& name : module->module_references) {
+        const auto declare_all = [&](const Module& module) {
+            for (const auto& name : module.module_references) {
                 declare(globals_, name);
                 declare(signatures_, name);
                 declare(module_setters_, name);
                 declare(constants_, name);
                 declare(externals_, name);
+                // `Module.Enum.Member`.
+                for (const auto& declaration : module_.enums) {
+                    if (declaration.name == name) {
+                        for (const auto& member : declaration.members) {
+                            declare(constants_, name + "." + member.name);
+                        }
+                    }
+                }
             }
+        };
+        declare_all(module_);
+        for (const auto* module : class_modules_) {
+            declare_all(*module);
         }
     }
 
@@ -1395,31 +1412,48 @@ private:
     // ----- Enums -----------------------------------------------------------
 
     // The members of an Enum are Long constants, also reached as Enum.Member.
+    void declare_enum(const EnumDecl& declaration,
+                      std::map<std::string, Value>& into) {
+        std::int64_t next = 0;
+        for (const auto& member : declaration.members) {
+            std::int64_t value = next;
+            if (member.value) {
+                const auto folded = fold(*member.value);
+                if (!is_integral(folded.type)) {
+                    fail("an Enum value must be a whole number", member.at);
+                }
+                value = folded.operand.value;
+            }
+            const Value constant{ir::immediate(value), VbType::long_integer};
+            into[member.name] = constant;
+            into[declaration.name + "." + member.name] = constant;
+            next = value + 1;
+        }
+    }
+
+    // Those of the standard modules, and the Public ones of the classes: the
+    // whole program sees them, after what a module calls so. The class itself
+    // has all of its own (constants_of).
     void declare_enums() {
-        const auto declare = [&](const Module& module) {
-            for (const auto& declaration : module.enums) {
-                std::int64_t next = 0;
-                for (const auto& member : declaration.members) {
-                    std::int64_t value = next;
-                    if (member.value) {
-                        const auto folded = fold(*member.value);
-                        if (!is_integral(folded.type)) {
-                            fail("an Enum value must be a whole number",
-                                 member.at);
-                        }
-                        value = folded.operand.value;
-                    }
-                    const Value constant{ir::immediate(value),
-                                         VbType::long_integer};
-                    constants_[member.name] = constant;
-                    constants_[declaration.name + "." + member.name] = constant;
-                    next = value + 1;
+        std::set<std::string> of_modules;
+        for (const auto& constant : module_.constants) {
+            of_modules.insert(constant.name);
+        }
+        for (const auto& declaration : module_.enums) {
+            declare_enum(declaration, constants_);
+        }
+        for (const Module* module : class_modules_) {
+            for (const auto& declaration : module->enums) {
+                if (declaration.is_public) {
+                    auto members = std::exchange(local_constants_, {});
+                    declare_enum(declaration, local_constants_);
+                    members.swap(local_constants_);
+                    std::erase_if(members, [&](const auto& member) {
+                        return of_modules.contains(member.first);
+                    });
+                    constants_.merge(members);
                 }
             }
-        };
-        declare(module_);
-        for (const Module* module : class_modules_) {
-            declare(*module);
         }
     }
 
@@ -1517,6 +1551,7 @@ private:
                 if (declaration.type == VbType::variant) {
                     entry.com_class = com_class_of(declaration.type_name);
                     entry.coerce = coerce_kind(declaration.type_name);
+                    entry.new_class = new_class_of(declaration);
                 }
                 std::int64_t size = 4;
                 int kind = -1;
@@ -1839,6 +1874,7 @@ private:
                          0,
                          field.coerce,
                          field.com_class};
+            fields_[field.name].new_class = field.new_class;
         }
     }
 
@@ -2598,6 +2634,7 @@ private:
                                     field, declaration.at);
                     place.coerce = field.coerce;
                     place.com_class = field.com_class;
+                    place.new_class = field.new_class;
                     locals_[declaration.name] = place;
                     return;
                 }
@@ -2622,6 +2659,10 @@ private:
                 variable.com_class = com_class_of(declaration.type_name);
                 variable.coerce = coerce_kind(declaration.type_name);
             }
+        } else if (declaration.is_new && declaration.type == VbType::variant) {
+            variable.com_class = com_class_of(declaration.type_name);
+            variable.coerce = coerce_kind(declaration.type_name);
+            variable.new_class = new_class_of(declaration);
         }
         locals_[declaration.name] = variable;
         for (std::int64_t i = 0; i < cells; ++i) {
@@ -2734,6 +2775,8 @@ private:
                 coerce_kind(declaration.type_name);
             locals_[declaration.name].com_class =
                 com_class_of(declaration.type_name);
+            locals_[declaration.name].auto_new = declaration.is_new;
+            locals_[declaration.name].new_class = new_class_of(declaration);
             if (const char kind = locals_[declaration.name].coerce;
                 kind != 0 && kind != 'o') {
                 // A Date starts as the date 0, a Currency as 0.
@@ -2760,15 +2803,6 @@ private:
                 !declaration.is_new) {
                 // An Object variable starts as Nothing.
                 builder_->runtime(Service::variant_nothing, {}, slot, true);
-            }
-            if (declaration.is_new && !declaration.type_name.empty()) {
-                // `Dim x As New EngineClass`: made now.
-                const auto made = new_owned_variant();
-                builder_->runtime(Service::host_new,
-                                  {name_literal(declaration.type_name)}, made,
-                                  true);
-                builder_->runtime(Service::variant_assign,
-                                  {address_of(slot), made});
             }
         } else if (declaration.type == VbType::object) {
             owned_slots_.push_back(Owned{slot, Service::object_release});
@@ -5265,6 +5299,9 @@ private:
                 // lowered.
                 const int seen = std::exchange(constant_class_, -1);
                 auto procedure = std::exchange(local_constants_, {});
+                for (const auto& declaration : module->enums) {
+                    declare_enum(declaration, local_constants_);
+                }
                 declare_constants(module->constants, local_constants_);
                 entry->second =
                     std::exchange(local_constants_, std::move(procedure));
@@ -5309,10 +5346,9 @@ private:
     [[nodiscard]] std::optional<Value> enum_member(
         const Expr& expression) const {
         if (expression.operands[0]->kind == ExprKind::name) {
-            const auto found = constants_.find(expression.operands[0]->text +
-                                               "." + expression.text);
-            if (found != constants_.end()) {
-                return found->second;
+            if (const auto* found = declared_constant(
+                    expression.operands[0]->text + "." + expression.text)) {
+                return *found;
             }
         }
         return std::nullopt;
@@ -7238,6 +7274,9 @@ private:
             hold_field_owner_ = true;
             place = lower_place(*argument);
             hold_field_owner_ = false;
+            if (place->auto_new && !place->is_array) {
+                ensure_object(*place);  // `As New`: made when referenced
+            }
             if (place->com_class == com_class) {
                 return address_of(place->operand);
             }
@@ -7502,6 +7541,9 @@ private:
             hold_field_owner_ = true;
             const auto place = lower_place(argument);
             hold_field_owner_ = false;
+            if (place.auto_new && !place.is_array) {
+                ensure_object(place);  // `As New`: made when referenced
+            }
             return place.type == VbType::object || place.object_cls >= 0 ||
                            (!place.com_class.empty() &&
                             place.event_prefix.empty())
@@ -7541,7 +7583,7 @@ private:
             if (type == VbType::object && variable.udt != cls) {
                 return object_reference(variable, type, cls, argument.at);
             }
-            if (variable.type == VbType::object && variable.auto_new) {
+            if (variable.auto_new) {
                 ensure_object(variable);  // `As New`: made when referenced
             }
             return address_of(variable.operand);
@@ -7619,7 +7661,7 @@ private:
 
     // The value in a place.
     [[nodiscard]] Value value_in(const Variable& place) {
-        if (place.type == VbType::object && place.auto_new) {
+        if (place.auto_new && !place.is_array) {
             ensure_object(place);  // `As New`: made when referenced
         }
         return Value{is_handle(place.type) ? read_handle(place) : place.operand,
@@ -7652,7 +7694,7 @@ private:
     [[nodiscard]] Operand object_reference(const Variable& place,
                                            const VbType type, const int cls,
                                            const Position at) {
-        if (place.type == VbType::object && place.auto_new) {
+        if (place.auto_new && !place.is_array) {
             ensure_object(place);  // `As New`: made when referenced
         }
         const auto held = builder_->new_temp();
@@ -9054,6 +9096,7 @@ private:
         Variable place{ir::indirect(where.value), field.type, field.is_array,
                        field.udt, field.auto_new};
         place.com_class = field.com_class;
+        place.new_class = field.new_class;
         if (field.coerce == 'o') {
             place.coerce = 'o';
         }
@@ -9210,6 +9253,9 @@ private:
                 return record_value(place);
             }
             const int cls = place.type == VbType::object ? place.udt : -1;
+            if (place.auto_new) {
+                ensure_object(place);
+            }
             if (is_handle(place.type)) {
                 return Value{read_handle(place), place.type, cls,
                              place.coerce == 'o'};
@@ -9403,8 +9449,37 @@ private:
         return result;
     }
 
-    // `Dim x As New Class`: the object is made when the variable is first used.
+    // The class of the runtime that `As New` names, or nothing.
+    [[nodiscard]] static std::string new_class_of(
+        const Declaration& declaration) {
+        return declaration.is_new && declaration.type == VbType::variant
+                   ? declaration.type_name
+                   : std::string{};
+    }
+
+    // `Dim x As New Class`: the object is made when the variable is used and
+    // holds none.
     void ensure_object(const Variable& variable) {
+        if (!variable.new_class.empty()) {
+            // An object of the runtime.
+            const auto held_now = builder_->new_temp();
+            builder_->move_wide(held_now, variable.operand);
+            const auto none = builder_->new_temp();
+            builder_->runtime(Service::variant_is, {held_now, ir::immediate(0)},
+                              none);
+            // Released with the statement, also where it was not made.
+            const auto made = builder_->new_temp();
+            builder_->move_wide(made, ir::immediate(0));
+            pending_.push_back(Owned{made, Service::variant_release});
+            const int ready = builder_->new_label();
+            builder_->branch(Opcode::branch_zero, none, ready);
+            builder_->runtime(Service::host_new,
+                              {name_literal(variable.new_class)}, made, true);
+            builder_->runtime(Service::variant_assign,
+                              {address_of(variable.operand), made});
+            builder_->place(ready);
+            return;
+        }
         if (variable.udt < 0) {
             return;
         }
@@ -10543,7 +10618,7 @@ private:
                 if (variable.type == VbType::record) {
                     return record_value(variable);
                 }
-                if (variable.type == VbType::object && variable.auto_new) {
+                if (variable.auto_new) {
                     ensure_object(variable);
                 }
                 const int cls =
@@ -10649,11 +10724,11 @@ private:
                         // `Cfg.ModeA`, `Rect.Tag`: a constant or enum member
                         // of the class.
                         if (const auto found =
-                                find_constant(expression.text, false)) {
+                                class_constant(cls->second, expression.text)) {
                             return constant_value(*found, expression.at);
                         }
                         if (const auto found =
-                                class_constant(cls->second, expression.text)) {
+                                find_constant(expression.text, false)) {
                             return constant_value(*found, expression.at);
                         }
                     }

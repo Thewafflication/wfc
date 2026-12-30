@@ -2,6 +2,8 @@
 // errors. Internal to the WFC evaluator; not part of the public API. Split out
 // of src/evaluator.cpp; see src/interpreter/README.md.
 
+#include <utility>
+
 #include "interpreter.hpp"
 #include "library_constants.hpp"
 #include "pds_screen.hpp"
@@ -59,7 +61,7 @@ VariableLookup Interpreter::find_variable(const std::string& name) {
         const auto declared = found.scope->object_class_names.find(name);
         if (declared != found.scope->object_class_names.end()) {
             const auto saved_offset = offset_;
-            const std::string of_module = of_module_;
+            const auto of_module = of_module_;
             auto instance = instantiate_class(declared->second, offset_);
             offset_ = saved_offset;
             of_module_ = of_module;
@@ -80,13 +82,31 @@ VariableLookup Interpreter::find_variable_raw(const std::string& name) {
         return {};
     }
     if (means_module(name)) {
+        if (of_module_.of_own_enum) {
+            if (Scope* const own = own_class_constants()) {
+                const auto member = own->variables.find(name);
+                if (member != own->variables.end()) {
+                    return {&member->second, own};
+                }
+            }
+        }
         auto& module = module_scope();
         const auto entry = module.variables.find(name);
         if (entry != module.variables.end()) {
             return {&entry->second, &module};
         }
-        if (current_instance() != nullptr && procedures_.contains(name)) {
+        if (procedures_.contains(name) ||
+            procedures_.contains("wfclet_" + name) ||
+            procedures_.contains("wfcset_" + name)) {
             return {};
+        }
+        // A member of a Public Enum of a class.
+        for (Scope* const constants :
+             {&named_constants_, &program_constants_}) {
+            const auto constant = constants->variables.find(name);
+            if (constant != constants->variables.end()) {
+                return {&constant->second, constants};
+            }
         }
     }
     if (in_procedure()) {
@@ -271,8 +291,7 @@ bool Interpreter::initialize_program() {
         class_definitions_.try_emplace("wfcnative", std::move(native_class));
     }
     const bool scanned = scan_procedures();
-    program_constants_ = Scope{};
-    class_constants_.clear();
+    named_constants_ = std::exchange(program_constants_, Scope{});
     return scanned;
 }
 
@@ -678,8 +697,8 @@ std::optional<std::string> Interpreter::parse_identifier(
         identifier.push_back(ascii_lower(current()));
         advance();
     } while (!at_end() && is_identifier_part(current()));
-    if (start != of_module_at_ || identifier != of_module_) {
-        of_module_.clear();
+    if (start != of_module_at_ || identifier != of_module_.name) {
+        of_module_ = {};
     }
     // `VBA.Left$(...)`, `Strings.Left`, `Conversion.Int`, ...: the library
     // qualifier is implied; drop it (and a second one: `VBA.Strings.Left`).
@@ -778,15 +797,12 @@ std::optional<std::string> Interpreter::parse_identifier(
                 advance();
             } while (!at_end() && is_identifier_part(current()));
         }
-        // An Enum of the class itself keeps its members in the instance.
-        const auto* const instance = current_instance();
-        if (instance == nullptr ||
-            !instance->fields.constants.contains(identifier) ||
-            std::find(enum_names_.begin(), enum_names_.end(), qualifier) ==
-                enum_names_.end()) {
-            of_module_ = identifier;
-            of_module_at_ = source_.data() + offset_ - identifier.size();
-        }
+        // An Enum of the class itself comes before one of a module.
+        const auto own = class_enum_members_.find(own_class_constants());
+        of_module_ = {identifier,
+                      own != class_enum_members_.end() &&
+                          own->second.contains(qualifier + "." + identifier)};
+        of_module_at_ = source_.data() + offset_ - identifier.size();
     }
     if (type_character != nullptr) {
         *type_character = '\0';

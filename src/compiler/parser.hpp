@@ -17,8 +17,11 @@ struct ParseOptions final {
     std::set<std::string> form_names;    // lower-case names of the forms
     std::set<std::string> type_names;    // lower-case names of the Types
     std::set<std::string> module_names;  // lower-case names of the modules
-    // What the class declares and also uses as `Module.name`.
+    // What the class or one of its procedures declares, or a procedure of a
+    // standard module, and the text also uses as `Module.name`.
     std::set<std::string> own_names;
+    // The Subs and Functions of the standard modules.
+    std::set<std::string> procedure_names;
     std::string name;  // the module or class name
     std::string display_name;
     // Compilation supplies the local year for date literals without a year.

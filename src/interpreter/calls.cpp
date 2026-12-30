@@ -1436,7 +1436,16 @@ const ProcedureDef* Interpreter::own_method(const std::string& name) {
 }
 
 bool Interpreter::means_module(const std::string& name) const {
-    return !of_module_.empty() && of_module_ == name;
+    return !of_module_.name.empty() && of_module_.name == name;
+}
+
+Scope* Interpreter::own_class_constants() {
+    const auto* const instance = current_instance();
+    if (instance == nullptr) {
+        return scanned_class_constants_;
+    }
+    const auto found = class_constants_.find(instance->class_name);
+    return found == class_constants_.end() ? nullptr : &found->second;
 }
 
 bool Interpreter::names_own_member(const std::string& name) {

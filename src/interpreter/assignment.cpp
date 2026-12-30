@@ -2238,7 +2238,7 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                     }
                     const auto peek_offset = offset_;
                     char peek_type_character{};
-                    const std::string of_module = of_module_;
+                    const auto of_module = of_module_;
                     auto peek_member_name =
                         parse_identifier(&peek_type_character);
                     of_module_ = of_module;
@@ -2502,7 +2502,7 @@ bool Interpreter::parse_array_element_assignment_on(
                     }
                     const auto peek_offset = offset_;
                     char peek_type_character{};
-                    const std::string of_module = of_module_;
+                    const auto of_module = of_module_;
                     auto peek_member_name =
                         parse_identifier(&peek_type_character);
                     of_module_ = of_module;

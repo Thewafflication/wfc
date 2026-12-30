@@ -3793,6 +3793,7 @@ std::optional<bool> Interpreter::parse_bare_call(
                                 current() != '(' &&
                                 (current() != '.' || with_member_argument);
         const bool opens_group = !bare_statement_end && current() == '(';
+        const auto group_offset = offset_;
         // `Name (arg)` / `Name(a, b)` as a statement: a parenthesized
         // list ending the statement. One argument is passed by value
         // (VB evaluates `(x)` as an expression); several are an
@@ -3807,8 +3808,11 @@ std::optional<bool> Interpreter::parse_bare_call(
         }
         offset_ = saved_offset;
         // `Name (a) + 1`: the group is the start of the argument, not the whole
-        // of it.
-        if (opens_group && !parenthesized_call && names_callable(identifier)) {
+        // of it. `Name(a) = value` gives a Property Let of a module its value.
+        if (opens_group && !parenthesized_call && names_callable(identifier) &&
+            !(module_procedure(identifier) != nullptr &&
+              procedures_.contains("wfclet_" + identifier) &&
+              paren_followed_by(group_offset, '='))) {
             arguments_follow = true;
         }
         if (parenthesized_call) {

@@ -1,0 +1,15 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+Module=QMain; 344-module-names.bas
+Module=Mm; 344-module-names-mm.bas
+Module=QSay; 344-module-names-say.bas
+Module=QAgain; 344-module-names-again.bas
+Module=QNew; 344-module-names-new.bas
+Module=QWords; 344-module-names-words.bas
+Module=QWords2; 344-module-names-words2.bas
+Class=QItem; 344-module-names-item.cls
+Class=QCls; 344-module-names.cls
+Class=QHold; 344-module-names-hold.cls
+Class=QWcls; 344-module-names-words.cls
+Startup="Sub Main"
+Name="ModuleNames"
