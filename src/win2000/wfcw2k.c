@@ -1464,7 +1464,6 @@ static void error_assign(int32_t field, int32_t number, const RtString* text) {
     switch (field) {
         case 0:
             g_error_number = number;
-            g_error_description[0] = '\0';
             return;
         case 1:
             target = g_error_source;

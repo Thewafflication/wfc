@@ -6,7 +6,7 @@ Small programs were run under Visual Basic 6: each snippet of `snippets.txt`
 is the body of a procedure that reports through `Say` and `SayV` (the type
 and value of a Variant), and the probe records what it said, or the error that
 stopped it (`|err<number>:<description>`; `|propagated...` when an error
-leaves the procedure unhandled). The answers are in `vb6-reference.txt` (1,210
+leaves the procedure unhandled). The answers are in `vb6-reference.txt` (1,255
 lines); the rules that came out of them are REQ-0320.
 
 `scripts/New-StatementProbe.ps1` writes the project into this folder from
@@ -24,22 +24,14 @@ and `Option Compare` modules, a Collection whose last reference goes while
 `For Each` runs over it (`Set c = Nothing` in the body ends the loop in Visual
 Basic, whose enumerator does not hold the Collection; WFC lists the items that
 are left), `Exit For` out of a `For Each` over a value that is no list, under
-`On Error Resume Next` (the compiled program of Visual Basic hangs).
+`On Error Resume Next` (the compiled program of Visual Basic hangs), `Resume`
+after an error in the condition of an `ElseIf`, or in the value of a `Case` that
+is not the first (the compiled program of Visual Basic goes on after the
+`End If` or `End Select`; WFC tests the clause again, as it does for `If` and
+the first `Case`, where Visual Basic does so too).
 
-Compiled code reproduces every line (`TC-MP0002-statement-probe-native`, which
-runs `wfc run --native` and so fails if the compiler refuses the project).
-`known-differences-native.txt` therefore names no line; the file stays because
-the list of the interpreter would count for compiled code without it.
-
-The interpreter reproduces all but 5 (`TC-MP0002-statement-probe-interpret`),
-listed in `known-differences.txt`; there
-
-- a `For` whose bound failed is not entered again by `Resume`;
-- the properties of `Err` cannot be assigned through a variable
-  (`Set e = Err`, `e.Number = 7`), and two such variables are not the same
-  object for `Is`;
-- `o = value` without `Set` is error 91 for an `As Object` variable that holds
-  an object with a default property.
-
-The two lists for 32 bits also name `flow deep recursion`: a 32-bit process has
-no room for the stack.
+The interpreter and compiled code reproduce every line
+(`TC-MP0002-statement-probe-interpret` and `-native`; the second runs
+`wfc run --native` and so fails if the compiler refuses the project), so there
+is no list of known differences. Only the lists for 32 bits name one,
+`flow deep recursion`: a 32-bit process has no room for the stack.

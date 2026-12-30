@@ -289,11 +289,19 @@ MemberShape Interpreter::shape_of_member(const InstanceData& instance,
 
 bool Interpreter::late_value_fits(Value& value, const bool to_variant,
                                   const std::size_t offset) {
-    const bool is_object = std::holds_alternative<ObjectInstance>(value);
-    if (std::holds_alternative<Nothing>(value) || (is_object && !to_variant)) {
+    if (std::holds_alternative<ObjectInstance>(value)) {
+        if (let_value(value, offset)) {
+            return true;
+        }
+        if (to_variant || runtime_error_number() == 0) {
+            return false;
+        }
+        // Measured: a typed value takes the default property of the object,
+        // and one that cannot be read is a type mismatch.
         return raise_runtime(13, vb_error_description(13), offset);
     }
-    return !is_object || let_value(value, offset);
+    return !std::holds_alternative<Nothing>(value) ||
+           raise_runtime(13, vb_error_description(13), offset);
 }
 
 std::optional<Value> Interpreter::late_field(

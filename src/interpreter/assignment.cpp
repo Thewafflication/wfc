@@ -912,6 +912,28 @@ bool Interpreter::parse_assignment(std::string identifier,
                     declared_class->second.default_member);
             }
         }
+        // `o = value` for an `As Object`: the default property of the object
+        // that it holds. The value is found first, also for Nothing.
+        if (declared == variable.scope->object_class_names.end() ||
+            declared->second == "object") {
+            skip_horizontal_whitespace();
+            if (!consume('=')) {
+                set_error("WFC0014", "expected assignment operator", offset_);
+                return false;
+            }
+            skip_horizontal_whitespace();
+            auto value = parse_expression();
+            if (!value.has_value() || !execute_) {
+                return value.has_value();
+            }
+            if (const Value object = *variable.value;
+                std::holds_alternative<ObjectInstance>(object)) {
+                return late_default_member(object, kCallLet, {}, &*value,
+                                           /*empty_field=*/true,
+                                           identifier_offset)
+                    .has_value();
+            }
+        }
         set_error("WFC0108", "object assignment requires Set",
                   identifier_offset);
         return false;

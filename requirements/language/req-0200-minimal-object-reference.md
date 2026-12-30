@@ -76,7 +76,8 @@ Nothing" / "Set requires an object reference", depending on call site).
 `WFC0107` reports `Is` used with a non-object operand, or a plain
 relational operator (`=`, `<>`, `<`, `<=`, `>`, `>=`) used on an object
 reference. `WFC0108` reports plain `=` assignment to an `Object`-typed
-variable. `WFC0109` reports `Set` used on a variable that is neither
+variable that holds nothing (one that holds an object passes the value to its
+default property, `REQ-0320`). `WFC0109` reports `Set` used on a variable that is neither
 `Object`-typed nor `Variant`-declared.
 
 ## Scope

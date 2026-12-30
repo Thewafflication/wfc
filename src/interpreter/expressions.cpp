@@ -1460,9 +1460,12 @@ std::optional<Value> Interpreter::parse_primary_base() {
             offset_ = err_start;
             if (!with_err_member && find_variable_raw("err").value == nullptr &&
                 class_definitions_.contains("errobject")) {
-                // `Err` as a value: the Err object.
+                // `Err` as a value: the Err object, the same one each time.
                 static_cast<void>(consume_keyword("err"));
-                return instantiate_class("errobject", err_start);
+                if (!err_object_.has_value()) {
+                    err_object_ = instantiate_class("errobject", err_start);
+                }
+                return err_object_;
             }
         }
     }

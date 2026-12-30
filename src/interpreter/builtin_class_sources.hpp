@@ -14,23 +14,38 @@ namespace wfc::detail {
 // dialect and registered on demand; its storage is the native `WfcStore`.
 
 // `Err` used as a value (`Set e = Err`, `TypeName(Err)`): the members read
-// the one error state.
+// and set the one error state.
 inline constexpr std::string_view kErrObjectSource =
     R"VB(Public Property Get Number() As Long
 Attribute Number.VB_UserMemId = 0
 Number = Err.Number
 End Property
+Public Property Let Number(ByVal NewValue As Long)
+Err.Number = NewValue
+End Property
 Public Property Get Description() As String
 Description = Err.Description
+End Property
+Public Property Let Description(ByVal NewValue As String)
+Err.Description = NewValue
 End Property
 Public Property Get Source() As String
 Source = Err.Source
 End Property
+Public Property Let Source(ByVal NewValue As String)
+Err.Source = NewValue
+End Property
 Public Property Get HelpFile() As String
 HelpFile = Err.HelpFile
 End Property
+Public Property Let HelpFile(ByVal NewValue As String)
+Err.HelpFile = NewValue
+End Property
 Public Property Get HelpContext() As Long
 HelpContext = Err.HelpContext
+End Property
+Public Property Let HelpContext(ByVal NewValue As Long)
+Err.HelpContext = NewValue
 End Property
 Public Property Get LastDllError() As Long
 LastDllError = Err.LastDllError

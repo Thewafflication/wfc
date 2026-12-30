@@ -1291,8 +1291,7 @@ std::int32_t error_help_context() {
     return program().error.help_context;
 }
 
-// `Err.Number = n` and the others. Setting Number forgets the description,
-// as in the shared runtime.
+// `Err.Number = n` and the others. Each keeps what the others hold.
 void error_assign(const std::int32_t field, const std::int32_t number,
                   const RtString* text) {
     switch (field) {
@@ -1302,7 +1301,6 @@ void error_assign(const std::int32_t field, const std::int32_t number,
                 return;
             }
             program().error.number = wfc::detail::raised_error_number(number);
-            program().error.description.clear();
             break;
         case 1:
             program().error.source = std::string(view_of(text));

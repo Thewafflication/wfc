@@ -8373,3 +8373,455 @@ For Each v In c
     Say CStr(v)
     If v = 2 Then c.Add 3: c.Add 4
 Next v
+@@ resume retries if
+Dim z As Long
+On Error GoTo hx
+If 6 \ z = 3 Then
+    Say "then"
+    Say "more"
+Else
+    Say "else"
+End If
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 2
+Resume
+@@ resume retries if on one line
+Dim z As Long
+On Error GoTo hx
+If z = 0 Then If 6 \ z = 3 Then Say "a": Say "b"
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 2
+Resume
+@@ resume retries while
+Dim z As Long, n As Long
+On Error GoTo hx
+While n < 6 \ z
+    n = n + 1
+    Say "in " & n
+Wend
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 3
+Resume
+@@ resume retries while later
+Dim z As Long, n As Long
+z = 2
+On Error GoTo hx
+While n < 6 \ z
+    n = n + 1
+    z = z - 1
+    Say "in " & n
+Wend
+Say "end " & n
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 2
+Resume
+@@ resume retries do while
+Dim z As Long, n As Long
+On Error GoTo hx
+Do While n < 6 \ z
+    n = n + 1
+    Say "in " & n
+Loop
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 3
+Resume
+@@ resume retries do until later
+Dim z As Long, n As Long
+z = 2
+On Error GoTo hx
+Do Until n >= 6 \ z
+    n = n + 1
+    z = z - 1
+    Say "in " & n
+Loop
+Say "end " & n
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 2
+Resume
+@@ resume retries loop while
+Dim z As Long, n As Long
+On Error GoTo hx
+Do
+    n = n + 1
+    Say "in " & n
+Loop While n < 6 \ z
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 3
+Resume
+@@ resume retries loop until
+Dim z As Long, n As Long
+On Error GoTo hx
+Do
+    n = n + 1
+    Say "in " & n
+Loop Until n >= 6 \ z
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 3
+Resume
+@@ resume retries select
+Dim z As Long
+On Error GoTo hx
+Select Case 6 \ z
+Case 3
+    Say "three"
+    Say "more"
+Case Else
+    Say "else"
+End Select
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 2
+Resume
+@@ resume retries case second value
+Dim z As Long
+On Error GoTo hx
+Select Case FrSay("sel", 2)
+Case FrSay("a", 4) + 1, 6 \ z
+    Say "case"
+Case Else
+    Say "else"
+End Select
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 3
+Resume
+@@ resume retries case type mismatch
+Dim v As Variant
+v = "x"
+On Error GoTo hx
+Select Case FrSay("sel", 2)
+Case v
+    Say "case"
+Case Else
+    Say "else"
+End Select
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+v = 2
+Resume
+@@ resume retries for each nothing
+Dim c As Collection, v As Variant
+On Error GoTo hx
+For Each v In c
+    Say "in " & v
+Next v
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+Set c = New Collection
+c.Add 1
+c.Add 2
+Resume
+@@ resume retries for step
+Dim i As Long, z As Long
+On Error GoTo hx
+For i = 1 To 5 Step 4 \ z
+    Say "in " & i
+Next i
+Say "end " & i
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 2
+Resume
+@@ resume retries for twice
+Dim i As Long, z As Long, n As Long
+On Error GoTo hx
+For i = 1 To 6 \ z
+    Say "in " & i
+Next i
+Say "end " & i
+Exit Sub
+hx:
+n = n + 1
+Say "err " & Err.Number
+If n = 2 Then z = 3
+Resume
+@@ resume retries inside a loop
+Dim i As Long, k As Long, z As Long
+On Error GoTo hx
+For k = 1 To 2
+    z = 0
+    For i = 1 To 4 \ z
+        Say k & "," & i
+    Next i
+Next k
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 2
+Resume
+@@ resume next after if
+Dim z As Long
+On Error GoTo hx
+If 6 \ z = 3 Then
+    Say "then"
+Else
+    Say "else"
+End If
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+Resume Next
+@@ resume next after while
+Dim z As Long, n As Long
+On Error GoTo hx
+While n < 6 \ z
+    n = n + 1
+    Say "in " & n
+    z = 3
+Wend
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+Resume Next
+@@ resume next after loop while
+Dim z As Long, n As Long
+On Error GoTo hx
+Do
+    n = n + 1
+    Say "in " & n
+Loop While n < 6 \ z
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+Resume Next
+@@ handler leaves from if
+Dim z As Long
+On Error GoTo hx
+If 6 \ z = 3 Then
+    Say "then"
+Else
+    Say "else"
+End If
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+@@ handler leaves from while
+Dim z As Long
+On Error GoTo hx
+While 6 \ z = 3
+    Say "in"
+Wend
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+@@ handler leaves from do
+Dim z As Long
+On Error GoTo hx
+Do Until 6 \ z = 3
+    Say "in"
+Loop
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+@@ handler leaves from loop while
+Dim z As Long
+On Error GoTo hx
+Do
+    Say "in"
+Loop While 6 \ z = 3
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+@@ handler leaves from select
+Dim z As Long
+On Error GoTo hx
+Select Case 6 \ z
+Case 3
+    Say "three"
+Case Else
+    Say "else"
+End Select
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+@@ handler leaves from case value
+Dim z As Long
+On Error GoTo hx
+Select Case 1
+Case 6 \ z
+    Say "case"
+Case Else
+    Say "else"
+End Select
+Say "end"
+Exit Sub
+hx:
+Say "err " & Err.Number
+@@ err object default put
+Dim o As Object
+Set o = Err
+o = 11
+SayV Err.Number
+SayV Err.Description
+@@ err object declared put
+Dim e As ErrObject
+Set e = Err
+e.Description = "text"
+e.HelpFile = "file"
+e.HelpContext = 5
+e.Number = 9
+SayV Err.Description
+SayV Err.HelpFile
+SayV Err.HelpContext
+SayV e.Number
+@@ err object put too large
+Dim o As Object
+Set o = Err
+o.Number = 70000
+@@ err object with put
+Dim o As Object
+Set o = Err
+With o
+    .Number = 13
+    .Source = "src"
+    SayV .Number
+    SayV Err.Source
+End With
+@@ let object text to default
+Dim o As Object
+Dim p2 As New Props
+Set o = p2
+o = "12"
+SayV p2.Value
+o = "x"
+@@ let object without default
+Dim o As Object
+Set o = New Registry
+o = 5
+@@ let object default from object
+Dim o As Object
+Dim p2 As New Props, q As New Props
+q.Value = 8
+Set o = p2
+o = q
+SayV p2.Value
+SayV o Is p2
+@@ let object collection
+Dim o As Object
+Set o = New Collection
+o = 5
+@@ let object nothing calls value
+Dim o As Object
+o = FrSay("called", 1)
+@@ let object from late object
+Dim o As Object, r As Object
+Dim p2 As New Props, q As New Props
+q.Value = 8
+Set o = p2
+Set r = q
+o = r
+SayV p2.Value
+@@ let object from variant object
+Dim o As Object, v As Variant
+Dim p2 As New Props, q As New Props
+q.Value = 8
+Set o = p2
+Set v = q
+o = v
+SayV p2.Value
+@@ let object from late collection
+Dim o As Object, r As Object
+Dim p2 As New Props
+Set o = p2
+Set r = New Collection
+o = r
+@@ let object from variant collection
+Dim o As Object, v As Variant
+Dim p2 As New Props
+Set o = p2
+Set v = New Collection
+o = v
+@@ let object from function default
+Dim o As Object, r As New Registry
+Dim p2 As New Props
+Set o = p2
+o = r
+@@ let object from object without default
+Dim o As Object, r As New Defaulted
+Dim p2 As New Props
+Set o = p2
+o = r
+@@ let object from late without default
+Dim o As Object, r As Object
+Dim p2 As New Props
+Set o = p2
+Set r = New Defaulted
+o = r
+@@ let object from unset object
+Dim o As Object, r As Props
+Dim p2 As New Props
+Set o = p2
+o = r
+@@ let object from unset late object
+Dim o As Object, r As Object
+Dim p2 As New Props
+Set o = p2
+o = r
+@@ let member from object
+Dim o As Object
+Dim p2 As New Props, q As New Props
+q.Value = 8
+Set o = p2
+o.Value = q
+SayV p2.Value
+@@ let member from late object
+Dim o As Object, r As Object
+Dim p2 As New Props, q As New Props
+q.Value = 8
+Set o = p2
+Set r = q
+o.Value = r
+SayV p2.Value
+@@ err number keeps description
+Err.Description = "text"
+Err.Source = "src"
+Err.Number = 9
+SayV Err.Description
+SayV Err.Source
+On Error Resume Next
+Err.Raise 11
+Err.Number = 5
+SayV Err.Description
+Err.Number = 0
+SayV Err.Description
+Err.Clear

@@ -3591,6 +3591,7 @@ Print v.x & q.x]=]
           probe_folder
           "${CMAKE_CURRENT_SOURCE_DIR}/evidence/reference/${probe_name}-probe"
         )
+        # Without a list every line must be the answer of Visual Basic.
         set(probe_known "")
         if(EXISTS "${probe_folder}/known-differences.txt")
           set(probe_known "-DKNOWN=${probe_folder}/known-differences.txt")

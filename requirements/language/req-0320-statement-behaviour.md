@@ -65,7 +65,9 @@ out of them:
   value to a Long or a String is error 13.
 - **Assignment without `Set`.** `o = value` puts the value in the default
   property of the object that `o` holds; for Nothing it is error 91, whatever
-  the value is.
+  the value is. An object as the value gives its own default property, also in
+  `o.Value = q`; one that has none, or needs an argument for it, and Nothing are
+  error 13.
 - **Arrays.** A dynamic array takes the array a Variant holds only when the
   elements are of the same type, else error 13 (an Integer array for a Long
   array, a Variant array for a String array, a Single array for a Double one).
@@ -79,9 +81,15 @@ out of them:
   condition after `Loop` ends it; one in a bound of `For` runs the body once
   with the counter unchanged. `For Each` over Nothing is error 424, over a
   value that is no list 13, over an array without elements yet 92; when it is
-  resumed the body runs once and `Next` is error 92.
+  resumed the body runs once and `Next` is error 92. After `On Error GoTo`,
+  `Resume Next` goes on in the same places, `Resume` runs the header again (the
+  condition of `If`, `While`, `Do` or `Loop`, the bounds of `For`, the list of
+  `For Each`, the value of `Select Case`, the values of a `Case`), and a handler
+  that leaves the procedure runs nothing of the block.
 - **The Err object.** `Err` as a value (`Set e = Err`, `TypeName(Err)`) is an
-  `ErrObject` whose default property is `Number` (`VarType(Err)` is 3).
+  `ErrObject` whose default property is `Number` (`VarType(Err)` is 3). It is
+  one object (`Is`), and its properties can be set through a variable. Setting
+  `Number` keeps the description and the source.
 - **Recursion.** A procedure may call itself 100,000 levels deep (the stack of
   compiled programs and of the interpreter is sized for it).
 

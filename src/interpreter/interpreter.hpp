@@ -2538,7 +2538,7 @@ private:
         const ArrayValue& array, const std::vector<CallArgument>& arguments,
         std::size_t offset);
     // The value of a Let for a class of Visual Basic: an object gives its
-    // default value to a Variant and is a type mismatch for other types.
+    // default value, and one without is a type mismatch for a typed value.
     [[nodiscard]] bool late_value_fits(Value& value, bool to_variant,
                                        std::size_t offset);
     [[nodiscard]] MemberShape shape_of_member(const InstanceData& instance,
@@ -2871,6 +2871,8 @@ private:
     void note_variant_value(const Value& value) noexcept;
     std::string err_help_file_;
     Integer err_help_context_{};
+    // What `Set e = Err` gives; made when it is first asked for.
+    std::optional<Value> err_object_;
     bool variant_operand_seen_{};
     // Starts a new operand: the flag of what was seen so far is returned and
     // cleared, so that the operand's own Variants can be told apart.

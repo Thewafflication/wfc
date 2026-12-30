@@ -827,3 +827,9 @@ Public Function FqLD(ByVal n As Long) As Double
     FqLogText = FqLogText & n
     FqLD = n
 End Function
+## module Resuming
+
+Public Function FrSay(ByVal text As String, ByVal value As Long) As Long
+    Say text
+    FrSay = value
+End Function

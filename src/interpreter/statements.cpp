@@ -853,8 +853,8 @@ std::optional<bool> Interpreter::parse_error_handling_statement(
                                     5, "Invalid procedure call or argument",
                                     member_offset);
                             }
+                            // The description stays (measured).
                             err_number_ = raised_error_number(*whole);
-                            err_description_.clear();
                         } else {
                             err_help_context_ = *whole;
                         }
@@ -1967,8 +1967,12 @@ bool Interpreter::parse_if_statement() {
             !recover_runtime_error(condition_offset)) {
             return false;
         }
+        if (retry_statement_) {
+            return true;  // `Resume`: the whole statement runs again
+        }
         offset_ = then_at;
         failed_condition = true;
+        execute_ = !control_exit_requested();
     }
     const auto boolean =
         failed_condition.has_value()
@@ -2095,6 +2099,13 @@ bool Interpreter::parse_block_if_statement(const bool enclosing_execution,
                     execute_ = enclosing_execution;
                     return false;
                 }
+                if (retry_statement_) {
+                    // `Resume` tests this ElseIf again, not the If.
+                    retry_statement_ = false;
+                    offset_ = elseif_offset;
+                    execute_ = enclosing_execution;
+                    continue;
+                }
                 offset_ = then_at;
                 elseif_failed = true;
             }
@@ -2122,7 +2133,8 @@ bool Interpreter::parse_block_if_statement(const bool enclosing_execution,
 
             const bool select_branch = !branch_selected && *elseif_boolean;
             branch_selected = branch_selected || *elseif_boolean;
-            execute_ = enclosing_execution && select_branch;
+            execute_ = enclosing_execution && select_branch &&
+                       !control_exit_requested();
             continue;
         }
         if (consume_keyword("else")) {
@@ -2188,11 +2200,14 @@ bool Interpreter::parse_while_statement() {
         if (!execute_ || !recover_runtime_error(condition_offset)) {
             return false;
         }
+        if (retry_statement_) {
+            return true;
+        }
         condition_failed = true;
     }
     const auto boolean =
         condition_failed
-            ? std::optional<bool>{true}
+            ? std::optional<bool>{!control_exit_requested()}
             : coerce_condition_boolean(*condition, condition_offset, "WFC0031",
                                        "While condition must be Boolean");
     if (!boolean.has_value()) {
@@ -2207,7 +2222,7 @@ bool Interpreter::parse_while_statement() {
     if (!enclosing_execution || !*boolean) {
         execute_ = false;
         const bool parsed_body = parse_while_body(continuation_offset);
-        execute_ = enclosing_execution;
+        execute_ = enclosing_execution && !control_exit_requested();
         return parsed_body;
     }
 
@@ -2234,10 +2249,13 @@ bool Interpreter::parse_while_statement() {
                 execute_ = enclosing_execution;
                 return false;
             }
+            if (retry_statement_) {
+                return true;  // the loop goes on with the test, as `Resume`
+            }
             next_failed = true;
         }
         const auto next_boolean =
-            next_failed ? std::optional<bool>{true}
+            next_failed ? std::optional<bool>{!control_exit_requested()}
                         : coerce_condition_boolean(
                               *next_condition, condition_offset, "WFC0031",
                               "While condition must be Boolean");
@@ -2253,7 +2271,7 @@ bool Interpreter::parse_while_statement() {
     }
 
     offset_ = continuation_offset;
-    execute_ = enclosing_execution;
+    execute_ = enclosing_execution && !control_exit_requested();
     return true;
 }
 
@@ -2506,11 +2524,14 @@ bool Interpreter::parse_do_statement() {
         if (!execute_ || !recover_runtime_error(condition_offset)) {
             return false;
         }
+        if (retry_statement_) {
+            return true;
+        }
         condition_failed = true;
     }
     const auto boolean =
         condition_failed
-            ? std::optional<bool>{until ? false : true}
+            ? std::optional<bool>{until == control_exit_requested()}
             : coerce_condition_boolean(*condition, condition_offset, "WFC0035",
                                        "Do condition must be Boolean");
     if (!boolean.has_value()) {
@@ -2528,7 +2549,7 @@ bool Interpreter::parse_do_statement() {
         ++do_depth_;
         const bool parsed_body = parse_do_body(continuation_offset);
         --do_depth_;
-        execute_ = enclosing_execution;
+        execute_ = enclosing_execution && !control_exit_requested();
         return parsed_body;
     }
 
@@ -2564,10 +2585,13 @@ bool Interpreter::parse_do_statement() {
                 execute_ = enclosing_execution;
                 return false;
             }
+            if (retry_statement_) {
+                return true;  // the loop goes on with the test, as `Resume`
+            }
             next_failed = true;
         }
         const auto next_boolean =
-            next_failed ? std::optional<bool>{until ? false : true}
+            next_failed ? std::optional<bool>{until == control_exit_requested()}
                         : coerce_condition_boolean(
                               *next_condition, condition_offset, "WFC0035",
                               "Do condition must be Boolean");
@@ -2583,7 +2607,7 @@ bool Interpreter::parse_do_statement() {
     }
 
     offset_ = continuation_offset;
-    execute_ = enclosing_execution;
+    execute_ = enclosing_execution && !control_exit_requested();
     return true;
 }
 
@@ -2818,6 +2842,9 @@ bool Interpreter::parse_for_statement() {
         // and leaves the counter as it was, as Visual Basic does.
         if (!execute_ || !recover_runtime_error(variable_offset)) {
             return false;
+        }
+        if (retry_statement_) {
+            return true;  // `Resume`: the bounds are read again
         }
         if (!consume_loop_header_end()) {
             return false;
@@ -3374,6 +3401,9 @@ bool Interpreter::parse_for_each_statement() {
         if (!recover_runtime_error(collection_offset)) {
             return false;
         }
+        if (retry_statement_) {
+            return true;
+        }
         if (!consume_loop_header_end()) {
             return false;
         }
@@ -3529,7 +3559,7 @@ bool Interpreter::parse_for_each_statement() {
 }
 
 bool Interpreter::parse_select_statement() {
-    const bool enclosing_execution = execute_;
+    bool enclosing_execution = execute_;
     skip_horizontal_whitespace();
     if (!consume_keyword("case")) {
         set_error("WFC0054", "expected Case after Select", offset_);
@@ -3558,6 +3588,10 @@ bool Interpreter::parse_select_statement() {
         if (!execute_ || !recover_runtime_error(selector_offset)) {
             return false;
         }
+        if (retry_statement_) {
+            return true;
+        }
+        enclosing_execution = !control_exit_requested();
         selector = Value{Null{}};
     }
     const bool selector_variant = is_variant_value(*selector);
@@ -3602,7 +3636,21 @@ bool Interpreter::parse_select_statement() {
                 return false;
             }
 
+            const auto clause_offset = offset_;
             bool case_matches{};
+            // An error in the clause: with `On Error Resume Next` or `Resume
+            // Next` Visual Basic goes on in the body of the Case, and `Resume`
+            // tests the clause again from its first value.
+            const auto recover_clause = [&](const std::size_t at) {
+                if (!recover_runtime_error(at)) {
+                    return false;
+                }
+                case_matches = !retry_statement_;
+                if (retry_statement_) {
+                    offset_ = clause_offset;
+                }
+                return true;
+            };
             while (true) {
                 const bool evaluate_case =
                     enclosing_execution && !branch_selected && !case_matches;
@@ -3641,10 +3689,10 @@ bool Interpreter::parse_select_statement() {
                 variant_operand_seen_ = false;
                 auto case_value = parse_expression();
                 if (!case_value.has_value()) {
-                    // An error in the value itself: with `On Error Resume
-                    // Next` Visual Basic goes on in the body of the Case.
-                    if (evaluate_case && recover_runtime_error(value_offset)) {
-                        case_matches = true;
+                    if (evaluate_case && recover_clause(value_offset)) {
+                        if (std::exchange(retry_statement_, false)) {
+                            continue;
+                        }
                         break;
                     }
                     execute_ = enclosing_execution;
@@ -3670,16 +3718,6 @@ bool Interpreter::parse_select_statement() {
                             error,
                             vb_error_description(static_cast<Integer>(error)),
                             at));
-                        const Scope& frame = scopes_.back();
-                        if (frame.on_error_mode == 1 &&
-                            !frame.in_error_handler) {
-                            // On Error Resume Next: Visual Basic goes on with
-                            // the statement after the one that failed, which
-                            // is the body of the Case.
-                            error_ = wfc::Evaluation{};
-                            matched = true;
-                            return true;
-                        }
                         return false;
                     }
                     if (!order.has_value()) {
@@ -3694,20 +3732,21 @@ bool Interpreter::parse_select_statement() {
                     return true;
                 };
                 bool item_matches{};
+                bool tested = true;
                 if (!relational_operator.empty()) {
-                    if (!test(*case_value, value_variant, relational_operator,
-                              value_offset, item_matches)) {
-                        return false;
-                    }
+                    tested =
+                        test(*case_value, value_variant, relational_operator,
+                             value_offset, item_matches);
                 } else if (consume_keyword("to")) {
                     skip_horizontal_whitespace();
                     const auto upper_offset = offset_;
                     variant_operand_seen_ = false;
                     auto upper_value = parse_expression();
                     if (!upper_value.has_value()) {
-                        if (evaluate_case &&
-                            recover_runtime_error(upper_offset)) {
-                            case_matches = true;
+                        if (evaluate_case && recover_clause(upper_offset)) {
+                            if (std::exchange(retry_statement_, false)) {
+                                continue;
+                            }
                             break;
                         }
                         execute_ = enclosing_execution;
@@ -3715,18 +3754,24 @@ bool Interpreter::parse_select_statement() {
                     }
                     const bool upper_variant = is_variant_value(*upper_value);
                     bool above_lower{};
-                    if (!test(*case_value, value_variant, ">=", value_offset,
-                              above_lower)) {
-                        return false;
-                    }
-                    if (above_lower && !test(*upper_value, upper_variant, "<=",
-                                             upper_offset, item_matches)) {
-                        return false;
-                    }
+                    tested = test(*case_value, value_variant,
+                                  ">=", value_offset, above_lower) &&
+                             (!above_lower ||
+                              test(*upper_value, upper_variant,
+                                   "<=", upper_offset, item_matches));
                     skip_horizontal_whitespace();
-                } else if (!test(*case_value, value_variant, "=", value_offset,
-                                 item_matches)) {
-                    return false;
+                } else {
+                    tested = test(*case_value, value_variant, "=", value_offset,
+                                  item_matches);
+                }
+                if (!tested) {
+                    if (!recover_clause(value_offset)) {
+                        return false;
+                    }
+                    if (std::exchange(retry_statement_, false)) {
+                        continue;
+                    }
+                    break;
                 }
                 case_matches = case_matches || item_matches;
                 if (!consume(',')) {
@@ -3741,7 +3786,8 @@ bool Interpreter::parse_select_statement() {
             const bool select_branch = !branch_selected && case_matches;
             branch_selected = branch_selected || case_matches;
             has_case = true;
-            execute_ = enclosing_execution && select_branch;
+            execute_ = enclosing_execution && select_branch &&
+                       !control_exit_requested();
             continue;
         }
         if (consume_keyword("end")) {
@@ -3861,7 +3907,12 @@ bool Interpreter::parse_inline_statement() {
         const auto start = offset_;
         const bool entry_execute = execute_;
         if (parse_inline_statement_core()) {
-            return true;
+            if (!retry_statement_) {
+                return true;
+            }
+            retry_statement_ = false;
+            offset_ = start;
+            continue;
         }
         if (!entry_execute || jump_pending_) {
             return false;
