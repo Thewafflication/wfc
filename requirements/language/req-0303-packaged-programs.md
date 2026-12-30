@@ -35,6 +35,10 @@
   not there: a data file the program opens through `App.Path` ships beside the
   executable. The program starts in the current directory it was given
   (`CurDir`), not in the folder of the executable or of the copies.
+- **Members outside the folder.** A form, module, class, user control or
+  resource file the project names outside its directory (`..\Common\Shared.bas`)
+  is carried too, with the files beside it that have the same name (`.frx`).
+  The program's copy of the project names them below `wfc-outside`.
 - **Errors.** A damaged payload or an extraction failure is reported on stderr
   and exits with status 2; a path in the payload that is absolute or contains
   `..` is rejected.
@@ -42,12 +46,12 @@
 ## Known limits
 
 The program is the interpreter plus the project text: there is no machine-code
-generation. Files outside the project directory that the project names are not
-included. A signed `wfc` loses its signature on the output.
+generation. A signed `wfc` loses its signature on the output.
 
 ## Verification
 
 `TC-MP0007-package-*`: a packaged corpus project prints what the plain run
 prints, including `Debug.Print` output. `TC-MP0010-built-app-path`: native and
 interpreted programs, linked statically and dynamically, run from another
-folder.
+folder. `TC-MP0010-built-outside-members`: the same four
+kinds with members outside the project's folder, run without the sources.

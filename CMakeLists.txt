@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   WFC
-  VERSION 0.9.18
+  VERSION 0.9.19
   DESCRIPTION "Waughtal Foundation Classes"
   LANGUAGES CXX
 )
@@ -4151,6 +4151,18 @@ Print v.x & q.x]=]
     )
     set_tests_properties(
       TC-MP0010-built-app-path
+      PROPERTIES LABELS "integration;mp-0010;package"
+    )
+    add_test(
+      NAME TC-MP0010-built-outside-members
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/package/outside-fixture"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/built-outside" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/run_outside_test.cmake"
+    )
+    set_tests_properties(
+      TC-MP0010-built-outside-members
       PROPERTIES LABELS "integration;mp-0010;package"
     )
     add_dependencies(wfc wfc_runtime wfcl wfccom)

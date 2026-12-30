@@ -147,6 +147,17 @@ function Invoke-Collect([string]$Architecture) {
     if ($LASTEXITCODE -ne 0) {
         throw "The editor smoke test failed on $Architecture."
     }
+    # The built editor itself: it must find all it needs in its own file.
+    $editor = Start-Process (Join-Path $target 'wfceditor.exe') `
+        -ArgumentList '--exit-after', '3000' -PassThru
+    if (-not $editor.WaitForExit(60000)) {
+        $editor.Kill()
+        throw "The packaged editor did not end on $Architecture."
+    }
+    if ($editor.ExitCode -ne 0) {
+        $code = $editor.ExitCode
+        throw "The packaged editor failed on ${Architecture}: $code."
+    }
 }
 
 function Write-PackageInfo([string]$Directory, [string]$Name,

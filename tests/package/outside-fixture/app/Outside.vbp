@@ -1,0 +1,7 @@
+Type=Exe
+Form=..\common\more forms\Box.frm
+Module=OutsideMain; OutsideMain.bas
+Module=Shared; ..\common\Shared.bas
+Class=Shelf; ..\common\Shelf.cls
+Startup="Sub Main"
+Name="Outside"

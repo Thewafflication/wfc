@@ -157,7 +157,8 @@ struct Located {
 }
 
 [[nodiscard]] bool skipped(const fs::path& relative) {
-    for (const auto& part : relative.parent_path()) {
+    // `.git` is a folder, or a file in a submodule.
+    for (const auto& part : relative) {
         if (part == ".git") {
             return true;
         }
@@ -525,6 +526,90 @@ void block(std::string& out, const std::wstring& key, const std::string& value,
                         [](const fs::path& part) { return part == ".."; });
 }
 
+[[nodiscard]] std::string lowered(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](const unsigned char c) {
+                       return static_cast<char>(std::tolower(c));
+                   });
+    return text;
+}
+
+// The members of a project that lie outside its folder
+// (`Module=Shared; ..\Common\Shared.bas`): the program carries them in
+// folders of their own, and its copy of the project names them there.
+struct OutsideMembers {
+    std::string project;  // the text of the project file
+    std::vector<std::pair<std::string, fs::path>> files;  // name, source
+};
+
+[[nodiscard]] OutsideMembers outside_members(const fs::path& directory,
+                                             const std::string& text) {
+    OutsideMembers result;
+    std::vector<fs::path> folders;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        const std::size_t end = std::min(text.find('\n', at), text.size() - 1U);
+        std::string line = text.substr(at, end + 1U - at);
+        at = end + 1U;
+        const auto equals = line.find('=');
+        const std::string key =
+            equals == std::string::npos ? "" : lowered(line.substr(0, equals));
+        const bool named = key == "module" || key == "class";
+        if (!named && key != "form" && key != "usercontrol" &&
+            key != "resfile32" && key != "wfcuiscript") {
+            result.project += line;
+            continue;
+        }
+        const auto semicolon = named ? line.find(';', equals) : equals;
+        const auto first =
+            semicolon == std::string::npos
+                ? semicolon
+                : line.find_first_not_of(" \t\"", semicolon + 1U);
+        const auto last = line.find_last_not_of(" \t\"\r\n");
+        if (first == std::string::npos || last < first) {
+            result.project += line;
+            continue;
+        }
+        std::string name = line.substr(first, last + 1U - first);
+        std::replace(name.begin(), name.end(), '\\', '/');
+        std::error_code error;
+        const fs::path source = (directory / fs::path(name)).lexically_normal();
+        if (safe_relative(name) || !fs::is_regular_file(source, error)) {
+            result.project += line;
+            continue;
+        }
+        const fs::path folder = source.parent_path();
+        const auto known = std::find(folders.begin(), folders.end(), folder);
+        const auto number = std::to_string(known - folders.begin());
+        if (known == folders.end()) {
+            folders.push_back(folder);
+        }
+        const std::string place = "wfc-outside/" + number + "/";
+        // The file and what lies beside it under the same name (.frx, .ctx).
+        for (fs::directory_iterator it(folder, error), none;
+             !error && it != none; it.increment(error)) {
+            const fs::path file = it->path();
+            if (!it->is_regular_file(error) || skipped(file.filename()) ||
+                lowered(file.stem().string()) !=
+                    lowered(source.stem().string())) {
+                continue;
+            }
+            const std::string carried = place + file.filename().string();
+            const bool twice = std::any_of(
+                result.files.begin(), result.files.end(),
+                [&](const auto& entry) { return entry.first == carried; });
+            if (!twice) {
+                result.files.emplace_back(carried, file);
+            }
+        }
+        std::string written = place + source.filename().string();
+        std::replace(written.begin(), written.end(), '/', '\\');
+        line.replace(first, last + 1U - first, written);
+        result.project += line;
+    }
+    return result;
+}
+
 }  // namespace
 
 fs::path running_image() {
@@ -598,24 +683,45 @@ bool build(const fs::path& image, const fs::path& project,
         return false;
     }
     std::sort(files.begin(), files.end());
-    put32(payload, static_cast<std::uint32_t>(files.size() + extra.size()));
+    bool project_read = false;
+    const auto outside =
+        outside_members(directory, slurp(project, project_read));
+    if (!project_read) {
+        problem = "cannot read " + project.string();
+        return false;
+    }
+    put32(payload, static_cast<std::uint32_t>(files.size() + extra.size() +
+                                              outside.files.size()));
     for (const auto& [name, content] : extra) {
         put_text(payload, name);
         put64(payload, content.size());
         payload += content;
     }
-    for (const auto& relative : files) {
-        bool ok = false;
-        const std::string content = slurp(directory / relative, ok);
+    const auto carry = [&](const std::string& name, const fs::path& file) {
+        bool ok = true;
+        const std::string content = name == project.filename().generic_string()
+                                        ? outside.project
+                                        : slurp(file, ok);
         if (!ok) {
-            problem = "cannot read " + relative.string();
+            problem = "cannot read " + file.string();
             return false;
         }
-        put_text(payload, relative.generic_string());
+        put_text(payload, name);
         put64(payload, content.size());
         payload += content;
         if (payload.size() > kLimit) {
             problem = "the project is larger than 512 MB";
+            return false;
+        }
+        return true;
+    };
+    for (const auto& relative : files) {
+        if (!carry(relative.generic_string(), directory / relative)) {
+            return false;
+        }
+    }
+    for (const auto& [name, file] : outside.files) {
+        if (!carry(name, file)) {
             return false;
         }
     }
