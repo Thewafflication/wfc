@@ -2547,6 +2547,7 @@ bool Interpreter::parse_single_static_declaration(
     Value element_default;
     bool is_variant = false;
     bool is_object = false;
+    bool is_new = false;  // `As New`
     std::string declared_class_name;
     if (type_character != '\0') {
         if (consume_keyword("as")) {
@@ -2583,6 +2584,8 @@ bool Interpreter::parse_single_static_declaration(
         }
     } else {
         skip_horizontal_whitespace();
+        is_new = consume_keyword("new");
+        skip_horizontal_whitespace();
         const auto type_offset = offset_;
         // REQ-0231: `Static o As Object`/`As SomeClassName`, reusing
         // the same class-name resolver a class-typed field/return
@@ -2590,7 +2593,8 @@ bool Interpreter::parse_single_static_declaration(
         // `Static` beyond the fixed-scalar/`Variant` forms it
         // originally supported alone (REQ-0206's Scope).
         const auto type_result = parse_scalar_object_or_class_type();
-        if (!type_result.has_value()) {
+        if (!type_result.has_value() ||
+            (is_new && type_result->class_name.empty())) {
             set_error("WFC0012",
                       "expected As Integer, As Long, As Double, As Single, As "
                       "Currency, As "
@@ -2713,6 +2717,9 @@ bool Interpreter::parse_single_static_declaration(
             current_scope().object_class_names.emplace(*identifier,
                                                        declared_class_name);
         }
+    }
+    if (is_new && !is_udt_class(declared_class_name)) {
+        current_scope().auto_new_variables.insert(*identifier);
     }
     current_scope().static_variable_names.insert(*identifier);
     return true;
@@ -2977,11 +2984,9 @@ bool Interpreter::parse_single_declaration() {
         } else if (consume_keyword("variant")) {
             element_default = Empty{};
             is_variant = true;
-        } else if (!is_array && consume_keyword("new")) {
-            // `As New ClassName` eagerly instantiates the class right
-            // here (a documented simplification of VB6's lazy
-            // auto-instantiation, which only creates the instance on
-            // first use; see REQ-0203's Scope).
+        } else if (consume_keyword("new")) {
+            // `As New ClassName`: the object is made when the variable, or
+            // the element of an array, is used and holds none (REQ-0203).
             skip_horizontal_whitespace();
             const auto class_name_offset = offset_;
             char class_type_character{};
@@ -2993,8 +2998,12 @@ bool Interpreter::parse_single_declaration() {
             }
             declared_class_name = std::move(*class_name);
             is_object = true;
-            if (is_udt_class(declared_class_name) || is_array) {
-                eager_new = true;
+            if (is_udt_class(declared_class_name)) {
+                if (is_array) {
+                    udt_array_ = true;
+                } else {
+                    eager_new = true;
+                }
             } else {
                 lazy_new = true;
                 element_default = Nothing{};
@@ -3297,6 +3306,8 @@ bool Interpreter::parse_redim_declarator(const bool preserve) {
     if (consume_keyword("as")) {
         skip_horizontal_whitespace();
         const auto type_offset = offset_;
+        static_cast<void>(consume_keyword("new"));  // as it is declared
+        skip_horizontal_whitespace();
         redim_type = parse_scalar_object_or_class_type();
         if (!redim_type.has_value()) {
             set_error("WFC0012", "expected a type after As", type_offset);

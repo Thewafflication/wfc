@@ -49,7 +49,7 @@ struct Scope {
     std::unordered_set<std::string> variant_variables;
     std::unordered_set<std::string> object_variables;
     // `Dim x As New Cls` variables: created on first use (and again after
-    // `Set x = Nothing`), as VB6 does.
+    // `Set x = Nothing`), as VB6 does; of an array, each of its elements.
     std::unordered_set<std::string> auto_new_variables;
     // Only populated for a variable declared `As ClassName` (as opposed to
     // the generic `As Object`, which accepts an instance of any class):
@@ -267,7 +267,8 @@ struct ClassFieldDef {
     bool with_events{};
     // `String * n` field: its fixed length (0 for an ordinary String).
     std::size_t fixed_length{};
-    // `Private x As New Cls`: created together with the owning instance.
+    // `Private x As New Cls`: created on first use, each element of an array
+    // too.
     bool auto_new{};
     // REQ-0251: an array field (`Private items() As Variant`,
     // `Public grid(1 To 3) As Long`). `dimensions` is empty for a dynamic
@@ -655,6 +656,12 @@ public:
     // sees an enclosing caller's locals, matching VB6's module/procedure
     // two-level scoping.
     [[nodiscard]] VariableLookup find_variable(const std::string& name);
+    // `As New`: a variable, a field or an element of an array that is used
+    // and holds nothing gets its object first (REQ-0203). The declaration
+    // says so, not the array: a procedure given the array makes no objects.
+    void make_new_object(Value& slot, const std::string& class_name);
+    void make_new_field(InstanceData& instance, const std::string& name);
+    void make_new_element(ArrayValue& array, std::size_t index);
     // The next argument of a call when it is just the name of a variable that
     // holds an array: its shape (array_shape), and the text is consumed.
     [[nodiscard]] std::optional<Value> parse_array_shape_argument();
@@ -1578,9 +1585,11 @@ private:
     // written in a copy, as in VB6.
     [[nodiscard]] bool assign_through(Value base, std::size_t offset);
 
-    // The same after `Set`; an array in `base` is changed where it is. The
+    // The same after `Set`; an array in `base` is changed where it is (one
+    // declared `As New` if `as_new`). The
     // second one takes a value of its own, which ends with the statement.
-    [[nodiscard]] bool set_through(Value& base, std::size_t offset);
+    [[nodiscard]] bool set_through(Value& base, std::size_t offset,
+                                   bool as_new = false);
     [[nodiscard]] bool set_in_copy(Value base, std::size_t offset);
 
     std::size_t chain_counter_{};
@@ -1641,9 +1650,10 @@ private:
 
     [[nodiscard]] bool set_takes(const Value& value, const std::size_t offset);
     // `in_variant`: the array is the value of a Variant, not a declared one.
+    // `as_new`: it is declared `As New`.
     [[nodiscard]] bool parse_set_element(ArrayValue& array,
                                          const std::size_t identifier_offset,
-                                         bool in_variant);
+                                         bool in_variant, bool as_new);
     // Whether a variable of the declared class can hold the object.
     [[nodiscard]] bool object_fits(
         const Value& value, const std::string& declared_class_name) const;
@@ -1787,7 +1797,7 @@ private:
     // Element assignment against an array held in `slot` (a variable or a
     // class-instance array field, REQ-0251); positioned at the '('.
     [[nodiscard]] bool parse_array_element_assignment_on(
-        Value& slot, const std::size_t identifier_offset);
+        Value& slot, const std::size_t identifier_offset, bool as_new = false);
 
     [[nodiscard]] std::optional<Value> parse_expression();
 
@@ -2479,8 +2489,8 @@ private:
     [[nodiscard]] bool parse_procedure_declaration_skip(
         const std::size_t statement_offset);
 
-    [[nodiscard]] std::optional<Value> parse_array_index(
-        const Value& array_variable);
+    [[nodiscard]] std::optional<Value> parse_array_index(Value& array_variable,
+                                                         bool as_new = false);
 
     [[nodiscard]] static bool is_misc_function_name(
         const std::string_view name);

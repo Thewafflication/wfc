@@ -60,17 +60,48 @@ VariableLookup Interpreter::find_variable(const std::string& name) {
         std::holds_alternative<Nothing>(*found.value)) {
         const auto declared = found.scope->object_class_names.find(name);
         if (declared != found.scope->object_class_names.end()) {
-            const auto saved_offset = offset_;
-            const auto of_module = of_module_;
-            auto instance = instantiate_class(declared->second, offset_);
-            offset_ = saved_offset;
-            of_module_ = of_module;
-            if (instance.has_value()) {
-                *found.value = std::move(*instance);
-            }
+            make_new_object(*found.value, declared->second);
         }
     }
     return found;
+}
+
+void Interpreter::make_new_object(Value& slot, const std::string& class_name) {
+    const auto saved_offset = offset_;
+    const auto of_module = of_module_;
+    auto instance = instantiate_class(class_name, offset_);
+    offset_ = saved_offset;
+    of_module_ = of_module;
+    if (instance.has_value()) {
+        slot = std::move(*instance);
+    }
+}
+
+void Interpreter::make_new_field(InstanceData& instance,
+                                 const std::string& name) {
+    auto& fields = instance.fields;
+    if (!execute_ || !fields.auto_new_variables.contains(name)) {
+        return;
+    }
+    const auto field = fields.variables.find(name);
+    const auto declared = fields.object_class_names.find(name);
+    if (field != fields.variables.end() &&
+        declared != fields.object_class_names.end() &&
+        std::holds_alternative<Nothing>(field->second)) {
+        make_new_object(field->second, declared->second);
+    }
+}
+
+void Interpreter::make_new_element(ArrayValue& array, const std::size_t index) {
+    if (!std::holds_alternative<Nothing>(array.elements[index])) {
+        return;
+    }
+    // Class_Initialize runs here: it may give the array other elements.
+    Value made{Nothing{}};
+    make_new_object(made, array.element_class_name);
+    if (index < array.elements.size()) {
+        array.elements[index] = std::move(made);
+    }
 }
 
 VariableLookup Interpreter::find_variable_raw(const std::string& name) {

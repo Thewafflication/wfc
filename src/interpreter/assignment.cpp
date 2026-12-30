@@ -213,6 +213,8 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                                                        : std::string{};
     };
     result.class_name = declared_class(*variable.scope, *name);
+    // Whether the place is an array declared `As New`.
+    bool as_new = variable.scope->auto_new_variables.contains(*name);
     while (true) {
         skip_horizontal_whitespace();
         if (at_end()) {
@@ -240,6 +242,10 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                 const auto flat_offset = array_flat_offset(array, *indices);
                 if (!flat_offset.has_value()) {
                     return false;
+                }
+                if (as_new) {
+                    make_new_element(array, *flat_offset);
+                    as_new = false;
                 }
                 result.ptr = &array.elements[*flat_offset];
                 result.array = &array;
@@ -282,6 +288,9 @@ bool Interpreter::parse_lvalue_path(LValue& result) {
                 set_error("WFC0135", "unknown member", field_offset);
                 return false;
             }
+            make_new_field(*instance->data, *field_name);
+            as_new =
+                instance->data->fields.auto_new_variables.contains(*field_name);
             // A declared array has no such field in Visual Basic; here it
             // stays the array itself.
             result.of_object =
@@ -647,7 +656,8 @@ bool Interpreter::assign_through(Value base, const std::size_t offset) {
     return assigned;
 }
 
-bool Interpreter::set_through(Value& base, const std::size_t offset) {
+bool Interpreter::set_through(Value& base, const std::size_t offset,
+                              const bool as_new) {
     skip_horizontal_whitespace();
     if (!execute_) {
         while (!at_end() && (current() == '(' || current() == '.')) {
@@ -686,7 +696,7 @@ bool Interpreter::set_through(Value& base, const std::size_t offset) {
         return false;
     }
     if (auto* const array = std::get_if<ArrayValue>(&base)) {
-        return parse_set_element(*array, offset, /*in_variant=*/true);
+        return parse_set_element(*array, offset, /*in_variant=*/true, as_new);
     }
     if (object == nullptr) {
         const Integer number = is_nothing ? 91 : 13;
@@ -1279,8 +1289,10 @@ bool Interpreter::parse_member_set_assignment(
             !execute_ || (field != instance.fields.variables.end() &&
                           is_udt_class(instance.class_name))) {
             Value nothing{Nothing{}};
-            return set_through(execute_ ? field->second : nothing,
-                               member_offset);
+            make_new_field(instance, *member_name);
+            return set_through(
+                execute_ ? field->second : nothing, member_offset,
+                instance.fields.auto_new_variables.contains(*member_name));
         }
         offset_ = member_offset;
         auto part = parse_member_access_after_dot(base, base_offset,
@@ -1353,7 +1365,8 @@ bool Interpreter::parse_member_set_assignment(
         // `Set record.Items(i) = object`.
         return parse_set_element(
             std::get<ArrayValue>(field_iterator->second), member_offset,
-            instance.fields.variant_variables.contains(*member_name));
+            instance.fields.variant_variables.contains(*member_name),
+            instance.fields.auto_new_variables.contains(*member_name));
     }
     if (field_iterator != instance.fields.variables.end() && !at_end() &&
         current() == '(' &&
@@ -1379,6 +1392,7 @@ bool Interpreter::parse_member_set_assignment(
     skip_horizontal_whitespace();
     if (!at_end() && current() == '.') {
         // Chained `Set a.b.c = x`: `a.b` holds the object `c` is set on.
+        make_new_field(instance, *member_name);
         const Value& next_base = field_iterator->second;
         if (!std::holds_alternative<ObjectInstance>(next_base) &&
             !std::holds_alternative<Nothing>(next_base)) {
@@ -1416,7 +1430,7 @@ bool Interpreter::parse_member_set_assignment(
 // `(index [, index...]) = object` after `Set` and the name of an array.
 bool Interpreter::parse_set_element(ArrayValue& array,
                                     const std::size_t identifier_offset,
-                                    const bool in_variant) {
+                                    const bool in_variant, const bool as_new) {
     const bool record_elements =
         !array.elements.empty() &&
         std::holds_alternative<ObjectInstance>(array.elements.front());
@@ -1444,8 +1458,13 @@ bool Interpreter::parse_set_element(ArrayValue& array,
             return set_through(nothing, identifier_offset);
         }
         const auto element_offset = array_flat_offset(array, *indices);
-        return element_offset.has_value() &&
-               set_through(array.elements[*element_offset], identifier_offset);
+        if (!element_offset.has_value()) {
+            return false;
+        }
+        if (as_new) {
+            make_new_element(array, *element_offset);
+        }
+        return set_through(array.elements[*element_offset], identifier_offset);
     }
     if (!at_end() && current() == '.') {
         // `Set list(i).field = expression`: the member of the element.
@@ -1455,6 +1474,9 @@ bool Interpreter::parse_set_element(ArrayValue& array,
             if (!element_offset.has_value()) {
                 return raise_runtime(9, "Subscript out of range",
                                      identifier_offset);
+            }
+            if (as_new) {
+                make_new_element(array, *element_offset);
             }
             base = array.elements[*element_offset];
         }
@@ -1635,8 +1657,10 @@ bool Interpreter::parse_set_statement() {
     // `Set name = expression`.
     if (type_character == '\0' && !at_end() && current() == '(' &&
         std::holds_alternative<ArrayValue>(*variable.value)) {
-        return parse_set_element(std::get<ArrayValue>(*variable.value),
-                                 identifier_offset, /*in_variant=*/false);
+        return parse_set_element(
+            std::get<ArrayValue>(*variable.value), identifier_offset,
+            /*in_variant=*/false,
+            variable.scope->auto_new_variables.contains(*identifier));
     }
     offset_ = after_identifier_offset;
 
@@ -1828,6 +1852,9 @@ bool Interpreter::parse_member_assignment(
                                        via_interface_class);
     }
 
+    // An object is never assigned without Set: the statement uses the field.
+    make_new_field(instance, *member_name);
+
     // `obj.Field.Method args` / `obj.Field.Prop = x`: a field that holds an
     // object, then a member of that object.
     if (const auto field = instance.fields.variables.find(*member_name);
@@ -1939,8 +1966,9 @@ bool Interpreter::parse_member_assignment(
     if (std::holds_alternative<ArrayValue>(field_iterator->second)) {
         skip_horizontal_whitespace();
         if (!at_end() && current() == '(') {
-            return parse_array_element_assignment_on(field_iterator->second,
-                                                     member_offset);
+            return parse_array_element_assignment_on(
+                field_iterator->second, member_offset,
+                instance.fields.auto_new_variables.contains(*member_name));
         }
     }
     {
@@ -1987,6 +2015,27 @@ bool Interpreter::parse_member_assignment(
             held->data->class_name == "wfcnative") {
             return native_member_statement(field_iterator->second, "_default",
                                            member_offset);
+        }
+        const auto held_class =
+            declared != instance.fields.object_class_names.end()
+                ? class_definitions_.find(declared->second)
+                : class_definitions_.end();
+        skip_horizontal_whitespace();
+        if (held_class != class_definitions_.end() &&
+            !held_class->second.default_member.empty() && consume('=')) {
+            // `obj.Field = value`: the default member of what the field holds.
+            skip_horizontal_whitespace();
+            auto value = parse_expression();
+            if (!value.has_value() || !execute_) {
+                return value.has_value();
+            }
+            if (!let_value(*value, member_offset)) {
+                return false;
+            }
+            const Value object = field_iterator->second;
+            return late_default_member(object, kCallLet, {}, &*value, true,
+                                       member_offset)
+                .has_value();
         }
         set_error("WFC0108", "object assignment requires Set", member_offset);
         return false;
@@ -2443,12 +2492,13 @@ std::optional<std::size_t> Interpreter::array_flat_offset(
 bool Interpreter::parse_array_element_assignment(
     const std::string& identifier, const std::size_t identifier_offset) {
     const auto variable = find_variable(identifier);
-    return parse_array_element_assignment_on(*variable.value,
-                                             identifier_offset);
+    return parse_array_element_assignment_on(
+        *variable.value, identifier_offset,
+        variable.scope->auto_new_variables.contains(identifier));
 }
 
 bool Interpreter::parse_array_element_assignment_on(
-    Value& slot, const std::size_t identifier_offset) {
+    Value& slot, const std::size_t identifier_offset, const bool as_new) {
     advance();  // consume '('
     auto& array = std::get<ArrayValue>(slot);
     const auto dimension_count = subscript_dimension_count(array);
@@ -2512,17 +2562,28 @@ bool Interpreter::parse_array_element_assignment_on(
         const bool member_write = !at_end() && current() == '.';
         const bool udt_write =
             !member_write && is_udt_class(array.element_class_name);
-        if (!member_write && !udt_write && execute_ &&
-            array.element_class_name.empty() && consume('=')) {
+        const auto element_class =
+            class_definitions_.find(array.element_class_name);
+        const bool has_default =
+            array.element_class_name.empty() ||
+            (element_class != class_definitions_.end() &&
+             !element_class->second.default_member.empty());
+        if (!member_write && !udt_write && has_default && consume('=')) {
             // The default member of the object is set.
+            skip_horizontal_whitespace();
+            if (!execute_) {
+                return parse_expression().has_value();
+            }
             const auto flat_offset = array_flat_offset(array, *indices);
             if (!flat_offset.has_value()) {
                 return false;
             }
-            skip_horizontal_whitespace();
             auto value = parse_expression();
             if (!value.has_value() || !let_value(*value, identifier_offset)) {
                 return false;
+            }
+            if (as_new) {
+                make_new_element(array, *flat_offset);
             }
             const Value object = array.elements[*flat_offset];
             return late_default_member(object, kCallLet, {}, &*value, true,
@@ -2539,6 +2600,9 @@ bool Interpreter::parse_array_element_assignment_on(
             const auto flat_offset = array_flat_offset(array, *indices);
             if (!flat_offset.has_value()) {
                 return false;
+            }
+            if (as_new) {
+                make_new_element(array, *flat_offset);
             }
             element = &array.elements[*flat_offset];
         }

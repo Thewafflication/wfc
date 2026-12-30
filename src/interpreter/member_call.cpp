@@ -302,6 +302,7 @@ std::optional<Value> Interpreter::late_field(
     const MemberShape::Field kind = shape.field;
     Value& field = instance.fields.variables.at(member);
     if (assigned == nullptr) {
+        make_new_field(instance, member);
         if (kind == MemberShape::Field::variant) {
             note_variant_value(field);
         }
@@ -513,6 +514,7 @@ std::optional<Value> Interpreter::late_member(
                                  offset, class_def.source, &instance);
     };
     if (plan.through) {
+        make_new_field(instance, member);
         auto holder =
             plan.access == MemberAccess::field
                 ? std::optional<Value>(instance.fields.variables.at(member))

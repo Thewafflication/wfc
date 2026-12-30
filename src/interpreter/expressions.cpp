@@ -1532,7 +1532,10 @@ std::optional<Value> Interpreter::parse_primary_base() {
                               identifier_offset);
                     return std::nullopt;
                 }
-                return parse_array_index(*array_variable.value);
+                return parse_array_index(
+                    *array_variable.value,
+                    array_variable.scope->auto_new_variables.contains(
+                        *identifier));
             }
             if (array_variable.value != nullptr && type_character == '\0' &&
                 !is_own_function_name(*identifier)) {
@@ -1914,9 +1917,9 @@ Value Interpreter::zero_value_for_index(const std::size_t type_index) {
     return Value{false};
 }
 
-std::optional<Value> Interpreter::parse_array_index(
-    const Value& array_variable) {
-    const auto& array = std::get<ArrayValue>(array_variable);
+std::optional<Value> Interpreter::parse_array_index(Value& array_variable,
+                                                    const bool as_new) {
+    auto& array = std::get<ArrayValue>(array_variable);
     advance();  // consume '('
     const auto dimension_count = subscript_dimension_count(array);
     auto indices = parse_index_list(dimension_count);
@@ -1937,6 +1940,9 @@ std::optional<Value> Interpreter::parse_array_index(
     const auto flat_offset = array_flat_offset(array, *indices);
     if (!flat_offset.has_value()) {
         return std::nullopt;
+    }
+    if (as_new) {
+        make_new_element(array, *flat_offset);
     }
     const auto& element = array.elements[*flat_offset];
     if (array.is_variant_element) {

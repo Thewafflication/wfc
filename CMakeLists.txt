@@ -623,6 +623,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       343-indexed-results
       343-property-values
       344-module-names
+      345-new-again
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

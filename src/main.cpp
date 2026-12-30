@@ -164,7 +164,8 @@ wfc::debugger::Json g_dap_launch;
 }
 
 // A line of a Type as the shared runtime reads it: the classes that only the
-// compiled program has are objects there.
+// compiled program has are objects there. It makes no object of a field `As
+// New`: the compiled program does that when the field is used.
 std::string with_objects(std::string line,
                          const std::set<std::string>& compiled) {
     const std::string text = lower(line);
@@ -178,6 +179,13 @@ std::string with_objects(std::string line,
     }
     const auto end = text.find_first_of(" \t\r':", at);
     const std::string name = text.substr(at, end - at);
+    if (name == "new") {
+        const auto type = text.find_first_not_of(" \t", end);
+        if (type == std::string::npos) {
+            return line;
+        }
+        return with_objects(line.erase(at, type - at), compiled);
+    }
     const auto dot = name.rfind('.');
     if (compiled.contains(dot == std::string::npos ? name
                                                    : name.substr(dot + 1U))) {

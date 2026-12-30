@@ -163,6 +163,10 @@ std::optional<Value> Interpreter::instantiate_class(
     }
     for (const auto& [field_name, field_def] : class_iterator->second.fields) {
         Value initial_value;
+        if (field_def.auto_new && !is_udt_class(field_def.class_name)) {
+            // Made when it is used, as the elements of an array are.
+            instance->fields.auto_new_variables.insert(field_name);
+        }
         if (field_def.is_array) {
             Value element_default =
                 field_def.is_variant  ? Value{Empty{}}
@@ -213,13 +217,6 @@ std::optional<Value> Interpreter::instantiate_class(
         }
         if (field_def.is_object && !field_def.class_name.empty() &&
             is_udt_class(field_def.class_name)) {
-            auto nested = instantiate_class(field_def.class_name, offset);
-            if (!nested.has_value()) {
-                return std::nullopt;
-            }
-            initial_value = std::move(*nested);
-        } else if (field_def.is_object && field_def.auto_new &&
-                   !field_def.class_name.empty()) {
             auto nested = instantiate_class(field_def.class_name, offset);
             if (!nested.has_value()) {
                 return std::nullopt;
@@ -1864,6 +1861,7 @@ std::optional<Value> Interpreter::parse_member_access_after_dot(
         }
     }
 
+    make_new_field(instance, *member_name);
     skip_horizontal_whitespace();
     const bool with_list = !at_end() && current() == '(';
     if (MemberShape shape; is_late_member(instance, class_def, *member_name,
@@ -2004,7 +2002,9 @@ std::optional<Value> Interpreter::parse_member_access_after_dot(
                               member_offset);
                     return std::nullopt;
                 }
-                return parse_array_index(array_field->second);
+                return parse_array_index(
+                    array_field->second,
+                    instance.fields.auto_new_variables.contains(*member_name));
             }
             // `obj.collectionField(key)`: the default member of the object
             // the field holds.
@@ -2067,7 +2067,9 @@ std::optional<Value> Interpreter::parse_member_access_after_dot(
             const auto after_name = offset_;
             skip_horizontal_whitespace();
             if (!at_end() && current() == '(') {
-                return parse_array_index(field_iterator->second);
+                return parse_array_index(
+                    field_iterator->second,
+                    instance.fields.auto_new_variables.contains(*member_name));
             }
             offset_ = after_name;
         }

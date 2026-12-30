@@ -237,6 +237,7 @@ struct FieldDecl final {
     int fixed_length{};              // `String * n`
     bool dynamic{};                  // `Items() As Inner`: dimensioned later
     bool is_array{};                 // a fixed array inside the type
+    bool is_new{};                   // `As New Class`
     std::vector<ArrayBound> bounds;  // its one dimension
     Position at;
 };

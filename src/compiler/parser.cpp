@@ -666,7 +666,13 @@ private:
                 }
             }
             if (accept_word("as")) {
+                field.is_new = accept_word("new");
                 field.type = type_name(&field.type_name);
+                if (field.is_new && ((field.type != VbType::object &&
+                                      field.type != VbType::variant) ||
+                                     field.type_name.empty())) {
+                    fail("New needs the name of a class");
+                }
                 if (field.type == VbType::string && is_symbol("*")) {
                     advance();
                     if (current().kind != TokenKind::integer) {
@@ -1380,6 +1386,7 @@ private:
             expect_symbol("(");
             array_bounds(declaration.bounds);
             if (accept_word("as")) {
+                static_cast<void>(accept_word("new"));  // as it is declared
                 declaration.type = type_name(&declaration.type_name);
                 declaration.type_given = true;
             }

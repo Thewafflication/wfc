@@ -1,0 +1,15 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+Module=NMain; 345-new-again.bas
+Module=NSay; 345-new-again-say.bas
+Module=NValues; 345-new-again-values.bas
+Module=NTypes; 345-new-again-types.bas
+Module=NMoreTest; 345-new-again-more.bas
+Class=XItem; 345-new-again-value.cls
+Class=XHold; 345-new-again-values.cls
+Class=NMore; 345-new-again-more.cls
+Class=NItem; 345-new-again-item.cls
+Class=NHold; 345-new-again-hold.cls
+Class=NNode; 345-new-again-node.cls
+Startup="Sub Main"
+Name="NewAgain"

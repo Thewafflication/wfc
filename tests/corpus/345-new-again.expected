@@ -1,0 +1,314 @@
+font True False Font
+font2 False False
+font3 True
+obj Font
+var Font
+font4 True True
+font5 True True
+font6 FalseTrueFalse
+font7 False False
+items
+  made 1
+  made 2
+item 5 10 0
+  gone 5
+  made 3
+item2 0
+  gone 0
+  made 4
+item3 False
+  gone 0
+  made 5
+item4 2
+  gone 2
+  made 6
+item5 0
+  gone 0
+  made 7
+  made 8
+  gone 0
+item6 50
+  gone 50
+  made 9
+item7 10
+  gone 10
+  made 10
+obj NItem
+  gone 0
+  made 11
+var NItem
+  gone 0
+  made 12
+  made 13
+item8 9 NItem
+  gone 0
+item9 9
+  gone 9
+  made 14
+item10 True
+item11 False
+  gone 0
+  made 15
+item12
+others
+coll 2 0 6 5
+coll2 0
+  made 16
+  made 17
+dyn 11 13
+  gone 11
+  gone 13
+  made 18
+dyn2 0
+  gone 0
+  made 19
+  made 20
+two 21 0
+  gone 21
+  gone 0
+  made 21
+  made 22
+local 31 0
+whole False 0
+whole2 0
+whole3 False
+local2 7
+range 9
+range2 9
+  gone 7
+  gone 31
+each True
+each True
+each True
+others end
+  made 23
+  made 24
+stat 1 False 0 0
+stat 2 True 1 2
+  gone 3
+  gone 4
+  made 25
+  made 26
+stat 3 False 0 0
+stat2 False False
+stat2 True True
+  made 27
+  made 28
+deep 3 1
+fields
+field True
+field2 False False
+field3 True
+  made 29
+field4 10
+  gone 5
+  made 30
+field5 0
+  gone 0
+  made 31
+field6 1
+  gone 1
+  made 32
+field7 10
+  gone 10
+  made 33
+obj NItem
+  gone 0
+  made 34
+var NItem
+  gone 0
+  made 35
+field8 3
+field9 0
+field10 False
+in fnt True
+in fnt2 False False
+in pf False
+  made 36
+in pit 8
+  gone 4
+  made 37
+in pit2 0
+  gone 3
+  made 38
+in with 6 12
+  gone 6
+  made 39
+in me 0
+  made 40
+  made 41
+ar 3 0
+  gone 3
+  made 42
+ar2 0
+  made 43
+dy 16
+  gone 8
+fa False True
+  gone 0
+  gone 0
+  gone 0
+  gone 0
+node 0 0 3
+node2 0
+whole True 0
+whole2 91
+whole3 True
+whole4 True
+whole5 True
+whole6 91
+whole True 0
+whole2 91
+whole3 True
+whole4 True
+whole5 True
+whole6 91
+wholef 91 True
+wholef 91 True
+vararr Object() True 0
+vararr2 91
+  made 44
+5
+  made 45
+default 6 7
+  made 46
+True
+  made 47
+new 0
+  made 48
+let 9
+  made 49
+name a
+  made 50
+para XItem
+  made 51
+opt False
+  made 52
+if
+  made 53
+one
+obj True 8201 Object() 2
+  made 54
+cbn 8
+  made 55
+c 5
+  made 56
+redim 4
+copy True True
+  made 57
+back 0 4
+variant Object() True
+each True
+each False
+each False
+whole True 0
+whole2 91
+whole3 True
+whole4 True
+whole5 True
+whole6 91
+  made 58
+  made 59
+hold 1 2
+h 1
+  made 60
+hp 3
+  hold gone 3
+values end
+a True
+a2 False False
+  made 61
+c 4
+copy 4 True
+  made 62
+c2 0 4
+  made 63
+c3 1
+  made 64
+c4 False
+  made 65
+rec 1
+  made 66
+  made 67
+r 3 0
+  made 68
+r2 0
+  made 69
+r3 1
+  made 70
+  made 71
+d 6 0
+  made 72
+  made 73
+q 2 0
+  made 74
+  made 75
+with 8 True 9
+  made 76
+  made 77
+  made 78
+z 120
+  made 79
+  made 80
+let 21 22 23 22
+  made 81
+let2 23 6
+types end 12
+  made 82
+  made 83
+  made 84
+  made 85
+more 101 203 0 101
+  made 86
+  made 87
+  made 88
+  made 89
+  made 90
+  made 91
+records 1 7 5 6
+  made 92
+whole True 0
+whole2 91
+whole3 True
+whole4 True
+whole5 False
+whole6 0
+  made 93
+records2 2 False
+  made 94
+records3 2
+  made 95
+late 3
+  made 96
+late2 False 0
+late3 True
+late4 0 a a a 1
+  made 97
+late5 0
+  made 98
+  made 99
+take False False XItem
+  made 100
+none 0
+lose True
+  made 101
+lost False
+  made 102
+lose True
+  made 103
+lost2 False
+cs 3 3 0
+  made 104
+  made 105
+loop 12
+  made 106
+statics False 1
+statics True 3
+  made 107
+statics False 3
+  made 108
+  made 109
+  made 110
+names onethree
+err 9
+end

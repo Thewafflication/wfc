@@ -58,7 +58,9 @@ struct Variable final {
     // The index of the user-defined type when type is record, of the class
     // when type is object (-1: late bound).
     int udt{-1};
-    bool auto_new{};           // `Dim x As New Class`: created on first use
+    // `Dim x As New Class`: created on first use; of an array, its elements.
+    // An array that is a parameter makes none, whatever the caller declared.
+    bool auto_new{};
     std::string event_prefix;  // a WithEvents variable: "name_"
     int fixed{};               // `String * n`: the length
     char coerce{};  // a Variant that keeps a type: 'd' Date, 'c' Currency, 'm'
@@ -789,9 +791,13 @@ private:
                 entry.name = field.name;
                 entry.spelling = field.spelling;
                 entry.type = field.type;
+                entry.auto_new = field.is_new;
                 if (field.type == VbType::variant) {
                     entry.coerce = coerce_kind(field.type_name);
                     entry.com_class = com_class_of(field.type_name);
+                    if (field.is_new) {
+                        entry.new_class = field.type_name;
+                    }
                 } else if (field.type == VbType::object) {
                     const int cls = class_of(field.type_name, field.at);
                     if (field.is_array && field.dynamic) {
@@ -931,6 +937,14 @@ private:
         return whole;
     }
 
+    // An element or a field is made on first use when its array or its type
+    // says `As New`.
+    template <typename Declared>
+    static void made_as(Variable& place, const Declared& declared) {
+        place.auto_new = declared.auto_new;
+        place.new_class = declared.new_class;
+    }
+
     // The place an expression stands for: a variable, an array element or a
     // field of a record.
     [[nodiscard]] Variable lower_place(const Expr& expression) {
@@ -953,6 +967,7 @@ private:
                 element.com_class = array->com_class;
                 element.fixed = array->fixed;
                 element.coerce = array->coerce;
+                made_as(element, *array);
                 return element;
             }
             case ExprKind::with_target: {
@@ -997,6 +1012,7 @@ private:
                             handle.coerce = field.coerce;
                             handle.com_class = field.com_class;
                             handle.object_cls = field.object_cls;
+                            made_as(handle, field);
                             return handle;
                         }
                         std::vector<ExprPtr> indexes;
@@ -1009,6 +1025,7 @@ private:
                             element_address(handle, indexes, expression.at),
                             field.type, false, field.udt};
                         element.com_class = field.com_class;
+                        made_as(element, field);
                         return element;
                     }
                     if (expression.operands.size() != 2U) {
@@ -1033,6 +1050,7 @@ private:
                     place.fixed = field.fixed;
                     place.com_class = field.com_class;
                     place.object_cls = field.object_cls;
+                    made_as(place, field);
                     return place;
                 }
                 fail("the type '" + info.name + "' has no field '" +
@@ -1066,6 +1084,7 @@ private:
                         member.coerce = field.coerce;
                         member.com_class = field.com_class;
                         member.object_cls = field.object_cls;
+                        made_as(member, field);
                         return member;
                     }
                 }
@@ -1565,6 +1584,9 @@ private:
                     if (declaration.type == VbType::record) {
                         entry.udt =
                             find_udt(declaration.type_name, declaration.at);
+                    } else if (declaration.type == VbType::object) {
+                        entry.udt =
+                            class_of(declaration.type_name, declaration.at);
                     }
                     size = 8;
                     kind = static_cast<int>(ir::HandleKind::array);
@@ -2664,6 +2686,7 @@ private:
             if (declaration.type == VbType::variant) {
                 variable.com_class = com_class_of(declaration.type_name);
                 variable.coerce = coerce_kind(declaration.type_name);
+                variable.new_class = new_class_of(declaration);
             }
         } else if (declaration.is_new && declaration.type == VbType::variant) {
             variable.com_class = com_class_of(declaration.type_name);
@@ -2761,6 +2784,8 @@ private:
                              ? class_of(declaration.type_name, declaration.at)
                              : -1};
             variable.fixed = declaration.fixed_length;
+            variable.auto_new = declaration.is_new;
+            variable.new_class = new_class_of(declaration);
             if (declaration.type == VbType::variant) {
                 variable.com_class = com_class_of(declaration.type_name);
                 variable.coerce = coerce_kind(declaration.type_name);
@@ -3677,6 +3702,19 @@ private:
             static_cast<void>(emit_engine_statement(text, list, statement.at));
             return;
         }
+        if (!statement.items.empty() && target.is_array &&
+            has_default_member(target)) {
+            // `a(i) = value` sets the default member of the element.
+            auto element = std::make_unique<Expr>();
+            element->kind = ExprKind::call;
+            element->text = statement.text;
+            element->at = statement.at;
+            for (const auto& item : statement.items) {
+                element->operands.push_back(clone_expression(item.get()));
+            }
+            assign_default_member(std::move(element), target.udt, statement);
+            return;
+        }
         const auto value = held_for_items(statement);
         if (!statement.items.empty()) {
             if (!target.is_array) {
@@ -3717,6 +3755,31 @@ private:
             return;
         }
         store_value(target, given, statement.at);
+    }
+
+    // Whether the place (or the elements of the array) holds an object of a
+    // class of the project with a default member.
+    [[nodiscard]] bool has_default_member(const Variable& place) const {
+        return place.type == VbType::object && place.udt >= 0 &&
+               !classes_[static_cast<std::size_t>(place.udt)]
+                    .default_member.empty();
+    }
+
+    // `holder = value`, where the holder is an object: `holder.Default =
+    // value`.
+    void assign_default_member(ExprPtr holder, const int cls,
+                               const Stmt& statement) {
+        Stmt moved;
+        moved.kind = StmtKind::assign;
+        moved.at = statement.at;
+        moved.target = std::make_unique<Expr>();
+        moved.target->kind = ExprKind::member;
+        moved.target->text =
+            classes_[static_cast<std::size_t>(cls)].default_member;
+        moved.target->at = statement.at;
+        moved.target->operands.push_back(std::move(holder));
+        moved.expr = clone_expression(statement.expr.get());
+        lower_object_assignment(moved);
     }
 
     // `record.field`, or `record.field()`, which names a whole array too.
@@ -3994,6 +4057,25 @@ private:
         return copy;
     }
 
+    // The class of the project whose object a field of a record, or an element
+    // of an array in one, holds; -1 for any other place.
+    [[nodiscard]] int class_in_record(const Expr& expression) {
+        int udt = -1;
+        if ((expression.kind != ExprKind::member &&
+             expression.kind != ExprKind::member_call) ||
+            !base_udt_of(*expression.operands[0], udt) || udt < 0) {
+            return -1;
+        }
+        const bool indexed = expression.operands.size() > 1U;
+        for (const auto& field : udts_[static_cast<std::size_t>(udt)].fields) {
+            if (field.name == expression.text && field.is_array == indexed) {
+                return field.type == VbType::object ? field.udt
+                                                    : field.object_cls;
+            }
+        }
+        return -1;
+    }
+
     void lower_place_assignment(const Stmt& statement) {
         const Expr& target_expression = *statement.target;
         if (target_expression.kind == ExprKind::index_of ||
@@ -4015,6 +4097,14 @@ private:
             }
             assign_array(lower_place(*statement.target), *statement.expr,
                          statement.at);
+            return;
+        }
+        if (const int cls = class_in_record(target_expression);
+            cls >= 0 &&
+            !classes_[static_cast<std::size_t>(cls)].default_member.empty()) {
+            // `record.Field = value`: the default member of the object.
+            assign_default_member(clone_expression(&target_expression), cls,
+                                  statement);
             return;
         }
         // The value is evaluated first: it may change what the place is.
@@ -4884,8 +4974,12 @@ private:
         }
         if (is_handle(array.type)) {
             // A handle is read through a slot.
-            Variable element{operand, array.type};
+            Variable element{operand, array.type, false, array.udt};
             element.coerce = array.coerce;
+            made_as(element, array);
+            if (element.auto_new) {
+                ensure_object(element);
+            }
             return Value{read_handle(element), array.type,
                          array.type == VbType::object ? array.udt : -1,
                          array.coerce == 'o'};
@@ -7632,6 +7726,9 @@ private:
             hold_field_owner_ = true;
             const auto place = lower_place(argument);
             hold_field_owner_ = false;
+            if (place.auto_new && !place.is_array) {
+                ensure_object(place);  // `As New`: made when referenced
+            }
             if (type == VbType::object &&
                 (place.type == VbType::variant ||
                  (place.type == type && place.udt != cls))) {
@@ -9417,6 +9514,9 @@ private:
                 if (place.type == VbType::object && place.udt >= 0 &&
                     !classes_[static_cast<std::size_t>(place.udt)]
                          .default_member.empty()) {
+                    if (place.auto_new) {
+                        ensure_object(place);
+                    }
                     const auto copy = builder_->new_temp();
                     builder_->move_wide(copy, place.operand);
                     return call_member(
@@ -9541,8 +9641,9 @@ private:
     // `Dim x As New Class`: the object is made when the variable is used and
     // holds none.
     void ensure_object(const Variable& variable) {
-        if (!variable.new_class.empty()) {
-            // An object of the runtime.
+        if (!variable.new_class.empty() || variable.object_cls >= 0) {
+            // An object of the runtime, or one of the project that a record
+            // holds as a Variant.
             const auto held_now = builder_->new_temp();
             builder_->move_wide(held_now, variable.operand);
             const auto none = builder_->new_temp();
@@ -9552,10 +9653,26 @@ private:
             const auto made = builder_->new_temp();
             builder_->move_wide(made, ir::immediate(0));
             pending_.push_back(Owned{made, Service::variant_release});
+            const auto object = builder_->new_temp();
+            if (variable.new_class.empty()) {
+                builder_->move_wide(object, ir::immediate(0));
+                pending_.push_back(Owned{object, Service::object_release});
+            }
             const int ready = builder_->new_label();
             builder_->branch(Opcode::branch_zero, none, ready);
-            builder_->runtime(Service::host_new,
-                              {name_literal(variable.new_class)}, made, true);
+            if (variable.new_class.empty()) {
+                builder_->call(
+                    object,
+                    classes_[static_cast<std::size_t>(variable.object_cls)]
+                        .new_function,
+                    {}, true);
+                builder_->runtime(Service::variant_from_object, {object}, made,
+                                  true);
+            } else {
+                builder_->runtime(Service::host_new,
+                                  {name_literal(variable.new_class)}, made,
+                                  true);
+            }
             builder_->runtime(Service::variant_assign,
                               {address_of(variable.operand), made});
             builder_->place(ready);
@@ -9582,9 +9699,38 @@ private:
         builder_->place(done);
     }
 
+    // The field of a class that `obj.Field` names, or none.
+    [[nodiscard]] const FieldInfo* object_field_of(const Expr& expression) {
+        int cls = -1;
+        if (expression.kind != ExprKind::member ||
+            !object_class_of(*expression.operands[0], cls) || cls < 0) {
+            return nullptr;
+        }
+        const auto& info = classes_[static_cast<std::size_t>(cls)];
+        if (info.letters.contains(expression.text)) {
+            return nullptr;
+        }
+        for (const auto& field : info.layout.fields) {
+            if (field.name == expression.text) {
+                return &field;
+            }
+        }
+        return nullptr;
+    }
+
     // `obj.Member = value`: a field, or Property Let.
     void lower_object_assignment(const Stmt& statement) {
         const Expr& target = *statement.target;
+        if (const auto* field = object_field_of(target);
+            field != nullptr && field->type == VbType::object &&
+            !field->is_array && field->udt >= 0 &&
+            !classes_[static_cast<std::size_t>(field->udt)]
+                 .default_member.empty()) {
+            // `obj.Field = value`: the default member of what it holds.
+            assign_default_member(clone_expression(&target), field->udt,
+                                  statement);
+            return;
+        }
         const auto value =
             held_for_target(lower_expression(*statement.expr), target);
         const auto base = lower_expression(*target.operands[0]);
@@ -10845,6 +10991,9 @@ private:
                 if (place.type == VbType::record) {
                     return record_value(place);
                 }
+                if (place.auto_new) {
+                    ensure_object(place);  // `As New` in a type
+                }
                 if (is_handle(place.type)) {
                     return Value{read_handle(place), place.type};
                 }
@@ -10870,6 +11019,9 @@ private:
                 }
                 if (place.type == VbType::record) {
                     return record_value(place);
+                }
+                if (place.auto_new) {
+                    ensure_object(place);  // `As New` in a type
                 }
                 if (is_handle(place.type)) {
                     return Value{read_handle(place), place.type};

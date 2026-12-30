@@ -92,7 +92,12 @@ End Property
   Enum of the class comes before one of a standard module with its name.
 - A variable declared `As New`, of a class of the project or of a library
   (`StdFont`), gets its object when it is used and holds none, also after
-  `Set variable = Nothing`.
+  `Set variable = Nothing`. The same holds for a `Static`, for a field of a
+  class or a `Type`, and for each element of an array declared `As New`, also
+  after `Erase` or `ReDim`. The declaration decides, not the array: a procedure
+  that gets the array as `a() As Item` or in a `Variant`, and `For Each`, see
+  `Nothing` in an element that was not used yet. An index is evaluated once
+  (VB6 evaluates a function there again for the test and for the object).
 - `Cls`, `Locate`, `Color`, `Key` and `Width` are statements of the text screen
   (ADR-0011) only in a program whose standard modules have no Sub or Function
   of that name.
@@ -116,10 +121,8 @@ End Property
   read, in that order.
 - `New ClassName` is an expression producing a new instance: every declared
   field is initialized to its type's zero value (matching a `Dim`-declared
-  variable's own default). `Dim x As New ClassName` eagerly creates that
-  instance at the `Dim` statement itself — a documented simplification of
-  real VB6's lazy auto-instantiation, which only creates the instance on
-  first use of `x` (see Scope). `Dim x As ClassName` (no `New`) declares a
+  variable's own default). `Dim x As New ClassName` creates that instance on
+  the first use of `x`. `Dim x As ClassName` (no `New`) declares a
   variable fixed to that specific class, initialized to `Nothing`, exactly
   like `Dim x As Object` (`REQ-0200`) except `Set`-checked against that one
   class rather than accepting any class's instance.
@@ -188,14 +191,7 @@ This is a foundation, not a complete VB6 object model. It does not add:
   member (`obj` used bare implying a default property) — this
   evaluator's class model has no inheritance hierarchy at all;
   `REQ-0233` later added `Implements` interfaces specifically (a
-  same-level dispatch contract, not a hierarchy), without changing this;
-- lazy auto-instantiation for `Dim x As New ClassName` — this evaluator
-  creates the instance eagerly, at the `Dim` statement itself, rather than
-  deferring to `x`'s first actual use (a disclosed, deliberate
-  simplification: VB6's lazy semantics would require tracking "declared
-  `As New` but not yet instantiated" as a third state distinct from both
-  `Nothing` and a live instance, for every read of `x`, not only after an
-  explicit `Set x = Nothing`).
+  same-level dispatch contract, not a hierarchy), without changing this.
 
 ## Verification
 
@@ -227,6 +223,9 @@ This is a foundation, not a complete VB6 object model. It does not add:
   (`TC-MP0010-corpus-...-native` in compiled code) verify `Module.Name` beside
   local names, properties with an index, `As New StdFont`, a `Sub Cls` and the
   members of Enums against the output of VB6.
+- `TC-MP0002-corpus-345-new-again` (`TC-MP0010-corpus-345-new-again-native` in
+  compiled code) verifies `As New` for arrays, `Static`, fields and records,
+  and when each object is made, against the output of VB6.
 - `TC-MP0002-class-cli` verifies a field, a method, `Property Get`/`Let`,
   `New`, `TypeName`/`VarType`/`IsObject`, and `Is` identity through
   `wfc --class ... --eval`.
