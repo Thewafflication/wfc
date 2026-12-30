@@ -387,6 +387,7 @@ using WrapperRegistry =
     ArrayValue result{};
     // SAFEARRAY(VT_UI1) comes back as a Byte(); anything else as Variants.
     result.is_variant_element = element_type != VT_UI1;
+    result.is_type_unknown = element_type != VT_UI1;
     result.element_type_index =
         element_type == VT_UI1 ? Value{Byte{}}.index() : Value{Empty{}}.index();
     std::vector<std::pair<LONG, LONG>> bounds;

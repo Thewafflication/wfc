@@ -1,0 +1,5 @@
+err object put
+err object identity
+for bound fails goto handler
+let object value to default
+let object from collection

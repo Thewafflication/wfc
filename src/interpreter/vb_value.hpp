@@ -168,6 +168,10 @@ struct ArrayValue {
     // `Dim a(n) As String * k`: every element is padded/truncated to k
     // characters.
     std::size_t element_fixed_length{0};
+    // An array that came from COM as Variants. WFC itself sends every array
+    // but a Byte() so, and the type that the elements were declared with is
+    // lost: an array variable of any type takes it, element by element.
+    bool is_type_unknown{false};
 
     [[nodiscard]] friend bool operator==(const ArrayValue& left,
                                          const ArrayValue& right) noexcept {

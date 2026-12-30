@@ -377,6 +377,9 @@ public:
             case Service::variant_member_get:
             case Service::variant_member_put:
             case Service::variant_items:
+            case Service::variant_items_more:
+            case Service::variant_value_type:
+            case Service::variant_let_default:
             case Service::run_forms:
             case Service::engine_statement:
             case Service::variant_call:
@@ -3731,6 +3734,10 @@ private:
             fail("the array '" + statement.text + "' needs an index",
                  statement.at);
         }
+        if (puts_default(target)) {
+            put_default(target, value, statement.at);
+            return;
+        }
         const auto given = let_value(target, value, statement.at);
         if (statement.items.empty() && target.array_result.has_value()) {
             // `F = value` in a function declared `As Byte()`.
@@ -3743,15 +3750,6 @@ private:
                  ir::immediate(static_cast<int>(*target.array_result))},
                 whole.operand, true);
             store_value(target, whole, statement.at);
-            return;
-        }
-        if (!statement.items.empty() && target.type == VbType::variant &&
-            target.coerce == 'o') {
-            // An element that is an object: its default member is set.
-            builder_->runtime(
-                Service::variant_take_back,
-                {read_handle(target), to_variant(given, statement.at).operand},
-                new_owned_variant(), true);
             return;
         }
         store_value(target, given, statement.at);
@@ -3780,6 +3778,20 @@ private:
         moved.target->operands.push_back(std::move(holder));
         moved.expr = clone_expression(statement.expr.get());
         lower_object_assignment(moved);
+    }
+
+    // Whether `target = value` goes to the default member of the object that
+    // the target holds: it is declared `As Object` or as a class of the
+    // runtime.
+    [[nodiscard]] bool puts_default(const Variable& target) const {
+        return !in_thunk_ && !target.is_array &&
+               target.type == VbType::variant && target.coerce == 'o';
+    }
+
+    void put_default(const Variable& target, const Value& value,
+                     const Position at) {
+        builder_->runtime(Service::variant_let_default,
+                          {read_handle(target), to_variant(value, at).operand});
     }
 
     // `record.field`, or `record.field()`, which names a whole array too.
@@ -3827,20 +3839,26 @@ private:
     // of the array at the address `where`. A Byte array takes the bytes of a
     // String the Variant holds (`bytes = StrConv(text, vbFromUnicode)`):
     // element kind 6.
+    // With `same_type` the array must be of the type of the target (error 13).
     void fill_array(const Operand& where, const Variable& target,
-                    const Operand& source, const bool from_text) {
+                    const Operand& source, const bool from_text,
+                    const bool same_type = false) {
         if (target.type == VbType::record) {
             builder_->runtime(
                 Service::records_from_variant,
                 {where, source, ir::literal(record_descriptor(target.udt))});
             return;
         }
+        const int wanted = same_type ? static_cast<int>(array_result_of(
+                                           target.type, target.coerce, false))
+                                     : 0;
         builder_->runtime(
             Service::array_from_variant,
             {where, source,
-             ir::immediate(from_text && target.type == VbType::byte
-                               ? 6
-                               : element_kind(target.type))});
+             ir::immediate((from_text && target.type == VbType::byte
+                                ? 6
+                                : element_kind(target.type)) |
+                           (wanted << 8))});
     }
 
     // A whole array as a value: the array a Variant holds.
@@ -3896,7 +3914,8 @@ private:
         if (source.type != VbType::variant) {
             fail("an array can only be assigned an array", at);
         }
-        fill_array(address_of(target.operand), target, source.operand, true);
+        fill_array(address_of(target.operand), target, source.operand, true,
+                   /*same_type=*/true);
     }
 
     // `r.v(0)` where `v` is a Variant in a record: an element of the array the
@@ -4120,6 +4139,10 @@ private:
         }
         const auto value = lower_expression(*probe);
         const auto target = lower_place(*statement.target);
+        if (puts_default(target)) {
+            put_default(target, value, statement.at);
+            return;
+        }
         store_value(target, let_value(target, value, statement.at),
                     statement.at);
     }
@@ -4541,6 +4564,66 @@ private:
         loops_.pop_back();
     }
 
+    // The header of a loop is a statement of its own for `On Error`: when it
+    // fails and the error is resumed, the body runs once and `Next` finds a
+    // loop that never began.
+    struct LoopHeader {
+        int body{-1};      // the label of the body
+        bool guarded{};    // the header can fail and the error be resumed
+        Operand failed{};  // when guarded: 1 until the header has run
+    };
+
+    [[nodiscard]] LoopHeader begin_header(const bool can_fail = true) {
+        LoopHeader header;
+        header.body = builder_->new_label();
+        header.guarded = can_fail && uses_errors_;
+        if (header.guarded) {
+            header.failed = builder_->new_temp();
+            builder_->emit(Opcode::move, header.failed, ir::immediate(1));
+            resume_at(header.body);
+        }
+        return header;
+    }
+
+    void end_header(const LoopHeader& header) {
+        flush_temps();
+        if (header.guarded) {
+            builder_->emit(Opcode::move, header.failed, ir::immediate(0));
+        }
+    }
+
+    // At the `Next` of a For whose bounds failed: the loop is over.
+    void leave_failed_loop(const LoopHeader& header, const int done) {
+        if (header.guarded) {
+            builder_->branch(Opcode::branch_nonzero, header.failed, done);
+        }
+    }
+
+    // Whether a bound of a For cannot fail: a whole number, or a variable of
+    // a type that the counter (an Integer or a Long) takes as it is.
+    [[nodiscard]] bool is_safe_bound(const Expr* expression,
+                                     const VbType counter) {
+        if (expression == nullptr) {
+            return true;
+        }
+        if (expression->kind == ExprKind::unary && expression->text == "-") {
+            return expression->operands[0]->kind == ExprKind::integer_literal &&
+                   is_safe_bound(expression->operands[0].get(), counter);
+        }
+        if (expression->kind == ExprKind::integer_literal) {
+            return expression->number >= 0 && expression->number <= 32767;
+        }
+        if (expression->kind != ExprKind::name ||
+            !has_variable(expression->text)) {
+            return false;
+        }
+        const auto variable = find_variable(expression->text, expression->at);
+        return !variable.is_array && (variable.type == VbType::byte ||
+                                      variable.type == VbType::integer ||
+                                      (variable.type == VbType::long_integer &&
+                                       counter == VbType::long_integer));
+    }
+
     void lower_for(const Stmt& statement) {
         const auto variable = find_variable(statement.text, statement.at);
         if (variable.is_array || variable.type == VbType::record ||
@@ -4556,10 +4639,20 @@ private:
             lower_for_general(statement, variable);
             return;
         }
-        const auto start = convert(lower_expression(*statement.expr),
-                                   variable.type, statement.at);
-        builder_->emit(Opcode::move, variable.operand, start.operand);
-        // The limit and the step are evaluated once.
+        const auto header =
+            begin_header(!is_safe_bound(statement.expr.get(), variable.type) ||
+                         !is_safe_bound(statement.limit.get(), variable.type) ||
+                         !is_safe_bound(statement.step.get(), variable.type));
+        Operand start = convert(lower_expression(*statement.expr),
+                                variable.type, statement.at)
+                            .operand;
+        if (start.kind != OperandKind::immediate) {
+            const auto kept = builder_->new_temp();
+            builder_->emit(Opcode::move, kept, start);
+            start = kept;
+        }
+        // The limit and the step are evaluated once, before the counter
+        // changes.
         const auto limit_value = convert(lower_expression(*statement.limit),
                                          variable.type, statement.at);
         const auto limit = builder_->new_temp();
@@ -4575,7 +4668,8 @@ private:
                 builder_->emit(Opcode::move, step, step_value.operand);
             }
         }
-        flush_temps();
+        builder_->emit(Opcode::move, variable.operand, start);
+        end_header(header);
         const int top = builder_->new_label();
         const int done = builder_->new_label();
         loops_.push_back(Loop{"for", done});
@@ -4606,16 +4700,16 @@ private:
             builder_->branch(Opcode::branch_zero, keep_going, done);
         };
         test_round();
-        const int body = builder_->new_label();
-        builder_->place(body);
+        builder_->place(header.body);
         lower_block(statement.body);
         // `Next` steps, tests and goes back into the body.
         const auto tail = builder_->position();
         touch_statement(id);
+        leave_failed_loop(header, done);
         builder_->emit(Opcode::add, variable.operand, variable.operand, step,
                        check_for(variable.type));
         test_round();
-        builder_->jump(body);
+        builder_->jump(header.body);
         mark_closing_line(tail, statement);
         builder_->place(done);
         loops_.pop_back();
@@ -4647,13 +4741,14 @@ private:
             put(slot, convert(value, type, at).operand);
             return slot;
         };
+        const auto header = begin_header();
         const Value start{kept(*statement.expr), type};
         const auto limit = kept(*statement.limit);
         const auto step = statement.step ? kept(*statement.step)
                           : floating     ? double_immediate(1.0)
                                          : ir::immediate(1);
         store_value(variable, start, at);
-        flush_temps();
+        end_header(header);
         const auto compare = [&](const Operand& a, const Operand& b,
                                  const Condition condition) {
             const auto result = builder_->new_temp();
@@ -4668,7 +4763,7 @@ private:
             compare(step, floating ? double_immediate(0.0) : ir::immediate(0),
                     Condition::greater_equal);
         for_rounds(
-            statement, up,
+            statement, header, up,
             [&](const bool upwards) {
                 return compare(
                     value_in(variable).operand, limit,
@@ -4709,6 +4804,7 @@ private:
         };
         const Value one{ir::immediate(1), VbType::integer};
         const Value none{ir::immediate(0), VbType::integer};
+        const auto header = begin_header();
         auto start = bound(*statement.expr);
         const auto limit = bound(*statement.limit);
         const auto step = statement.step ? bound(*statement.step) : kept(one);
@@ -4724,10 +4820,10 @@ private:
                        from_variant(variant_operation(">=", step, none, at),
                                     VbType::boolean, at)
                            .operand);
-        flush_temps();
+        end_header(header);
         const bool typed = variable.coerce != '\0';
         for_rounds(
-            statement, up,
+            statement, header, up,
             [&](const bool upwards) {
                 return from_variant(
                            variant_operation(upwards ? "<=" : ">=",
@@ -4746,8 +4842,9 @@ private:
     // The rounds of a For loop: `up` tells whether it counts upwards, `goes_on`
     // compares the counter with the limit and `advance` adds the step.
     template <typename GoesOn, typename Advance>
-    void for_rounds(const Stmt& statement, const Operand& up,
-                    const GoesOn& goes_on, const Advance& advance) {
+    void for_rounds(const Stmt& statement, const LoopHeader& header,
+                    const Operand& up, const GoesOn& goes_on,
+                    const Advance& advance) {
         const int done = builder_->new_label();
         loops_.push_back(Loop{"for", done});
         const int id = current_id_;
@@ -4767,25 +4864,28 @@ private:
         };
         touch_statement(id);
         test_round();
-        const int body = builder_->new_label();
-        builder_->place(body);
+        builder_->place(header.body);
         lower_block(statement.body);
         // `Next` steps, tests and goes back into the body.
         const auto tail = builder_->position();
         touch_statement(id);
+        leave_failed_loop(header, done);
         advance();
         flush_temps();
         test_round();
-        builder_->jump(body);
+        builder_->jump(header.body);
         mark_closing_line(tail, statement);
         builder_->place(done);
         loops_.pop_back();
     }
 
+    // An error of the language, with its own text (`Err.Raise` would keep the
+    // one that Err holds).
     void raise_number(const int number) {
+        const Operand none = ir::immediate(0);
         builder_->runtime(
-            Service::error_raise,
-            {ir::immediate(number), ir::immediate(0), ir::immediate(0)});
+            Service::error_raise_help,
+            {ir::immediate(number), none, none, none, ir::immediate(-2)});
     }
 
     // The number of `On n GoTo` and `On n GoSub`: error 5 outside 0 to 255.
@@ -7993,54 +8093,68 @@ private:
     void lower_for_each_object(const Stmt& statement, const int cls) {
         const auto& info = classes_[static_cast<std::size_t>(cls)];
         const auto lister = info.methods.find("wfcitems");
+        const auto enumerator = info.methods.find("newenum");
+        if (lister == info.methods.end() && (enumerator == info.methods.end() ||
+                                             !enumerator->second.is_function)) {
+            fail("For Each needs a collection here", statement.at);
+        }
+        const auto header = begin_header();
+        const auto base = lower_expression(*statement.expr);
+        const auto unset = builder_->new_temp();
+        builder_->runtime(Service::object_is_null, {base.operand}, unset);
+        const int good = builder_->new_label();
+        builder_->branch(Opcode::branch_zero, unset, good);
+        raise_number(424);
+        builder_->place(good);
         if (lister == info.methods.end()) {
             // A class with a NewEnum (VB_UserMemId = -4) lists its items
             // through the enumerator it returns.
-            const auto enumerator = info.methods.find("newenum");
-            if (enumerator == info.methods.end() ||
-                !enumerator->second.is_function) {
-                fail("For Each needs a collection here", statement.at);
-            }
-            const auto owner = lower_expression(*statement.expr);
-            builder_->runtime(Service::object_check, {owner.operand});
             const auto listed = emit_call(enumerator->second, "newenum", {},
-                                          owner.operand, nullptr, statement.at);
-            const auto boxed = to_variant(listed, statement.at);
-            Value items;
-            items.type = VbType::variant;
-            items.operand = new_owned_variant();
-            builder_->runtime(Service::variant_items, {boxed.operand},
-                              items.operand, true);
-            for_each_items(statement, items);
+                                          base.operand, nullptr, statement.at);
+            for_each_value(statement, header, listed);
             return;
         }
-        const auto base = lower_expression(*statement.expr);
-        builder_->runtime(Service::object_check, {base.operand});
+        const auto boxed = to_variant(base, statement.at);
         const auto items = emit_call(lister->second, "wfcitems", {},
                                      base.operand, nullptr, statement.at);
-        for_each_items(statement, items);
+        for_each_items(statement, header, boxed, items);
     }
 
-    // The loop over a Variant array of items.
-    void for_each_items(const Stmt& statement, const Value& items) {
+    // For Each over what a Variant holds: the runtime lists the items.
+    void for_each_value(const Stmt& statement, const LoopHeader& header,
+                        const Value& value) {
+        const auto boxed = to_variant(value, statement.at);
+        Value items;
+        items.type = VbType::variant;
+        items.operand = new_owned_variant();
+        builder_->runtime(Service::variant_items, {boxed.operand},
+                          items.operand, true);
+        for_each_items(statement, header, boxed, items);
+    }
+
+    // The loop over a Variant array of items, which `source` listed.
+    void for_each_items(const Stmt& statement, const LoopHeader& header,
+                        const Value& source, const Value& items) {
         const auto control = find_variable(statement.text, statement.at);
         if (control.is_array || control.type == VbType::record) {
             fail("this For Each variable is not compiled yet", statement.at);
         }
-        // The loop keeps the list of items alive.
-        const auto holder = builder_->new_temp();
-        builder_->move_wide(holder, ir::immediate(0));
+        // The loop keeps the object and the list of its items alive.
+        const auto owner = reserve_owned_variant_slot();
+        builder_->runtime(Service::variant_assign,
+                          {address_of(owner), source.operand});
+        const auto holder = reserve_owned_variant_slot();
         builder_->runtime(Service::variant_assign,
                           {address_of(holder), items.operand});
         const auto count = builder_->new_temp();
         builder_->runtime(Service::variant_array_count, {holder}, count);
         const auto index = builder_->new_temp();
         builder_->emit(Opcode::move, index, ir::immediate(0));
+        end_header(header);
         const int top = builder_->new_label();
         const int done = builder_->new_label();
         loops_.push_back(Loop{"for", done});
         const int id = current_id_;
-        flush_temps();
         builder_->place(top);
         touch_statement(id);
         const auto finished = builder_->new_temp();
@@ -8060,10 +8174,37 @@ private:
             store_loop_value(control, element, statement.at);
         }
         flush_temps();
+        // Which item comes next is settled before the body runs, as in Visual
+        // Basic: one that the body adds to a Collection is visited unless the
+        // item that was the last is running.
+        const auto next = builder_->new_temp();
+        builder_->emit(Opcode::add, next, index, ir::immediate(1));
+        builder_->compare(finished, next, count, Condition::greater_equal);
+        builder_->branch(Opcode::branch_zero, finished, header.body);
+        const auto more = new_owned_variant();
+        builder_->runtime(Service::variant_items_more, {owner, count}, more,
+                          true);
+        const auto present = builder_->new_temp();
+        builder_->runtime(Service::variant_array_count, {more}, present);
+        builder_->compare(finished, next, present, Condition::greater_equal);
+        const int same = builder_->new_label();
+        builder_->branch(Opcode::branch_nonzero, finished, same);
+        builder_->runtime(Service::variant_assign, {address_of(holder), more});
+        builder_->emit(Opcode::move, count, present);
+        builder_->place(same);
+        flush_temps();
+        builder_->place(header.body);
         lower_block(statement.body);
         // `Next` steps, tests and goes back into the body.
         const auto tail = builder_->position();
         touch_statement(id);
+        if (header.guarded) {
+            // There was nothing to go through: error 92.
+            const int begun = builder_->new_label();
+            builder_->branch(Opcode::branch_zero, header.failed, begun);
+            raise_number(92);
+            builder_->place(begun);
+        }
         builder_->emit(Opcode::add, index, index, ir::immediate(1));
         builder_->compare(finished, index, count, Condition::greater_equal);
         builder_->branch(Opcode::branch_zero, finished, fetch);
@@ -8071,7 +8212,10 @@ private:
         empty_loop_variable(control);
         mark_closing_line(tail, statement);
         builder_->place(done);
-        builder_->runtime(Service::variant_release, {holder});
+        for (const auto& slot : {holder, owner}) {
+            builder_->runtime(Service::variant_assign,
+                              {address_of(slot), ir::immediate(0)});
+        }
         loops_.pop_back();
     }
 
@@ -8091,18 +8235,13 @@ private:
             }
             // An object of the engine (the Controls of a form) or a Variant
             // that holds an array: the runtime lists the items.
+            const auto header = begin_header();
             const auto base = lower_expression(*statement.expr);
             if (base.type != VbType::variant && !late_bound(base)) {
                 fail("For Each needs a collection or an array here",
                      statement.at);
             }
-            const auto boxed = to_variant(base, statement.at);
-            Value items;
-            items.type = VbType::variant;
-            items.operand = new_owned_variant();
-            builder_->runtime(Service::variant_items, {boxed.operand},
-                              items.operand, true);
-            for_each_items(statement, items);
+            for_each_value(statement, header, base);
             return;
         }
         const auto control = find_variable(statement.text, statement.at);
@@ -8346,7 +8485,16 @@ private:
             return emit_library_call(name, {value});
         }
         if (value.type == VbType::variant) {
-            value = from_variant(value,
+            // Unlike an assignment, a conversion function takes an error
+            // value: `CLng(CVErr(11))` is 11.
+            Value taken;
+            taken.type = VbType::variant;
+            taken.operand = new_owned_variant();
+            builder_->runtime(
+                Service::variant_error_value,
+                {value.operand, ir::immediate(name == "cstr" ? 1 : 0)},
+                taken.operand, true);
+            value = from_variant(taken,
                                  name == "cstr"   ? VbType::string
                                  : name == "clng" ? VbType::long_integer
                                  : name == "cint" ? VbType::integer
@@ -10734,13 +10882,14 @@ private:
                               result.operand);
             return result;
         }
-        const auto type = builder_->new_temp();
-        builder_->runtime(Service::variant_var_type, {boxed.operand}, type);
         if (name == "vartype") {
             result.type = VbType::long_integer;
-            builder_->emit(Opcode::move, result.operand, type);
+            builder_->runtime(Service::variant_value_type, {boxed.operand},
+                              result.operand);
             return result;
         }
+        const auto type = builder_->new_temp();
+        builder_->runtime(Service::variant_var_type, {boxed.operand}, type);
         result.type = VbType::boolean;
         builder_->compare(result.operand, type,
                           ir::immediate(name == "isnull" ? 1 : 0),
@@ -10829,11 +10978,13 @@ private:
                     }
                     if (expression.text == "err") {
                         // The Err object itself, which the runtime keeps.
-                        const auto outputs = emit_engine_statement(
-                            "Set wfcarg0 = Err",
-                            {EngineArgument{nullptr, 'i', std::nullopt}},
-                            expression.at);
-                        return Value{outputs[0], VbType::variant};
+                        Value err;
+                        err.type = VbType::variant;
+                        err.operand = new_owned_variant();
+                        builder_->runtime(Service::host_global,
+                                          {name_literal("err")}, err.operand,
+                                          true);
+                        return err;
                     }
                     if (expression.text == "erl") {
                         const auto copy = builder_->new_temp();

@@ -244,7 +244,9 @@ enum class Service : int {
     raise_event = 106,    // (source, event name literal, count, block)
     string_fixed = 107,   // (text, length) -> new string: cut or padded
     trace_call = 108,     // (name literal) a procedure starts (a debugging aid)
-    array_from_variant = 109,  // (array* variable, variant, element kind)
+    // (array* variable, variant, element kind | ArrayResult << 8): error 13
+    // when the array is not of the type given (0: any array will do).
+    array_from_variant = 109,
     // A record handed to a routine of a DLL: made into a value of the shared
     // runtime and read back (descriptor literal, record address[, value]).
     udt_to_engine = 110,
@@ -328,7 +330,21 @@ enum class Service : int {
     // descriptor) -> its handle, which stands before the elements in the
     // record (`kInlineArrayHeader`).
     array_in_place = 141,
-    count = 142,
+    // The end of a `For Each` over an object: (object, items visited) -> new
+    // handle: its items as `variant_items` gives them when the body may have
+    // added some, else the null handle.
+    variant_items_more = 142,
+    // The argument of a conversion function (value, as text) -> new handle:
+    // an error value gives its number (`CLng`) or its text (`CStr`), any other
+    // value stays.
+    variant_error_value = 143,
+    // `VarType` (value) -> int32: an object of a class with a default member
+    // gives the type of that.
+    variant_value_type = 144,
+    // `o = value` without Set for an object variable: (the object, value) puts
+    // the value in the default member; error 91 for Nothing.
+    variant_let_default = 145,
+    count = 146,
 };
 
 struct Instruction final {

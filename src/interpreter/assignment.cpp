@@ -1048,6 +1048,25 @@ bool Interpreter::parse_assignment(std::string identifier,
             // An array goes into an array variable of the same element type
             // only (measured: Long() = Integer() is a type mismatch).
             const auto* previous = std::get_if<ArrayValue>(variable.value);
+            auto& given = std::get<ArrayValue>(*value);
+            if (previous != nullptr && given.is_type_unknown &&
+                !previous->is_variant_element && !previous->is_object_element) {
+                // COM lost the type of the elements: each one is converted.
+                for (auto& element : given.elements) {
+                    if (!coerce_numeric_value(element,
+                                              previous->element_type_index,
+                                              identifier_offset)) {
+                        return false;
+                    }
+                    if (element.index() != previous->element_type_index) {
+                        return raise_runtime(13, "Type mismatch",
+                                             identifier_offset);
+                    }
+                }
+                given.element_type_index = previous->element_type_index;
+                given.is_variant_element = false;
+                given.is_type_unknown = false;
+            }
             if (previous != nullptr &&
                 !variable.scope->variant_variables.contains(identifier) &&
                 previous->element_type_index !=

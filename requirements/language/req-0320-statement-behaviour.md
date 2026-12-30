@@ -32,8 +32,10 @@ out of them:
   name of the project. Error 35 reads "Sub or Function not defined".
 - **Collection.** The key of `Add` must be a String (error 13 for a Null or a
   number); the items keep their type (an Integer stays an Integer); a
-  `For Each` visits the items added by its body, and a Variant that ran
-  through the items is Empty after the loop.
+  `For Each` visits the items added by its body, but which item comes next is
+  settled before the body runs, so one added while the last item is visited is
+  not (a Dictionary does the same); a Variant that ran through the items is
+  Empty after the loop.
 - **For.** A Variant counter has the type that Visual Basic gives to the
   three values (an Integer for `1 To 3`, a Double for text); the overflow of a
   counter is error 6; a String that is a number is a bound.
@@ -59,7 +61,14 @@ out of them:
   285; a Boolean whose bytes are neither 0 nor -1 is True here, the number
   itself there).
 - **Conversions.** `CLng`, `CInt` and the others read the number of an error
-  value (`CVErr(11)` is 11).
+  value (`CVErr(11)` is 11), and `CStr` gives `Error 11`; assigning an error
+  value to a Long or a String is error 13.
+- **Assignment without `Set`.** `o = value` puts the value in the default
+  property of the object that `o` holds; for Nothing it is error 91, whatever
+  the value is.
+- **Arrays.** A dynamic array takes the array a Variant holds only when the
+  elements are of the same type, else error 13 (an Integer array for a Long
+  array, a Variant array for a String array, a Single array for a Double one).
 - **Rnd.** `Rnd(negative)` seeds from the bits of the Single and steps once;
   `Randomize n` mixes the high word of the Double into the seed and keeps its
   lowest byte (the algorithm of MSVBVM60, as `rtcRandomNext` has it), so a
@@ -68,7 +77,9 @@ out of them:
 - **Errors in loop headers.** Under `On Error Resume Next` an error in the
   condition of `While`, `Do While` or `Do Until` enters the loop; one in the
   condition after `Loop` ends it; one in a bound of `For` runs the body once
-  with the counter unchanged.
+  with the counter unchanged. `For Each` over Nothing is error 424, over a
+  value that is no list 13, over an array without elements yet 92; when it is
+  resumed the body runs once and `Next` is error 92.
 - **The Err object.** `Err` as a value (`Set e = Err`, `TypeName(Err)`) is an
   `ErrObject` whose default property is `Number` (`VarType(Err)` is 3).
 - **Recursion.** A procedure may call itself 100,000 levels deep (the stack of

@@ -2823,6 +2823,8 @@ bool Interpreter::parse_for_statement() {
             return false;
         }
         std::size_t continuation_offset{};
+        // A handler of `On Error GoTo` runs first.
+        execute_ = !control_exit_requested();
         ++for_depth_;
         const bool parsed_body =
             parse_for_body(*identifier, continuation_offset);
@@ -2834,8 +2836,7 @@ bool Interpreter::parse_for_statement() {
         execute_ = true;
         if (exit_for_requested_) {
             exit_for_requested_ = false;
-        } else if (exit_do_requested_ || exit_sub_requested_ ||
-                   exit_function_requested_) {
+        } else if (control_exit_requested()) {
             execute_ = false;
         }
         offset_ = continuation_offset;
@@ -3469,6 +3470,25 @@ bool Interpreter::parse_for_each_statement() {
     }
 
     while (continue_loop) {
+        if (index + 1U >= count && live_holder != nullptr) {
+            // Which item comes next is settled before the body runs
+            // (measured): one that the body adds is visited unless the item
+            // that was the last is running.
+            const auto loop_offset = offset_;
+            auto fresh = call_class_method(*live_holder, *live_class,
+                                           "wfcitems", collection_offset,
+                                           /*require_function=*/true);
+            offset_ = loop_offset;
+            if (!fresh.has_value()) {
+                return false;
+            }
+            if (const auto* more = std::get_if<ArrayValue>(&*fresh);
+                more != nullptr && more->elements.size() > count) {
+                refreshed_items = *more;
+                array = &refreshed_items;
+                count = refreshed_items.elements.size();
+            }
+        }
         offset_ = body_offset;
         execute_ = enclosing_execution;
         ++for_depth_;
@@ -3493,23 +3513,6 @@ bool Interpreter::parse_for_each_statement() {
         }
         ++index;
         continue_loop = index < count;
-        if (!continue_loop && live_holder != nullptr) {
-            // The items added while the loop ran come last.
-            auto fresh = call_class_method(*live_holder, *live_class,
-                                           "wfcitems", collection_offset,
-                                           /*require_function=*/true);
-            if (!fresh.has_value()) {
-                execute_ = enclosing_execution;
-                return false;
-            }
-            if (const auto* more = std::get_if<ArrayValue>(&*fresh);
-                more != nullptr && more->elements.size() > count) {
-                refreshed_items = *more;
-                array = &refreshed_items;
-                count = refreshed_items.elements.size();
-                continue_loop = index < count;
-            }
-        }
         if (continue_loop && !assign_element(index)) {
             execute_ = enclosing_execution;
             return false;

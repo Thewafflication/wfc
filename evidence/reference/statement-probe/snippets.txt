@@ -8001,3 +8001,375 @@ Write #f, "a" & vbCrLf & "b", 1
 Write #f, "a" & vbCr & "b"; "c" & vbLf
 Close #f
 Say Slurp("f64.dat")
+# --- Loops over what grows, failed loop headers, error values, Err as an object ---
+@@ each registry grows
+Dim r As New Registry
+Dim v As Variant
+r.Add "a"
+r.Add "b"
+For Each v In r
+    Say CStr(v)
+    If r.Count < 4 Then r.Add v & "x"
+Next v
+@@ each collection in variant grows
+Dim c As New Collection
+Dim h2 As Variant
+Dim v As Variant
+c.Add 1
+Set h2 = c
+For Each v In h2
+    Say CStr(v)
+    If c.Count < 5 Then c.Add c.Count + 10
+Next v
+SayV v
+@@ each collection as object grows
+Dim c As New Collection
+Dim o As Object
+Dim v As Variant
+c.Add "p"
+Set o = c
+For Each v In o
+    Say CStr(v)
+    If c.Count < 3 Then c.Add v & "q"
+Next v
+@@ each collection grows nested
+Dim c As New Collection
+Dim v As Variant, w As Variant
+c.Add 1
+For Each v In c
+    For Each w In c
+        Say CStr(v) & CStr(w)
+        If c.Count < 3 Then c.Add c.Count + 1
+    Next w
+Next v
+@@ each collection exit then again
+Dim c As New Collection
+Dim v As Variant
+Dim i As Long
+c.Add 1
+c.Add 2
+For i = 1 To 2
+    For Each v In c
+        Say CStr(v)
+        If i = 1 Then Exit For
+        If c.Count < 3 Then c.Add 9
+    Next v
+Next i
+SayV v
+@@ each nothing object resume next
+Dim o As Object
+Dim v As Variant
+On Error Resume Next
+For Each v In o
+    Say "in " & Err.Number
+    Err.Clear
+Next v
+Say "err " & Err.Number & Err.Description
+@@ each empty variant
+Dim e As Variant
+Dim v As Variant
+On Error Resume Next
+For Each v In e
+    Say "in " & Err.Number
+    Err.Clear
+Next v
+Say "err " & Err.Number & Err.Description
+@@ each nothing unhandled
+Dim c As Collection
+Dim v As Variant
+For Each v In c
+    Say "in"
+Next v
+@@ each unset array in variant
+Dim a() As Long
+Dim e As Variant
+Dim v As Variant
+e = a
+On Error Resume Next
+For Each v In e
+    Say "in " & Err.Number
+    Err.Clear
+Next v
+Say "err " & Err.Number
+@@ for limit uses counter
+Dim i As Long
+Dim n As Long
+i = 4
+For i = 1 To i
+    n = n + 1
+Next i
+SayV n
+SayV i
+@@ for step uses counter
+Dim i As Integer
+i = 2
+For i = 1 To 7 Step i
+    Say CStr(i)
+Next i
+@@ for start fails
+Dim i As Long, z As Long
+i = 7
+On Error Resume Next
+For i = 1 \ z To 3
+    Say "in " & i & " " & Err.Number
+    Err.Clear
+    Exit For
+Next i
+SayV i
+@@ for step fails
+Dim i As Long, z As Long
+i = 7
+On Error Resume Next
+For i = 1 To 3 Step 1 \ z
+    Say "in " & Err.Number
+    Exit For
+Next i
+Say "after " & Err.Number
+@@ for double bound fails
+Dim d As Double, z As Double
+d = 7
+On Error Resume Next
+For d = 1 To 1 / z
+    Say "in " & Err.Number
+    Exit For
+Next d
+Say "after"
+@@ for variant bound fails
+Dim v As Variant, z As Long
+v = 7
+On Error Resume Next
+For v = 1 To 5 \ z
+    Say "in " & Err.Number
+    Exit For
+Next v
+Say "after"
+@@ for bound fails unhandled
+Dim i As Long, z As Long
+For i = 1 To 5 \ z
+    Say "in"
+Next i
+@@ for bound fails goto handler
+Dim i As Long, z As Long
+On Error GoTo hx
+For i = 1 To 6 \ z
+    Say "in " & i
+    If i > 3 Then Exit For
+Next i
+Say "end " & i
+Exit Sub
+hx:
+Say "err " & Err.Number
+z = 2
+Resume
+@@ err value conversions
+Dim v As Variant
+v = CVErr(11)
+SayV CInt(v)
+SayV CDbl(v)
+SayV CSng(v)
+SayV CBool(v)
+SayV CCur(v)
+SayV CByte(v)
+@@ err value to long variable
+Dim v As Variant, n As Long
+v = CVErr(11)
+n = v
+SayV n
+@@ err value to string variable
+Dim v As Variant, s As String
+v = CVErr(11)
+s = v
+SayV s
+@@ err value to integer too large
+Dim v As Variant
+v = CVErr(40000)
+SayV CLng(v)
+SayV CInt(v)
+@@ err object live
+Dim v As Variant
+Set v = Err
+On Error Resume Next
+Err.Raise 6
+SayV v.Number
+Say v.Description
+Err.Clear
+SayV v.Number
+@@ err object as object
+Dim o As Object
+Set o = Err
+On Error Resume Next
+Err.Raise 1000, "src", "text"
+SayV o.Number
+SayV o.Source
+SayV o.Description
+o.Clear
+SayV Err.Number
+SayV Err.Description
+@@ err object raise
+Dim o As Object
+Set o = Err
+On Error Resume Next
+o.Raise 1001, "from", "words"
+SayV Err.Number
+SayV Err.Source
+SayV Err.Description
+@@ err object raise named
+Dim o As Object
+Set o = Err
+On Error Resume Next
+o.Raise Number:=11, Description:="mine"
+SayV Err.Number
+SayV Err.Description
+@@ err object put
+Dim o As Object
+Set o = Err
+o.Number = 7
+o.Description = "seven"
+o.Source = "here"
+SayV Err.Number
+SayV Err.Description
+SayV Err.Source
+@@ err object unknown member
+Dim o As Object
+Set o = Err
+SayV o.Nonsense
+@@ err object identity
+Dim o As Object, p2 As Object
+Set o = Err
+Set p2 = Err
+SayV o Is p2
+SayV TypeName(o)
+SayV VarType(o)
+@@ err object declared
+Dim e As ErrObject
+Set e = Err
+On Error Resume Next
+Err.Raise 13
+SayV e.Number
+SayV e.Description
+@@ vartype object kinds
+Dim p2 As New Props
+Dim q As Props
+Dim o As Object
+Dim v As Variant
+Dim r As New Registry
+Dim d As New Defaulted
+p2.Value = 5
+Set o = p2
+Set v = p2
+SayV VarType(o)
+SayV VarType(v)
+SayV VarType(r)
+SayV VarType(d)
+SayV VarType(p2.Value)
+@@ vartype unset class
+Dim q As Props
+SayV VarType(q)
+@@ let object over nothing number
+Dim o As Object
+o = 5
+@@ let object over nothing object
+Dim o As Object
+Dim p2 As New Props
+o = p2
+@@ let object value to default
+Dim o As Object
+Dim p2 As New Props
+Set o = p2
+o = 6
+SayV p2.Value
+@@ let object from collection
+Dim o As Object
+Dim p2 As New Props
+Dim c As New Collection
+Set o = p2
+o = c
+@@ array to variant array from strings
+Dim a() As Variant
+Dim v As Variant
+v = Split("a b")
+a = v
+SayV UBound(a)
+@@ array to string array from variants
+Dim a() As String
+Dim v As Variant
+v = Array("a", "b")
+a = v
+SayV UBound(a)
+@@ array to double from single
+Dim a() As Double
+Dim b(1 To 2) As Single
+Dim v As Variant
+v = b
+a = v
+SayV UBound(a)
+@@ array to byte from integer
+Dim a() As Byte
+Dim b(1 To 2) As Integer
+Dim v As Variant
+v = b
+a = v
+SayV UBound(a)
+@@ array to boolean from integer
+Dim a() As Boolean
+Dim b(1 To 2) As Integer
+Dim v As Variant
+v = b
+a = v
+SayV UBound(a)
+@@ array same types through variant
+Dim a() As Long, b(1 To 3) As Long
+Dim c() As Boolean, d(2) As Boolean
+Dim e() As Single, f(4) As Single
+Dim g() As Date, i(5) As Date
+Dim k() As Currency, l(6) As Currency
+Dim m() As Variant, n(7) As Variant
+Dim v As Variant
+v = b: a = v: SayV UBound(a)
+v = d: c = v: SayV UBound(c)
+v = f: e = v: SayV UBound(e)
+v = i: g = v: SayV UBound(g)
+v = l: k = v: SayV UBound(k)
+v = n: m = v: SayV UBound(m)
+@@ array to long from scalar
+Dim a() As Long
+Dim v As Variant
+v = 5
+a = v
+@@ array from dictionary keys
+Dim d As Object
+Dim a() As Variant
+Set d = CreateObject("Scripting.Dictionary")
+d.Add "a", 1
+a = d.Keys
+SayV UBound(a)
+a = d.Items
+SayV a(0)
+@@ each dictionary one key grows
+Dim d As Object
+Dim k As Variant
+Set d = CreateObject("Scripting.Dictionary")
+d.Add "a", 1
+For Each k In d
+    Say CStr(k)
+    If d.Count < 4 Then d.Add k & "x", 1
+Next k
+@@ each dictionary two keys grow
+Dim d As Object
+Dim k As Variant
+Set d = CreateObject("Scripting.Dictionary")
+d.Add "a", 1
+d.Add "b", 1
+For Each k In d
+    Say CStr(k)
+    If d.Count < 5 Then d.Add k & "x", 1
+Next k
+@@ each collection last item adds two
+Dim c As New Collection
+Dim v As Variant
+c.Add 1
+c.Add 2
+For Each v In c
+    Say CStr(v)
+    If v = 2 Then c.Add 3: c.Add 4
+Next v

@@ -1,15 +1,1 @@
-collection add during for each
-cverr
-object assign without set
-class typename
-flow error in for bound
-err object vartype
-err object in variant
-cverr values
-cverr range
-array assign type mismatch
-dict add during for each
-flow for each over scalar
-flow for each over scalar handler
-flow for each over nothing
 flow deep recursion

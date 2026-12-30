@@ -162,6 +162,8 @@ struct ProgramState final : wfc::detail::ProgramContext {
     RtObject* callbacks = nullptr;
     // An ActiveX DLL: the clients that listen to its objects.
     NativeLibrary::EventHook event_hook;
+    // `Err` as a value, made when it is first asked for.
+    std::shared_ptr<wfc::detail::InstanceData> err_object;
 };
 
 // The program of the process itself; current until a DLL's code runs.
@@ -1605,6 +1607,16 @@ RtVariant* variant_take_back(RtVariant* before, RtVariant* after) {
     return variant_retain(before);
 }
 
+void variant_let_default(RtVariant* object, RtVariant* value) {
+    // The member can give the variable another object.
+    variant_retain(object);
+    wfc::detail::NativeError problem;
+    if (!let_default(value_of(object), value_of(value), problem)) {
+        raise_engine_error(problem);
+    }
+    variant_release(object);
+}
+
 RtVariant* variant_set(RtVariant* value, const std::int32_t number) {
     const auto& held = value_of(value);
     if (std::holds_alternative<wfc::detail::ObjectInstance>(held) ||
@@ -1677,6 +1689,8 @@ RtVariant* variant_not(const RtVariant* a) {
     return box(std::move(*result));
 }
 
+std::int32_t variant_is_missing(const RtVariant* handle);
+
 std::int32_t variant_to_long(const RtVariant* a) {
     wfc::detail::NativeError problem;
     const auto result = engine().to_long(value_of(a), problem);
@@ -1698,6 +1712,11 @@ double variant_to_double(const RtVariant* a) {
 }
 
 RtString* variant_to_string(const RtVariant* a) {
+    if (std::holds_alternative<wfc::detail::ErrorValue>(value_of(a)) &&
+        variant_is_missing(a) == 0) {
+        raise_error(13);  // only CStr makes text of an error value
+        return nullptr;
+    }
     wfc::detail::NativeError problem;
     const auto result = engine().to_text(value_of(a), problem);
     if (!result.has_value()) {
@@ -1736,8 +1755,6 @@ void variant_print(const RtVariant* a) {
     put(wfc::detail::NativeEngine::print_text(value_of(a)));
 }
 
-std::int32_t variant_is_missing(const RtVariant* handle);
-
 RtString* variant_type_name(const RtVariant* a) {
     if (variant_is_missing(a) != 0) {
         return make_string("Error");
@@ -1760,6 +1777,21 @@ std::int32_t variant_var_type(const RtVariant* a) {
         return 36;
     }
     return wfc::detail::NativeEngine::var_type(value);
+}
+
+// What CLng, CStr and the others read of an error value.
+RtVariant* variant_error_value(RtVariant* value, const std::int32_t as_text) {
+    const auto* const held =
+        std::get_if<wfc::detail::ErrorValue>(&value_of(value));
+    if (held == nullptr) {
+        return variant_retain(value);
+    }
+    if (as_text != 0) {
+        return box(wfc::detail::Value{
+            wfc::detail::NativeEngine::render(value_of(value))});
+    }
+    return box(
+        wfc::detail::Value{static_cast<wfc::detail::Integer>(held->code)});
 }
 
 std::int32_t variant_is_numeric(const RtVariant* a) {
@@ -2788,6 +2820,234 @@ public:
     }
 };
 
+// `Err` as an object (`Set e = Err`): it stands for the Err of the program, so
+// what it says changes with that.
+class ErrObject final : public wfc::detail::NativeObject {
+public:
+    [[nodiscard]] std::string type_name() const override { return "ErrObject"; }
+    [[nodiscard]] bool has_member(const std::string& name) const override {
+        const auto member = lower_text(name);
+        return field_of(member) >= 0 || member == "lastdllerror" ||
+               member == "clear" || member == "raise";
+    }
+    [[nodiscard]] bool get(wfc::detail::Interpreter&, const std::string& name,
+                           std::vector<wfc::detail::CallArgument>& arguments,
+                           wfc::detail::Value& result,
+                           wfc::detail::NativeFailure& failure) override {
+        using namespace wfc::detail;
+        const auto member = lower_text(name);
+        const auto& error = program().error;
+        result = Value{Empty{}};
+        switch (field_of(member)) {
+            case 0:
+                result = Value{static_cast<Integer>(error.number)};
+                return true;
+            case 1:
+                result = Value{error.source};
+                return true;
+            case 2:
+                result = Value{error.description};
+                return true;
+            case 3:
+                result = Value{error.help_file};
+                return true;
+            case 4:
+                result = Value{static_cast<Integer>(error.help_context)};
+                return true;
+            default:
+                break;
+        }
+        if (member == "clear") {
+            error_clear();
+            return true;
+        }
+        if (member == "raise") {
+            raise(arguments, failure);
+            return true;
+        }
+        if (member == "lastdllerror") {
+            // The shared runtime makes the Declare calls and keeps it.
+            std::vector<Value> values(1);
+            NativeError problem;
+            if (engine().run_statement("wfcarg0 = Err.LastDllError", values, 0U,
+                                       problem)) {
+                result = values[0];
+            } else {
+                pass_failure(failure, problem);
+            }
+            return true;
+        }
+        return false;
+    }
+    [[nodiscard]] bool put(wfc::detail::Interpreter&, const std::string& name,
+                           std::vector<wfc::detail::CallArgument>&,
+                           const wfc::detail::Value& value,
+                           wfc::detail::NativeFailure& failure) override {
+        const int field = field_of(lower_text(name));
+        if (field < 0) {
+            return false;
+        }
+        std::int32_t number = 0;
+        std::string text;
+        if (take(value, field == 0 || field == 4, number, text, failure)) {
+            assign(field, number, text, failure);
+        }
+        return true;
+    }
+
+private:
+    // The number `error_assign` has for the property, or -1.
+    [[nodiscard]] static int field_of(const std::string& member) {
+        static const std::array names{"number", "source", "description",
+                                      "helpfile", "helpcontext"};
+        if (member == "_default") {
+            return 0;
+        }
+        const auto found = std::find(names.begin(), names.end(), member);
+        return found == names.end() ? -1
+                                    : static_cast<int>(found - names.begin());
+    }
+
+    // The value as the number or the text a property takes.
+    [[nodiscard]] static bool take(const wfc::detail::Value& value,
+                                   const bool as_number, std::int32_t& number,
+                                   std::string& text,
+                                   wfc::detail::NativeFailure& failure) {
+        wfc::detail::NativeError problem;
+        if (as_number) {
+            if (const auto taken = engine().to_long(value, problem)) {
+                number = *taken;
+                return true;
+            }
+        } else if (auto taken = engine().to_text(value, problem)) {
+            text = std::move(*taken);
+            return true;
+        }
+        pass_failure(failure, problem);
+        return false;
+    }
+
+    static void assign(const int field, const std::int32_t number,
+                       const std::string& text,
+                       wfc::detail::NativeFailure& failure) {
+        if (field == 0 && number > 65535) {
+            failure.number = 5;
+            failure.description = standard_error_text(5);
+            return;
+        }
+        RtString* const made = make_string(text);
+        error_assign(field, number, made);
+        release(made);
+    }
+
+    // `e.Raise number, source, description, helpfile, helpcontext`: the error
+    // is made as `Err.Raise` makes it and handed to the caller.
+    static void raise(const std::vector<wfc::detail::CallArgument>& arguments,
+                      wfc::detail::NativeFailure& failure) {
+        if (arguments.empty() || arguments.size() > 5U) {
+            failure.number = arguments.empty() ? 449 : 450;
+            failure.description = standard_error_text(failure.number);
+            return;
+        }
+        static const std::array names{"number", "source", "description",
+                                      "helpfile", "helpcontext"};
+        std::array<std::int32_t, 5> numbers{};
+        std::array<std::string, 5> texts;
+        for (std::size_t i = 0; i < arguments.size(); ++i) {
+            const auto& argument = arguments[i];
+            std::size_t at = i;
+            if (!argument.name.empty()) {
+                const auto found = std::find(names.begin(), names.end(),
+                                             lower_text(argument.name));
+                if (found == names.end()) {
+                    failure.number = 448;
+                    failure.description = standard_error_text(448);
+                    return;
+                }
+                at = static_cast<std::size_t>(found - names.begin());
+            }
+            if (argument.omitted ||
+                std::holds_alternative<wfc::detail::ErrorValue>(
+                    argument.value)) {
+                continue;
+            }
+            if (!take(argument.value, at == 0 || at == 4, numbers[at],
+                      texts[at], failure)) {
+                return;
+            }
+        }
+        std::array<RtString*, 5> made{};
+        for (std::size_t i = 0; i < made.size(); ++i) {
+            made[i] = texts[i].empty() ? nullptr : make_string(texts[i]);
+        }
+        error_raise(numbers[0], made[1], made[2]);
+        for (RtString* const text : made) {
+            release(text);
+        }
+        auto& error = program().error;
+        if (!texts[3].empty()) {
+            error.help_file = texts[3];
+        }
+        if (numbers[4] != 0) {
+            error.help_context = numbers[4];
+        }
+        if (error_pending()) {
+            pass_failure(failure, error);
+            *error.pending = 0;  // the caller makes it pending again
+        }
+    }
+};
+
+// The value of `Err`: one object, so that `Is` works.
+[[nodiscard]] wfc::detail::Value err_object() {
+    auto& kept = program().err_object;
+    if (!kept) {
+        kept = std::make_shared<wfc::detail::InstanceData>();
+        kept->class_name = "wfcnative";
+        kept->native = std::make_shared<ErrObject>();
+    }
+    return wfc::detail::Value{wfc::detail::ObjectInstance{kept}};
+}
+
+// `VarType(value)`: an object of a class whose default member needs no
+// arguments gives the type of that.
+std::int32_t variant_value_type(const RtVariant* handle) {
+    using namespace wfc::detail;
+    const auto* const instance = std::get_if<ObjectInstance>(&value_of(handle));
+    if (instance == nullptr || instance->data->native == nullptr) {
+        return variant_var_type(handle);
+    }
+    const auto* const native = instance->data->native.get();
+    if (const auto* const compiled =
+            dynamic_cast<const CompiledObject*>(native)) {
+        MemberShape shape;
+        const auto* const record = compiled->object()->record;
+        if (shapes_of(record).default_member.empty() ||
+            !shape_of(record, {}, shape)) {
+            return variant_var_type(handle);
+        }
+        const auto* const parameters =
+            shape.get != nullptr ? shape.get : shape.method;
+        if (parameters == nullptr
+                ? shape.field == MemberShape::Field::none
+                : std::any_of(parameters->begin(), parameters->end(),
+                              [](const ProcedureParameter& parameter) {
+                                  return !parameter.is_optional;
+                              })) {
+            return variant_var_type(handle);
+        }
+    } else if (dynamic_cast<const ErrObject*>(native) == nullptr) {
+        return variant_var_type(handle);
+    }
+    NativeError problem;
+    const auto held = engine().let_value(value_of(handle), problem);
+    if (!held.has_value()) {
+        raise_engine_error(problem);
+        return 0;
+    }
+    return NativeEngine::var_type(*held);
+}
+
 FormHooks g_form_hooks;
 
 // The Value that stands for an object (one wrapper per object while any copy
@@ -2952,6 +3212,9 @@ std::int32_t via_engine_long(std::string_view function,
 }
 
 RtVariant* host_global(const RtString* name) {
+    if (view_of(name) == "err") {
+        return box(err_object());
+    }
     wfc::detail::NativeError problem;
     auto result = engine().global(std::string(view_of(name)), problem);
     if (!result.has_value()) {
@@ -3063,13 +3326,30 @@ struct RecordShape final {
                                const wfc::detail::Value& held);
 void fill_array(RtArray** variable, const wfc::detail::Value& source,
                 std::int32_t kind, const RecordShape* shape);
+[[nodiscard]] bool array_fits(const wfc::detail::ArrayValue& array,
+                              ir::ArrayResult wanted);
+[[nodiscard]] std::size_t element_index(ir::ArrayResult type);
 
 // `words = Split(text)`: the array a Variant holds becomes the array of the
 // variable (element kind 0 whole numbers, 1 fractions, 2 Strings, 4 Variants;
 // 6 a Byte array, which also takes the bytes of a String, 7 one that takes the
-// ANSI characters of a String).
+// ANSI characters of a String). The higher bits are the type the array must
+// have (`ir::ArrayResult`).
 void array_from_variant(RtArray** variable, const RtVariant* source,
                         std::int32_t kind) {
+    const auto wanted = static_cast<ir::ArrayResult>(kind >> 8);
+    kind &= 0xFF;
+    if (const auto* array =
+            std::get_if<wfc::detail::ArrayValue>(&value_of(source));
+        array != nullptr && !array->is_type_unknown &&
+        (!array_fits(*array, wanted) ||
+         ((wanted == ir::ArrayResult::single_precision ||
+           wanted == ir::ArrayResult::double_precision) &&
+          array->element_type_index != element_index(wanted)) ||
+         (wanted == ir::ArrayResult::variant && !array->is_variant_element))) {
+        raise_error(13);
+        return;
+    }
     if (kind == 7) {
         // A control gave text to a Byte array: its ANSI characters.
         kind = 0;
@@ -3568,6 +3848,29 @@ void lent_array_check(RtVariant** place, const RtVariant* value,
 
 // `F = value` in a function declared `As Byte()`: the array becomes its
 // result. Its type is checked, and a String becomes its bytes.
+// Whether the array has elements of the type (true where any will do).
+bool array_fits(const wfc::detail::ArrayValue& array,
+                const ir::ArrayResult wanted) {
+    using namespace wfc::detail;
+    using ir::ArrayResult;
+    const bool plain = !array.is_variant_element && !array.is_object_element;
+    switch (wanted) {
+        case ArrayResult::integer:
+        case ArrayResult::byte:
+        case ArrayResult::boolean:
+        case ArrayResult::long_integer:
+        case ArrayResult::string:
+            return plain && array.element_type_index == element_index(wanted);
+        case ArrayResult::single_precision:
+        case ArrayResult::double_precision:
+            // The arrays of compiled code hold a Single as a Double.
+            return plain && (array.element_type_index == Value{0.0}.index() ||
+                             array.element_type_index == Value{0.0F}.index());
+        default:
+            return true;
+    }
+}
+
 RtVariant* array_result(RtVariant* value, const std::int32_t code) {
     using namespace wfc::detail;
     using ir::ArrayResult;
@@ -3597,30 +3900,7 @@ RtVariant* array_result(RtVariant* value, const std::int32_t code) {
         return box(Value{std::move(bytes)});
     }
     const auto* array = std::get_if<ArrayValue>(&given);
-    bool fits = array != nullptr;
-    if (fits) {
-        const bool plain =
-            !array->is_variant_element && !array->is_object_element;
-        switch (wanted) {
-            case ArrayResult::integer:
-            case ArrayResult::byte:
-            case ArrayResult::boolean:
-            case ArrayResult::long_integer:
-            case ArrayResult::string:
-                fits = plain && array->element_type_index == element;
-                break;
-            case ArrayResult::single_precision:
-            case ArrayResult::double_precision:
-                // The arrays of compiled code hold a Single as a Double.
-                fits =
-                    plain && (array->element_type_index == Value{0.0}.index() ||
-                              array->element_type_index == Value{0.0F}.index());
-                break;
-            default:
-                break;
-        }
-    }
-    if (!fits) {
+    if (array == nullptr || !array_fits(*array, wanted)) {
         raise_error(13);
         return nullptr;
     }
@@ -4432,6 +4712,17 @@ std::int32_t variant_type_of(const RtVariant* object,
 }
 
 RtVariant* variant_items(const RtVariant* object) {
+    const auto& listed = value_of(object);
+    if (const auto* array = std::get_if<wfc::detail::ArrayValue>(&listed)) {
+        if (array->is_dynamic && !array->is_allocated) {
+            raise_error(92);  // an array without elements yet
+            return nullptr;
+        }
+    } else if (!std::holds_alternative<wfc::detail::ObjectInstance>(listed)) {
+        raise_error(std::holds_alternative<wfc::detail::Nothing>(listed) ? 424
+                                                                         : 13);
+        return nullptr;
+    }
     wfc::detail::NativeError problem;
     auto items = engine().items(value_of(object), problem);
     if (!items.has_value()) {
@@ -4443,6 +4734,39 @@ RtVariant* variant_items(const RtVariant* object) {
     array.is_variant_element = true;
     array.element_type_index = wfc::detail::Value{wfc::detail::Empty{}}.index();
     return box(wfc::detail::Value{std::move(array)});
+}
+
+RtVariant* variant_items_more(const RtVariant* object,
+                              const std::int32_t visited) {
+    const auto* instance =
+        std::get_if<wfc::detail::ObjectInstance>(&value_of(object));
+    if (instance == nullptr || instance->data->com != nullptr) {
+        return nullptr;  // an array, or an enumerator of COM
+    }
+    if (instance->data->native != nullptr) {
+        const auto* const compiled =
+            dynamic_cast<const CompiledObject*>(instance->data->native.get());
+        if (compiled == nullptr) {
+            return nullptr;  // the forms, the controls of a form
+        }
+        // `Count` tells without a copy of the items whether there are more.
+        RtObject* const listed = compiled->object();
+        if (const auto offset = find_thunk(listed->record, "get:count");
+            offset >= 0) {
+            std::vector<wfc::detail::CallArgument> none;
+            wfc::detail::Value count{wfc::detail::Empty{}};
+            wfc::detail::NativeFailure failure;
+            call_thunk(listed, "get:count", offset, none, nullptr, count,
+                       failure);
+            const auto* const number =
+                std::get_if<wfc::detail::Integer>(&count);
+            if (failure.number == 0 && number != nullptr &&
+                *number <= visited) {
+                return nullptr;
+            }
+        }
+    }
+    return variant_items(object);
 }
 
 void run_forms() {
@@ -5019,6 +5343,10 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&array_return),
         address_of(&lent_array_check),
         address_of(&array_in_place),
+        address_of(&variant_items_more),
+        address_of(&variant_error_value),
+        address_of(&variant_value_type),
+        address_of(&variant_let_default),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;

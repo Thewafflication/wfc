@@ -29,6 +29,11 @@ Public Sub Main()
     Set it = e.MakeItem("thing")
     Print it.Name
     Print Join(e.Names, ",")
+    Dim typed() As String
+    typed = e.Names
+    Print UBound(typed); typed(0); typed(1)
+    typed = late.Names
+    Print typed(1); typed(0)
     Print e.Sum(1, 2, 3.5)
     Dim each1 As Variant
     For Each each1 In e

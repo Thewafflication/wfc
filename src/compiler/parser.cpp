@@ -90,6 +90,7 @@ public:
                     ahead(2).kind == TokenKind::symbol &&
                     ahead(2).text == "." &&
                     ahead(3).text == "vb_varusermemid" &&
+                    ahead(5).kind == TokenKind::integer &&
                     ahead(5).number == 0) {
                     module.default_member = ahead(1).text;
                 }
@@ -1267,6 +1268,7 @@ private:
                 ahead(2).kind == TokenKind::symbol && ahead(2).text == "." &&
                 (ahead(3).text == "vb_usermemid" ||
                  ahead(3).text == "vb_varusermemid") &&
+                ahead(5).kind == TokenKind::integer &&  // not -4 (NewEnum)
                 ahead(5).number == 0) {
                 default_member_ = ahead(1).text;
             }
