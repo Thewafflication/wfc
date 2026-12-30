@@ -91,7 +91,7 @@ A diagnostic with an `Err.Number` in the table below is a run-time error: an act
 | `WFC0042` | Exit Do is not inside a Do loop | — | `REQ-0150` |
 | `WFC0043` | Expected For control variable; expected For Each control variable | — | `REQ-0151`, `REQ-0209` |
 | `WFC0044` | Expected To | — | `REQ-0151` |
-| `WFC0045` | For control variable must be numeric; For bounds and Step must be numeric | — | `REQ-0151` |
+| `WFC0045` | For control variable must be numeric | — | `REQ-0151` |
 | `WFC0046` | Expected Next | — | `REQ-0151`, `REQ-0209` |
 | `WFC0047` | For control variable overflow | — | `REQ-0151` |
 | `WFC0048` | Unexpected Next | — | `REQ-0151` |

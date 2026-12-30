@@ -45,13 +45,13 @@ Sub Main()
     Next
     Print "Total: "; Format(Total(), "Currency")
     Dim f As Integer: f = FreeFile
-    Open "inv.dat" For Binary As #f
+    Open "inv70.dat" For Binary As #f
     Put #f, , items(1)
     Close #f
     Dim chk As Item
-    Open "inv.dat" For Binary As #f
+    Open "inv70.dat" For Binary As #f
     Get #f, , chk
     Close #f
-    Kill "inv.dat"
+    Kill "inv70.dat"
     Print Len(chk), RTrim$(chk.Name), chk.Qty, chk.Price
 End Sub

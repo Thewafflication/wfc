@@ -38,7 +38,8 @@ A class of Visual Basic:
   error 451 when it gives no object, 438 for `Nothing`. A value for an Object
   variable that holds nothing is error 91.
 - `Set` of something that is no object is error 13. A Let of an object takes
-  its default value for a Variant and is error 13 for other types, as Null is.
+  its default value; without one it is error 13 for a type other than Variant,
+  as Null is.
 - A Variant given by reference takes a value of any type; a typed variable
   converts it, with error 13 when that fails.
 

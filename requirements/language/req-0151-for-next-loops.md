@@ -31,7 +31,7 @@ the loop body.
 | --- | --- |
 | `WFC0043` | A `For` control variable is missing. |
 | `WFC0044` | The `To` keyword is missing. |
-| `WFC0045` | The control variable, bounds, or step is not `Long`. |
+| `WFC0045` | The control variable is not numeric. (A bound or step that is no number is run-time error 13, Null 94.) |
 | `WFC0046` | A `For` block reaches end of input without `Next`. |
 | `WFC0047` | The control variable increment overflows. (`Step 0` is legal and counts as positive.) |
 | `WFC0048` | `Next` appears outside a matching `For` block. |

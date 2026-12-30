@@ -8825,3 +8825,41 @@ SayV Err.Description
 Err.Number = 0
 SayV Err.Description
 Err.Clear
+@@ for resume type mismatch
+Dim i As Long, v As Variant
+On Error GoTo hx
+v = "abc"
+For i = 1 To v
+    Say "in " & i
+Next i
+Say "end " & i
+Exit Sub
+hx:
+Say "err " & Err.Number
+v = 2
+Resume
+@@ for text bound resume next
+Dim i As Long, v As Variant
+i = 7
+v = "abc"
+On Error Resume Next
+For i = 1 To v
+    Say "in " & i
+Next i
+Say "end " & i & " " & Err.Number
+@@ for null bound
+Dim i As Long, v As Variant
+v = Null
+For i = 1 To v
+    Say "in " & i
+Next i
+@@ for nothing bound
+Dim i As Long, q As Object
+For i = 1 To q
+    Say "in " & i
+Next i
+@@ for text bound fails
+Dim i As Long
+For i = 1 To "abc"
+    Say "in " & i
+Next i

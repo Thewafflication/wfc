@@ -3094,7 +3094,7 @@ int main() {
     expect_program_failure("For = 1 To 2\nNext", "WFC0043");
     expect_program_failure("Dim i As Long\nFor i = 1 2\nNext", "WFC0044");
     expect_program_failure("Dim i As Long\nFor i = \"a\" To \"b\"\nNext",
-                           "WFC0045");
+                           "WFC0300");
     expect_program_failure("Dim i As Long\nFor i = 1 To 2\nPrint i", "WFC0046");
     // Step 0 is legal: the loop runs until the body leaves it.
     expect_program_success(

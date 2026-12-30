@@ -2805,75 +2805,6 @@ bool Interpreter::parse_for_statement() {
         return false;
     }
     skip_horizontal_whitespace();
-    std::optional<Value> start_value;
-    std::optional<Value> end_value;
-    Value step_value{Integer{1}};
-    bool explicit_step = false;
-    bool header_ok = false;
-    do {
-        start_value = parse_expression();
-        if (!start_value.has_value()) {
-            break;
-        }
-        skip_horizontal_whitespace();
-        if (!consume_keyword("to")) {
-            set_error("WFC0044", "expected To", offset_);
-            break;
-        }
-        skip_horizontal_whitespace();
-        end_value = parse_expression();
-        if (!end_value.has_value()) {
-            break;
-        }
-        skip_horizontal_whitespace();
-        if (consume_keyword("step")) {
-            explicit_step = true;
-            skip_horizontal_whitespace();
-            auto parsed_step = parse_expression();
-            if (!parsed_step.has_value()) {
-                break;
-            }
-            step_value = std::move(*parsed_step);
-        }
-        header_ok = true;
-    } while (false);
-    if (!header_ok) {
-        // An error in a bound under On Error Resume Next runs the body once
-        // and leaves the counter as it was, as Visual Basic does.
-        if (!execute_ || !recover_runtime_error(variable_offset)) {
-            return false;
-        }
-        if (retry_statement_) {
-            return true;  // `Resume`: the bounds are read again
-        }
-        if (!consume_loop_header_end()) {
-            return false;
-        }
-        std::size_t continuation_offset{};
-        // A handler of `On Error GoTo` runs first.
-        execute_ = !control_exit_requested();
-        ++for_depth_;
-        const bool parsed_body =
-            parse_for_body(*identifier, continuation_offset);
-        --for_depth_;
-        if (!parsed_body) {
-            execute_ = true;
-            return false;
-        }
-        execute_ = true;
-        if (exit_for_requested_) {
-            exit_for_requested_ = false;
-        } else if (control_exit_requested()) {
-            execute_ = false;
-        }
-        offset_ = continuation_offset;
-        return true;
-    }
-    if (!operand_value(*start_value, variable_offset) ||
-        !operand_value(*end_value, variable_offset) ||
-        !operand_value(step_value, variable_offset)) {
-        return false;
-    }
     const auto numeric = [this](const Value& value) -> std::optional<double> {
         if (const auto* v = std::get_if<Integer>(&value)) {
             return static_cast<double>(*v);
@@ -2915,6 +2846,83 @@ bool Interpreter::parse_for_statement() {
         }
         return std::nullopt;
     };
+    std::optional<Value> start_value;
+    std::optional<Value> end_value;
+    Value step_value{Integer{1}};
+    bool explicit_step = false;
+    bool header_ok = false;
+    do {
+        start_value = parse_expression();
+        if (!start_value.has_value()) {
+            break;
+        }
+        skip_horizontal_whitespace();
+        if (!consume_keyword("to")) {
+            set_error("WFC0044", "expected To", offset_);
+            break;
+        }
+        skip_horizontal_whitespace();
+        end_value = parse_expression();
+        if (!end_value.has_value()) {
+            break;
+        }
+        skip_horizontal_whitespace();
+        if (consume_keyword("step")) {
+            explicit_step = true;
+            skip_horizontal_whitespace();
+            auto parsed_step = parse_expression();
+            if (!parsed_step.has_value()) {
+                break;
+            }
+            step_value = std::move(*parsed_step);
+        }
+        const auto is_number = [&](Value& value) {
+            if (!operand_value(value, variable_offset)) {
+                return false;
+            }
+            if (numeric(value).has_value()) {
+                return true;
+            }
+            const Integer number =
+                std::holds_alternative<Null>(value) ? 94 : 13;
+            return raise_runtime(number, vb_error_description(number),
+                                 variable_offset);
+        };
+        header_ok = is_number(*start_value) && is_number(*end_value) &&
+                    is_number(step_value);
+    } while (false);
+    if (!header_ok) {
+        // An error in a bound under On Error Resume Next runs the body once
+        // and leaves the counter as it was, as Visual Basic does.
+        if (!execute_ || !recover_runtime_error(variable_offset)) {
+            return false;
+        }
+        if (retry_statement_) {
+            return true;  // `Resume`: the bounds are read again
+        }
+        if (!consume_loop_header_end()) {
+            return false;
+        }
+        std::size_t continuation_offset{};
+        // A handler of `On Error GoTo` runs first.
+        execute_ = !control_exit_requested();
+        ++for_depth_;
+        const bool parsed_body =
+            parse_for_body(*identifier, continuation_offset);
+        --for_depth_;
+        if (!parsed_body) {
+            execute_ = true;
+            return false;
+        }
+        execute_ = true;
+        if (exit_for_requested_) {
+            exit_for_requested_ = false;
+        } else if (control_exit_requested()) {
+            execute_ = false;
+        }
+        offset_ = continuation_offset;
+        return true;
+    }
     const auto start_number = numeric(*start_value);
     const auto end_number = numeric(*end_value);
     const auto step_number = numeric(step_value);
