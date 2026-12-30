@@ -634,6 +634,16 @@ private:
              (kScratchC << 5));  // cmp x17, x16
         state_.stack_jumps.push_back(image_.size());
         emit(0x54000000U | 0x3U);  // b.lo the stack stub
+        // A large frame touches each of its pages in turn, from the top:
+        // Windows grows the stack one page at a time (a guard page), and an
+        // access past it would fault.
+        for (std::int64_t page = 1; page < 4096 && page * 4096 <= fp_offset_;
+             ++page) {
+            // sub x17, x29, #page, lsl #12; ldr xzr, [x17]
+            emit(0xD1400000U | (static_cast<std::uint32_t>(page) << 10) |
+                 (kFp << 5) | kScratchC);
+            memory(Access::load64, 31, kScratchC, 0);
+        }
         std::uint32_t int_index = 0;
         std::uint32_t float_index = 0;
         std::int64_t stack_offset = total_ - fp_offset_;
@@ -695,6 +705,8 @@ private:
             for (const auto at : state_.stack_jumps) {
                 resolve_conditional(at);
             }
+            // The frame may lie past the guard page: x29 is its top.
+            emit(0x91000000U | (kFp << 5) | kSp);  // mov sp, x29
             move_immediate(0, 28, false);
             call_service(ir::Service::raise_error);
             emit_epilogue();  // the caller sees the pending error
@@ -730,6 +742,9 @@ private:
         for (std::size_t i = 0; i < instruction.args.size(); ++i) {
             const Operand& operand = instruction.args[i];
             const bool is_double = ((instruction.double_args >> i) & 1U) != 0U;
+            // A number behind a pointer has four bytes, and nothing may lie
+            // behind the last element of an array; handles come in slots.
+            const bool wide = operand.kind != OperandKind::indirect;
             if (is_double) {
                 if (float_index < 8) {
                     load_double(float_index++, operand);
@@ -738,9 +753,9 @@ private:
                     memory(Access::store64, kScratchB, 31, 8 * stack_index++);
                 }
             } else if (int_index < 8) {
-                load(int_index++, operand, true);
+                load(int_index++, operand, wide);
             } else {
-                load(kScratchB, operand, true);
+                load(kScratchB, operand, wide);
                 memory(Access::store64, kScratchB, 31, 8 * stack_index++);
             }
         }

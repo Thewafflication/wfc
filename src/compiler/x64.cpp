@@ -518,6 +518,12 @@ private:
         bytes({0x0F, 0x82});  // jb the stack stub
         state_.stack_jumps.push_back(image_.size());
         dword(0);
+        // A large frame touches each of its pages in turn, from the top:
+        // Windows grows the stack one page at a time (a guard page), and an
+        // access past it would fault.
+        for (std::int32_t below = 4096; below <= frame; below += 4096) {
+            op_rbp(false, 0x85, kEax, -below);  // test [rbp - below], eax
+        }
         for (std::size_t i = 0; i < function.parameters.size(); ++i) {
             const bool wide = function.parameters[i].wide;
             const std::int32_t disp = slot_disp(static_cast<std::int64_t>(i));
@@ -627,6 +633,8 @@ private:
             for (const auto at : state_.stack_jumps) {
                 patch32(at, static_cast<std::int32_t>(here - (at + 4U)));
             }
+            // The frame may lie past the guard page.
+            bytes({0x48, 0x8D, 0x65, 0xE0});  // lea rsp, [rbp - 32]
             load32(kEcx, ir::immediate(28));
             call_service(ir::Service::raise_error);
             byte(0xC9);  // leave
