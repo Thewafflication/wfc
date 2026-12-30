@@ -676,11 +676,8 @@ std::optional<Value> Interpreter::invoke_definition(
         }
     }
     std::size_t required_count = fixed_and_optional_count;
-    for (std::size_t index = 0U; index < fixed_and_optional_count; ++index) {
-        if (parameters[index].is_optional) {
-            required_count = index;
-            break;
-        }
+    while (required_count > 0U && parameters[required_count - 1U].is_optional) {
+        --required_count;
     }
     if (arguments.size() < required_count ||
         (!has_param_array && arguments.size() > fixed_and_optional_count)) {
@@ -1384,6 +1381,21 @@ std::optional<Value> Interpreter::invoke_definition(
     return result;
 }
 
+bool Interpreter::list_indexes_result(const ProcedureDef& definition) const {
+    // The parameters of a Declare are not in the definition.
+    if (definition.is_external || !definition.parameters.empty() ||
+        definition.return_is_array ||
+        !(definition.return_is_variant || definition.return_is_object)) {
+        return false;
+    }
+    const auto list = source_.find_first_not_of(" \t", offset_);
+    if (list == std::string_view::npos || source_[list] != '(') {
+        return false;
+    }
+    const auto first = source_.find_first_not_of(" \t", list + 1U);
+    return first != std::string_view::npos && source_[first] != ')';
+}
+
 std::optional<Value> Interpreter::call_procedure(
     const std::string& name, const std::size_t identifier_offset,
     const bool require_function) {
@@ -1398,6 +1410,10 @@ std::optional<Value> Interpreter::call_procedure(
         set_error("WFC0074", "constant initializer cannot call a procedure",
                   identifier_offset);
         return std::nullopt;
+    }
+    if (require_function && list_indexes_result(definition)) {
+        return invoke_definition(definition, name, {}, identifier_offset,
+                                 main_source_, nullptr);
     }
     defer_array_arguments_ = true;
     auto arguments = parse_call_argument_list();
@@ -1625,6 +1641,10 @@ std::optional<Value> Interpreter::call_class_method(
         set_error("WFC0074", "constant initializer cannot call a procedure",
                   member_offset);
         return std::nullopt;
+    }
+    if (require_function && list_indexes_result(method_iterator->second)) {
+        return invoke_definition(method_iterator->second, member_name, {},
+                                 member_offset, class_def.source, &instance);
     }
     defer_array_arguments_ = true;
     auto arguments = parse_call_argument_list();

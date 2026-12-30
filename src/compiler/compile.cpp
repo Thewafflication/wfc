@@ -480,11 +480,18 @@ void collect_enum_names(const std::string& source,
             const std::string index = std::to_string(i);
             const std::string target =
                 (objects[i] ? "Set wfcp" : "wfcp") + index + " = ";
+            if (is_let && i + 1U == total) {
+                // The value is the last argument, whatever was left out
+                // before it.
+                out += "If wfcn > 0 Then " + target + "WfcArg(wfcn - 1)\n";
+                continue;
+            }
+            const std::string last = std::to_string(is_let ? i + 1U : i);
             if (parameter.is_optional && !parameter.is_array &&
                 (parameter.default_value || types[i] != "Variant")) {
                 // One that is left out before others gets its default; without
                 // one it stays the empty value of its type (also a record).
-                out += "If wfcn > " + index + " Then\nIf Not WfcOmitted(" +
+                out += "If wfcn > " + last + " Then\nIf Not WfcOmitted(" +
                        index + ") Then\n" + target + "WfcArg(" + index + ")\n";
                 if (parameter.default_value) {
                     out += "Else\n" + target + "WfcDefault(" + index + ")\n";
@@ -492,8 +499,8 @@ void collect_enum_names(const std::string& source,
                 out += "End If\nEnd If\n";
                 continue;
             }
-            out += "If wfcn > " + index + " Then " + target + "WfcArg(" +
-                   index + ")\n";
+            out += "If wfcn > " + last + " Then " + target + "WfcArg(" + index +
+                   ")\n";
         }
         const auto call_with = [&](const std::size_t given) {
             std::string list;
@@ -509,7 +516,7 @@ void collect_enum_names(const std::string& source,
             const std::string target =
                 "Me." + procedure.spelling + "(" + list + ")";
             if (is_let) {
-                const std::string value = "wfcp" + std::to_string(given - 1);
+                const std::string value = "wfcp" + std::to_string(total - 1);
                 return std::string(procedure.property == PropertyKind::set
                                        ? "Set "
                                        : "") +
@@ -571,8 +578,14 @@ void collect_enum_names(const std::string& source,
         out += "End Select\n";
         for (std::size_t i = 0; i < total; ++i) {
             if (!procedure.parameters[i].by_value) {
-                out += "If wfcn > " + std::to_string(i) + " Then WfcStoreArg " +
-                       std::to_string(i) + ", wfcp" + std::to_string(i) + "\n";
+                const bool is_value = is_let && i + 1U == total;
+                out += "If wfcn > " +
+                       std::to_string(is_value ? 0U
+                                      : is_let ? i + 1U
+                                               : i) +
+                       " Then WfcStoreArg " +
+                       (is_value ? "wfcn - 1" : std::to_string(i)) + ", wfcp" +
+                       std::to_string(i) + "\n";
             }
         }
         out += "End Function\n";

@@ -1194,7 +1194,15 @@ std::optional<Value> Interpreter::parse_primary() {
             continue;
         }
         if (!execute_ && !at_end() && current() == '(' &&
-            !is_object_reference(*value)) {
+            is_object_reference(*value)) {
+            // `Made(1)` of an object that is not there: the item is unknown.
+            if (!parse_call_argument_list().has_value()) {
+                return std::nullopt;
+            }
+            value = Value{Nothing{}};
+            continue;
+        }
+        if (!execute_ && !at_end() && current() == '(') {
             // A not-taken branch: the placeholder stands for an array element's
             // array.
             advance();
@@ -1606,6 +1614,11 @@ std::optional<Value> Interpreter::parse_primary_base() {
                 const auto getter = class_def->property_get.find(*identifier);
                 if (getter != class_def->property_get.end() &&
                     fits_type_character(getter->second, type_character)) {
+                    if (list_indexes_result(getter->second)) {
+                        return invoke_definition(
+                            getter->second, *identifier, {}, identifier_offset,
+                            class_def->source, current_instance());
+                    }
                     auto arguments = parse_call_argument_list();
                     if (!arguments.has_value()) {
                         return std::nullopt;

@@ -68,7 +68,10 @@ both module-level procedures (`REQ-0202`) and class members (`REQ-0203`):
 
 ## Diagnostics
 
-`WFC0140` reports a required parameter following an `Optional` one.
+`WFC0140` reports a required parameter following an `Optional` one, except the
+value of a `Property Let` or `Set`: it is the last parameter, and the last
+argument whatever was left out before it (`Cell = 5` with
+`Property Let Cell(Optional ByVal i As Long = 2, ByVal n As Long)`).
 `WFC0141` reports a malformed `ParamArray` declaration: missing the `()`
 array marker, missing or `Variant` element type, or not being the last
 parameter. `WFC0142` reports `.`/`Call`/`Set` access to a `Private` class
@@ -156,6 +159,9 @@ uses:
   and `-334-default-scopes` (all also compiled) verify defaults that name
   constants: those of the module that declares the procedure, also as
   `Enum.Member`. The answers are VB6's.
+- `TC-MP0002-corpus-343-property-values` (also compiled) verifies `Optional`
+  parameters before the value of a property of a module and of a class, early
+  and late bound, against VB6.
 
 ## Traceability
 

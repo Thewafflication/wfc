@@ -34,6 +34,11 @@ likewise recognized as a statement, for a module-level or class-sibling
   ("undeclared variable"), not a confusing "unsupported function" message
   — the fallback chain is designed so a genuine typo gets the same
   diagnostic it always has.
+- `Made(1)` where the Function or `Property Get` `Made` has no parameters and
+  gives a `Variant` or an object is `Made()(1)`: the list indexes the value.
+  This holds in expressions, before `.Member`, and as the target of an
+  assignment or `Set`, which changes a copy of an array. A function with a
+  typed result, also `As Long()`, takes no such list.
 
 ## Diagnostics
 
@@ -74,6 +79,8 @@ does not add:
   within another class method.
 - `TC-MP0002-parenless-call-cli` verifies a bare `Function` call, `Call
   name` (no parentheses), and a bare intrinsic call through `wfc --eval`.
+- `TC-MP0002-corpus-343-indexed-results` (also compiled) verifies lists after
+  functions without parameters against VB6.
 
 ## Traceability
 

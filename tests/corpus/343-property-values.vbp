@@ -1,0 +1,6 @@
+Type=Exe
+Module=PvMain; 343-property-values.bas
+Class=PvItem; 343-property-values-item.cls
+Class=PvCls; 343-property-values.cls
+Startup="Sub Main"
+Name="PropertyValues"

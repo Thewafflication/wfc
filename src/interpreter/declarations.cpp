@@ -380,7 +380,8 @@ void Interpreter::scan_enum_names_in(const std::string_view text) {
     }
 }
 
-bool Interpreter::scan_procedure_parameters(ProcedureDef& definition) {
+bool Interpreter::scan_procedure_parameters(ProcedureDef& definition,
+                                            const bool takes_value) {
     skip_horizontal_whitespace();
     if (!consume('(')) {
         set_error("WFC0005",
@@ -395,6 +396,7 @@ bool Interpreter::scan_procedure_parameters(ProcedureDef& definition) {
     // parameter after it must itself be Optional or the trailing
     // ParamArray -- a required parameter cannot follow.
     bool seen_optional = false;
+    std::optional<std::size_t> value_offset;
     while (true) {
         skip_horizontal_whitespace();
         const auto modifier_offset = offset_;
@@ -419,11 +421,16 @@ bool Interpreter::scan_procedure_parameters(ProcedureDef& definition) {
         } else if (consume_keyword("byref")) {
             skip_horizontal_whitespace();
         }
-        if (!is_optional && !is_param_array && seen_optional) {
+        if (!is_optional && !is_param_array && seen_optional && takes_value) {
+            // The value of a Property Let or Set: it has to be the last.
+            value_offset = modifier_offset;
+            seen_optional = false;
+        } else if ((!is_optional && !is_param_array && seen_optional) ||
+                   value_offset.has_value()) {
             set_error(
                 "WFC0140",
                 "a required parameter cannot follow an Optional parameter",
-                modifier_offset);
+                value_offset.value_or(modifier_offset));
             return false;
         }
         const auto parameter_name_offset = offset_;
@@ -1068,7 +1075,7 @@ bool Interpreter::scan_class_property_declaration(
     definition.is_private = is_private;
     definition.static_locals = std::exchange(pending_static_procedure_, false);
     definition.is_friend = std::exchange(pending_friend_procedure_, false);
-    if (!scan_procedure_parameters(definition)) {
+    if (!scan_procedure_parameters(definition, accessor != Accessor::get)) {
         return false;
     }
     if (accessor == Accessor::get) {
@@ -2167,7 +2174,7 @@ bool Interpreter::scan_procedures() {
         ProcedureDef definition;
         definition.is_function = is_function;
         definition.static_locals = static_procedure;
-        if (!scan_procedure_parameters(definition)) {
+        if (!scan_procedure_parameters(definition, !property_prefix.empty())) {
             offset_ = saved_offset;
             return false;
         }

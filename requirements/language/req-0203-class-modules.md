@@ -76,11 +76,12 @@ End Property
   assignments. A procedure of a standard module that a class calls does not
   see the names of that class. A constant of the class or of the running
   procedure hides what a standard module declares in the same way, and a
-  constant of the procedure also hides a field. A `Property Get` or
-  `Let` of a standard module, also one with an index, is used in a class as in
-  a module. `Module.Name` means what that module declares, whatever the class
-  or the running procedure calls so; in the function `Name` itself it calls
-  that function. Compiled code
+  constant of the procedure also hides a field. A `Property Get`, `Let` or
+  `Set` of a standard module, with or without an index, is used in a class as
+  in a module; a `Let` and a `Set` of one name are two procedures.
+  `Module.Name` means what that module declares, whatever the class or the
+  running procedure calls so; in the function `Name` itself it calls that
+  function. Compiled code
   refuses an own member used as it cannot be: a value given to a Sub, a
   Function or a Property without a `Let`, or the value of a Property without
   a `Get`.
@@ -216,7 +217,9 @@ This is a foundation, not a complete VB6 object model. It does not add:
   in compiled code), `TC-MP0002-corpus-338-own-names-variables` and
   `TC-MP0002-corpus-339-own-names-kinds` (`TC-MP0010-corpus-...-native`)
   verify the order of names against the output of VB6;
-  `TC-MP0010-native-module-names` verifies `Module.Name` in both modes.
+  `TC-MP0010-native-module-names` verifies `Module.Name` in both modes, and
+  `TC-MP0002-corpus-343-property-values` (also compiled) the properties of a
+  module.
 - `TC-MP0002-corpus-340-form-names` (`TC-MP0010-corpus-340-form-names-native`
   in compiled code) verifies the same for the built-in members and the controls
   of a form, an MDIForm and a UserControl.

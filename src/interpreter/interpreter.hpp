@@ -886,7 +886,10 @@ private:
     // Parses `(` [`ByVal`|`ByRef`] name [`As` Type] {`,` ...} `)` into
     // `definition.parameters`, used by `scan_procedures` for both `Sub` and
     // `Function` declarations.
-    [[nodiscard]] bool scan_procedure_parameters(ProcedureDef& definition);
+    // `takes_value`: of a Property Let or Set, whose last parameter is the
+    // value and may follow Optional ones.
+    [[nodiscard]] bool scan_procedure_parameters(ProcedureDef& definition,
+                                                 bool takes_value = false);
 
     // Returns whether `name` is already used anywhere in `class_def` (as a
     // field, a method, or any Property accessor), regardless of kind --
@@ -2029,6 +2032,16 @@ private:
     [[nodiscard]] std::optional<Value> call_procedure(
         const std::string& name, const std::size_t identifier_offset,
         const bool require_function);
+
+    // Whether the list that follows belongs to what the function gives, not to
+    // the function: `Made(1)` where Made has no parameters and gives a Variant
+    // or an object is `Made()(1)`.
+    [[nodiscard]] bool list_indexes_result(
+        const ProcedureDef& definition) const;
+    // The same for the Function or Property Get that `identifier` names, when
+    // no Property Let (Set for `is_set`) takes the assignment `Made(1) = x`.
+    [[nodiscard]] bool gives_indexed(const std::string& identifier,
+                                     bool is_set);
 
     [[nodiscard]] std::optional<Value> parse_procedure_call(
         const std::string& name, const std::size_t identifier_offset);

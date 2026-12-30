@@ -1303,14 +1303,18 @@ private:
         for (const auto& procedure : module_.procedures) {
             if (procedure.property == PropertyKind::let ||
                 procedure.property == PropertyKind::set) {
-                // `Count = 5` calls the Property Let of the module.
-                if (module_setters_.contains(procedure.name) ||
+                // `Count = 5` calls the Property Let of the module, `Set
+                // Count = x` its Property Set.
+                const bool is_set = procedure.property == PropertyKind::set;
+                auto& table = is_set ? module_object_setters_ : module_setters_;
+                if (table.contains(procedure.name) ||
                     globals_.contains(procedure.name)) {
                     fail("'" + procedure.spelling + "' is already declared",
                          procedure.at);
                 }
-                module_setters_[procedure.name] =
-                    declare_function(procedure, "let_" + procedure.name, false);
+                table[procedure.name] = declare_function(
+                    procedure, (is_set ? "set_" : "let_") + procedure.name,
+                    false);
                 continue;
             }
             if (signatures_.contains(procedure.name) ||
@@ -1337,6 +1341,7 @@ private:
                 declare(globals_, name);
                 declare(signatures_, name);
                 declare(module_setters_, name);
+                declare(module_object_setters_, name);
                 declare(constants_, name);
                 declare(externals_, name);
                 // `Module.Enum.Member`.
@@ -1909,9 +1914,10 @@ private:
         // The functions compile.cpp makes pass objects on as they are.
         in_thunk_ = procedure.name.rfind("wfcthunk_", 0) == 0;
         const auto& signature =
-            cls < 0 ? (procedure.property == PropertyKind::let ||
-                               procedure.property == PropertyKind::set
+            cls < 0 ? (procedure.property == PropertyKind::let
                            ? module_setters_.at(procedure.name)
+                       : procedure.property == PropertyKind::set
+                           ? module_object_setters_.at(procedure.name)
                            : signatures_.at(procedure.name))
                     : class_signature(cls, procedure);
         auto& function =
@@ -3530,6 +3536,24 @@ private:
                 return;
             }
         }
+        if (!statement.items.empty()) {
+            auto called = std::make_unique<Expr>();
+            called->kind = ExprKind::call;
+            called->text = statement.text;
+            called->at = statement.at;
+            for (const auto& item : statement.items) {
+                called->operands.push_back(clone_expression(item.get()));
+            }
+            if (gives_indexed(*called)) {
+                Stmt moved;
+                moved.kind = StmtKind::assign;
+                moved.at = statement.at;
+                moved.target = std::move(called);
+                moved.expr = clone_expression(statement.expr.get());
+                lower_index_assignment(moved);
+                return;
+            }
+        }
         auto target = find_variable(statement.text, statement.at);
         if (target.type == VbType::object && !target.is_array &&
             target.udt >= 0 && !statement.items.empty() &&
@@ -3836,6 +3860,21 @@ private:
         return field;
     }
 
+    // Whether the expression is `Made(1)` where the list indexes what the
+    // Function or Property Get gives.
+    [[nodiscard]] bool gives_indexed(const Expr& expression) const {
+        if (expression.kind != ExprKind::call ||
+            has_variable(expression.text)) {
+            return false;
+        }
+        const Signature* signature = own_member(expression.text);
+        if (signature == nullptr) {
+            signature = module_procedure(expression.text);
+        }
+        return signature != nullptr &&
+               indexes_result(*signature, expression.operands.size());
+    }
+
     // `jag(2)(0) = x`, `Set v(1)(0) = x`: the runtime gets what the first part
     // of the target names and all the lists of indexes. A Variant (also an
     // element or a field of a record) is changed where it is; anything else is
@@ -3858,6 +3897,7 @@ private:
             base = base->operands[0].get();
         }
         ExprPtr named;  // the variable or field without its first list
+        ExprPtr made;   // the call without its list
         bool in_place = false;
         if (indexes_variant_field(*base)) {
             add_list(*base, 1U);
@@ -3871,8 +3911,15 @@ private:
                 named->kind = ExprKind::name;
                 named->operands.clear();
             }
+        } else if (gives_indexed(*base)) {
+            // `Made(1) = x`: the list belongs to the value of Made.
+            add_list(*base, 0U);
+            made = clone_expression(base);
+            made->operands.clear();
         }
-        if (named != nullptr) {
+        if (made != nullptr) {
+            base = made.get();
+        } else if (named != nullptr) {
             base = named.get();
             in_place = true;
         } else if (place_type_of(*base) == VbType::variant) {
@@ -5943,6 +5990,16 @@ private:
         return nullptr;
     }
 
+    // Whether the list of `Made(1)` belongs to what Made gives: it has no
+    // parameters, and its value is a Variant or an object.
+    [[nodiscard]] static bool indexes_result(const Signature& signature,
+                                             const std::size_t given) {
+        return given > 0U && signature.parameters.empty() &&
+               signature.is_function &&
+               (signature.return_type == VbType::variant ||
+                signature.return_type == VbType::object);
+    }
+
     // Lowers a call; the returned operand holds the function's value (an
     // unused temporary for a Sub).
     [[nodiscard]] Value lower_call(const std::string& name,
@@ -5965,6 +6022,10 @@ private:
             std::vector<const Expr*> own_arguments;
             for (const auto& argument : arguments) {
                 own_arguments.push_back(argument.get());
+            }
+            if (want_value && indexes_result(*own, arguments.size())) {
+                return index_value(emit_call(*own, name, {}, me_, nullptr, at),
+                                   own_arguments, at);
             }
             return emit_call(*own, name, own_arguments, me_, nullptr, at);
         }
@@ -6149,6 +6210,11 @@ private:
         std::vector<const Expr*> pointers;
         for (const auto& argument : arguments) {
             pointers.push_back(argument.get());
+        }
+        if (want_value && indexes_result(signature, arguments.size())) {
+            return index_value(
+                emit_call(signature, name, {}, std::nullopt, nullptr, at),
+                pointers, at);
         }
         return emit_call(signature, name, pointers, std::nullopt, nullptr, at);
     }
@@ -6932,6 +6998,15 @@ private:
         const std::vector<const Expr*>& arguments,
         const std::optional<Operand>& me, const Value* trailing,
         const Position at) {
+        if (trailing != nullptr &&
+            arguments.size() + 1U < signature.parameters.size() &&
+            signature.parameters[arguments.size()].is_optional) {
+            // The value of a Property Let or Set is the last argument,
+            // whatever was left out before it.
+            auto padded = arguments;
+            padded.resize(signature.parameters.size() - 1U, nullptr);
+            return emit_call_ordered(signature, name, padded, me, trailing, at);
+        }
         const std::size_t backs_before = array_backs_.size();
         const std::size_t interfaces_before = interface_backs_.size();
         const std::size_t objects_before = object_backs_.size();
@@ -8856,13 +8931,16 @@ private:
     }
 
     // Whether the name is a Function or Property Get, of the class or of a
-    // standard module, whose value is an object of the class `cls`.
-    [[nodiscard]] bool gives_object(const std::string& name, int& cls) const {
+    // standard module, whose value is an object of the class `cls`. What
+    // `Made(1)` gives when the list indexes that object is not known.
+    [[nodiscard]] bool gives_object(const std::string& name,
+                                    const std::size_t given, int& cls) const {
         const Signature* signature = own_member(name);
         if (signature == nullptr) {
             signature = module_procedure(name);
         }
-        if (signature == nullptr || signature->return_type != VbType::object) {
+        if (signature == nullptr || signature->return_type != VbType::object ||
+            indexes_result(*signature, given)) {
             return false;
         }
         cls = signature->return_cls;
@@ -8883,7 +8961,7 @@ private:
                         cls = -1;
                         return true;
                     }
-                    return gives_object(expression.text, cls);
+                    return gives_object(expression.text, 0U, cls);
                 }
                 const auto variable =
                     find_variable(expression.text, expression.at);
@@ -8897,7 +8975,8 @@ private:
                 if (find_array(expression.text).has_value()) {
                     return false;
                 }
-                return gives_object(expression.text, cls);
+                return gives_object(expression.text, expression.operands.size(),
+                                    cls);
             }
             case ExprKind::new_object:
                 cls = find_class(expression.text, expression.at);
@@ -8929,7 +9008,9 @@ private:
                 const Signature* signature =
                     member_signature(info, expression.text);
                 if (signature != nullptr &&
-                    signature->return_type == VbType::object) {
+                    signature->return_type == VbType::object &&
+                    !indexes_result(*signature,
+                                    expression.operands.size() - 1U)) {
                     cls = signature->return_cls;
                     return true;
                 }
@@ -9568,8 +9649,14 @@ private:
     // `Set target = value`.
     void lower_set(const Stmt& statement) {
         const Expr& target = *statement.target;
+        const bool has_setter =
+            current_class_ >= 0 && class_declares(current_class_, target.text)
+                ? classes_[static_cast<std::size_t>(current_class_)]
+                      .setters.contains(target.text)
+                : module_object_setters_.contains(target.text);
         if (target.kind == ExprKind::index_of ||
-            indexes_variant_field(target)) {
+            indexes_variant_field(target) ||
+            (gives_indexed(target) && !has_setter)) {
             lower_index_assignment(statement);
             return;
         }
@@ -9623,6 +9710,21 @@ private:
             late_put(host_of_me(statement.at), target.text, indexes, value,
                      true, statement.at);
             return;
+        }
+        if ((target.kind == ExprKind::name || target.kind == ExprKind::call) &&
+            !has_variable(target.text) && !hides_module_name(target.text)) {
+            if (const auto found = module_object_setters_.find(target.text);
+                found != module_object_setters_.end()) {
+                // A Property Set of a standard module.
+                std::vector<const Expr*> arguments;
+                for (const auto& index : target.operands) {
+                    arguments.push_back(index.get());
+                }
+                static_cast<void>(emit_call(found->second, target.text,
+                                            arguments, std::nullopt, &value,
+                                            statement.at));
+                return;
+            }
         }
         if (target.kind == ExprKind::member ||
             target.kind == ExprKind::member_call) {
@@ -11283,6 +11385,8 @@ private:
     std::map<std::string, Signature> signatures_;
     std::map<std::string, Signature>
         module_setters_;  // Property Let of a module
+    std::map<std::string, Signature>
+        module_object_setters_;  // Property Set of a module
     std::map<std::string, Variable> locals_;
     std::optional<Variable> result_variable_;
     std::vector<Loop> loops_;

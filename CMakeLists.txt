@@ -620,6 +620,8 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       340-form-names
       341-form-members
       342-own-enums
+      343-indexed-results
+      343-property-values
       344-module-names
   )
     add_test(

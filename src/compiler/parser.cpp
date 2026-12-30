@@ -2042,7 +2042,9 @@ private:
             advance();
             expect_symbol("(");
             do {
-                result->items.push_back(argument());
+                // An omitted index (`Cell(1, , 2) = x`) is null.
+                result->items.push_back(
+                    is_symbol(",") || is_symbol(")") ? nullptr : argument());
             } while (accept_symbol(","));
             expect_symbol(")");
             expect_symbol("=");

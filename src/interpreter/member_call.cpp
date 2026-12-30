@@ -554,6 +554,10 @@ std::optional<Value> Interpreter::late_member(
             }
             plan.access = MemberAccess::let;  // the Dictionary takes any value
         }
+        // The value is the last one, whatever was left out before it.
+        while (arguments.size() + 1U < definition.parameters.size()) {
+            arguments.push_back(CallArgument{Value{Empty{}}, nullptr, true});
+        }
         arguments.push_back(CallArgument{std::move(value), nullptr});
     }
     return run(plan.access, std::move(arguments));

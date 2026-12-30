@@ -1,0 +1,58 @@
+set box Collection
+a 2 True
+set box Nothing
+b True
+let mix text
+c text
+set mix Collection
+d 2
+set slot 3 2
+set only 9
+set box PvItem
+e PvItem
+f 20 10 32 3
+g 3 4 c
+h one two two one
+i g12
+j 3
+j 5
+k 9
+l 9
+m 9
+n 9
+let cell 2 11
+let cell 1 12
+let cell 2 23
+o 23 12
+let opt 1-cc x
+let opt 12cc y
+let opt 1-S z
+let opt 12S w
+p 1-cc 12cc 1-S
+set tie 7 0
+set tie 2 2
+set box Collection
+q 1
+set slot 4 1
+let mix cls
+set mix Collection
+r 1
+set box Nothing
+s 8 c1 c2 r 3 two
+class cell 2 21
+class cell 1 22
+t 21 22
+class cell 2 23
+class tie 7 1
+class tie 3 1
+let opt 1-q cls
+class cell 2 4
+class cell 3 5
+z 4 5 8 c2 q9
+class cell 2 5
+class tie 7 2
+class tie 1 2
+class cell 2 6
+class cell 4 7
+y 6 7
+class tie 7 2

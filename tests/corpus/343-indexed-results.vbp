@@ -1,0 +1,4 @@
+Type=Exe
+Module=PM; 343-indexed-results.bas
+Startup="Sub Main"
+Name="IndexedResults"

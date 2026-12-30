@@ -12,11 +12,19 @@ namespace {
 
 // The value of a Property Let or Set is its last argument: behind named
 // arguments it goes to the last parameter.
-void push_assigned_value(std::vector<CallArgument>& arguments, Value value) {
+// Optional parameters before the value that got nothing are omitted.
+void push_assigned_value(const ProcedureDef& definition,
+                         std::vector<CallArgument>& arguments, Value value) {
     CallArgument assigned{std::move(value), nullptr};
     if (std::any_of(arguments.begin(), arguments.end(),
                     [](const CallArgument& a) { return !a.name.empty(); })) {
         assigned.name = kAssignedValueName;
+    } else {
+        const auto& parameters = definition.parameters;
+        while (arguments.size() + 1U < parameters.size() &&
+               parameters[arguments.size()].is_optional) {
+            arguments.push_back(CallArgument{Value{Empty{}}, nullptr, true});
+        }
     }
     arguments.push_back(std::move(assigned));
 }
@@ -515,6 +523,29 @@ bool Interpreter::starts_function_member_chain(const std::string& identifier) {
     return source_[look] == '(' && paren_followed_by(look, '.');
 }
 
+bool Interpreter::gives_indexed(const std::string& identifier,
+                                const bool is_set) {
+    if (const auto* const method = own_method(identifier)) {
+        return list_indexes_result(*method);
+    }
+    const auto* const class_def = current_class_def();
+    if (class_def != nullptr && !means_module(identifier)) {
+        if ((is_set ? class_def->property_set : class_def->property_let)
+                .contains(identifier)) {
+            return false;
+        }
+        const auto getter = class_def->property_get.find(identifier);
+        if (getter != class_def->property_get.end()) {
+            return list_indexes_result(getter->second);
+        }
+    }
+    const auto* const procedure = module_procedure(identifier);
+    return procedure != nullptr &&
+           !procedures_.contains((is_set ? "wfcset_" : "wfclet_") +
+                                 identifier) &&
+           list_indexes_result(*procedure);
+}
+
 std::optional<Value> Interpreter::function_member_base(
     const std::size_t identifier_offset) {
     offset_ = identifier_offset;
@@ -523,6 +554,27 @@ std::optional<Value> Interpreter::function_member_base(
         return std::nullopt;
     }
     skip_horizontal_whitespace();
+    if (!at_end() && current() == '(') {
+        // `Made(1).Add x`: the list indexes what Made gives.
+        if (execute_ && std::holds_alternative<ObjectInstance>(*base)) {
+            base = call_default_member(std::get<ObjectInstance>(*base),
+                                       identifier_offset);
+        } else if (std::holds_alternative<ArrayValue>(*base)) {
+            base = parse_array_index(*base);
+        } else if (!execute_ && parse_call_argument_list().has_value()) {
+            base = Value{Nothing{}};
+        } else if (error_.diagnostic.empty()) {
+            const Integer number =
+                std::holds_alternative<Nothing>(*base) ? 91 : 13;
+            static_cast<void>(raise_runtime(
+                number, vb_error_description(number), identifier_offset));
+            return std::nullopt;
+        }
+        if (!base.has_value()) {
+            return std::nullopt;
+        }
+        skip_horizontal_whitespace();
+    }
     if (at_end() || current() != '.') {
         set_error("WFC0004", "unexpected trailing input", offset_);
         return std::nullopt;
@@ -542,8 +594,12 @@ std::optional<bool> Interpreter::parse_function_member_statement(
     const std::string& identifier, const std::size_t identifier_offset,
     const char type_character) {
     if (type_character == '\0' && !at_end() && current() == '(' &&
-        paren_followed_by(offset_, '(') && names_function(identifier)) {
-        // `Made(1)(0) = x`: an element of the array the function returned.
+        names_function(identifier) &&
+        (paren_followed_by(offset_, '(') ||
+         (paren_followed_by(offset_, '=') &&
+          gives_indexed(identifier, /*is_set=*/false)))) {
+        // `Made(1)(0) = x`, `Made(1) = x`: an element of the array the function
+        // returned.
         offset_ = identifier_offset;
         auto made = parse_primary_base();
         if (!made.has_value()) {
@@ -752,7 +808,8 @@ bool Interpreter::parse_assignment(std::string identifier,
                 if (!value.has_value()) {
                     return false;
                 }
-                push_assigned_value(arguments, std::move(*value));
+                push_assigned_value(letter->second, arguments,
+                                    std::move(*value));
                 return invoke_definition(
                            letter->second, identifier, std::move(arguments),
                            identifier_offset, main_source_, nullptr)
@@ -1171,7 +1228,7 @@ bool Interpreter::invoke_property_let_or_set(
               : resolve_default_value(*value, property_offset))) {
         return false;
     }
-    push_assigned_value(arguments, std::move(*value));
+    push_assigned_value(definition, arguments, std::move(*value));
     auto result =
         invoke_definition(definition, property_name, std::move(arguments),
                           property_offset, class_def.source, &instance);
@@ -1469,8 +1526,12 @@ bool Interpreter::parse_set_statement() {
     }
     if (variable.value == nullptr && type_character == '\0' &&
         offset_ < source_.size() && current() == '(' &&
-        paren_followed_by(offset_, '(') && names_function(*identifier)) {
-        // `Set Made(1)(0) = x`: an element of the array a function returns.
+        names_function(*identifier) &&
+        (paren_followed_by(offset_, '(') ||
+         (paren_followed_by(offset_, '=') &&
+          gives_indexed(*identifier, /*is_set=*/true)))) {
+        // `Set Made(1)(0) = x`, `Set Made(1) = x`: an element of the array a
+        // function returns.
         offset_ = identifier_offset;
         auto made = parse_primary_base();
         return made.has_value() &&
@@ -1533,7 +1594,8 @@ bool Interpreter::parse_set_statement() {
                 if (!value.has_value()) {
                     return false;
                 }
-                push_assigned_value(arguments, std::move(*value));
+                push_assigned_value(setter->second, arguments,
+                                    std::move(*value));
                 return invoke_definition(
                            setter->second, *identifier, std::move(arguments),
                            identifier_offset, main_source_, nullptr)
