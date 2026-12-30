@@ -1,0 +1,11 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+UserControl=341-form-members.ctl
+UserControl=341-form-members-outer.ctl
+Form=341-form-members.frm
+Form=341-form-members-mdi.frm
+Form=341-form-members-child.frm
+Module=FormMembersMain; 341-form-members.bas
+Module=FormMembersSay; 341-form-members-say.bas
+Startup="Sub Main"
+Name="FormMembers"

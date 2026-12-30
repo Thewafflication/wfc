@@ -561,6 +561,8 @@ public:
     bool control_shown{false};  // a host: its UserControl has had Show
     bool events_live{false};    // ... and its events reach the form
     bool default_shown{false};  // ... and its Ambient.DisplayAsDefault
+    bool resizing{false};       // ... and a Resize of it is running
+    bool sized{false};          // a UserControl: it has had a Resize
     // A UserControl: the AsyncReads that run, by property name in lower
     // case, and whether CancelAsyncRead stopped them.
     std::map<std::string, bool> async_reads;
@@ -1195,11 +1197,9 @@ struct FormSupport {
         control->extender = control_value(form, host);
         control->loaded = true;
         for (const char* key : {"width", "height"}) {
-            const auto found = host.values.find(key);
-            if (found != host.values.end()) {
-                control->values[key] = found->second;
-            } else if (control->values.contains(key)) {
-                // Added without a size: the one it was designed with.
+            if (!host.values.contains(key) && control->values.contains(key)) {
+                // Added without a size: the one it was designed with, or
+                // that its Initialize gave it.
                 host.values[key] = control->values[key];
             }
         }
@@ -1211,7 +1211,7 @@ struct FormSupport {
         mirror_all(in, host);
         if (origin == UserControlOrigin::kAdded) {
             const bool ready = raise_hosted(in, host, "initproperties") &&
-                               raise_hosted(in, host, "resize");
+                               first_resize(in, host);
             host.events_live = true;
             return ready;
         }
@@ -1231,10 +1231,14 @@ struct FormSupport {
                 }
             }
         }
+        if (origin == UserControlOrigin::kFormFile && !control->sized) {
+            // Without a size until it is in place.
+            static_cast<void>(take_size(*control, 0.0, 0.0));
+        }
         std::vector<Value> arguments{bag};
         const bool ready = (!has_bag || raise(in, *uc, "", -1, "readproperties",
                                               arguments, in.offset_)) &&
-                           raise_hosted(in, host, "resize");
+                           first_resize(in, host);
         host.events_live = true;
         return ready;
     }
@@ -1593,24 +1597,104 @@ struct FormSupport {
         }
     }
 
+    // Whole twips to whole pixels, as a UserControl keeps its size.
+    [[nodiscard]] static double whole_pixels(const double twips) {
+        return std::floor(std::nearbyint(twips) / 15.0 + 0.5) * 15.0;
+    }
+
+    // Gives a UserControl a size of whole pixels; true when it is a new one.
+    [[nodiscard]] static bool take_size(ControlObject& control,
+                                        const double width,
+                                        const double height) {
+        const bool changed = number_of(control, "width") != width ||
+                             number_of(control, "height") != height;
+        control.values["width"] = Value{static_cast<float>(width)};
+        control.values["height"] = Value{static_cast<float>(height)};
+        return changed;
+    }
+
+    // Raises the Resize of a UserControl; its host is null when it is not on
+    // a container.
+    [[nodiscard]] static bool user_control_resized(Interpreter& in,
+                                                   ControlObject& control,
+                                                   ControlObject* host) {
+        const auto uc = control.form.lock();
+        if (uc == nullptr) {
+            return true;
+        }
+        control.sized = true;
+        const auto keep = host != nullptr ? host->self.lock()
+                                          : std::shared_ptr<InstanceData>{};
+        const bool outer =
+            host != nullptr && std::exchange(host->resizing, true);
+        std::vector<Value> none;
+        const bool done = raise(in, *uc, "", -1, "resize", none, in.offset_);
+        if (host != nullptr) {
+            host->resizing = outer;
+        }
+        return done;
+    }
+
     // A hosting extender changed size: the UserControl follows.
     [[nodiscard]] static bool resize_user_control(Interpreter& in,
                                                   ControlObject& host) {
         const auto uc = hosted_instance(host);
         ControlObject* control = uc != nullptr ? control_of(*uc) : nullptr;
+        return control == nullptr ||
+               !take_size(*control, whole_pixels(number_of(host, "width")),
+                          whole_pixels(number_of(host, "height"))) ||
+               user_control_resized(in, *control, &host);
+    }
+
+    // The UserControl is on its container and gets the size it has there. It
+    // has a Resize then, unless one in Initialize told it that size.
+    [[nodiscard]] static bool first_resize(Interpreter& in,
+                                           ControlObject& host) {
+        const auto uc = hosted_instance(host);
+        ControlObject* control = uc != nullptr ? control_of(*uc) : nullptr;
         if (control == nullptr) {
             return true;
         }
-        bool changed = false;
-        for (const char* key : {"width", "height"}) {
-            const auto found = host.values.find(key);
-            if (found != host.values.end() &&
-                !(control->values[key] == found->second)) {
-                control->values[key] = found->second;
-                changed = true;
-            }
+        const bool changed =
+            take_size(*control, whole_pixels(number_of(host, "width")),
+                      whole_pixels(number_of(host, "height")));
+        return (!changed && control->sized) ||
+               user_control_resized(in, *control, &host);
+    }
+
+    // `Size`, `Width = x` and `Height = x` in a UserControl: its extender gets
+    // the size too, before the Resize; one set by a Resize handler reaches
+    // the extender after the Resize it raises itself.
+    [[nodiscard]] static bool size_user_control(Interpreter& in,
+                                                ControlObject& control,
+                                                const double width,
+                                                const double height) {
+        const double wide = whole_pixels(width);
+        const double high = whole_pixels(height);
+        if (!take_size(control, wide, high)) {
+            return true;
         }
-        return !changed || raise_hosted(in, host, "resize");
+        ControlObject* host = control_of(control.extender);
+        const auto keep = host != nullptr ? host->self.lock()
+                                          : std::shared_ptr<InstanceData>{};
+        const auto follow = [&] {
+            if (host != nullptr && hosted_instance(*host) != nullptr) {
+                host->values["width"] = control.values["width"];
+                host->values["height"] = control.values["height"];
+                if (host->window != ui::kNoWindow) {
+                    mirror_all(in, *host);
+                }
+            }
+        };
+        const bool nested = host != nullptr && host->resizing;
+        if (!nested) {
+            follow();
+        }
+        const bool done = user_control_resized(in, control, host);
+        if (nested) {
+            follow();
+        }
+        return done;
     }
 
     // Creates the control a site hosts and wires its events and design-time
@@ -3695,9 +3779,14 @@ struct FormSupport {
         return touch(in, surface, failure);
     }
 
-    // Whether a form has no client area left (it is minimized).
+    // Whether a form has no client area left (it is minimized), or a
+    // UserControl no size.
     [[nodiscard]] static bool is_flat(const ControlObject& form,
                                       const std::string& side) {
+        if (form.class_key == "usercontrol") {
+            const char* whole = side == "clientwidth" ? "width" : "height";
+            return form.values.contains(whole) && number_of(form, whole) <= 0.0;
+        }
         return has_frame(form) && number_of(form, side) <= 0.0;
     }
 
@@ -6176,6 +6265,31 @@ struct FormSupport {
             if (form == nullptr ||
                 !focus_control(in, *form, self.is_form ? "" : self.name,
                                self.index, in.offset_, false)) {
+                failure = reported();
+            }
+            return true;
+        }
+        if (self.class_key == "usercontrol" && member == "size") {
+            double wanted[2]{};
+            for (std::size_t at = 0; at < 2U; ++at) {
+                if (at >= arguments.size() || arguments[at].omitted) {
+                    failure = NativeFailure{449, "Argument not optional"};
+                    return true;
+                }
+                Value value = arguments[at].value;
+                if (!resolve(in, value)) {
+                    failure = reported();
+                    return true;
+                }
+                if (!coerce_property(in, value, "Single", failure)) {
+                    return true;
+                }
+                wanted[at] = as_double(value);
+            }
+            if (wanted[0] < 0.0 || wanted[1] < 0.0) {
+                failure =
+                    NativeFailure{5, "Invalid procedure call or argument"};
+            } else if (!size_user_control(in, self, wanted[0], wanted[1])) {
                 failure = reported();
             }
             return true;
@@ -9235,7 +9349,7 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
         return true;
     }
     if (class_key == "usercontrol" &&
-        (member == "extender" || member == "ambient") &&
+        (member == "extender" || member == "ambient" || member == "parent") &&
         std::holds_alternative<Nothing>(extender)) {
         // Before the control is on its container (Initialize) and after.
         failure = NativeFailure{398, "Client Site not available"};
@@ -9502,6 +9616,9 @@ bool ControlObject::put_intrinsic_geometry(const std::string& wanted,
     if (size && number < 0.0) {
         failure = NativeFailure{380, "Invalid property value"};
         return true;
+    }
+    if (size && class_key == "usercontrol") {
+        return false;  // whole pixels, also none (size_user_control)
     }
     if (!twips) {
         return false;
@@ -9816,6 +9933,29 @@ bool ControlObject::put(Interpreter& in, const std::string& member,
             failure = NativeFailure{380, "Invalid property value"};
             return true;
         }
+    }
+    if (is_user_control_host() && (wanted == "width" || wanted == "height")) {
+        const double number = as_double(converted);
+        if (number < 0.0) {
+            failure = NativeFailure{380, "Invalid property value"};
+            return true;
+        }
+        if (number < 30.0) {
+            converted = Value{30.0F};  // the least VB6 gives it
+        }
+    }
+    if (class_key == "usercontrol" &&
+        (wanted == "width" || wanted == "height")) {
+        const double number = as_double(converted);
+        if (!FormSupport::size_user_control(
+                in, *this,
+                wanted == "width" ? number
+                                  : FormSupport::number_of(*this, "width"),
+                wanted == "height" ? number
+                                   : FormSupport::number_of(*this, "height"))) {
+            failure = FormSupport::reported();
+        }
+        return true;
     }
     Value previous = default_for_type(setter->type);
     if (const auto found = values.find(wanted); found != values.end()) {
@@ -10960,6 +11100,17 @@ bool FormSupport::form_member(Interpreter& in, ControlObject& self,
         result = self.extender;
         return true;
     }
+    if (self.class_key == "usercontrol" && member == "parent") {
+        // The form (or UserControl) that the control is on, like
+        // Extender.Parent: not a Frame or PictureBox between them.
+        const ControlObject* host = control_of(self.extender);
+        const auto holder = host != nullptr ? host->form.lock() : nullptr;
+        if (holder == nullptr) {
+            return false;
+        }
+        result = Value{ObjectInstance{holder}};
+        return true;
+    }
     if (self.class_key == "usercontrol" && member == "ambient") {
         // One object for the life of the control, always up to date.
         if (!std::holds_alternative<ObjectInstance>(self.ambient)) {
@@ -10992,6 +11143,13 @@ bool FormSupport::form_member(Interpreter& in, ControlObject& self,
         data->class_name = "wfcnative";
         data->native = std::make_shared<ControlsCollection>(form);
         result = Value{ObjectInstance{std::move(data)}};
+        return true;
+    }
+    if (self.is_form && member == "count") {
+        // What Controls.Count gives, as an Integer.
+        std::vector<Value> controls;
+        static_cast<void>(ControlsCollection(form).enumerate(in, controls));
+        result = Value{static_cast<Int16>(controls.size())};
         return true;
     }
     if (self.is_form && self.class_key == "mdiform" && member == "activeform") {

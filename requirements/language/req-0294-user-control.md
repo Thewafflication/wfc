@@ -39,6 +39,21 @@
   `Width`/`Height` are its size, and the constituent controls behave as on a
   form. In `Initialize` and `Terminate`, `Extender` and `Ambient` raise
   error 398.
+- **`Size`, `Width` and `Height` inside the control** (corpus 341) set the size
+  in twips, whatever the `ScaleMode` of the control or its container, rounded to
+  whole pixels (0 is allowed). The extender has the new size before the one
+  `Resize`; no change raises none, and it makes no difference whether the form
+  is visible. A `Size` in a `Resize` handler raises a second `Resize`, and the
+  extender follows after it. A negative `Size` raises 5, a negative `Width` or
+  `Height` 380. A size given in `Initialize` holds until the control gets the
+  one of the form file, after `ReadProperties` (without it the size is 0
+  there). The extender keeps a size between two pixels as given, at least 30.
+- **`Parent`** is the form the control is on, also from inside a `Frame` or
+  `PictureBox` (that is `Extender.Container`), and the UserControl for one
+  inside another. In `Initialize` and `Terminate` it raises error 398.
+- **`Count`** of a form, an MDIForm or a UserControl is `Controls.Count` as an
+  Integer: menus, timers, nested controls and each element of a control array
+  count. Assigning it raises 383.
 - **`Ambient`.** One `AmbientProperties` object that is always up to date:
   `BackColor`, `ForeColor` and `Font` of the form, `ScaleUnits` of the direct
   container, `DisplayName` (`Name` or `Name(index)`), `UserMode` True and
@@ -68,12 +83,17 @@
   or a picture, by `AsyncType`. A missing file raises 53 after the first event.
   Cancelling a read that does not run raises -2147024882.
 - **`UserControl`** in the code of a control names the control itself
-  (`UserControl.Width`).
+  (`UserControl.Width`), after `Is` too when a member follows.
 - **`PropertyChanged`** is accepted and does nothing.
 - **Form and MDI form `Initialize`.** `Form_Initialize` and `MDIForm_Initialize`
   run when the form instance is created (before `Load`).
 
 ## Known limits
+
+For a UserControl inside another one, VB6 gives `Parent` only the public members
+of the outer control (`Parent.Name` raises 438); WFC gives its name. The
+`BorderStyle` of a UserControl does not make its `ScaleWidth` smaller in WFC.
+`ParentControls` is not implemented.
 
 `Paint`, `AsyncRead` from a web address (53 is raised),
 `PropertyBag.WriteProperty` with a control as the value, windowless and `Public` constituent controls, design-time property
@@ -81,7 +101,7 @@ pages and exposure of a UserControl as an ActiveX control to other containers
 are not implemented. Custom property values come from plain lines in the form
 file, not from an `.frx` blob. VB6 raises `Resize` before `ReadProperties` when
 `Initialize` touched `Ambient` or `Extender` and the form file has `_ExtentX`,
-reports a size of 0 in `ReadProperties`, and sometimes raises a last `Resize`
+and sometimes raises a last `Resize`
 with a size of 0, or a `LostFocus`, while a control is destroyed; WFC does none
 of these. VB6 delivers the events of `SetFocus` after the procedure that called
 it; WFC raises them at once, for every control.
@@ -89,5 +109,5 @@ it; WFC raises them at once, for every control.
 ## Verification
 
 `TC-MP0002-corpus-180-form-usercontrol`, `TC-MP0005-gui-usercontrol`, and
-corpus 266, 268, 269 and 271 (the traces VB6 gives for the same projects), interpreted
+corpus 266, 268, 269, 271 and 341 (the traces VB6 gives for the same projects), interpreted
 and compiled.

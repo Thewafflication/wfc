@@ -201,7 +201,12 @@ void name_user_control_me(std::string& code) {
             comment = true;
         } else if (!quoted && part_of_name(i) &&
                    (i == 0U || !part_of_name(i - 1U))) {
-            if (word_at(i, kWord) && !after_as &&
+            // `Is UserControl.Parent` names the control; without a member it
+            // is the type of a TypeOf.
+            const std::size_t end = i + kWord.size();
+            const bool type =
+                after_as && (end >= code.size() || code[end] != '.');
+            if (word_at(i, kWord) && !type &&
                 (i == 0U || (code[i - 1U] != '.' && code[i - 1U] != '!'))) {
                 code.replace(i, kWord.size(), "         Me");
                 i += kWord.size() - 1U;
