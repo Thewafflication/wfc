@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <set>
 #include <sstream>
 
@@ -555,9 +556,27 @@ void collect_enum_names(const std::string& source,
     return out;
 }
 
-// The names that a class declares itself and also uses as `Module.name`.
+// The built-in members of the kinds of forms.
+static bool has_form_member(const std::string_view name) {
+    static const ui::ControlClass* form = ui::find_control_class("Form");
+    return form && ui::find_member(*form, name, '*');
+}
+
+static bool has_mdi_form_member(const std::string_view name) {
+    static const ui::ControlClass* form = ui::find_control_class("MDIForm");
+    return form && ui::find_member(*form, name, '*');
+}
+
+static bool has_user_control_member(const std::string_view name) {
+    static const ui::ControlClass* control =
+        ui::find_control_class("UserControl");
+    return control && ui::find_member(*control, name, '*');
+}
+
+// The names that a class has itself (in a form also the built-in members and
+// the controls) and also uses as `Module.name`.
 [[nodiscard]] static std::set<std::string> own_references(
-    const Module& module) {
+    const ClassSource& item, const Module& module) {
     const std::set<std::string> references(module.module_references.begin(),
                                            module.module_references.end());
     std::set<std::string> result;
@@ -574,6 +593,14 @@ void collect_enum_names(const std::string& source,
     }
     for (const auto& constant : module.constants) {
         check(constant.name);
+    }
+    if (item.is_form) {
+        const auto built_in = item.is_user_control ? has_user_control_member
+                              : item.is_mdi_form   ? has_mdi_form_member
+                                                   : has_form_member;
+        std::copy_if(references.begin(), references.end(),
+                     std::inserter(result, result.end()), built_in);
+        std::for_each(item.controls.begin(), item.controls.end(), check);
     }
     return result;
 }
@@ -698,7 +725,7 @@ CompileResult compile_project(const std::string_view raw_source,
                                "Set WfcGetHost = wfchost\nEnd Function\n"
                          : item.source;
         auto parsed_class = parse_module(text, class_options);
-        class_options.own_names = own_references(parsed_class.module);
+        class_options.own_names = own_references(item, parsed_class.module);
         if (parsed_class.error.empty() && !class_options.own_names.empty()) {
             // `Module.Name` where the class has a Name too.
             parsed_class = parse_module(text, class_options);
@@ -880,15 +907,9 @@ CompileResult compile_project(const std::string_view raw_source,
     }
     LowerOptions lower_options;
     lower_options.library_classes = info.library_classes;
-    lower_options.has_form_member = [](const std::string_view name) {
-        static const ui::ControlClass* form = ui::find_control_class("Form");
-        return form && ui::find_member(*form, name, '*');
-    };
-    lower_options.has_user_control_member = [](const std::string_view name) {
-        static const ui::ControlClass* control =
-            ui::find_control_class("UserControl");
-        return control && ui::find_member(*control, name, '*');
-    };
+    lower_options.has_form_member = has_form_member;
+    lower_options.has_user_control_member = has_user_control_member;
+    lower_options.has_mdi_form_member = has_mdi_form_member;
     {
         char* trace = nullptr;
         std::size_t size = 0;
@@ -912,6 +933,9 @@ CompileResult compile_project(const std::string_view raw_source,
         if (item.is_form) {
             if (item.is_user_control) {
                 lower_options.user_controls.insert(lower_case(item.name));
+            }
+            if (item.is_mdi_form) {
+                lower_options.mdi_forms.insert(lower_case(item.name));
             }
             lower_options.form_controls[lower_case(item.name)] =
                 std::set<std::string>(item.controls.begin(),

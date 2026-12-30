@@ -617,6 +617,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       337-own-names
       338-own-names-variables
       339-own-names-kinds
+      340-form-names
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

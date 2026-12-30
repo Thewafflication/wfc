@@ -10073,11 +10073,22 @@ bool Interpreter::native_set_member(const Value& base, const std::string& name,
     return true;
 }
 
+bool Interpreter::names_built_in_member(const std::string& name) {
+    auto* const instance = current_instance();
+    if (instance == nullptr || instance->native == nullptr) {
+        return false;
+    }
+    const ControlObject* const object = control_of(*instance);
+    return object != nullptr && object->cls != nullptr &&
+           ui::find_member(*object->cls, name, '*') != nullptr;
+}
+
 std::optional<Value> Interpreter::native_implicit_member(
     const std::string& name) {
     auto* const instance = current_instance();
     if (instance == nullptr || instance->native == nullptr ||
-        instance->class_name == "wfcnative" || !native_owns(*instance, name)) {
+        instance->class_name == "wfcnative" || means_module(name) ||
+        !native_owns(*instance, name)) {
         return std::nullopt;
     }
     return Value{ObjectInstance{instance->shared_from_this()}};

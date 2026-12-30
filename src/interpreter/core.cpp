@@ -59,8 +59,10 @@ VariableLookup Interpreter::find_variable(const std::string& name) {
         const auto declared = found.scope->object_class_names.find(name);
         if (declared != found.scope->object_class_names.end()) {
             const auto saved_offset = offset_;
+            const std::string of_module = of_module_;
             auto instance = instantiate_class(declared->second, offset_);
             offset_ = saved_offset;
+            of_module_ = of_module;
             if (instance.has_value()) {
                 *found.value = std::move(*instance);
             }
@@ -76,6 +78,16 @@ VariableLookup Interpreter::find_variable_raw(const std::string& name) {
             return {&slot->second, &with_scope_};
         }
         return {};
+    }
+    if (means_module(name)) {
+        auto& module = module_scope();
+        const auto entry = module.variables.find(name);
+        if (entry != module.variables.end()) {
+            return {&entry->second, &module};
+        }
+        if (current_instance() != nullptr && procedures_.contains(name)) {
+            return {};
+        }
     }
     if (in_procedure()) {
         auto& local = current_scope();
@@ -660,11 +672,15 @@ std::optional<std::string> Interpreter::parse_identifier(
         return std::nullopt;
     }
 
+    const char* const start = source_.data() + offset_;
     std::string identifier;
     do {
         identifier.push_back(ascii_lower(current()));
         advance();
     } while (!at_end() && is_identifier_part(current()));
+    if (start != of_module_at_ || identifier != of_module_) {
+        of_module_.clear();
+    }
     // `VBA.Left$(...)`, `Strings.Left`, `Conversion.Int`, ...: the library
     // qualifier is implied; drop it (and a second one: `VBA.Strings.Left`).
     for (int qualifiers = 0; qualifiers < 2; ++qualifiers) {
@@ -742,6 +758,7 @@ std::optional<std::string> Interpreter::parse_identifier(
         is_identifier_start(source_[offset_ + 1]) &&
         module_names_.contains(identifier) &&
         find_variable(identifier).value == nullptr) {
+        const std::string qualifier = identifier;
         advance();
         identifier.clear();
         do {
@@ -760,6 +777,15 @@ std::optional<std::string> Interpreter::parse_identifier(
                 identifier.push_back(ascii_lower(current()));
                 advance();
             } while (!at_end() && is_identifier_part(current()));
+        }
+        // An Enum of the class itself keeps its members in the instance.
+        const auto* const instance = current_instance();
+        if (instance == nullptr ||
+            !instance->fields.constants.contains(identifier) ||
+            std::find(enum_names_.begin(), enum_names_.end(), qualifier) ==
+                enum_names_.end()) {
+            of_module_ = identifier;
+            of_module_at_ = source_.data() + offset_ - identifier.size();
         }
     }
     if (type_character != nullptr) {

@@ -1428,19 +1428,25 @@ const ClassDef* Interpreter::current_class_def() {
 
 const ProcedureDef* Interpreter::own_method(const std::string& name) {
     const auto* const class_def = current_class_def();
-    if (class_def == nullptr) {
+    if (class_def == nullptr || means_module(name)) {
         return nullptr;
     }
     const auto method = class_def->methods.find(name);
     return method == class_def->methods.end() ? nullptr : &method->second;
 }
 
+bool Interpreter::means_module(const std::string& name) const {
+    return !of_module_.empty() && of_module_ == name;
+}
+
 bool Interpreter::names_own_member(const std::string& name) {
     const auto* const class_def = current_class_def();
-    return class_def != nullptr && (class_def->methods.contains(name) ||
-                                    class_def->property_get.contains(name) ||
-                                    class_def->property_let.contains(name) ||
-                                    class_def->property_set.contains(name));
+    return class_def != nullptr && !means_module(name) &&
+           (class_def->methods.contains(name) ||
+            class_def->property_get.contains(name) ||
+            class_def->property_let.contains(name) ||
+            class_def->property_set.contains(name) ||
+            names_built_in_member(name));
 }
 
 const ProcedureDef* Interpreter::module_procedure(const std::string& name) {

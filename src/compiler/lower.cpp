@@ -2945,11 +2945,12 @@ private:
     }
 
     // Whether the running procedure or its class declares the name as a
-    // constant, or the class as a member: what a standard module calls by
-    // that name is out of reach then.
+    // constant, or the class has it as a member (a form also as a built-in
+    // one or a control): what a standard module calls by that name is out of
+    // reach then.
     [[nodiscard]] bool hides_module_name(const std::string& name) const {
         if (local_constants_.contains(name) ||
-            class_declares(current_class_, name)) {
+            class_declares(current_class_, name) || is_host_member(name)) {
             return true;
         }
         const auto constants = class_constants_.find(constant_class_);
@@ -2982,6 +2983,11 @@ private:
         return found != signatures_.end() && !hides_module_name(name)
                    ? &found->second
                    : nullptr;
+    }
+
+    // Whether a `Declare` of the program is what the name means here.
+    [[nodiscard]] bool names_external(const std::string& name) const {
+        return externals_.contains(name) && !hides_module_name(name);
     }
 
     // Whether the name is a procedure of a standard module: a variable of the
@@ -3288,7 +3294,7 @@ private:
                 break;  // declared with the locals of the procedure
             case StmtKind::label: {
                 if (statement.maybe_call &&
-                    (signatures_.contains(statement.text) ||
+                    (module_procedure(statement.text) != nullptr ||
                      (current_class_ >= 0 &&
                       classes_[static_cast<std::size_t>(current_class_)]
                           .methods.contains(statement.text)))) {
@@ -5284,7 +5290,10 @@ private:
              {&local_constants_,
               of_class != class_constants_.end() ? &of_class->second : nullptr,
               // A member of the class comes before a module's constant.
-              class_declares(constant_class_, name) ? nullptr : &constants_}) {
+              class_declares(constant_class_, name) ||
+                      has_host_member(constant_class_, name)
+                  ? nullptr
+                  : &constants_}) {
             if (constants == nullptr) {
                 continue;
             }
@@ -5923,20 +5932,20 @@ private:
             }
             return emit_call(*own, name, own_arguments, me_, nullptr, at);
         }
-        const auto found = signatures_.find(name);
-        if (found == signatures_.end() && is_control(name)) {
+        const Signature* const found = module_procedure(name);
+        if (found == nullptr && is_control(name)) {
             std::vector<const Expr*> pointers;
             for (const auto& argument : arguments) {
                 pointers.push_back(argument.get());
             }
             return late_get(host_of_me(at), name, pointers, at);
         }
-        if (found == signatures_.end()) {
+        if (found == nullptr) {
             // A method of the window (`PopupMenu m, , x`) is found by the
             // runtime, which takes names and omitted arguments.
             const bool of_window =
                 (is_host_member(name) || in_form()) &&
-                !is_library_function(name) && !externals_.contains(name) &&
+                !is_library_function(name) && !names_external(name) &&
                 find_builtin(name) == nullptr && !is_special_builtin(name) &&
                 name != "callbyname" && name.rfind("wfc", 0) != 0 &&
                 global_namespace_class(name) < 0;
@@ -5950,14 +5959,14 @@ private:
                          at);
                 }
                 if (!argument && !is_library_function(name) &&
-                    !externals_.contains(name)) {
+                    !names_external(name)) {
                     fail("an omitted argument is not compiled for '" + name +
                              "' yet",
                          at);
                 }
             }
             if (const auto external = externals_.find(name);
-                external != externals_.end()) {
+                names_external(name)) {
                 return lower_external_call(external->second, arguments, at);
             }
             if (name.rfind("wfcraise_", 0) == 0) {
@@ -6097,7 +6106,7 @@ private:
             }
             fail("'" + name + "' is not a Sub or Function of the project", at);
         }
-        const auto& signature = found->second;
+        const auto& signature = *found;
         if (want_value && !signature.is_function) {
             fail("'" + name + "' is a Sub and has no value", at);
         }
@@ -7720,8 +7729,8 @@ private:
         }
         if ((statement.text == "sleep" || statement.text == "sound" ||
              statement.text == "play" || statement.text == "write") &&
-            !signatures_.contains(statement.text) &&
-            !externals_.contains(statement.text)) {
+            module_procedure(statement.text) == nullptr &&
+            !names_external(statement.text)) {
             // The PDS statements (ADR-0011) run in the shared runtime, unless
             // the program has a procedure of that name (`Declare Sub Sleep`).
             std::vector<EngineArgument> list;
@@ -8358,10 +8367,15 @@ private:
     // its controls, or a property or method every form has. Any other name is
     // a variable declared by its first use.
     [[nodiscard]] bool is_host_member(const std::string& name) const {
-        if (!in_form()) {
+        return has_host_member(current_class_, name);
+    }
+
+    [[nodiscard]] bool has_host_member(const int cls,
+                                       const std::string& name) const {
+        if (cls < 0 || !classes_[static_cast<std::size_t>(cls)].is_form) {
             return false;
         }
-        const auto& info = classes_[static_cast<std::size_t>(current_class_)];
+        const auto& info = classes_[static_cast<std::size_t>(cls)];
         if (const auto found = options_.form_controls.find(info.name);
             found != options_.form_controls.end() &&
             found->second.contains(name)) {
@@ -8370,6 +8384,10 @@ private:
         if (options_.user_controls.contains(info.name)) {
             return options_.has_user_control_member &&
                    options_.has_user_control_member(name);
+        }
+        if (options_.mdi_forms.contains(info.name)) {
+            return options_.has_mdi_form_member &&
+                   options_.has_mdi_form_member(name);
         }
         return options_.has_form_member && options_.has_form_member(name);
     }
@@ -8382,7 +8400,7 @@ private:
                expression.suffix == 0 && is_host_member(expression.text) &&
                own_member(expression.text) == nullptr &&
                module_procedure(expression.text) == nullptr &&
-               !externals_.contains(expression.text);
+               !names_external(expression.text);
     }
 
     // Whether the name is a control of the form: it hides a function of the
@@ -8969,7 +8987,7 @@ private:
     // The class whose members are global (`VB_GlobalNameSpace`) and that has
     // the name as a field, method or property; -1 for none.
     [[nodiscard]] int global_namespace_class(const std::string& name) const {
-        if (current_ == nullptr || has_variable(name) ||
+        if (current_ == nullptr || has_variable(name) || is_host_member(name) ||
             module_procedure(name) != nullptr) {
             return -1;
         }
@@ -9519,6 +9537,17 @@ private:
                                             statement.at));
                 return;
             }
+        }
+        if ((target.kind == ExprKind::name || target.kind == ExprKind::call) &&
+            is_host_member(target.text) && !has_variable(target.text)) {
+            // `Set Font = f`: a property of the form.
+            std::vector<const Expr*> indexes;
+            for (const auto& index : target.operands) {
+                indexes.push_back(index.get());
+            }
+            late_put(host_of_me(statement.at), target.text, indexes, value,
+                     true, statement.at);
+            return;
         }
         if (target.kind == ExprKind::member ||
             target.kind == ExprKind::member_call) {
@@ -10443,7 +10472,7 @@ private:
                     !is_form_property_name(expression) &&
                     (own_member(expression.text) != nullptr ||
                      module_procedure(expression.text) != nullptr ||
-                     externals_.contains(expression.text) ||
+                     names_external(expression.text) ||
                      find_builtin(expression.text) != nullptr ||
                      is_special_builtin(expression.text) ||
                      is_library_function(expression.text))) {
@@ -10579,7 +10608,7 @@ private:
                 }
                 if (options_.host_globals.contains(expression.text) &&
                     !has_variable(expression.text) &&
-                    !signatures_.contains(expression.text)) {
+                    module_procedure(expression.text) == nullptr) {
                     // `Forms(0)`, `Printers(0)`: an index on a global object
                     // of the runtime.
                     Expr whole;

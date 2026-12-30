@@ -1,0 +1,9 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+UserControl=340-form-names.ctl
+Form=340-form-names.frm
+Form=340-form-names-mdi.frm
+Module=FormNamesMain; 340-form-names.bas
+Module=FormNamesOther; 340-form-names-module.bas
+Startup="Sub Main"
+Name="FormNames"

@@ -971,6 +971,10 @@ bool Interpreter::parse_statement_core() {
                 continue;
             }
             const std::string name = keyword;
+            if (name == "cls" && !names_built_in_member(name)) {
+                offset_ = saved;  // an MDIForm has no Cls
+                break;
+            }
             if (name == "line") {
                 skip_horizontal_whitespace();
                 const auto after_line = offset_;
@@ -3783,7 +3787,8 @@ std::optional<bool> Interpreter::parse_bare_call(
         const bool with_member_argument =
             !bare_statement_end && current() == '.' &&
             offset_ != saved_offset && !with_names_.empty() &&
-            names_callable(identifier);
+            (names_callable(identifier) ||
+             native_implicit_member(identifier).has_value());
         bool arguments_follow = !bare_statement_end && current() != '=' &&
                                 current() != '(' &&
                                 (current() != '.' || with_member_argument);
@@ -4033,6 +4038,13 @@ bool Interpreter::parse_call_statement() {
     // `Call Method(args)`: a sibling method of the class currently executing
     // comes before a procedure of a standard module.
     if (!names_callable(*identifier)) {
+        if (const auto implicit = native_implicit_member(*identifier)) {
+            // `Call Move(600)`: a method of the form the code belongs to.
+            offset_ = identifier_offset;
+            return parse_member_access_after_dot(*implicit, identifier_offset,
+                                                 /*require_function=*/false)
+                .has_value();
+        }
         set_error("WFC0015", "undeclared procedure", identifier_offset);
         return false;
     }

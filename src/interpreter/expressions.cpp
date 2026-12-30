@@ -1592,7 +1592,8 @@ std::optional<Value> Interpreter::parse_primary_base() {
             // for recursion) -- the implicit-Me equivalent of
             // `Me.Method(args)`; a procedure of a standard module with that
             // name was passed over above (see module_procedure).
-            if (const auto* const class_def = current_class_def()) {
+            if (const auto* const class_def =
+                    means_module(*identifier) ? nullptr : current_class_def()) {
                 if (const auto* const method = own_method(*identifier);
                     method != nullptr &&
                     fits_type_character(*method, type_character)) {
@@ -1715,7 +1716,8 @@ std::optional<Value> Interpreter::parse_primary_base() {
             // Let's own value parameter commonly shares its property's
             // name, e.g. `Property Let V(v As Long)`) must shadow it,
             // matching ordinary lexical scoping.
-            if (const auto* const class_def = current_class_def()) {
+            if (const auto* const class_def =
+                    means_module(*identifier) ? nullptr : current_class_def()) {
                 const auto getter = class_def->property_get.find(*identifier);
                 if (getter != class_def->property_get.end() &&
                     fits_type_character(getter->second, type_character)) {
@@ -1753,6 +1755,12 @@ std::optional<Value> Interpreter::parse_primary_base() {
                                         /*require_function=*/true);
             }
             // A property or control of the form the code belongs to.
+            if (type_character == '$' &&
+                native_implicit_member(*identifier).has_value()) {
+                std::vector<CallArgument> none;  // `Tag$`
+                return native_get_member_with(*current_instance(), *identifier,
+                                              none, identifier_offset);
+            }
             if (type_character == '\0') {
                 if (const auto implicit =
                         form_left_is_function(*identifier)

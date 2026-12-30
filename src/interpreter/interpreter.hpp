@@ -2041,10 +2041,18 @@ private:
     [[nodiscard]] InstanceData* current_instance() noexcept;
     [[nodiscard]] const ClassDef* current_class_def();
 
-    // Whether the class running has a method or a property `name` of its own.
+    // Whether the class running has a method or a property `name` of its own,
+    // declared in it or built in (`Caption` of a form).
     // Unqualified, that name is the class's own member there, whatever a
     // standard module calls so (a procedure or a variable).
     [[nodiscard]] bool names_own_member(const std::string& name);
+    // Whether the code running is a form's (or a UserControl's) and its class
+    // has the built-in member `name`. The members of the extender (`Left` of a
+    // UserControl) are not of the class.
+    [[nodiscard]] bool names_built_in_member(const std::string& name);
+    // Whether `name` is the one just read as `Module.name`: then neither a
+    // variable of the procedure nor a member of the class is meant.
+    [[nodiscard]] bool means_module(const std::string& name) const;
     // The method `name` of the class running, or nullptr.
     [[nodiscard]] const ProcedureDef* own_method(const std::string& name);
     // The procedure of a standard module that `name` means here, or nullptr
@@ -2933,6 +2941,10 @@ private:
     std::vector<std::pair<std::size_t, std::size_t>> explicit_ranges_;
     std::map<std::string, std::string> settings_;
     std::unordered_set<std::string> module_names_;
+    // The identifier read last when a module's name stood before it, and
+    // where it is: read again from there, it still means the module's.
+    std::string of_module_;
+    const char* of_module_at_{};
     bool end_requested_{};
     std::map<Integer, OpenFile> files_;
     std::vector<std::string> dir_matches_;

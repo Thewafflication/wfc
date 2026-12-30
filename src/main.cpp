@@ -442,6 +442,8 @@ int prepare_native(const int argument_count, const char* const arguments[],
                 if (lower(keyword) == "begin" && !name.empty()) {
                     form.is_user_control =
                         form.is_user_control || lower(kind) == "vb.usercontrol";
+                    form.is_mdi_form =
+                        form.is_mdi_form || lower(kind) == "vb.mdiform";
                     form.controls.push_back(lower(name));
                 }
                 at = end + 1U;

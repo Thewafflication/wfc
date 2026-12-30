@@ -490,7 +490,7 @@ bool Interpreter::names_function(const std::string& identifier) {
         return true;
     }
     const auto* const class_def = current_class_def();
-    return class_def != nullptr &&
+    return class_def != nullptr && !means_module(identifier) &&
            (class_def->methods.contains(identifier) ||
             class_def->property_get.contains(identifier));
 }
@@ -704,7 +704,7 @@ bool Interpreter::parse_assignment(std::string identifier,
         // unqualified Property Get read/sibling method call
         // current_instance/current_class_def already give expressions
         // (see REQ-0203's parse_primary_base/parse_call_statement).
-        if (type_character == '\0') {
+        if (type_character == '\0' && !means_module(identifier)) {
             if (auto* const instance = current_instance()) {
                 if (const auto* const class_def = current_class_def()) {
                     const auto letter_iterator =
@@ -1491,7 +1491,7 @@ bool Interpreter::parse_set_statement() {
         // An unqualified `Set Prop = expr` for a sibling Property Set
         // of the class currently executing -- the Set counterpart of
         // parse_assignment's unqualified Property Let write (REQ-0205).
-        if (type_character == '\0') {
+        if (type_character == '\0' && !means_module(*identifier)) {
             if (auto* const instance = current_instance()) {
                 if (const auto* const class_def = current_class_def()) {
                     const auto setter_iterator =
@@ -1505,6 +1505,12 @@ bool Interpreter::parse_set_statement() {
             }
         }
         if (type_character == '\0') {
+            if (const auto implicit = native_implicit_member(*identifier)) {
+                // `Set Font = f`: of the form the code belongs to.
+                offset_ = identifier_offset;
+                return parse_member_set_assignment(*implicit,
+                                                   identifier_offset);
+            }
             const auto setter = procedures_.find("wfcset_" + *identifier);
             if (setter != procedures_.end()) {
                 std::vector<CallArgument> arguments;
@@ -2232,8 +2238,10 @@ bool Interpreter::parse_assignment_or_array_element(std::string identifier,
                     }
                     const auto peek_offset = offset_;
                     char peek_type_character{};
+                    const std::string of_module = of_module_;
                     auto peek_member_name =
                         parse_identifier(&peek_type_character);
+                    of_module_ = of_module;
                     skip_horizontal_whitespace();
                     const bool bare_statement_end = at_statement_end();
                     const bool arguments_follow =
@@ -2494,8 +2502,10 @@ bool Interpreter::parse_array_element_assignment_on(
                     }
                     const auto peek_offset = offset_;
                     char peek_type_character{};
+                    const std::string of_module = of_module_;
                     auto peek_member_name =
                         parse_identifier(&peek_type_character);
+                    of_module_ = of_module;
                     skip_horizontal_whitespace();
                     const bool bare_statement_end = at_statement_end();
                     const bool arguments_follow =
