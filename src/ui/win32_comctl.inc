@@ -298,6 +298,101 @@ bool Win32Host::animate(const WindowId window, const std::string& action,
     return true;
 }
 
+// Whether two states of a list view differ in their rows only.
+static bool same_list_frame(const CommonSnapshot& a, const CommonSnapshot& b) {
+    const auto flags = [](const CommonSnapshot& s) {
+        return std::tie(s.view, s.hide_headers, s.checkboxes, s.gridlines,
+                        s.full_row, s.hover_selection, s.hot_tracking,
+                        s.column_reorder, s.flat_bars, s.images, s.small_images,
+                        s.image_width, s.image_height, s.small_width,
+                        s.small_height);
+    };
+    return flags(a) == flags(b) &&
+           std::equal(a.columns.begin(), a.columns.end(), b.columns.begin(),
+                      b.columns.end(),
+                      [](const CommonItem& x, const CommonItem& y) {
+                          return x.text == y.text && x.width == y.width &&
+                                 x.alignment == y.alignment;
+                      });
+}
+
+// Puts a row in a list view: a new one, or what changed from `before`.
+static void put_list_row(HWND const hwnd, const CommonSnapshot& snapshot,
+                         const std::size_t at, const CommonItem* const before) {
+    const CommonItem& item = snapshot.items[at];
+    const auto picture = [&](const CommonItem& of) {
+        const long shown = snapshot.view == 0 ? of.image : of.image2;
+        return shown >= 0 ? static_cast<int>(shown) : I_IMAGENONE;
+    };
+    if (before == nullptr || before->text != item.text ||
+        before->index != item.index || picture(*before) != picture(item)) {
+        std::wstring text = wide_text(item.text);
+        LVITEMW row{};
+        row.mask = LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE;
+        row.iImage = picture(item);
+        row.iItem = static_cast<int>(at);
+        row.pszText = text.data();
+        row.lParam = item.index;
+        SendMessageW(hwnd, before == nullptr ? LVM_INSERTITEMW : LVM_SETITEMW,
+                     0, reinterpret_cast<LPARAM>(&row));
+    }
+    const std::size_t old_cells = before == nullptr ? 0U : before->cells.size();
+    for (std::size_t c = 0; c < std::max(item.cells.size(), old_cells); ++c) {
+        const std::string text =
+            c < item.cells.size() ? item.cells[c] : std::string{};
+        if (c < old_cells && before->cells[c] == text) {
+            continue;
+        }
+        std::wstring cell = wide_text(text);
+        LVITEMW sub{};
+        sub.iSubItem = static_cast<int>(c) + 1;
+        sub.pszText = cell.data();
+        SendMessageW(hwnd, LVM_SETITEMTEXTW, at,
+                     reinterpret_cast<LPARAM>(&sub));
+    }
+    const bool was_checked = before != nullptr && before->checked;
+    if (snapshot.checkboxes && item.checked != was_checked) {
+        LVITEMW state{};
+        state.stateMask = LVIS_STATEIMAGEMASK;
+        state.state = INDEXTOSTATEIMAGEMASK(item.checked ? 2 : 1);
+        SendMessageW(hwnd, LVM_SETITEMSTATE, at,
+                     reinterpret_cast<LPARAM>(&state));
+    }
+}
+
+// Changes the rows of a list view that differ from the ones it shows, and its
+// selection. The window keeps its place and its keyboard focus.
+static void update_list_rows(HWND const hwnd, const CommonSnapshot& before,
+                             const CommonSnapshot& snapshot) {
+    const std::size_t shared =
+        std::min(before.items.size(), snapshot.items.size());
+    for (std::size_t i = before.items.size(); i > shared; --i) {
+        SendMessageW(hwnd, LVM_DELETEITEM, i - 1U, 0);
+    }
+    for (std::size_t i = 0; i < snapshot.items.size(); ++i) {
+        put_list_row(hwnd, snapshot, i,
+                     i < shared ? &before.items[i] : nullptr);
+    }
+    const auto next = [&](const LRESULT from) {
+        return SendMessageW(hwnd, LVM_GETNEXTITEM, static_cast<WPARAM>(from),
+                            LVNI_SELECTED);
+    };
+    const LRESULT first = next(-1);
+    if (first == snapshot.selected && (first < 0 || next(first) < 0)) {
+        return;
+    }
+    LVITEMW state{};
+    state.stateMask = LVIS_SELECTED;
+    SendMessageW(hwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(-1),
+                 reinterpret_cast<LPARAM>(&state));
+    if (snapshot.selected >= 0) {
+        state.state = LVIS_SELECTED;
+        SendMessageW(hwnd, LVM_SETITEMSTATE,
+                     static_cast<WPARAM>(snapshot.selected),
+                     reinterpret_cast<LPARAM>(&state));
+    }
+}
+
 void Win32Host::sync_common(const WindowId window,
                             const CommonSnapshot& snapshot) {
     auto* entry = find(window);
@@ -778,6 +873,11 @@ void Win32Host::sync_common(const WindowId window,
                 reinterpret_cast<LPARAM>(
                     handles[static_cast<std::size_t>(snapshot.selected)]));
         }
+    } else if (kind == "listview" && snapshot.view == 3 &&
+               entry->list_shown.has_value() &&
+               same_list_frame(*entry->list_shown, snapshot)) {
+        update_list_rows(hwnd, *entry->list_shown, snapshot);
+        entry->list_shown = snapshot;
     } else if (kind == "listview") {
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
         style &= ~static_cast<LONG_PTR>(LVS_TYPEMASK);
@@ -857,33 +957,9 @@ void Win32Host::sync_common(const WindowId window,
                          reinterpret_cast<LPARAM>(places.data()));
         }
         for (std::size_t i = 0; i < snapshot.items.size(); ++i) {
-            std::wstring text = wide_text(snapshot.items[i].text);
-            LVITEMW row{};
-            row.mask = LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE;
-            const long shown = snapshot.view == 0 ? snapshot.items[i].image
-                                                  : snapshot.items[i].image2;
-            row.iImage = shown >= 0 ? static_cast<int>(shown) : I_IMAGENONE;
-            row.iItem = static_cast<int>(i);
-            row.pszText = text.data();
-            row.lParam = snapshot.items[i].index;
-            SendMessageW(hwnd, LVM_INSERTITEMW, 0,
-                         reinterpret_cast<LPARAM>(&row));
-            for (std::size_t c = 0; c < snapshot.items[i].cells.size(); ++c) {
-                std::wstring cell = wide_text(snapshot.items[i].cells[c]);
-                LVITEMW sub{};
-                sub.iSubItem = static_cast<int>(c) + 1;
-                sub.pszText = cell.data();
-                SendMessageW(hwnd, LVM_SETITEMTEXTW, i,
-                             reinterpret_cast<LPARAM>(&sub));
-            }
-            if (snapshot.items[i].checked && snapshot.checkboxes) {
-                LVITEMW state{};
-                state.stateMask = LVIS_STATEIMAGEMASK;
-                state.state = INDEXTOSTATEIMAGEMASK(2);
-                SendMessageW(hwnd, LVM_SETITEMSTATE, i,
-                             reinterpret_cast<LPARAM>(&state));
-            }
+            put_list_row(hwnd, snapshot, i, nullptr);
         }
+        entry->list_shown = snapshot;
         if (snapshot.selected >= 0) {
             LVITEMW state{};
             state.stateMask = LVIS_SELECTED;
@@ -1311,6 +1387,7 @@ bool Win32Host::common_notify(const void* raw_header,
             (list->uChanged & LVIF_STATE) != 0 &&
             ((list->uNewState ^ list->uOldState) & LVIS_STATEIMAGEMASK) != 0 &&
             list->uOldState != 0) {
+            entry->list_shown.reset();
             post("check", std::to_string(list->lParam));
             return true;
         }

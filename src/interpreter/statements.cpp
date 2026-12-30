@@ -4002,7 +4002,9 @@ bool Interpreter::parse_inline_statement_core() {
     const auto inline_identifier_offset = offset_;
     char type_character{};
     auto identifier = parse_identifier(&type_character);
-    if (!identifier.has_value() || is_reserved_identifier(*identifier)) {
+    // (`If a Then Me.Caption = b`: Me starts a statement too.)
+    if (!identifier.has_value() ||
+        (is_reserved_identifier(*identifier) && *identifier != "me")) {
         set_error("WFC0023", "expected Print or assignment branch",
                   statement_offset);
         return false;

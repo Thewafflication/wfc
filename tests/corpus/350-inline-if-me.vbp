@@ -1,0 +1,4 @@
+Type=Exe
+Form=350-inline-if-me.frm
+Module=MeMain; 350-inline-if-me.bas
+Startup="Sub Main"

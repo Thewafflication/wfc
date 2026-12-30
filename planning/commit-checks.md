@@ -56,6 +56,10 @@ each tool's version before use and fail when it is missing or different
 | PSScriptAnalyzer | 1.25.0 | PowerShell Gallery |
 | Doxygen | 1.18.0 | Not yet used by a check (documentation gap) |
 
+Outside CI the tests run on a desktop of their own (`wfc_private_desktop`),
+which nobody sees: the PC can be locked or in use meanwhile, and no test window
+takes the keyboard. The progress window stays on the normal desktop.
+
 The tests of a new checkout listen on loopback only, so Windows does not ask
 about its firewall. With `tests/vb6games` checked out it does: CaptureKing
 listens on every address, and the question takes the foreground from the GUI

@@ -142,6 +142,9 @@ struct Win32Host::Entry {
     // bits the program set through the window stay (VB6 keeps them).
     unsigned long list_extended{0};
     bool list_styled{false};
+    // What a list view in the report view shows, so that a change of one row
+    // does not make every row again; none after the user checked one.
+    std::optional<CommonSnapshot> list_shown;
     std::string caption;
     std::string tip;           // ToolTipText
     bool asked{false};         // a screen reader asked for the window
@@ -3215,7 +3218,12 @@ void Win32Host::set_enabled(const WindowId window, const bool enabled) {
     if (entry == nullptr) {
         return;
     }
+    // (Every change of a menu makes the whole bar again.)
+    const bool same = entry->enabled == enabled;
     entry->enabled = enabled;
+    if (entry->is_menu && same) {
+        return;
+    }
     if (entry->is_menu) {
         WindowId form = entry->parent;
         while (const auto* up = find(form)) {
@@ -3240,7 +3248,11 @@ void Win32Host::set_text(const WindowId window, const std::string& text) {
     if (entry == nullptr) {
         return;
     }
+    const bool same = entry->caption == text;
     entry->caption = text;
+    if (entry->is_menu && same) {
+        return;
+    }
     if (entry->is_menu) {
         WindowId form = entry->parent;
         while (const auto* up = find(form)) {
@@ -3337,7 +3349,11 @@ void Win32Host::set_value(const WindowId window, const long value) {
     if (entry == nullptr) {
         return;
     }
+    const bool same = entry->checked == (value != 0);
     entry->checked = value != 0;
+    if (entry->is_menu && same) {
+        return;
+    }
     if (entry->is_menu) {
         WindowId form = entry->parent;
         while (const auto* up = find(form)) {

@@ -46,4 +46,13 @@ Private Sub Form_Activate()
     List1.ListIndex = 1
     Combo1.Text = "typed"
     Print Combo1.ListIndex
+    ' Numbers of other types and numeric text are rounded, as in VB6.
+    List1.ListIndex = Val("2")
+    List1.ListIndex = 0.5
+    List1.ListIndex = "1"
+    List1.ItemData(Val("1")) = 2.5
+    Print List1.List(1.5); List1.List("1"); List1.ItemData(1)
+    On Error Resume Next
+    List1.ListIndex = "one"
+    Print Err.Number
 End Sub

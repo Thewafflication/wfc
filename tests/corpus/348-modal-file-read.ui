@@ -1,0 +1,5 @@
+# Get # in an event of a modal form, while the Show that opened it runs.
+click A.Go
+click B.Go
+wait 50
+get A tag

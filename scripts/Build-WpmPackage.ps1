@@ -90,7 +90,7 @@ $toolFiles = @(
 # What a wfc package carries; the library DLLs come in their own packages.
 $requiredPackageFiles = @(
     'wfc.exe', 'wfcl.exe', 'wfccom.dll', 'wfcrt.dll', 'vb6proj.exe',
-    'vb6projw.exe', 'wfceditor.exe'
+    'vb6projw.exe', 'vb6lint.exe', 'wfceditor.exe'
 )
 $libraries = 'vbrun', 'mscomctl', 'mscomctl2', 'comdlg32', 'mswinsck', 'gauge32'
 
@@ -119,6 +119,17 @@ function Invoke-Collect([string]$Architecture) {
         if ($LASTEXITCODE -ne 0) {
             throw "Could not build $name for $Architecture."
         }
+    }
+
+    $lint = Join-Path $target 'vb6lint.exe'
+    & $compiler build 'tools/wfc-lint/vb6lint.vbp' --link dynamic --console `
+        -o $lint
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not build vb6lint for $Architecture."
+    }
+    $rules = & $lint --rules
+    if ($LASTEXITCODE -ne 0 -or -not ($rules -match '^option-explicit ')) {
+        throw "Packaged vb6lint failed on $Architecture."
     }
 
     $tests = Join-Path $root 'tools/wfc-editor/tests/vb6proj'

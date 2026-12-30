@@ -13,6 +13,9 @@ Changed (the commit gate) runs the tests of the modules the staged files
 belong to (scripts/test-modules.json); files that belong to no module run the
 fast tier, which is every test except the slow probes and game packages.
 Docs-only changes run nothing.
+On a developer's PC the tests run on a desktop of their own
+(tests/private_desktop.cpp), so their windows neither show nor need an unlocked
+PC. In CI they use the desktop of the user, as programs do.
 .PARAMETER JUnitPath
 Optional path for a JUnit XML result file (used by CI evidence).
 .EXAMPLE
@@ -52,15 +55,26 @@ try {
     if ($JUnitPath) {
         $arguments += @('--output-junit', $JUnitPath)
     }
+    # In a commit hook Git's variables name this repository and the author; a
+    # test that runs git must not work on it.
+    Get-ChildItem -Path Env:GIT_* | Remove-Item
     # Each line goes to the log as soon as ctest prints it.
     [IO.File]::WriteAllText($progressLog, '')
-    & ctest @arguments 2>&1 | ForEach-Object {
+    $command = @('ctest')
+    if (-not $env:CI) {
+        $desktop = Join-Path $root (
+            "out/build/$Preset/Debug/wfc_private_desktop.exe")
+        if (Test-Path $desktop) { $command = @($desktop, 'ctest') }
+    }
+    $program = $command[0]
+    $arguments = @($command | Select-Object -Skip 1) + $arguments
+    & $program @arguments 2>&1 | ForEach-Object {
         $line = "$_"
         [IO.File]::AppendAllText($progressLog, $line + "`n")
         $line
     }
     if ($LASTEXITCODE -ne 0) {
-        throw "ctest $($arguments -join ' ') failed ($LASTEXITCODE)."
+        throw "$program $($arguments -join ' ') failed ($LASTEXITCODE)."
     }
     Write-Output "[PASS] tests $Preset"
 }

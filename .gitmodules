@@ -37,3 +37,9 @@
 [submodule "tools/wfc-editor"]
 	path = tools/wfc-editor
 	url = https://github.com/Thewafflication/wfc-editor.git
+[submodule "tools/wfc-lint"]
+	path = tools/wfc-lint
+	url = https://github.com/Thewafflication/wfc-lint.git
+[submodule "tools/wfc-git"]
+	path = tools/wfc-git
+	url = https://github.com/Thewafflication/wfc-git.git

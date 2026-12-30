@@ -12,7 +12,7 @@ C:\wfc\users\<name>) is removed first.
 Layout below the root:
 
   bin\                     wfc.exe, wfcl.exe, wfccom.dll, vb6proj.exe,
-                           vb6projw.exe, wfceditor.exe,
+                           vb6projw.exe, vb6lint.exe, wfceditor.exe,
                            wfc-prompt.cmd of this
                            machine's architecture; bin\<arch>\ for another
                            architecture installed beside it
@@ -333,7 +333,7 @@ foreach ($architecture in $architectures) {
     # wfccom.dll becomes the DLLs that programs of other makers load; packages
     # before it do not have it.
     foreach ($name in 'wfccom.dll', 'vb6proj.exe', 'vb6projw.exe',
-        'wfceditor.exe') {
+        'vb6lint.exe', 'wfceditor.exe') {
         $file = Join-Path $from $name
         if (Test-Path -LiteralPath $file -PathType Leaf) {
             Copy-Item -LiteralPath $file -Destination $archBin -Force

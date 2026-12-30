@@ -748,7 +748,11 @@ std::optional<Value> Interpreter::parse_comparison() {
         const bool left_variant = left_is_variant;
         const bool outer_variant = variant_operand_seen_;
         variant_operand_seen_ = false;
-        auto right = parse_concatenation();
+        // `a = Not b`: Not binds more loosely, yet VB6 takes it here.
+        const auto operand_offset = offset_;
+        const bool negated = consume_keyword("not");
+        offset_ = operand_offset;
+        auto right = negated ? parse_not() : parse_concatenation();
         if (!right.has_value()) {
             return std::nullopt;
         }

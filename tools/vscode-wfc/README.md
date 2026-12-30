@@ -6,8 +6,8 @@ Debugs Visual Basic 6 programs in the WFC interpreter from VS Code, through
 `wfc debug --dap` (ADR-0013). Breakpoints (with conditions, hit counts and
 log messages), procedure breakpoints, break on errors, stepping, the call
 stack, Locals and Module variables, watches, hovers and the Debug Console
-(the Immediate window: `x = 5` assigns, `?x` prints) all work. It also adds a
-layout editor for `.frm` files (below).
+(the Immediate window: `x = 5` assigns, `?x` prints) all work. It also checks
+the code with WFC's linter and adds a layout editor for `.frm` files (below).
 
 ## Install
 
@@ -28,6 +28,15 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.vscode\extensions\wfc-debug
 ```
 
 `wfc` must be on `PATH`, or set `wfc.path` to its full path.
+
+## Check the code
+
+The extension runs [`vb6lint`](https://github.com/Thewafflication/wfc-lint) on
+a Visual Basic file when it is opened and each time it is saved, and shows what
+it found in the text and in the **Problems** panel. A `.vb6lint` file in the
+folder of the project sets the rules. `vb6lint` comes with WFC; set
+`wfc.lint.path` when it is not on `PATH` or beside `wfc.path`, and
+`wfc.lint.enabled` to `false` to do without it.
 
 ## Edit a form
 

@@ -2,7 +2,8 @@ Private Type POINTAPI
     X As Long
     Y As Long
 End Type
-Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
+Private Declare Function GetDesktopWindow Lib "user32" () As Long
+Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As Long, lpPoint As POINTAPI) As Long
 Private Declare Function GetSystemMetrics Lib "user32" (ByVal nIndex As Long) As Long
 Private Declare Function lstrlenA Lib "kernel32" (ByVal lpString As String) As Long
 Private Declare Function GetWindowsDirectoryA Lib "kernel32" (ByVal lpBuffer As String, ByVal nSize As Long) As Long
@@ -13,7 +14,7 @@ Private Declare Function NoLib Lib "nosuchdll.dll" (ByVal x As Long) As Long
 Sub Main()
     Dim pt As POINTAPI
     Dim r As Long, buf As String
-    r = GetCursorPos(pt)
+    r = ScreenToClient(GetDesktopWindow(), pt)
     Print r; (pt.X >= -32768)
     Print GetSystemMetrics(0) > 0
     Print lstrlenA("hello")

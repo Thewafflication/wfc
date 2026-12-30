@@ -1,16 +1,20 @@
 {
   "name": "wfc-debug",
   "displayName": "WFC Visual Basic Debugger",
-  "description": "Design Visual Basic 6 forms and debug programs run by wfc.",
-  "version": "0.2.0",
+  "description": "Check Visual Basic 6 code, design its forms and debug programs run by wfc.",
+  "version": "0.3.0",
   "publisher": "thewafflication",
   "license": "GPL-3.0-or-later",
   "engines": {
     "vscode": "^1.80.0"
   },
-  "categories": ["Debuggers"],
+  "categories": ["Debuggers", "Linters"],
   "main": "./extension.js",
-  "activationEvents": ["onDebugResolve:wfc", "onDebugDynamicConfigurations:wfc"],
+  "activationEvents": [
+    "onLanguage:vb",
+    "onDebugResolve:wfc",
+    "onDebugDynamicConfigurations:wfc"
+  ],
   "contributes": {
     "customEditors": [
       {
@@ -35,6 +39,16 @@
           "type": "string",
           "default": "wfc",
           "description": "The wfc program (a name on PATH or a full path)."
+        },
+        "wfc.lint.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check Visual Basic files with vb6lint when they are opened and saved."
+        },
+        "wfc.lint.path": {
+          "type": "string",
+          "default": "",
+          "description": "The vb6lint program. Empty: the one beside wfc.path, or on PATH."
         }
       }
     },

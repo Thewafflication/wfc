@@ -1,7 +1,8 @@
 # A built program knows where it is, as one built by VB6 does: App.Path is the
 # folder of the executable, not the temporary folder its files are unpacked to
 # and not the folder it was built from; CurDir is the folder it was started in;
-# App.EXEName is the name its file has now, without the extension.
+# App.EXEName is the name its file has now, without the extension. Options that
+# wfc does not know are the program's, in Command$ with the rest.
 # Each kind of build (machine code or interpreted, static or dynamic) runs from
 # a folder that is not its own.
 # Usage: cmake -DWFC=<wfc> -DPROJECT=<.vbp> -DWORK=<dir>
@@ -52,7 +53,7 @@ foreach(
   file(REMOVE_RECURSE "${place}/src")
   file(RENAME "${place}/bin/built.exe" "${place}/bin/My Probe.v2.exe")
   execute_process(
-    COMMAND "${place}/bin/My Probe.v2.exe"
+    COMMAND "${place}/bin/My Probe.v2.exe" --rules all --exit-after 60000 other
     WORKING_DIRECTORY "${place}/elsewhere"
     RESULT_VARIABLE ran
     OUTPUT_VARIABLE output
@@ -61,6 +62,7 @@ foreach(
   if(NOT ran EQUAL 0)
     message(FATAL_ERROR "${kind}: ended with ${ran}: ${output}${errors}")
   endif()
+  expect_path("${output}" command "--rules all --exit-after 60000 other")
   expect_path("${output}" path "${place}/bin")
   expect_path("${output}" curdir "${place}/elsewhere")
   expect_path("${output}" exename "My Probe.v2")

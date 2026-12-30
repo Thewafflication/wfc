@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <thread>
 
@@ -552,6 +553,11 @@ public:
     std::string activex_clsid;
     // An MSComctlLib control: its collections and items (comctl.inc).
     std::shared_ptr<ComctlState> comctl;
+    // Gives the control the list or items of its design again: a form that is
+    // loaded after an Unload has new controls. (Not at the Unload, which can
+    // come from an event of the control.)
+    std::function<void(ControlObject&)> as_designed;
+    bool was_unloaded{false};
     // An in-project UserControl hosted by a form: its class name; and, on the
     // UserControl itself, the hosting form's extender object.
     std::string usercontrol_class;
@@ -600,8 +606,9 @@ public:
 };
 
 // A control array: `Command1(0)`, `Command1.Count`.
-// A control-array subscript: an integer, or any number rounded as VB6 does
-// (`Img(Index - (a - b) / 2)` has a Double subscript).
+// A subscript of a control array or list, or a list's ListIndex: an integer, or
+// any number or numeric text, rounded as VB6 does (`Img(Index - (a - b) / 2)`
+// has a Double subscript, and `List1.ListIndex = Val(text)` a Double value).
 [[nodiscard]] std::optional<long> subscript_of(const Value& value) {
     if (const auto whole = whole_value(value)) {
         return static_cast<long>(*whole);
@@ -610,6 +617,13 @@ public:
         const double number = as_double(value);
         if (std::isfinite(number) && std::fabs(number) < 2147483648.0) {
             return static_cast<long>(std::nearbyint(number));
+        }
+    }
+    if (const auto* text = std::get_if<std::string>(&value)) {
+        const auto number = parse_numeric_string(*text);
+        if (number.status == NumericStringStatus::valid &&
+            std::fabs(number.value) < 2147483648.0) {
+            return static_cast<long>(std::nearbyint(number.value));
         }
     }
     return std::nullopt;
@@ -1885,7 +1899,7 @@ struct FormSupport {
                                        Value& result, NativeFailure& failure) {
         const auto indexed = [&](const auto& fetch) {
             const auto position = arguments.size() == 1U
-                                      ? whole_value(arguments[0].value)
+                                      ? subscript_of(arguments[0].value)
                                       : std::nullopt;
             if (!position.has_value() || *position < 0 ||
                 static_cast<std::size_t>(*position) >= self.items.size()) {
@@ -1912,7 +1926,7 @@ struct FormSupport {
         if (member == "list") {
             // Outside the list there is no text, and no error.
             const auto at = arguments.size() == 1U
-                                ? whole_value(arguments[0].value)
+                                ? subscript_of(arguments[0].value)
                                 : std::nullopt;
             if (!at.has_value()) {
                 failure = NativeFailure{381, "Invalid property array index"};
@@ -1972,7 +1986,7 @@ struct FormSupport {
                                        NativeFailure& failure) {
         const auto position = [&]() -> std::optional<std::size_t> {
             const auto at = arguments.size() == 1U
-                                ? whole_value(arguments[0].value)
+                                ? subscript_of(arguments[0].value)
                                 : std::nullopt;
             if (!at.has_value() || *at < 0 ||
                 static_cast<std::size_t>(*at) >= self.items.size()) {
@@ -1982,7 +1996,7 @@ struct FormSupport {
             return static_cast<std::size_t>(*at);
         };
         if (member == "listindex") {
-            const auto wanted = whole_value(value);
+            const auto wanted = subscript_of(value);
             if (!wanted.has_value()) {
                 failure = NativeFailure{13, "Type mismatch"};
                 return true;
@@ -2003,7 +2017,7 @@ struct FormSupport {
         }
         if (member == "topindex") {
             // The first visible item; the window stops at a full page.
-            const auto wanted = whole_value(value);
+            const auto wanted = subscript_of(value);
             if (!wanted.has_value()) {
                 failure = NativeFailure{13, "Type mismatch"};
                 return true;
@@ -2026,7 +2040,7 @@ struct FormSupport {
         }
         if (member == "list") {
             if (arguments.size() == 1U &&
-                whole_value(arguments[0].value) == Integer{-1}) {
+                subscript_of(arguments[0].value) == -1L) {
                 return true;  // ignored, as in VB6
             }
             if (const auto at = position()) {
@@ -2041,7 +2055,7 @@ struct FormSupport {
         }
         if (member == "itemdata") {
             if (const auto at = position()) {
-                self.item_data[*at] = whole_value(value).value_or(0);
+                self.item_data[*at] = subscript_of(value).value_or(0);
             }
             return true;
         }
@@ -5400,6 +5414,11 @@ struct FormSupport {
             return true;
         }
         object->loaded = true;
+        for_each_control(form, [](ControlObject& item) {
+            if (std::exchange(item.was_unloaded, false) && item.as_designed) {
+                item.as_designed(item);
+            }
+        });
         if (!create_windows(in, form, *object)) {
             return false;
         }
@@ -6030,6 +6049,7 @@ struct FormSupport {
         const auto reset = [](ControlObject& item) {
             ocx_unloaded(item);
             item.values = item.design;
+            item.was_unloaded = true;
             item.window = ui::kNoWindow;
             item.control_shown = false;
             item.events_live = false;
@@ -8283,8 +8303,16 @@ struct FormSupport {
             if (!tail.empty() && tail.front() == ' ') {
                 tail.erase(0, 1);
             }
-            return ComctlSupport::user_input(in, *ui_target.form, *ui_object,
-                                             lower_text(action), tail);
+            const bool done = ComctlSupport::user_input(
+                in, *ui_target.form, *ui_object, lower_text(action), tail);
+            // A tab chosen by the mouse shows by itself, one chosen here
+            // does not. (The event may have unloaded the form.)
+            ControlObject* const shown = control_named(
+                *ui_target.form, ui_target.control, ui_target.index);
+            if (done && shown == ui_object && shown->class_key == "tabstrip") {
+                comctl_push(in, *shown);
+            }
+            return done;
         }
         if (command == "oledrag") {
             // oledrag <source> <destination> [x y]
@@ -10504,6 +10532,28 @@ bool Interpreter::create_form_instance(
         apply(*object, source);
         comctl_load_persisted(*this, *object, source, frx_directory);
         ComctlSupport::add_defaults(*object);
+        if (object->comctl != nullptr) {
+            object->as_designed =
+                [this, frx_directory,
+                 design = std::make_shared<const ui::FrmObject>(source)](
+                    ControlObject& item) {
+                    ComctlSupport::init(item);
+                    comctl_load_persisted(*this, item, *design, frx_directory);
+                    ComctlSupport::add_defaults(item);
+                };
+        } else if (object->class_key == "listbox" ||
+                   object->class_key == "combobox") {
+            object->as_designed =
+                [items = object->items, data = object->item_data,
+                 chosen = object->chosen](ControlObject& item) {
+                    item.items = items;
+                    item.item_data = data;
+                    item.chosen = chosen;
+                    item.list_index = -1;
+                    item.new_index = -1;
+                    item.top_index = 0;
+                };
+        }
         auto data = std::make_shared<InstanceData>();
         data->class_name = "wfcnative";
         data->native = object;

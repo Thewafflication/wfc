@@ -34,6 +34,14 @@
       "label": "editor"
     },
     {
+      "prefix": "tools/wfc-lint",
+      "label": "lint|editor"
+    },
+    {
+      "prefix": "tools/wfc-git",
+      "label": "git|editor"
+    },
+    {
       "prefix": "tools/wfc-editor",
       "label": "editor|vb6proj"
     },

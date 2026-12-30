@@ -1,9 +1,11 @@
-// The WFC debugger for VS Code (ADR-0013): starts `wfc debug --dap`, which
-// speaks the Debug Adapter Protocol on stdin and stdout.
+// WFC in VS Code: the debugger (ADR-0013), which starts `wfc debug --dap` and
+// speaks the Debug Adapter Protocol with it on stdin and stdout, the form
+// editor, and the linter.
 "use strict";
 
 const vscode = require("vscode");
 const { FormEditor } = require("./form-editor");
+const { Linter } = require("./lint");
 
 class WfcAdapterFactory {
   createDebugAdapterDescriptor() {
@@ -34,6 +36,7 @@ class WfcConfigurationProvider {
 }
 
 function activate(context) {
+  new Linter(vscode).start(context.subscriptions);
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider(
       "wfc.formEditor",

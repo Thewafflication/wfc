@@ -7,6 +7,10 @@
 // holds the mouse, which ends the press; another test or the user at the PC
 // can do that at any time. The windows of one desktop never take the
 // activation of those of another.
+//
+// The commit gate runs all of its tests in one (scripts/Invoke-Tests.ps1): a
+// locked PC shows another desktop, and then a test on the user's desktop has no
+// cursor, no focus and no pixels to look at. Here nothing depends on that.
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -14,6 +18,31 @@
 
 #include <iostream>
 #include <string>
+
+namespace {
+
+// A desktop without windows is not like the user's: a program that asks
+// Windows for the top-level windows finds some here too.
+void make_some_windows() {
+    for (int i = 0; i < 3; ++i) {
+        CreateWindowExW(WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, 0, 0, 1, 1,
+                        nullptr, nullptr, nullptr, nullptr);
+    }
+}
+
+// Waits for the program. The windows made here answer what is sent to every
+// window, or the sender would wait for them.
+void wait_for(const HANDLE process) {
+    while (MsgWaitForMultipleObjects(1, &process, FALSE, INFINITE,
+                                     QS_ALLINPUT) == WAIT_OBJECT_0 + 1) {
+        MSG message{};
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+}  // namespace
 
 int wmain() {
     // The rest of the command line as it is: past the name of this program.
@@ -38,6 +67,9 @@ int wmain() {
         std::cerr << "cannot make a desktop: " << GetLastError() << '\n';
         return 2;
     }
+    if (SetThreadDesktop(desktop)) {
+        make_some_windows();
+    }
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     startup.lpDesktop = name.data();
@@ -60,7 +92,7 @@ int wmain() {
                        &process)) {
         AssignProcessToJobObject(job, process.hProcess);
         ResumeThread(process.hThread);
-        WaitForSingleObject(process.hProcess, INFINITE);
+        wait_for(process.hProcess);
         GetExitCodeProcess(process.hProcess, &code);
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);

@@ -882,6 +882,10 @@ struct NativeSupport {
             if (std::holds_alternative<Empty>(values[i]) ||
                 ((variant_mask >> i) & 1U) != 0U) {
                 scope.variant_variables.insert(name);
+            } else {
+                // An outer statement (`Form.Show vbModal` runs events) may
+                // have a Variant in this slot; Get # reads those by their tag.
+                scope.variant_variables.erase(name);
             }
         }
         // "@Statement ...": argument 0 is the form whose code it is, so the

@@ -86,6 +86,20 @@ shells in tabs:
 
 ![WFC Editor at a breakpoint](https://raw.githubusercontent.com/Thewafflication/wfc-editor/master/images/wfc-editor-debug.png)
 
+It colors the source and lists what [`tools/wfc-lint`](https://github.com/Thewafflication/wfc-lint)
+finds in it. The linter is also a program of its own, `vb6lint`, and the VS
+Code extension shows its findings too:
+
+![Source in colors, with the Problems panel](https://raw.githubusercontent.com/Thewafflication/wfc-editor/master/images/wfc-editor-problems.png)
+
+Dialogs change project files, the pictures and lists in `.frx` files, and `.res`
+files, and add control libraries (`.ocx`) to the project and the designer. With
+Git on the PC there is a panel for it, built on
+[`tools/wfc-git`](https://github.com/Thewafflication/wfc-git), a VB6 class that is
+also an ActiveX DLL for other programs:
+
+![WFC Editor with the Source Control panel](https://raw.githubusercontent.com/Thewafflication/wfc-editor/master/images/wfc-editor-git.png)
+
 **Windows Common Controls**, from `lib/wfc-mscomctl`
 ([project](https://github.com/Thewafflication/wfc-mscomctl/tree/master/examples/common-controls)):
 
@@ -207,8 +221,12 @@ line. `tools/wfc-editor` is such a tool, written in VB6: it shows what the
 files of a VB6 project hold (`.vbp`, `.frm` with `.frx`, `.res` and the
 rest) and checks a project's binary records (ADR-0014).
 
-The [VS Code extension](tools/vscode-wfc/README.md) debugs VB6 programs and
-edits form layouts. `wfc build --pdb` writes a PDB for Visual Studio, WinDbg
+`vb6lint` (`tools/wfc-lint`) checks VB6 source without compiling it: `vb6lint
+Project1.vbp` prints the unused variables, unreachable code and other mistakes
+it finds, and `--json` gives them to other tools.
+
+The [VS Code extension](tools/vscode-wfc/README.md) debugs VB6 programs, shows
+what `vb6lint` finds and edits form layouts. `wfc build --pdb` writes a PDB for Visual Studio, WinDbg
 and cdb.
 
 A mistake in an option names it and suggests the nearest one (`unknown option
@@ -291,8 +309,9 @@ back end without building. `wfc run` compiles for this wfc only. Linux
 wfc itself.
 
 The libraries are submodules below `lib/`, each with its own sources,
-`VERSION` and version resource. WFC Editor (`tools/wfc-editor`) and its UI
-library (`tools/wfc-ui`) are submodules too.
+`VERSION` and version resource. WFC Editor (`tools/wfc-editor`), its UI
+library (`tools/wfc-ui`), the linter (`tools/wfc-lint`) and the Git library
+(`tools/wfc-git`) are submodules too.
 
 **Text-mode programs.** `lib/wfc-brun71` is a BASIC PDS 7.1 runtime (`BRUN71`): the
 text screen of `SCREEN 0`, `INKEY$` and a Windows console host. wfc runs PDS

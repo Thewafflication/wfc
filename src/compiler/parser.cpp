@@ -1311,7 +1311,9 @@ private:
             }
             return result;
         }
-        if (word == "on" || word == "static" || word == "line") {
+        // (`line = 1` sets a variable of that name.)
+        if (word == "on" || word == "static" ||
+            (word == "line" && ahead(1).text != "=")) {
             fail("the statement " + current().spelling +
                  " is not compiled yet");
         }
@@ -2546,7 +2548,10 @@ private:
             const auto at = here();
             const std::string op = current().text;
             advance();
-            left = binary(op, std::move(left), concatenation(), at);
+            // `a = Not b`: Not binds more loosely, yet VB6 takes it here.
+            left =
+                binary(op, std::move(left),
+                       is_word("not") ? not_expression() : concatenation(), at);
         }
         if (is_word("is")) {
             const auto at = here();

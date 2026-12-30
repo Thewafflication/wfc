@@ -1,0 +1,6 @@
+Type=Exe
+Form=348-modal-file-read.form1.frm
+Form=348-modal-file-read.form2.frm
+Module=M; 348-modal-file-read.bas
+Startup="A"
+WfcUiScript=348-modal-file-read.ui

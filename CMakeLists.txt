@@ -4108,8 +4108,13 @@ Print v.x & q.x]=]
     "-DOUT_MATCHES=^..[^a-z]*$"
   )
 
-  # WFC Editor with vb6proj, and the docking library, bring their own tests.
+  # WFC Editor with vb6proj, the linter, the Git class and the docking library
+  # bring their own tests.
   add_subdirectory(tools/wfc-editor/tests)
+  add_subdirectory(tools/wfc-lint/tests)
+  if(WIN32)
+    add_subdirectory(tools/wfc-git/tests)
+  endif()
   if(WIN32)
     add_subdirectory(tools/wfc-ui/tests)
     # A fault inside wfc says so (WFC_CRASH_TEST makes one on purpose).
