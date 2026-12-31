@@ -7307,6 +7307,20 @@ struct FormSupport {
             return true;
         }
         const std::string name = lower_text(event.name);
+        // The Click of a menu a script opens has the limits of a real one:
+        // it may not show or hide the items of its own menu (error 388).
+        struct Opening {
+            std::vector<WindowBinding>* menus{nullptr};
+            ~Opening() {
+                if (menus != nullptr) {
+                    menus->pop_back();
+                }
+            }
+        } opening;
+        if (source->class_key == "menu" && name == "click") {
+            state.opening.push_back(binding->second);
+            opening.menus = &state.opening;
+        }
         // While a modal form runs, the user's input to other forms is
         // ignored.
         if (!state.modal.empty() && state.modal.back() != form.get() &&

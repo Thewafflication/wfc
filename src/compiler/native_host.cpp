@@ -1404,6 +1404,37 @@ struct RtVariant final {
 }
 
 // The end of the program: what the interpreter printed, and its open line.
+// A program without a console (started from the desktop) shows the error that
+// ends it in a message box, as VB6 programs do; stderr would lose it.
+void show_error(const std::int32_t number, const std::string& description) {
+#ifdef _WIN32
+    const HANDLE stream = GetStdHandle(STD_ERROR_HANDLE);
+    if (stream != nullptr && stream != INVALID_HANDLE_VALUE &&
+        GetFileType(stream) != FILE_TYPE_UNKNOWN) {
+        return;
+    }
+    const auto wide = [](const std::string& text) {
+        std::wstring result(text.size() + 1, L'\0');
+        const int size = MultiByteToWideChar(
+            CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()),
+            result.data(), static_cast<int>(result.size()));
+        result.resize(static_cast<std::size_t>(std::max(size, 0)));
+        return result;
+    };
+    std::wstring path(32768, L'\0');
+    path.resize(GetModuleFileNameW(nullptr, path.data(),
+                                   static_cast<DWORD>(path.size())));
+    const std::wstring text = L"Run-time error '" + std::to_wstring(number) +
+                              L"':\n\n" + wide(description);
+    MessageBoxW(nullptr, text.c_str(),
+                std::filesystem::path(path).stem().c_str(),
+                MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+#else
+    static_cast<void>(number);
+    static_cast<void>(description);
+#endif
+}
+
 void finish_output() {
     flush_engine_output();
     if (program().engine_line_open) {
@@ -5474,6 +5505,7 @@ int run_native_image(const NativeImage& image, std::string& error,
         std::cerr << "Run-time error '" << program().error.number
                   << "': " << program().error.description << '\n';
         std::cerr.flush();
+        show_error(program().error.number, program().error.description);
         code = 1;
     }
     program().hooks = nullptr;
