@@ -2,6 +2,7 @@
 
 #include "code_dll.hpp"
 #include "library.hpp"
+#include "native_call.hpp"
 #include "native_library.hpp"
 
 #include "../interpreter/native_engine.hpp"
@@ -27,6 +28,9 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <pthread.h>
+#include <sys/mman.h>
 #endif
 
 #include "../interpreter/interpreter.hpp"
@@ -1924,8 +1928,8 @@ void object_release(RtObject* object) {
         if (program().error.pending != nullptr) {
             *program().error.pending = 0;
         }
-        reinterpret_cast<void (*)(void*)>(program().image_base +
-                                          object->record->terminate)(object);
+        reinterpret_cast<GeneratedFunction<void, void*>>(
+            program().image_base + object->record->terminate)(object);
         if (program().error.pending != nullptr &&
             *program().error.pending == 0) {
             *program().error.pending = saved;
@@ -2454,8 +2458,9 @@ void call_thunk(RtObject* object, const std::string& key,
     ThunkFrame* saved = program().thunk;
     program().thunk = &frame;
     object_addref(object);
-    RtVariant* returned = reinterpret_cast<RtVariant* (*)(RtObject*)>(
-        program().image_base + offset)(object);
+    RtVariant* returned =
+        reinterpret_cast<GeneratedFunction<RtVariant*, RtObject*>>(
+            program().image_base + offset)(object);
     program().thunk = saved;
     if (program().error.pending != nullptr && *program().error.pending != 0) {
         pass_failure(failure, program().error);
@@ -2760,8 +2765,8 @@ public:
         if (made < 0) {
             return;
         }
-        auto* object =
-            reinterpret_cast<RtObject* (*)()>(program().image_base + made)();
+        auto* object = reinterpret_cast<GeneratedFunction<RtObject*>>(
+            program().image_base + made)();
         if (object == nullptr || (program().error.pending != nullptr &&
                                   *program().error.pending != 0)) {
             if (program().error.pending != nullptr) {
@@ -3114,8 +3119,8 @@ bool FormHooks::make(const std::string& class_name,
     if (made < 0) {
         return false;
     }
-    auto* object =
-        reinterpret_cast<RtObject* (*)()>(program().image_base + made)();
+    auto* object = reinterpret_cast<GeneratedFunction<RtObject*>>(
+        program().image_base + made)();
     if (object == nullptr) {
         return false;
     }
@@ -4390,8 +4395,8 @@ std::intptr_t run_compiled_callback(void* const owner, const std::string& key,
         if (made < 0) {
             return 0;
         }
-        program().callbacks =
-            reinterpret_cast<RtObject* (*)()>(program().image_base + made)();
+        program().callbacks = reinterpret_cast<GeneratedFunction<RtObject*>>(
+            program().image_base + made)();
         if (program().callbacks == nullptr) {
             return 0;
         }
@@ -5137,12 +5142,7 @@ RtVariant* variant_array_item(const RtVariant* handle, const std::int32_t i) {
     return nullptr;
 }
 
-using EntryFunction = void (*)();
-
-template <typename Function>
-[[nodiscard]] void* address_of(Function* function) {
-    return reinterpret_cast<void*>(function);
-}
+using EntryFunction = GeneratedFunction<void>;
 
 }  // namespace
 
@@ -5152,8 +5152,6 @@ void debug_assign_string(void* const variable, const std::string_view text) {
     release(*handle);
     *handle = value;
 }
-
-#ifdef _WIN32
 
 namespace {
 
@@ -5187,6 +5185,7 @@ enum class StackLimit { half_of_rest, small_reserve };
     // DLL must not free another while it goes; loaded again, it finds that
     // one used, and takes fresh memory.
     void* memory = nullptr;
+#ifdef _WIN32
     const std::wstring path = std::filesystem::path(code_dll).wstring();
     const bool in_dll =
         !code_dll.empty() && GetModuleHandleW(path.c_str()) == nullptr;
@@ -5228,156 +5227,168 @@ enum class StackLimit { half_of_rest, small_reserve };
         }
         std::memcpy(memory, image.bytes.data(), image.bytes.size());
     }
+#else
+    // Always fresh memory: a code DLL is a Windows file (ADR-0016).
+    static_cast<void>(code_dll);
+    memory = mmap(nullptr, image.bytes.size(), PROT_READ | PROT_WRITE,
+                  MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (memory == MAP_FAILED) {
+        error = "cannot allocate memory for the program";
+        return false;
+    }
+    std::memcpy(memory, image.bytes.data(), image.bytes.size());
+#endif
     // The entry table: one pointer per service.
     void* table[count] = {
-        address_of(&print_number),
-        address_of(&print_boolean),
-        address_of(&print_text),
-        address_of(&print_newline),
-        address_of(&raise_error),
-        address_of(&end_program),
-        address_of(&print_string),
-        address_of(&string_concat),
-        address_of(&string_assign),
-        address_of(&string_release),
-        address_of(&string_addref),
-        address_of(&string_length),
-        address_of(&string_compare),
-        address_of(&string_left),
-        address_of(&string_right),
-        address_of(&string_mid),
-        address_of(&string_upper),
-        address_of(&string_lower),
-        address_of(&string_trim),
-        address_of(&string_ltrim),
-        address_of(&string_rtrim),
-        address_of(&string_chr),
-        address_of(&string_asc),
-        address_of(&string_from_number),
-        address_of(&string_from_integer),
-        address_of(&string_from_boolean),
-        address_of(&string_instr),
-        address_of(&string_space),
-        address_of(&print_double),
-        address_of(&string_from_double),
-        address_of(&double_to_long),
-        address_of(&math_function),
-        address_of(&double_sign),
-        address_of(&array_redim),
-        address_of(&array_element1),
-        address_of(&array_element2),
-        address_of(&array_element3),
-        address_of(&array_bound),
-        address_of(&array_release),
-        address_of(&array_erase),
-        address_of(&error_number),
-        address_of(&error_description),
-        address_of(&error_source),
-        address_of(&error_clear),
-        address_of(&error_raise),
-        address_of(&error_acknowledge),
-        address_of(&print_zone),
-        address_of(&double_power),
-        address_of(&variant_from_long),
-        address_of(&variant_from_integer),
-        address_of(&variant_from_double),
-        address_of(&variant_from_single),
-        address_of(&variant_from_string),
-        address_of(&variant_from_boolean),
-        address_of(&variant_null),
-        address_of(&variant_assign),
-        address_of(&variant_release),
-        address_of(&variant_addref),
-        address_of(&variant_binary),
-        address_of(&variant_negate),
-        address_of(&variant_not),
-        address_of(&variant_to_long),
-        address_of(&variant_to_double),
-        address_of(&variant_to_string),
-        address_of(&variant_to_boolean),
-        address_of(&variant_print),
-        address_of(&variant_type_name),
-        address_of(&variant_var_type),
-        address_of(&variant_is_numeric),
-        address_of(&object_new),
-        address_of(&object_addref),
-        address_of(&object_release),
-        address_of(&object_assign),
-        address_of(&object_check),
-        address_of(&object_is),
-        address_of(&object_is_null),
-        address_of(&inline_element),
-        address_of(&variant_call),
-        address_of(&variant_missing),
-        address_of(&variant_is_missing),
-        address_of(&array_count),
-        address_of(&array_flat_element),
-        address_of(&randomize),
-        address_of(&variant_from_object),
-        address_of(&variant_to_object),
-        address_of(&variant_array_count),
-        address_of(&variant_array_item),
-        address_of(&string_like),
-        address_of(&object_is_class),
-        address_of(&string_mid_assign),
-        address_of(&variant_from_byte),
-        address_of(&engine_statement),
-        address_of(&host_global),
-        address_of(&variant_member_get),
-        address_of(&variant_member_put),
-        address_of(&variant_is),
-        address_of(&variant_type_of),
-        address_of(&variant_items),
-        address_of(&run_forms),
-        address_of(&thunk_count),
-        address_of(&thunk_arg),
-        address_of(&thunk_store),
-        address_of(&host_new),
-        address_of(&array_assign),
-        address_of(&events_attach),
-        address_of(&events_detach),
-        address_of(&raise_event),
-        address_of(&string_fixed),
-        address_of(&trace_call),
-        address_of(&array_from_variant),
-        address_of(&udt_to_engine),
-        address_of(&udt_from_engine),
-        address_of(&print_tab),
-        address_of(&print_spc),
-        address_of(&array_to_variant),
-        address_of(&error_raise_help),
-        address_of(&error_help_file),
-        address_of(&error_help_context),
-        address_of(&array_from_string),
-        address_of(&string_from_array),
-        address_of(&engine_events_attach),
-        address_of(&engine_events_detach),
-        address_of(&variant_nothing),
-        address_of(&stop_statement),
-        address_of(&assertion_failed),
-        address_of(&error_assign),
-        address_of(&callback_address),
-        address_of(&variant_let),
-        address_of(&variant_set),
-        address_of(&thunk_rest),
-        address_of(&records_to_variant),
-        address_of(&records_from_variant),
-        address_of(&object_fits),
-        address_of(&variant_store),
-        address_of(&variant_take_back),
-        address_of(&rest_item),
-        address_of(&typed_zero),
-        address_of(&array_result),
-        address_of(&array_lend),
-        address_of(&array_return),
-        address_of(&lent_array_check),
-        address_of(&array_in_place),
-        address_of(&variant_items_more),
-        address_of(&variant_error_value),
-        address_of(&variant_value_type),
-        address_of(&variant_let_default),
+        service_address<&print_number>(),
+        service_address<&print_boolean>(),
+        service_address<&print_text>(),
+        service_address<&print_newline>(),
+        service_address<&raise_error>(),
+        service_address<&end_program>(),
+        service_address<&print_string>(),
+        service_address<&string_concat>(),
+        service_address<&string_assign>(),
+        service_address<&string_release>(),
+        service_address<&string_addref>(),
+        service_address<&string_length>(),
+        service_address<&string_compare>(),
+        service_address<&string_left>(),
+        service_address<&string_right>(),
+        service_address<&string_mid>(),
+        service_address<&string_upper>(),
+        service_address<&string_lower>(),
+        service_address<&string_trim>(),
+        service_address<&string_ltrim>(),
+        service_address<&string_rtrim>(),
+        service_address<&string_chr>(),
+        service_address<&string_asc>(),
+        service_address<&string_from_number>(),
+        service_address<&string_from_integer>(),
+        service_address<&string_from_boolean>(),
+        service_address<&string_instr>(),
+        service_address<&string_space>(),
+        service_address<&print_double>(),
+        service_address<&string_from_double>(),
+        service_address<&double_to_long>(),
+        service_address<&math_function>(),
+        service_address<&double_sign>(),
+        service_address<&array_redim>(),
+        service_address<&array_element1>(),
+        service_address<&array_element2>(),
+        service_address<&array_element3>(),
+        service_address<&array_bound>(),
+        service_address<&array_release>(),
+        service_address<&array_erase>(),
+        service_address<&error_number>(),
+        service_address<&error_description>(),
+        service_address<&error_source>(),
+        service_address<&error_clear>(),
+        service_address<&error_raise>(),
+        service_address<&error_acknowledge>(),
+        service_address<&print_zone>(),
+        service_address<&double_power>(),
+        service_address<&variant_from_long>(),
+        service_address<&variant_from_integer>(),
+        service_address<&variant_from_double>(),
+        service_address<&variant_from_single>(),
+        service_address<&variant_from_string>(),
+        service_address<&variant_from_boolean>(),
+        service_address<&variant_null>(),
+        service_address<&variant_assign>(),
+        service_address<&variant_release>(),
+        service_address<&variant_addref>(),
+        service_address<&variant_binary>(),
+        service_address<&variant_negate>(),
+        service_address<&variant_not>(),
+        service_address<&variant_to_long>(),
+        service_address<&variant_to_double>(),
+        service_address<&variant_to_string>(),
+        service_address<&variant_to_boolean>(),
+        service_address<&variant_print>(),
+        service_address<&variant_type_name>(),
+        service_address<&variant_var_type>(),
+        service_address<&variant_is_numeric>(),
+        service_address<&object_new>(),
+        service_address<&object_addref>(),
+        service_address<&object_release>(),
+        service_address<&object_assign>(),
+        service_address<&object_check>(),
+        service_address<&object_is>(),
+        service_address<&object_is_null>(),
+        service_address<&inline_element>(),
+        service_address<&variant_call>(),
+        service_address<&variant_missing>(),
+        service_address<&variant_is_missing>(),
+        service_address<&array_count>(),
+        service_address<&array_flat_element>(),
+        service_address<&randomize>(),
+        service_address<&variant_from_object>(),
+        service_address<&variant_to_object>(),
+        service_address<&variant_array_count>(),
+        service_address<&variant_array_item>(),
+        service_address<&string_like>(),
+        service_address<&object_is_class>(),
+        service_address<&string_mid_assign>(),
+        service_address<&variant_from_byte>(),
+        service_address<&engine_statement>(),
+        service_address<&host_global>(),
+        service_address<&variant_member_get>(),
+        service_address<&variant_member_put>(),
+        service_address<&variant_is>(),
+        service_address<&variant_type_of>(),
+        service_address<&variant_items>(),
+        service_address<&run_forms>(),
+        service_address<&thunk_count>(),
+        service_address<&thunk_arg>(),
+        service_address<&thunk_store>(),
+        service_address<&host_new>(),
+        service_address<&array_assign>(),
+        service_address<&events_attach>(),
+        service_address<&events_detach>(),
+        service_address<&raise_event>(),
+        service_address<&string_fixed>(),
+        service_address<&trace_call>(),
+        service_address<&array_from_variant>(),
+        service_address<&udt_to_engine>(),
+        service_address<&udt_from_engine>(),
+        service_address<&print_tab>(),
+        service_address<&print_spc>(),
+        service_address<&array_to_variant>(),
+        service_address<&error_raise_help>(),
+        service_address<&error_help_file>(),
+        service_address<&error_help_context>(),
+        service_address<&array_from_string>(),
+        service_address<&string_from_array>(),
+        service_address<&engine_events_attach>(),
+        service_address<&engine_events_detach>(),
+        service_address<&variant_nothing>(),
+        service_address<&stop_statement>(),
+        service_address<&assertion_failed>(),
+        service_address<&error_assign>(),
+        service_address<&callback_address>(),
+        service_address<&variant_let>(),
+        service_address<&variant_set>(),
+        service_address<&thunk_rest>(),
+        service_address<&records_to_variant>(),
+        service_address<&records_from_variant>(),
+        service_address<&object_fits>(),
+        service_address<&variant_store>(),
+        service_address<&variant_take_back>(),
+        service_address<&rest_item>(),
+        service_address<&typed_zero>(),
+        service_address<&array_result>(),
+        service_address<&array_lend>(),
+        service_address<&array_return>(),
+        service_address<&lent_array_check>(),
+        service_address<&array_in_place>(),
+        service_address<&variant_items_more>(),
+        service_address<&variant_error_value>(),
+        service_address<&variant_value_type>(),
+        service_address<&variant_let_default>(),
     };
     std::memcpy(memory, table, used * sizeof(void*));
+#ifdef _WIN32
     DWORD previous = 0;
     if (VirtualProtect(memory, image.bytes.size(), PAGE_EXECUTE_READWRITE,
                        &previous) == FALSE) {
@@ -5415,6 +5426,21 @@ enum class StackLimit { half_of_rest, small_reserve };
         }
     };
 #endif
+#else
+    if (mprotect(memory, image.bytes.size(),
+                 PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+        munmap(memory, image.bytes.size());
+        error =
+            "cannot make the program executable (does a security policy "
+            "forbid executable memory?)";
+        return false;
+    }
+    auto* const code = static_cast<char*>(memory);
+    __builtin___clear_cache(code, code + image.bytes.size());
+    unmap = [memory, size = image.bytes.size()] {
+        munmap(memory, size);
+    };
+#endif
     program().error = ErrorState{};
     program().column = 0;
     program().image_base = static_cast<std::uint8_t*>(memory);
@@ -5441,18 +5467,35 @@ enum class StackLimit { half_of_rest, small_reserve };
     // room too). A library is called from any depth of its host's stack: it
     // keeps a fixed part of the whole stack free.
     {
-        ULONG_PTR low = 0;
-        ULONG_PTR high = 0;
-#ifdef __WINE__
+        std::uintptr_t low = 0;
+        std::uintptr_t high = 0;
+#if defined(__WINE__)
         {
             const auto* tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
-            low = reinterpret_cast<ULONG_PTR>(tib->StackLimit);
-            high = reinterpret_cast<ULONG_PTR>(tib->StackBase);
+            low = reinterpret_cast<std::uintptr_t>(tib->StackLimit);
+            high = reinterpret_cast<std::uintptr_t>(tib->StackBase);
+        }
+#elif defined(_WIN32)
+        {
+            ULONG_PTR lowest = 0;
+            ULONG_PTR highest = 0;
+            GetCurrentThreadStackLimits(&lowest, &highest);
+            low = lowest;
+            high = highest;
         }
 #else
-        GetCurrentThreadStackLimits(&low, &high);
+        pthread_attr_t attributes;
+        if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
+            void* lowest = nullptr;
+            std::size_t size = 0;
+            if (pthread_attr_getstack(&attributes, &lowest, &size) == 0) {
+                low = reinterpret_cast<std::uintptr_t>(lowest);
+                high = low + size;
+            }
+            pthread_attr_destroy(&attributes);
+        }
 #endif
-        const auto here = reinterpret_cast<std::uintptr_t>(&previous);
+        const auto here = reinterpret_cast<std::uintptr_t>(&table);
         const std::uintptr_t remaining = here > low ? here - low : 0;
         const std::uintptr_t limit =
             stack == StackLimit::half_of_rest
@@ -5468,12 +5511,9 @@ enum class StackLimit { half_of_rest, small_reserve };
 
 }  // namespace
 
-#endif
-
 int run_native_image(const NativeImage& image, std::string& error,
                      const wfc::detail::EngineSetup* setup,
                      const std::string& code_dll, NativeDebugHook* debug) {
-#ifdef _WIN32
     std::function<void()> unmap;
     if (!image.project_name.empty()) {
         program().name = image.project_name;
@@ -5517,12 +5557,6 @@ int run_native_image(const NativeImage& image, std::string& error,
     }
     unmap();
     return code;
-#else
-    static_cast<void>(image);
-    static_cast<void>(setup);
-    error = "native programs run on Windows only";
-    return -1;
-#endif
 }
 
 // ----- The program of an ActiveX DLL (ADR-0015) ---------------------------
@@ -5565,7 +5599,6 @@ std::unique_ptr<NativeLibrary> NativeLibrary::load(
     const NativeImage& image, const wfc::detail::EngineSetup& setup,
     const std::string& code_dll, const std::string& name,
     const std::string& file, std::string& error) {
-#ifdef _WIN32
     std::unique_ptr<NativeLibrary> library(new NativeLibrary);
     auto& state = *library->state_;
     const wfc::detail::ProgramScope scope(&state.program);
@@ -5586,15 +5619,6 @@ std::unique_ptr<NativeLibrary> NativeLibrary::load(
     state.entry = image.entry;
     state.finish = image.finish;
     return library;
-#else
-    static_cast<void>(image);
-    static_cast<void>(setup);
-    static_cast<void>(code_dll);
-    static_cast<void>(name);
-    static_cast<void>(file);
-    error = "native programs run on Windows only";
-    return nullptr;
-#endif
 }
 
 NativeLibrary::~NativeLibrary() {
@@ -5653,8 +5677,8 @@ LibraryObject NativeLibrary::create(const std::string& class_name,
         failure.source = state_->program.name;
         return nullptr;
     }
-    auto* const object =
-        reinterpret_cast<RtObject* (*)()>(state_->program.image_base + made)();
+    auto* const object = reinterpret_cast<GeneratedFunction<RtObject*>>(
+        state_->program.image_base + made)();
     if (take_error(failure)) {
         object_release(object);
         return nullptr;
@@ -5724,8 +5748,9 @@ bool NativeLibrary::call(const LibraryObject object, const std::string& key,
     frame.stored.assign(frame.arguments.size(), false);
     ThunkFrame* const saved = std::exchange(state_->program.thunk, &frame);
     object_addref(held);
-    RtVariant* const returned = reinterpret_cast<RtVariant* (*)(RtObject*)>(
-        state_->program.image_base + offset)(held);
+    RtVariant* const returned =
+        reinterpret_cast<GeneratedFunction<RtVariant*, RtObject*>>(
+            state_->program.image_base + offset)(held);
     state_->program.thunk = saved;
     if (!take_error(failure)) {
         result = value_of(returned);

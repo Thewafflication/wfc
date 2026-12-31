@@ -2,10 +2,15 @@
 // `Declare` (profile/INI files, user and path queries). Internal to the WFC
 // evaluator; not part of the public API.
 
+#include <algorithm>
+#include <compare>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <sstream>
+#include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -13,7 +18,13 @@
 #include <windows.h>
 #endif
 
+#include "host_path.hpp"
 #include "interpreter.hpp"
+#include "system_routines.hpp"
+
+#ifndef _WIN32
+#include "vb_sort_table.hpp"
+#endif
 
 namespace wfc::detail {
 namespace {
@@ -47,7 +58,7 @@ struct IniSection {
 
 [[nodiscard]] std::vector<IniSection> read_ini(const std::string& path) {
     std::vector<IniSection> sections;
-    std::ifstream stream(path);
+    std::ifstream stream(host_path(path));
     std::string line;
     while (std::getline(stream, line)) {
         const auto text = trim_text(line);
@@ -74,7 +85,7 @@ struct IniSection {
 
 void write_ini(const std::string& path,
                const std::vector<IniSection>& sections) {
-    std::ofstream stream(path, std::ios::trunc | std::ios::binary);
+    std::ofstream stream(host_path(path), std::ios::trunc | std::ios::binary);
     for (const auto& section : sections) {
         stream << '[' << section.name << "]\r\n";
         for (const auto& [key, value] : section.entries) {
@@ -88,36 +99,49 @@ void write_ini(const std::string& path,
     return std::get_if<std::string>(&value);
 }
 
+// The routines emulate_win32_call knows, in small letters.
+[[nodiscard]] const std::set<std::string>& emulated_calls() {
+    static const std::set<std::string> known = {
+        "openprocess",
+        "waitforsingleobject",
+        "getexitcodeprocess",
+        "closehandle",
+        "getprivateprofilestring",
+        "writeprivateprofilestring",
+        "getprivateprofileint",
+        "getusername",
+        "getcomputername",
+        "gettemppath",
+        "getwindowsdirectory",
+        "getsystemdirectory",
+        "getcurrentdirectory",
+        "setcurrentdirectory",
+        "getenvironmentvariable",
+        "lstrlen",
+        "messagebox",
+        "getfileattributes",
+        "deletefile",
+        "createdirectory",
+        "removedirectory",
+    };
+    return known;
+}
+
 }  // namespace
+
+bool emulates_win32_call(const std::string& lowered_name) {
+    const auto& known = emulated_calls();
+    return known.contains(lowered_name) ||
+           (lowered_name.size() > 1U &&
+            (lowered_name.back() == 'a' || lowered_name.back() == 'w') &&
+            known.contains(lowered_name.substr(0, lowered_name.size() - 1U)));
+}
 
 std::optional<Value> Interpreter::emulate_win32_call(
     std::string name, std::vector<CallArgument>& arguments,
     const std::size_t offset) {
     // The ANSI (`A`) and Unicode (`W`) entry points behave alike here.
-    static const std::set<std::string> known = {"openprocess",
-                                                "waitforsingleobject",
-                                                "getexitcodeprocess",
-                                                "closehandle",
-                                                "getprivateprofilestring",
-                                                "writeprivateprofilestring",
-                                                "getprivateprofileint",
-                                                "getusername",
-                                                "getcomputername",
-                                                "gettemppath",
-                                                "getwindowsdirectory",
-                                                "getsystemdirectory",
-                                                "getcurrentdirectory",
-                                                "setcurrentdirectory",
-                                                "getenvironmentvariable",
-                                                "lstrlen",
-                                                "messagebox",
-                                                "getfileattributes",
-                                                "deletefile",
-                                                "createdirectory",
-                                                "removedirectory"};
-    if (!known.contains(name) && name.size() > 1U &&
-        (name.back() == 'a' || name.back() == 'w') &&
-        known.contains(name.substr(0, name.size() - 1U))) {
+    if (!emulated_calls().contains(name) && emulates_win32_call(name)) {
         name.pop_back();
     }
     const auto argument_text = [&](const std::size_t index) -> std::string {
@@ -299,7 +323,7 @@ std::optional<Value> Interpreter::emulate_win32_call(
     }
     if (name == "setcurrentdirectory" && arguments.size() == 1U) {
         std::error_code ec;
-        std::filesystem::current_path(argument_text(0), ec);
+        std::filesystem::current_path(host_path(argument_text(0)), ec);
         return Value{Integer{ec ? 0 : 1}};
     }
     if (name == "getenvironmentvariable" && arguments.size() == 3U) {
@@ -315,7 +339,7 @@ std::optional<Value> Interpreter::emulate_win32_call(
     }
     if (name == "getfileattributes" && arguments.size() == 1U) {
         std::error_code ec;
-        const std::filesystem::path path(argument_text(0));
+        const std::filesystem::path path(host_path(argument_text(0)));
         if (!std::filesystem::exists(path, ec)) {
             return Value{Integer{-1}};
         }
@@ -324,22 +348,103 @@ std::optional<Value> Interpreter::emulate_win32_call(
     }
     if (name == "deletefile" && arguments.size() == 1U) {
         std::error_code ec;
-        return Value{
-            Integer{std::filesystem::remove(argument_text(0), ec) ? 1 : 0}};
+        return Value{Integer{
+            std::filesystem::remove(host_path(argument_text(0)), ec) ? 1 : 0}};
     }
     if (name == "createdirectory" && !arguments.empty()) {
         std::error_code ec;
         return Value{Integer{
-            std::filesystem::create_directory(argument_text(0), ec) ? 1 : 0}};
+            std::filesystem::create_directory(host_path(argument_text(0)), ec)
+                ? 1
+                : 0}};
     }
     if (name == "removedirectory" && arguments.size() == 1U) {
         std::error_code ec;
-        return Value{
-            Integer{std::filesystem::remove(argument_text(0), ec) ? 1 : 0}};
+        return Value{Integer{
+            std::filesystem::remove(host_path(argument_text(0)), ec) ? 1 : 0}};
     }
     static_cast<void>(offset);
     return std::nullopt;
 }
+
+#ifndef _WIN32
+
+namespace {
+
+// The weights of a text, level by level: the letters decide first, then
+// their accents, then their variants, and last where hyphens, apostrophes and
+// controls stand, which count for nothing before that ("co-op" lies beside
+// "coop"). The order of CompareStringW (scripts/New-SortTable.py).
+struct SortKey final {
+    std::vector<std::uint16_t> letters;
+    std::vector<std::uint8_t> marks;
+    std::vector<std::uint8_t> widths;
+    std::vector<std::pair<std::uint16_t, std::uint16_t>> specials;
+
+    friend auto operator<=>(const SortKey&, const SortKey&) = default;
+};
+
+[[nodiscard]] SortKey sort_key(const std::u16string& text) {
+    constexpr std::uint8_t kPlain = 2;
+    SortKey key;
+    for (const char16_t unit : text) {
+        const auto code = static_cast<std::uint16_t>(unit);
+        const auto* const found =
+            std::lower_bound(std::begin(kSortWeights), std::end(kSortWeights),
+                             code, [](const SortWeight& entry, const auto at) {
+                                 return entry.code < at;
+                             });
+        if (found == std::end(kSortWeights) || found->code != code) {
+            // Not in the table: after every letter of it, by its code.
+            key.letters.push_back(0xFFFFU);
+            key.letters.push_back(code);
+            key.marks.insert(key.marks.end(), 2U, kPlain);
+            key.widths.insert(key.widths.end(), 2U, kPlain);
+            continue;
+        }
+        if (found->special != 0U) {
+            key.specials.emplace_back(
+                static_cast<std::uint16_t>(0xFFFFU - key.letters.size()),
+                found->special);
+            continue;
+        }
+        const auto add = [&](const std::uint16_t letter, const unsigned shift) {
+            if (letter != 0U) {
+                key.letters.push_back(letter);
+                key.marks.push_back(
+                    static_cast<std::uint8_t>(found->marks >> shift));
+                key.widths.push_back(
+                    static_cast<std::uint8_t>(found->widths >> shift));
+            }
+        };
+        add(found->first, 8U);
+        add(found->second, 0U);
+    }
+    while (!key.marks.empty() && key.marks.back() == kPlain) {
+        key.marks.pop_back();
+    }
+    while (!key.widths.empty() && key.widths.back() == kPlain) {
+        key.widths.pop_back();
+    }
+    return key;
+}
+
+}  // namespace
+
+// Windows' own texts are not there: "Automation error" stands alone.
+std::string system_error_text(const std::uint32_t) {
+    return {};
+}
+
+unsigned ansi_best_fit(const std::uint32_t code) noexcept {
+    const auto* const found = std::lower_bound(
+        std::begin(kBestFits), std::end(kBestFits), code,
+        [](const BestFit& entry, const auto at) { return entry.code < at; });
+    return found != std::end(kBestFits) && found->code == code ? found->byte
+                                                               : 0U;
+}
+
+#else
 
 std::string system_error_text(const std::uint32_t code) {
     wchar_t* buffer = nullptr;
@@ -382,6 +487,8 @@ unsigned ansi_best_fit(const std::uint32_t code) noexcept {
     return static_cast<unsigned char>(narrow[0]);
 }
 
+#endif
+
 int text_order(const std::string_view left, const std::string_view right) {
     // Letters and digits of ASCII alone order the same either way.
     const auto plain = [](const std::string_view text) {
@@ -409,6 +516,10 @@ int text_order(const std::string_view left, const std::string_view right) {
     }
     const std::u16string wide_left = to_utf16_units(std::string(left));
     const std::u16string wide_right = to_utf16_units(std::string(right));
+#ifndef _WIN32
+    const auto order = sort_key(wide_left) <=> sort_key(wide_right);
+    return order < 0 ? -1 : order > 0 ? 1 : 0;
+#else
     const int order =
         CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE,
                        reinterpret_cast<const wchar_t*>(wide_left.data()),
@@ -422,6 +533,7 @@ int text_order(const std::string_view left, const std::string_view right) {
         return (folded > 0) - (folded < 0);
     }
     return order - 2;  // CSTR_LESS_THAN is 1, CSTR_GREATER_THAN is 3
+#endif
 }
 
 }  // namespace wfc::detail

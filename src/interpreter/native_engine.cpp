@@ -10,6 +10,7 @@
 #include <set>
 #include <unordered_set>
 
+#include "../posix_compat.hpp"
 #include "forms.hpp"
 #include "interpreter.hpp"
 

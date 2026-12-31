@@ -2721,7 +2721,11 @@ bool Interpreter::parse_single_static_declaration(
     if (is_new && !is_udt_class(declared_class_name)) {
         current_scope().auto_new_variables.insert(*identifier);
     }
-    current_scope().static_variable_names.insert(*identifier);
+    auto& static_names = current_scope().static_variable_names;
+    if (std::find(static_names.begin(), static_names.end(), *identifier) ==
+        static_names.end()) {
+        static_names.push_back(*identifier);
+    }
     return true;
 }
 

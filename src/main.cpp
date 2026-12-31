@@ -4,12 +4,12 @@
 #include "wfc/version.hpp"
 
 #include <fcntl.h>
-#ifndef __WINE__
+#ifdef _MSC_VER
 #include <io.h>
+#endif
 
 #include <functional>
 #include <streambuf>
-#endif
 
 #include <algorithm>
 #include <cctype>
@@ -25,6 +25,7 @@
 #include <vector>
 #include "activex/component_build.hpp"
 #include "activex/component_program.hpp"
+#include "appimage.hpp"
 #include "cli.hpp"
 #include "com_server.hpp"
 #include "compiler/code_dll.hpp"
@@ -37,9 +38,14 @@
 #include "debugger/dap.hpp"
 #include "debugger/native.hpp"
 #include "debugger/terminal.hpp"
+#include "elf_file.hpp"
 #include "interpreter/native_engine.hpp"
+#include "large_stack.hpp"
+#include "linux_check.hpp"
 #include "package.hpp"
 #include "pe_file.hpp"
+#include "posix_compat.hpp"
+#include "target.hpp"
 
 namespace {
 
@@ -298,6 +304,25 @@ std::string declares_of(const std::string& source) {
     return found;
 }
 
+// Whether the forms can be shown as asked. False, with the reason, on a system
+// WFC has no windows for: never a silent run without them.
+bool can_show(const std::string& ui_mode, const bool quiet = false) {
+#ifdef _WIN32
+    static_cast<void>(ui_mode);
+    static_cast<void>(quiet);
+    return true;
+#else
+    if (ui_mode != "win32") {
+        return true;
+    }
+    if (!quiet) {
+        std::cerr << "wfc: error: WFC has no windows on Linux yet; --text-ui "
+                     "shows the forms in the terminal\n";
+    }
+    return false;
+#endif
+}
+
 // `wfc --native <project.vbp | module.bas>`: compiles the project to machine
 // code in memory and runs it (ADR-0008). Exit code 77 means that this
 // architecture has no back end yet.
@@ -344,11 +369,11 @@ int prepare_native(const int argument_count, const char* const arguments[],
             // `wfc check --target arm64`: that architecture's back end
             // (win2000 is x86 code; host is this wfc's).
             const std::string value = arguments[++i];
-            wfc::compiler::Architecture architecture{};
+            wfc::Target named;
             if (value == "win2000") {
                 prepared.target = wfc::compiler::Architecture::x86;
-            } else if (wfc::compiler::parse_architecture(value, architecture)) {
-                prepared.target = architecture;
+            } else if (wfc::parse_target(value, named)) {
+                prepared.target = named.architecture;
             }
         } else if (argument == "--gui") {
             options.ui_mode = "win32";
@@ -522,6 +547,9 @@ int prepare_native(const int argument_count, const char* const arguments[],
         options.ui_mode = "win32";
         fit_screen = true;
     }
+    if (!can_show(options.ui_mode, prepared.quiet_compile)) {
+        return 3;
+    }
     options.fit_screen = fit_screen;
     options.fit_width = project.largest_form_width;
     options.fit_height = project.largest_form_height;
@@ -668,11 +696,10 @@ int check_project(const int argument_count, const char* const arguments[]) {
     // The architecture the project's `WfcTarget=` names (--target wins).
     for (int i = 2; i < argument_count; ++i) {
         const std::filesystem::path file = arguments[i];
-        wfc::compiler::Architecture architecture{};
+        wfc::Target named;
         if (file.extension() == ".vbp" &&
-            wfc::compiler::parse_architecture(
-                project_setting(file, "WfcTarget"), architecture)) {
-            prepared->target = architecture;
+            wfc::parse_target(project_setting(file, "WfcTarget"), named)) {
+            prepared->target = named.architecture;
         }
         if (file.extension() == ".vbp" &&
             lower(project_setting(file, "Type")) == "oledll") {
@@ -743,6 +770,78 @@ bool project_has_forms(const std::filesystem::path& project) {
     return forms;
 }
 
+// Whether a native Linux program can be made of the project (ADR-0016): says
+// what it needs that does not exist there, and warns of what will fail when
+// it is reached.
+bool linux_can_have(const wfc::LinuxRequest& request) {
+    const auto found = wfc::check_for_linux(request);
+    for (const auto& warning : found.warnings) {
+        std::cerr << "wfc: warning: " << warning << '\n';
+    }
+    if (!found.refusal.empty()) {
+        std::cerr << "wfc: error: a Linux program cannot be made: "
+                  << found.refusal << '\n';
+        return false;
+    }
+    return true;
+}
+
+// Turns the Linux program at `file` into an AppImage of the same name.
+bool wrap_appimage(const std::filesystem::path& file,
+                   const std::filesystem::path& project,
+                   const std::filesystem::path& runtime,
+                   const wfc::Target& target, const bool terminal) {
+    const auto architecture =
+        std::string(wfc::compiler::architecture_name(target.architecture));
+    const auto* const pin = wfc::appimage::runtime_pin(architecture);
+    const auto read = [](const std::filesystem::path& path) {
+        std::ifstream stream(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(stream),
+                           std::istreambuf_iterator<char>());
+    };
+    const std::string head = runtime.empty() ? std::string{} : read(runtime);
+    if (head.empty() || pin == nullptr) {
+        std::cerr << "wfc: error: an AppImage starts with the AppImage "
+                     "runtime, the file appimage-runtime beside the "
+                  << wfc::target_name(target)
+                  << " wfc, which was not found. WFC does not download it:\n"
+                  << (pin == nullptr ? std::string{}
+                                     : "  " + std::string(pin->url) +
+                                           "\n  SHA-256 " + pin->sha256 + "\n");
+        return false;
+    }
+    if (const auto found = wfc::elf::read(runtime);
+        found.machine != architecture) {
+        std::cerr << "wfc: error: " << runtime.string()
+                  << " is not an AppImage runtime for " << architecture << '\n';
+        return false;
+    }
+    if (wfc::appimage::sha256(head) != pin->sha256) {
+        std::cerr << "wfc: warning: " << runtime.string()
+                  << " is not the AppImage runtime WFC was tested with ("
+                  << pin->url << ")\n";
+    }
+    wfc::appimage::Program program;
+    program.file = read(file);
+    program.name = file.filename().string();
+    if (lower(file.extension().string()) == ".appimage") {
+        program.name = file.stem().string();
+    }
+    program.title = project_setting(project, "Title");
+    program.icon = wfc::appimage::icon_png(wfc::package::program_icon(project));
+    program.terminal = terminal;
+    const std::string bytes = wfc::appimage::make(head, program);
+    // Rewritten in place, so it stays executable.
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    if (program.file.empty() || !out.good()) {
+        std::cerr << "wfc: error: cannot write " << file.string() << '\n';
+        return false;
+    }
+    return true;
+}
+
 // `wfc --build <project.vbp> -o <app.exe> [--gui|--fullscreen] [--native]`: a
 // packaged program. With --native the project is compiled now and the program
 // carries the machine code.
@@ -756,26 +855,27 @@ int build_package(const int argument_count, const char* const arguments[]) {
     bool bundle = false;
     bool console_only = false;
     bool manifest = false;  // --manifest: of an ActiveX DLL (ADR-0015)
-    bool pdb = false;       // --pdb: a PDB beside the program (ADR-0013)
+    bool appimage = false;
+    bool pdb = false;  // --pdb: a PDB beside the program (ADR-0013)
     // --target: win2000 (the small runtime, or an error), host (the runtime of
-    // this wfc), x86, x64 or arm64 (the full runtime of that architecture:
-    // cross-compiling), or by default the small runtime when it can be used.
+    // this wfc), x86, x64, arm64, linux-x64 or linux-arm64 (the full runtime
+    // of that system and architecture: cross-compiling), or by default the
+    // small runtime when it can be used.
     enum class Target { automatic, win2000, host };
     Target target = Target::automatic;
-    std::optional<wfc::compiler::Architecture> architecture;
+    std::optional<wfc::Target> named_target;
     // --runtime: the folder of the target's wfc.exe, wfcl.exe and wfcrt.dll.
     std::string runtime_folder;
     // Takes a --target or WfcTarget= value; false when it is none.
     const auto take_target = [&](const std::string_view value) {
-        wfc::compiler::Architecture named{};
+        wfc::Target named;
         if (value == "win2000") {
             target = Target::win2000;
         } else if (value == "host") {
             target = Target::host;
-        } else if (wfc::compiler::parse_architecture(std::string(value),
-                                                     named)) {
+        } else if (wfc::parse_target(std::string(value), named)) {
             target = Target::host;
-            architecture = named;
+            named_target = named;
         } else {
             return false;
         }
@@ -798,6 +898,8 @@ int build_package(const int argument_count, const char* const arguments[]) {
             pdb = true;
         } else if (argument == "--manifest") {
             manifest = true;
+        } else if (argument == "--appimage") {
+            appimage = true;
         } else if (argument == "--native") {
             native = true;
         } else if (argument == "--interpret") {
@@ -810,7 +912,8 @@ int build_package(const int argument_count, const char* const arguments[]) {
             const std::string_view value = arguments[++i];
             if (!take_target(value)) {
                 std::cerr << "wfc: error: --target takes 'x86', 'x64', "
-                             "'arm64', 'win2000' or 'host', not '"
+                             "'arm64', 'linux-x64', 'linux-arm64', 'win2000' "
+                             "or 'host', not '"
                           << value << "'\n";
                 return 2;
             }
@@ -859,15 +962,27 @@ int build_package(const int argument_count, const char* const arguments[]) {
             !value.empty() && !take_target(value)) {
             std::cerr << "wfc: error: WfcTarget=" << value
                       << " in the project: it takes 'x86', 'x64', 'arm64', "
-                         "'win2000' or 'host'\n";
+                         "'linux-x64', 'linux-arm64', 'win2000' or 'host'\n";
             return 2;
         }
     }
     // Another architecture than this wfc's: cross-compiling.
-    const auto host = wfc::compiler::host_architecture();
-    const bool cross = architecture.has_value() && *architecture != host;
-    const char* const architecture_text =
-        wfc::compiler::architecture_name(cross ? *architecture : host);
+    const auto host = wfc::host_target();
+    const auto made_for = named_target.value_or(host);
+    const bool cross = made_for != host;
+    const bool for_linux = made_for.system == wfc::System::elf_linux;
+    const std::string architecture_text = wfc::target_name(made_for);
+    if (for_linux && target != Target::win2000 &&
+        !linux_can_have({project, component, dynamic, pdb,
+                         !options.empty() ||
+                             (!console_only && project_has_forms(project))})) {
+        return 3;
+    }
+    if (appimage && (!for_linux || target == Target::win2000)) {
+        std::cerr << "wfc: error: --appimage is for Linux programs: add "
+                     "--target linux-x64 or linux-arm64\n";
+        return 2;
+    }
     // A file of the runtime of the program's architecture.
     const auto target_file = [&](const char* const name) {
         return std::filesystem::path(wfc::cli::find_runtime_file(
@@ -975,7 +1090,7 @@ int build_package(const int argument_count, const char* const arguments[]) {
         prepared->quiet_compile = !native;
         prepared->library = component;
         if (cross) {
-            prepared->target = architecture;
+            prepared->target = made_for.architecture;
         }
         std::error_code ignored;
         const auto directory = std::filesystem::current_path(ignored);
@@ -1025,8 +1140,11 @@ int build_package(const int argument_count, const char* const arguments[]) {
                     return 1;
                 }
             }
-            auto dll = wfc::compiler::write_code_dll(
-                prepared->image, identity ? &*identity : nullptr);
+            // A Linux program maps its code itself (ADR-0016).
+            auto dll = for_linux ? std::string{}
+                                 : wfc::compiler::write_code_dll(
+                                       prepared->image,
+                                       identity ? &*identity : nullptr);
             if (!dll.empty()) {
                 extra.emplace_back("__wfc_code.dll", std::move(dll));
                 options.emplace_back("--native-code");
@@ -1071,11 +1189,12 @@ int build_package(const int argument_count, const char* const arguments[]) {
             return 1;
         }
     } else if (cross) {
-        image = target_file("wfc.exe");
+        const char* const runtime = wfc::runtime_program(made_for);
+        image = target_file(runtime);
         if (image.empty()) {
             std::cerr << "wfc: error: a program for " << architecture_text
-                      << " is a copy of the " << architecture_text
-                      << " wfc.exe, which was not found: install WFC for "
+                      << " is a copy of the " << architecture_text << ' '
+                      << runtime << ", which was not found: install WFC for "
                       << architecture_text << " beside this one (bin\\"
                       << architecture_text
                       << " of the installation) or name the folder that "
@@ -1087,12 +1206,16 @@ int build_package(const int argument_count, const char* const arguments[]) {
     // is that architecture's, of this version (the entry table and the image
     // format belong to the version).
     const auto check_runtime = [&](const std::filesystem::path& file) {
-        const auto info = wfc::pe::read(file);
-        const auto made_for = wfc::pe::machine_name(info.machine);
-        if (!info.ok || made_for != architecture_text) {
+        const auto windows_file = wfc::pe::read(file);
+        const auto linux_file = wfc::elf::read(file);
+        const std::string machine =
+            !linux_file.machine.empty()
+                ? "linux-" + linux_file.machine
+                : wfc::pe::machine_name(windows_file.machine);
+        if (machine != architecture_text) {
             std::cerr << "wfc: error: " << file.string() << " is not an "
                       << architecture_text << " program"
-                      << (made_for.empty() ? "" : " (it is " + made_for + ")")
+                      << (machine.empty() ? "" : " (it is " + machine + ")")
                       << '\n';
             return false;
         }
@@ -1117,9 +1240,19 @@ int build_package(const int argument_count, const char* const arguments[]) {
         std::cerr << problem << '\n';
         return 1;
     }
+    if (appimage) {
+        const bool terminal =
+            std::find(options.begin(), options.end(), "--gui") == options.end();
+        if (!wrap_appimage(output, project, target_file("appimage-runtime"),
+                           made_for, terminal)) {
+            std::error_code ignored;
+            std::filesystem::remove(output, ignored);
+            return 1;
+        }
+    }
     if (manifest) {
         const auto text = wfc::activex::component_manifest(
-            output, architecture_text, problem);
+            output, architecture_text.c_str(), problem);
         // Named like the assembly: `Shop.assembly.manifest` beside Shop.dll.
         auto file = output;
         file.replace_extension(".assembly.manifest");
@@ -1255,10 +1388,20 @@ private:
     std::function<void(std::string_view)> sink_;
 };
 
+#ifndef _WIN32
+constexpr const char* kNoNativeDebugger =
+    "machine code is debugged on Windows only; without --native wfc debugs "
+    "the same program in its interpreter";
+#endif
+
 // `wfc debug --dap` with `"native": true` in the launch request: the program
 // compiled to machine code, debugged through the protocol.
 int debug_native_dap(const char* const program_name,
                      const std::string& program) {
+#ifndef _WIN32
+    g_dap_connection->fail(g_dap_launch, kNoNativeDebugger);
+    return 3;
+#endif
     const char* const arguments[] = {program_name, program.c_str()};
     auto prepared = std::make_unique<PreparedNative>();
     if (const int failure = prepare_native(2, arguments, 1, *prepared);
@@ -1327,6 +1470,10 @@ int debug_adapter(const char* const program_name) {
 // `wfc debug --native` (ADR-0013): the program compiled to machine code
 // runs in this process under the terminal debugger.
 int debug_native(const int argument_count, const char* const arguments[]) {
+#ifndef _WIN32
+    std::cerr << "wfc: error: " << kNoNativeDebugger << '\n';
+    return 3;
+#endif
     std::vector<const char*> forwarded;
     for (int i = 0; i < argument_count; ++i) {
         const std::string_view argument = arguments[i];
@@ -1434,10 +1581,39 @@ extern "C" __declspec(dllexport) const char* wfc_runtime_version() {
 
 extern "C" __declspec(dllexport) int wfc_entry(const int argument_count,
                                                const char* const arguments[]) {
-#else
+#elif defined(_WIN32)
 int main(const int argument_count, const char* const arguments[]) {
+#else
+namespace {
+int linux_main(int argument_count, const char* const arguments[]);
+}  // namespace
+
+// The stack of the main thread is what the shell's limit says (often 8 MB).
+// A program gets the 24 MB it has on Windows (see /STACK in CMakeLists.txt):
+// a deep recursion of Visual Basic needs them.
+int main(const int argument_count, const char* const arguments[]) {
+    constexpr std::size_t kMainStack = 25165824;
+    struct Call final {
+        int count;
+        const char* const* words;
+        int code;
+    } call{argument_count, arguments, 1};
+    if (!wfc::detail::run_on_thread_with_stack(
+            [](void* const raw) {
+                auto& given = *static_cast<Call*>(raw);
+                given.code = linux_main(given.count, given.words);
+            },
+            &call, kMainStack)) {
+        std::cerr << "wfc: error: cannot start the program's thread\n";
+    }
+    return call.code;
+}
+
+namespace {
+int linux_main(const int argument_count, const char* const arguments[]) {
 #endif
     wfc::install_crash_report();
+    wfc::elf::keep_version_marker();
     // A packaged program carries its project after the image.
     std::string problem;
     if (const auto command =
@@ -1509,6 +1685,9 @@ int main(const int argument_count, const char* const arguments[]) {
     }
     return run_command(static_cast<int>(pointers.size()), pointers.data());
 }
+#if !defined(_WIN32)
+}  // namespace
+#endif
 
 namespace {
 
@@ -1658,6 +1837,9 @@ int run(const int argument_count, const char* const arguments[]) {
             !forced.empty() && forced != "0") {
             options.ui_mode = "win32";
             fit_screen = true;
+        }
+        if (!can_show(options.ui_mode)) {
+            return 3;
         }
         options.fit_screen = fit_screen;
         options.fit_width = project.largest_form_width;

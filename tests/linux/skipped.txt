@@ -1,0 +1,31 @@
+# Corpus cases (tests/corpus, lib/*/tests/corpus) and native comparisons
+# (tests/native) that a Linux wfc without Wine cannot pass, each with the
+# reason (ADR-0016): name | reason
+127-win32-profile-api | there is no Windows folder (GetWindowsDirectory)
+133-shell-and-wait | runs cmd.exe
+141-clipboard-screen | there is no display, so no fonts are listed
+142-com-automation | COM
+147-typelib-binding | COM type libraries (MSXML)
+148-com-events | COM
+170-form-filelists | expects drive letters and \ in the paths of the lists
+177-form-activex | an ActiveX control (MSXML)
+178-form-controls-add-activex | an ActiveX control (MSXML)
+179-form-activex-array | an ActiveX control (MSXML)
+186-form-ole | OLE objects
+196-ocx-winsock-dialog | the Winsock control has no Linux sockets yet
+199-declare-dll-calls | windows of user32 (GetDesktopWindow)
+217-mscomctl2-animation | plays an AVI file of Windows
+246-com-byte-array | COM
+257-stdole-members | device contexts of gdi32
+262-filelist-attributes | Linux files have no Hidden, System or Archive
+265-getobject-moniker | COM (WMI)
+271-async-read | expects \ in the paths of the file URLs
+273-byref-any-is | windows of user32 (GetWindowThreadProcessId)
+278-imagelist-draw | device contexts of gdi32
+50-form-load-array | an ActiveX control (MSXML)
+58-com-automation | COM
+59-typelib-binding | COM type libraries (MSXML)
+84-com-byte-array | COM
+91-com-object-held | COM
+102-declare-array-places | device contexts of gdi32
+103-declare-own-types | device contexts of gdi32

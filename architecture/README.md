@@ -124,6 +124,7 @@ platform-mandated variance.
 | Debugger: DAP and terminal front ends, native PDB | [ADR-0013](adr-0013-debugger.md) |
 | vb6proj: project-file tool written in VB6; `Command$` | [ADR-0014](adr-0014-vb6proj.md) |
 | ActiveX DLLs from `wfc build` | [ADR-0015](adr-0015-activex-dll.md) |
+| Native Linux programs | [ADR-0016](adr-0016-linux-programs.md) |
 
 ## Open MP-0001 Decisions
 

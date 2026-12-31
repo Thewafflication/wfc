@@ -39,8 +39,9 @@ std::array<CallbackBinding, kCallbackSlots>& bindings() {
     return table;
 }
 
-std::intptr_t dispatch(const std::size_t slot, const std::intptr_t* raw,
-                       const std::size_t count) {
+[[maybe_unused]] std::intptr_t dispatch(const std::size_t slot,
+                                        const std::intptr_t* raw,
+                                        const std::size_t count) {
     const CallbackBinding binding = bindings()[slot];
     if (binding.handler == nullptr) {
         return 0;

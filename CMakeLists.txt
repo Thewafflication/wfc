@@ -43,6 +43,10 @@ endif()
 add_subdirectory(lib/wfc-brun71)
 # ADODB over SQLite (the built-in ADODB.Connection and ADODB.Recordset).
 add_subdirectory(lib/wfc-adodb)
+if(NOT WIN32 AND NOT WFC_WINELIB)
+  # Its ODBC part is for Windows; a helper stays unused without it.
+  target_compile_options(wfc_adodb PRIVATE -Wno-unused-function)
+endif()
 
 add_library(wfc_frontend STATIC)
 target_sources(
@@ -50,8 +54,14 @@ target_sources(
   PRIVATE
     src/cli.cpp
     src/cli.hpp
+    src/appimage.cpp
+    src/appimage.hpp
+    src/elf_file.cpp
+    src/elf_file.hpp
     src/pe_file.cpp
     src/pe_file.hpp
+    src/posix_compat.hpp
+    src/target.hpp
     src/crash.cpp
     src/crash.hpp
     src/console_host.cpp
@@ -98,6 +108,7 @@ target_sources(
     src/compiler/library.hpp
     src/compiler/native_host.cpp
     src/compiler/native_host.hpp
+    src/compiler/native_call.hpp
     src/compiler/native_library.hpp
     src/compiler/image_io.cpp
     src/compiler/code_dll.cpp
@@ -123,6 +134,11 @@ target_sources(
     src/interpreter/declarations.cpp
     src/interpreter/expressions.cpp
     src/interpreter/files.cpp
+    src/interpreter/system_routines.cpp
+    src/linux_check.cpp
+    src/terminal/posix_console.cpp
+    src/terminal/terminal_codec.cpp
+    src/interpreter/host_path.cpp
     src/interpreter/pds_screen.cpp
     src/interpreter/pds_screen.hpp
     src/interpreter/pds_statements.cpp
@@ -274,6 +290,11 @@ if(MSVC)
   endif()
   target_link_options(wfc PRIVATE "/STACK:${WFC_MAIN_STACK}")
 endif()
+if(NOT WIN32 AND NOT WFC_WINELIB)
+  # A native Linux program (ADR-0016) needs only the C library of the system:
+  # `wfc build` makes programs that are copies of this file.
+  target_link_options(wfc PRIVATE -static-libstdc++ -static-libgcc)
+endif()
 wfc_enable_strict_warnings(wfc)
 wsp_enable_hardening(wfc)
 target_compile_definitions(
@@ -420,6 +441,30 @@ if(WIN32 AND WFC_BUILD_WIN2000)
 endif()
 
 if(BUILD_TESTING AND WFC_BUILD_TESTS)
+  add_executable(wfc_terminal_codec_tests tests/linux/terminal_codec_tests.cpp)
+  target_compile_features(wfc_terminal_codec_tests PRIVATE cxx_std_20)
+  target_include_directories(wfc_terminal_codec_tests PRIVATE src)
+  target_link_libraries(wfc_terminal_codec_tests PRIVATE wfc_frontend)
+  wfc_enable_strict_warnings(wfc_terminal_codec_tests)
+  add_test(NAME TC-ADR0016-terminal-codec COMMAND wfc_terminal_codec_tests)
+  add_executable(wfc_appimage_tests tests/linux/appimage_tests.cpp)
+  target_compile_features(wfc_appimage_tests PRIVATE cxx_std_20)
+  target_include_directories(wfc_appimage_tests PRIVATE src)
+  target_link_libraries(wfc_appimage_tests PRIVATE wfc_frontend)
+  wfc_enable_strict_warnings(wfc_appimage_tests)
+  add_test(NAME TC-ADR0016-appimage COMMAND wfc_appimage_tests)
+  set_tests_properties(
+    TC-ADR0016-terminal-codec
+    TC-ADR0016-appimage
+    PROPERTIES LABELS "unit;linux"
+  )
+endif()
+
+# Linux without Wine (ADR-0016) has tests of its own; the ones below need
+# Windows.
+if(BUILD_TESTING AND WFC_BUILD_TESTS AND NOT WIN32 AND NOT WFC_WINELIB)
+  add_subdirectory(tests/linux)
+elseif(BUILD_TESTING AND WFC_BUILD_TESTS)
   if(MSVC AND NOT WFC_WINELIB)
     set(wfc_warning_generator_args -G "${CMAKE_GENERATOR}")
     if(CMAKE_GENERATOR_PLATFORM)

@@ -304,9 +304,32 @@ folder itself or `<dir>\<arch>`, as a release package lays them out), in
 this wfc's version (the image format and the runtime entry table belong to the
 version); wfc says which file is wrong otherwise. `wfc env` lists what it finds
 for each architecture, and `wfc check --target <arch>` compiles with that
-back end without building. `wfc run` compiles for this wfc only. Linux
-(Winelib) programs are not a cross target yet: they are built by the Winelib
-wfc itself.
+back end without building. `wfc run` compiles for this wfc only.
+
+**Linux programs.** `--target linux-x64` and `--target linux-arm64` make native
+Linux programs (ELF files that need no Wine), from Windows and from Linux; a
+wfc that runs on Linux makes them by default:
+
+```sh
+cmake -S . -B out/linux -DCMAKE_BUILD_TYPE=Release   # GCC, no Wine
+cmake --build out/linux --target wfc --parallel
+out/linux/wfc build hello.vbp -o hello && ./hello
+```
+
+To make them on Windows, put that `wfc` in `linux-x64` (or `linux-arm64`)
+below one of the folders named above. The language, files, `Collection`, the
+file system object, regular expressions, ADODB over SQLite and text-mode forms
+(`WfcTextUI=1`, in a terminal) work. Forms in windows, the Winsock control,
+ActiveX and COM do not: `wfc build` refuses what cannot work and warns of
+calls that will fail. A `\` in a file name and names in another case are
+understood. See [REQ-0335](requirements/language/req-0335-linux-programs.md)
+and [ADR-0016](architecture/adr-0016-linux-programs.md). The Winelib build, a
+Windows program under Wine, is a separate thing and stays.
+
+`--appimage` wraps such a program in an AppImage, one file with its icon and
+desktop entry. It needs the official AppImage runtime as `appimage-runtime`
+beside the Linux `wfc`; without it, wfc names its address and SHA-256 and
+downloads nothing.
 
 The libraries are submodules below `lib/`, each with its own sources,
 `VERSION` and version resource. WFC Editor (`tools/wfc-editor`), its UI

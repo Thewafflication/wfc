@@ -1,6 +1,7 @@
 #include "wfc/project.hpp"
 #include <cstdint>
 
+#include "interpreter/host_path.hpp"
 #include "module_linker.hpp"
 #include "ui/frm_parser.hpp"
 
@@ -314,9 +315,16 @@ void name_user_control_me(std::string& code) {
     return found == keys.end() ? std::string{} : found->second;
 }
 
-[[nodiscard]] std::filesystem::path normalize(std::string text) {
+// The file a project in `directory` calls `text`.
+[[nodiscard]] std::filesystem::path file_in(
+    const std::filesystem::path& directory, std::string text) {
     std::replace(text.begin(), text.end(), '\\', '/');
-    return std::filesystem::path(text);
+    const auto file = directory / std::filesystem::path(text);
+#ifdef _WIN32
+    return file;
+#else
+    return detail::host_path(file.string());
+#endif
 }
 
 }  // namespace
@@ -377,9 +385,8 @@ LoadedProject load_project(const std::vector<std::filesystem::path>& paths) {
                     }
                     const std::string name =
                         trimmed(value.substr(0, semicolon));
-                    const auto file =
-                        directory /
-                        normalize(trimmed(value.substr(semicolon + 1)));
+                    const auto file = file_in(
+                        directory, trimmed(value.substr(semicolon + 1)));
                     if (key == "module") {
                         modules.push_back(file);
                         module_declared_names.push_back(name);
@@ -393,11 +400,11 @@ LoadedProject load_project(const std::vector<std::filesystem::path>& paths) {
                     }
                     project.project_name = value;
                 } else if (key == "form" || key == "usercontrol") {
-                    form_files.push_back(directory / normalize(value));
+                    form_files.push_back(file_in(directory, value));
                 } else if (key == "wfctextui") {
                     project.text_ui = value != "0";
                 } else if (key == "wfcuiscript") {
-                    project.ui_script = (directory / normalize(value)).string();
+                    project.ui_script = (file_in(directory, value)).string();
                 } else if (key == "userdocument") {
                     // ActiveX Documents are deferred beyond 1.0.
                     return fail("UserDocument is not supported by WFC 1.0: " +
@@ -459,7 +466,7 @@ LoadedProject load_project(const std::vector<std::filesystem::path>& paths) {
                         spec += parts.size() > 1U ? parts[1] : std::string{};
                         spec += '#';
                         if (parts.size() > 3U && !parts[3].empty()) {
-                            spec += (directory / normalize(parts[3])).string();
+                            spec += (file_in(directory, parts[3])).string();
                         }
                         project.type_libraries.push_back(std::move(spec));
                     }
@@ -469,7 +476,7 @@ LoadedProject load_project(const std::vector<std::filesystem::path>& paths) {
                         value = value.substr(1, value.size() - 2U);
                     }
                     project.resource_file =
-                        (directory / normalize(value)).string();
+                        (file_in(directory, value)).string();
                 } else if (key == "startup") {
                     if (!value.empty() && value.front() == '"') {
                         value = value.substr(

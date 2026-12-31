@@ -13,6 +13,7 @@
 #include "../ui/control_tables.hpp"
 #include "wfc/evaluator.hpp"
 
+#include "../posix_compat.hpp"
 #include "lower.hpp"
 #include "parser.hpp"
 

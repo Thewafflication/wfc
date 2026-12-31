@@ -519,6 +519,76 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  linux-native:
+    name: Linux ${{ matrix.arch }} (no Wine)
+    # The oldest runners there are: a program runs on the glibc it was built
+    # with (2.35 here) and on every later one (ADR-0016).
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: true
+
+      - name: Configure
+        run: >
+          cmake -S . -B out/linux -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=g++-12 -DCMAKE_C_COMPILER=gcc-12
+
+      - name: Build
+        run: cmake --build out/linux --parallel "$(nproc)"
+
+      - name: Get the AppImage runtime
+        # The official release src/appimage.cpp names, checked against the
+        # SHA-256 there. `wfc build --appimage` itself downloads nothing.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools
+          case '${{ matrix.arch }}' in
+            x64) file=runtime-x86_64 ;;
+            arm64) file=runtime-aarch64 ;;
+          esac
+          sum=$(grep -A1 "$file" src/appimage.cpp | grep -oE '[0-9a-f]{64}')
+          from=https://github.com/AppImage/type2-runtime/releases/download
+          curl -fsSL -o "$RUNNER_TEMP/appimage-runtime" "$from/20251108/$file"
+          echo "$sum  $RUNNER_TEMP/appimage-runtime" | sha256sum -c -
+          echo "WFC_TEST_APPIMAGE_RUNTIME=$RUNNER_TEMP/appimage-runtime" \
+            >>"$GITHUB_ENV"
+
+      - name: Test
+        run: >
+          ctest --test-dir out/linux --output-on-failure --no-tests=error
+          --parallel "$(nproc)"
+
+      - name: Check what the program needs
+        run: |
+          ldd out/linux/wfc
+          newest=$(objdump -T out/linux/wfc | grep -o 'GLIBC_[0-9.]*' |
+            sort -uV | tail -1)
+          echo "newest glibc symbol: $newest"
+          test "$(printf '%s\nGLIBC_2.35\n' "$newest" | sort -V | tail -1)" \
+            = GLIBC_2.35
+          if ldd out/linux/wfc | grep -Ev 'linux-vdso|ld-linux|libc\.|libm\.'
+          then exit 1; fi
+
+      - name: Upload the runtime
+        uses: actions/upload-artifact@v7
+        with:
+          name: wfc-linux-native-${{ matrix.arch }}
+          path: out/linux/wfc
+          if-no-files-found: error
+          retention-days: 14
+
   games:
     name: VB6 games x64
     # Every game test of the vb6games repository, with its master branch (the

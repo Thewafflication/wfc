@@ -64,8 +64,9 @@ struct Scope {
     // REQ-0206: names declared by a `Static` statement within the
     // procedure call this scope belongs to. invoke_definition copies each
     // one's final value back into the owning ProcedureDef's persistent
-    // `statics` scope just before this frame is discarded.
-    std::unordered_set<std::string> static_variable_names;
+    // `statics` scope just before this frame is discarded, in the order of
+    // their declarations (a value that goes may run a Class_Terminate).
+    std::vector<std::string> static_variable_names;
     // The procedure (and object, for a method) this call belongs to: a
     // nested call of the same procedure on the same object shares its
     // Static variables with this frame (REQ-0206).

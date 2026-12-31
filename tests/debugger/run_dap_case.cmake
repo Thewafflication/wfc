@@ -27,6 +27,8 @@ string(REGEX REPLACE "Content-Length: [0-9]+\r?\n\r?\n" "\n" out "${out}")
 file(TO_NATIVE_PATH "${case_dir}" native_dir)
 string(REPLACE "\\" "\\\\" json_dir "${native_dir}")
 string(REPLACE "${json_dir}" "<dir>" out "${out}")
+# The expected paths are written as on Windows.
+string(REPLACE "<dir>/" "<dir>\\\\" out "${out}")
 string(STRIP "${out}" out)
 if(UPDATE)
   # -DUPDATE=1 writes the transcript as the expected one.

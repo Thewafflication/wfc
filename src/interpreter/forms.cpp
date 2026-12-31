@@ -37,6 +37,7 @@
 #include <wfc/mswinsck/engine.hpp>
 #include "../ui/control_tables.hpp"
 #include "../ui/printer_device.hpp"
+#include "host_path.hpp"
 #include "member_call.hpp"
 #include "pictures.hpp"
 #include "program_context.hpp"
@@ -1391,12 +1392,18 @@ struct FormSupport {
         std::string path = target;
         const std::string scheme = lower_text(target.substr(0, 8));
         if (scheme.rfind("file:", 0) == 0) {
+#ifdef _WIN32
             path = target.substr(scheme == "file:///" ? 8U : 7U);
+#else
+            path = target.substr(7U);
+#endif
             for (auto at = path.find("%20"); at != std::string::npos;
                  at = path.find("%20")) {
                 path.replace(at, 3U, " ");
             }
+#ifdef _WIN32
             std::replace(path.begin(), path.end(), '/', '\\');
+#endif
         }
         Value object{Nothing{}};
         if (in.class_definitions_.contains("asyncproperty")) {
@@ -1439,7 +1446,8 @@ struct FormSupport {
                 return;
             }
             std::error_code missing;
-            const auto bytes = std::filesystem::file_size(path, missing);
+            const auto bytes =
+                std::filesystem::file_size(host_path(path), missing);
             if (missing) {
                 failure = NativeFailure{53, "File not found"};
                 return;
@@ -1460,7 +1468,7 @@ struct FormSupport {
                                         .count()) +
                      std::to_string(++copies) +
                      std::filesystem::path(path).extension().string());
-                std::filesystem::copy_file(path, copy, missing);
+                std::filesystem::copy_file(host_path(path), copy, missing);
                 if (missing) {
                     failure = NativeFailure{75, "Path/File access error"};
                     return;
@@ -6858,10 +6866,10 @@ struct FormSupport {
         };
         if (member == "path" && self.class_key != "drivelistbox") {
             const std::string requested = text_value(self, "path");
-            if (!fs::is_directory(requested, ignored)) {
+            if (!fs::is_directory(host_path(requested), ignored)) {
                 return revert(76, "Path not found");
             }
-            self.values["path"] = Value{directory_text(requested)};
+            self.values["path"] = Value{directory_text(host_path(requested))};
             refresh_file_list(in, self);
             return raise_table_event(
                 in, self,

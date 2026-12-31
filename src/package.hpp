@@ -30,6 +30,10 @@ namespace wfc::package {
     const std::vector<std::pair<std::string, std::string>>& extra = {},
     const std::string& type_library = {});
 
+// The project's icon, an .ico file's bytes: the `Icon` of its `IconForm`, or
+// `<project name>.ico` beside the project; empty when it has none.
+[[nodiscard]] std::string program_icon(const std::filesystem::path& project);
+
 // When `image` carries a payload, extracts it below the temporary directory and
 // returns the command line to run (the project file followed by the stored
 // options); an empty optional when it carries none. `problem` is set when it

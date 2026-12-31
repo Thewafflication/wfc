@@ -1,6 +1,7 @@
 // Interpreter: calling the routines of `Declare Function|Sub ... Lib "dll"`
-// in the real DLL (REQ-0307). Windows only. Internal to the WFC evaluator;
-// not part of the public API.
+// in the real DLL (REQ-0307), and on Linux the ones WFC has of its own
+// (system_routines.cpp). Internal to the WFC evaluator; not part of the public
+// API.
 
 #include <algorithm>
 #include <array>
@@ -19,16 +20,11 @@
 #endif
 
 #include "interpreter.hpp"
+#include "system_routines.hpp"
 
 namespace wfc::detail {
 
 namespace {
-
-#ifdef _WIN32
-// A function of any type, as GetProcAddress gives it; GCC's
-// -Wcast-function-type accepts casts to and from void (*)(), and a template
-// argument keeps no calling-convention attribute of FARPROC.
-using AnyFunction = void (*)();
 
 // How an argument reaches a DLL routine: as a whole number (an integer
 // register or stack slot), or as a Single or a Double, which go in the
@@ -45,6 +41,12 @@ struct DllResult {
     std::intptr_t whole{};
     double real{};
 };
+
+#ifdef _WIN32
+// A function of any type, as GetProcAddress gives it; GCC's
+// -Wcast-function-type accepts casts to and from void (*)(), and a template
+// argument keeps no calling-convention attribute of FARPROC.
+using AnyFunction = void (*)();
 
 // The bits of a Single or a Double as they sit in a stack slot (a Single in
 // the low four bytes).
@@ -469,7 +471,20 @@ void Interpreter::scan_declare_signature(ProcedureDef& external,
 std::optional<Value> Interpreter::call_declared_dll(
     const ProcedureDef& definition, std::vector<CallArgument>& arguments,
     const std::size_t offset) {
-#ifdef _WIN32
+#ifndef _WIN32
+    const SystemRoutine function =
+        definition.external_library.empty()
+            ? nullptr
+            : find_system_routine(definition.external_library,
+                                  definition.external_export);
+    if (function == nullptr && !definition.external_library.empty()) {
+        // There is no Windows DLL on this system (ADR-0016): what Visual
+        // Basic says of a DLL it does not find.
+        static_cast<void>(raise_runtime(
+            53, "File not found: " + definition.external_library, offset));
+        return std::nullopt;
+    }
+#endif
     if (!definition.external_signature_known ||
         definition.external_library.empty()) {
         return std::nullopt;
@@ -530,6 +545,7 @@ std::optional<Value> Interpreter::call_declared_dll(
             return std::nullopt;
         }
     }
+#ifdef _WIN32
     HMODULE module = LoadLibraryA(definition.external_library.c_str());
     if (module == nullptr) {
         static_cast<void>(raise_runtime(
@@ -550,6 +566,7 @@ std::optional<Value> Interpreter::call_declared_dll(
             offset));
         return std::nullopt;
     }
+#endif
 
     // Marshal the arguments: ByVal numbers directly, everything else through
     // buffers the call can write to, copied back afterwards.
@@ -740,6 +757,7 @@ std::optional<Value> Interpreter::call_declared_dll(
         passed[i] = DllArgument{lanes[i], slots[i], reals[i]};
     }
     std::optional<DllResult> outcome;
+#ifdef _WIN32
     if (definition.is_function &&
         definition.external_return == ExternalType::Single) {
         outcome = call_routine<float>(function, passed);
@@ -752,9 +770,17 @@ std::optional<Value> Interpreter::call_declared_dll(
     if (!outcome) {
         return std::nullopt;
     }
+    last_dll_error_ = static_cast<Integer>(GetLastError());
+#else
+    RoutineWords words{};
+    for (std::size_t i = 0; i < passed.size(); ++i) {
+        words[i] = passed[i].whole;  // none of the routines takes a real number
+    }
+    outcome = DllResult{function(words), 0.0};
+    last_dll_error_ = 0;
+#endif
     const std::intptr_t raw = outcome->whole;
 
-    last_dll_error_ = static_cast<Integer>(GetLastError());
     // Drawing calls may have changed a form surface: show it.
     form_refresh_surfaces();
 
@@ -843,12 +869,6 @@ std::optional<Value> Interpreter::call_declared_dll(
         default:
             return Value{static_cast<Integer>(raw)};
     }
-#else
-    static_cast<void>(definition);
-    static_cast<void>(arguments);
-    static_cast<void>(offset);
-    return std::nullopt;
-#endif
 }
 
 }  // namespace wfc::detail

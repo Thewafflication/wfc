@@ -2,6 +2,11 @@
 // Input, EOF, ...). Internal to the WFC evaluator; not part of the public API.
 // Split out of src/evaluator.cpp; see src/interpreter/README.md.
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
+#include "host_path.hpp"
 #include "interpreter.hpp"
 #include "pds_screen.hpp"
 #include "vb_local_date.hpp"
@@ -25,7 +30,7 @@ std::FILE* Interpreter::open_file(const std::string& path, const char* mode) {
     std::FILE* handle = nullptr;
     return fopen_s(&handle, path.c_str(), mode) == 0 ? handle : nullptr;
 #else
-    return std::fopen(path.c_str(), mode);
+    return std::fopen(host_path(path).c_str(), mode);
 #endif
 }
 
@@ -40,8 +45,7 @@ std::string Interpreter::environment_variable(const std::string& name) {
     }
     return result;
 #else
-    const char* found = std::getenv(name.c_str());
-    return found != nullptr ? found : "";
+    return host_environment(name);
 #endif
 }
 
@@ -878,11 +882,13 @@ std::optional<bool> Interpreter::parse_file_statement(
         {
             std::error_code normalize_error;
             auto absolute = std::filesystem::absolute(
-                std::filesystem::path(*path_text), normalize_error);
+                std::filesystem::path(host_path(*path_text)), normalize_error);
             normalized_path = normalize_error ? *path_text : absolute.string();
+#ifdef _WIN32
             for (char& c : normalized_path) {
                 c = c == '/' ? '\\' : ascii_lower(c);
             }
+#endif
             for (const auto& [other_number, other] : files_) {
                 const auto writing = [](const int open_mode) {
                     return open_mode == 2 || open_mode == 3;
@@ -909,21 +915,23 @@ std::optional<bool> Interpreter::parse_file_statement(
         }
         if (handle == nullptr) {
             std::error_code path_error;
-            const auto parent = std::filesystem::path(*path_text).parent_path();
+            const auto parent =
+                std::filesystem::path(host_path(*path_text)).parent_path();
             if (!parent.empty() &&
                 !std::filesystem::is_directory(parent, path_error)) {
                 return raise_runtime(76, "Path not found", statement_offset);
             }
             if ((mode == 1 || read_only) &&
-                !std::filesystem::exists(std::filesystem::path(*path_text),
-                                         path_error)) {
+                !std::filesystem::exists(
+                    std::filesystem::path(host_path(*path_text)), path_error)) {
                 return raise_runtime(53, "File not found", statement_offset);
             }
             if (mode != 1) {
                 // a read-only file cannot be opened for writing: error 75
                 const auto permissions =
-                    std::filesystem::status(std::filesystem::path(*path_text),
-                                            path_error)
+                    std::filesystem::status(
+                        std::filesystem::path(host_path(*path_text)),
+                        path_error)
                         .permissions();
                 if (!path_error &&
                     (permissions & std::filesystem::perms::owner_write) ==
@@ -1178,7 +1186,7 @@ std::optional<bool> Interpreter::parse_file_statement(
             return false;
         }
         std::error_code ec;
-        const std::filesystem::path target(*text);
+        const std::filesystem::path target(host_path(*text));
         if (first == 'k' && target.filename().string().find_first_of("*?") !=
                                 std::string::npos) {
             const auto directory = target.has_parent_path()
@@ -1270,20 +1278,21 @@ std::optional<bool> Interpreter::parse_file_statement(
         }
         std::error_code ec;
         if (is_name) {
-            if (!std::filesystem::exists(*from_text, ec)) {
+            if (!std::filesystem::exists(host_path(*from_text), ec)) {
                 return raise_runtime(53, "File not found", statement_offset);
             }
-            if (std::filesystem::exists(*to_text, ec)) {
+            if (std::filesystem::exists(host_path(*to_text), ec)) {
                 return raise_runtime(58, "File already exists",
                                      statement_offset);
             }
-            std::filesystem::rename(*from_text, *to_text, ec);
+            std::filesystem::rename(host_path(*from_text), host_path(*to_text),
+                                    ec);
             if (ec) {
                 return raise_runtime(75, "Path/File access error",
                                      statement_offset);
             }
         } else {
-            std::filesystem::current_path(*from_text, ec);
+            std::filesystem::current_path(host_path(*from_text), ec);
             if (ec) {
                 return raise_runtime(76, "Path not found", statement_offset);
             }
@@ -1318,7 +1327,7 @@ std::optional<bool> Interpreter::parse_file_statement(
         }
         std::error_code ec;
         std::filesystem::copy_file(
-            *source_text, *target_text,
+            host_path(*source_text), host_path(*target_text),
             std::filesystem::copy_options::overwrite_existing, ec);
         if (ec) {
             return raise_runtime(53, "File not found", statement_offset);
@@ -1461,7 +1470,7 @@ std::optional<Value> Interpreter::evaluate_file_function(
             return Value{Integer{}};
         }
         std::error_code ec;
-        const auto size = std::filesystem::file_size(*path, ec);
+        const auto size = std::filesystem::file_size(host_path(*path), ec);
         if (ec) {
             static_cast<void>(raise_runtime(53, "File not found", offset));
             return std::nullopt;
@@ -1489,8 +1498,7 @@ std::optional<Value> Interpreter::evaluate_file_function(
 #ifdef _WIN32
             char** const block = _environ;
 #else
-            extern char** environ;
-            char** const block = environ;
+            char** const block = ::environ;
 #endif
             for (Integer index = 0; block != nullptr && block[index] != nullptr;
                  ++index) {
@@ -1526,7 +1534,7 @@ std::optional<Value> Interpreter::evaluate_file_function(
             dir_index_ = 0;
             dir_active_ = true;
             std::error_code ec;
-            std::filesystem::path full(*pattern);
+            std::filesystem::path full(host_path(*pattern));
             const auto directory = full.has_parent_path()
                                        ? full.parent_path()
                                        : std::filesystem::path(".");

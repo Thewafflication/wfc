@@ -5,6 +5,7 @@
 #include "ado_helper.hpp"
 #include "format_picture.hpp"
 #include "forms.hpp"
+#include "host_path.hpp"
 #include "interpreter.hpp"
 #include "pds_screen.hpp"
 #include "pictures.hpp"
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <regex>
 #include <string>
@@ -66,6 +68,21 @@ void use_process_command_line() {
         ++at;
     }
     detail::current_program().command_line = std::string(line.substr(at));
+#else
+    // The words after the program's name, as Windows would have them in one
+    // line: a word with a space (or an empty one) in quotes.
+    std::ifstream stream("/proc/self/cmdline", std::ios::binary);
+    std::string word;
+    std::string text;
+    for (bool first = true; std::getline(stream, word, '\0'); first = false) {
+        if (first) {
+            continue;
+        }
+        const bool quote =
+            word.empty() || word.find_first_of(" \t") != std::string::npos;
+        text += (text.empty() ? "" : " ") + (quote ? '"' + word + '"' : word);
+    }
+    detail::current_program().command_line = std::move(text);
 #endif
 }
 }  // namespace wfc
@@ -88,7 +105,7 @@ std::optional<int> file_attributes(const std::string& path) {
                              FILE_ATTRIBUTE_ARCHIVE));
 #else
     std::error_code ec;
-    const std::filesystem::path target(path);
+    const std::filesystem::path target(host_path(path));
     if (!std::filesystem::exists(target, ec)) {
         return std::nullopt;
     }
@@ -118,10 +135,11 @@ bool set_file_attributes(const std::string& path, const int attributes) {
     return SetFileAttributesW(target.c_str(), wanted) != FALSE;
 #else
     std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) {
+    const std::filesystem::path target(host_path(path));
+    if (!std::filesystem::exists(target, ec)) {
         return false;
     }
-    std::filesystem::permissions(path,
+    std::filesystem::permissions(target,
                                  std::filesystem::perms::owner_write |
                                      std::filesystem::perms::group_write |
                                      std::filesystem::perms::others_write,
@@ -1419,7 +1437,7 @@ std::optional<Value> Interpreter::evaluate_misc_function(
             return name == "getattr" ? Value{Integer{}} : Value{DateValue{}};
         }
         std::error_code ec;
-        const std::filesystem::path target(*path);
+        const std::filesystem::path target(host_path(*path));
         const auto attributes = file_attributes(*path);
         if (!attributes) {
             static_cast<void>(raise_runtime(53, "File not found", offset));

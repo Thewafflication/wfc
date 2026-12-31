@@ -1,5 +1,7 @@
 #include "package.hpp"
 
+#include "elf_file.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -11,6 +13,7 @@
 #include <map>
 #include <system_error>
 
+#include "interpreter/host_path.hpp"
 #include "ui/frm_parser.hpp"
 
 #ifdef _WIN32
@@ -20,6 +23,10 @@
 #ifdef __WINE__
 #include <dlfcn.h>
 #endif
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#include <cstdlib>
 #endif
 
 namespace wfc::package {
@@ -218,7 +225,8 @@ struct Located {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
             line.pop_back();
         }
-        const fs::path form_path = directory / line.substr(5);
+        const fs::path form_path(
+            wfc::detail::host_path((directory / line.substr(5)).string()));
         std::ifstream form(form_path);
         std::string row;
         bool header_form = false;
@@ -396,17 +404,7 @@ void block(std::string& out, const std::wstring& key, const std::string& value,
     const auto number = [&](const char* key) {
         return static_cast<std::uint32_t>(std::atol(find(key).c_str()));
     };
-    std::string icon = project_icon(project, values);
-    if (icon.empty()) {
-        // No icon in the form: `<project name>.ico` beside the project.
-        fs::path beside = project;
-        beside.replace_extension(".ico");
-        bool read = false;
-        std::string bytes = slurp(beside, read);
-        if (read) {
-            icon = std::move(bytes);
-        }
-    }
+    const std::string icon = program_icon(project);
     if (find("majorver").empty() && find("versioncompanyname").empty() &&
         find("versionproductname").empty() && find("title").empty() &&
         icon.empty() && type_library.empty()) {
@@ -573,7 +571,10 @@ struct OutsideMembers {
         std::string name = line.substr(first, last + 1U - first);
         std::replace(name.begin(), name.end(), '\\', '/');
         std::error_code error;
-        const fs::path source = (directory / fs::path(name)).lexically_normal();
+        const fs::path source =
+            fs::path(
+                wfc::detail::host_path((directory / fs::path(name)).string()))
+                .lexically_normal();
         if (safe_relative(name) || !fs::is_regular_file(source, error)) {
             result.project += line;
             continue;
@@ -643,6 +644,20 @@ fs::path running_image() {
 #endif
 }
 
+std::string program_icon(const fs::path& project) {
+    std::string icon = project_icon(project, project_values(project));
+    if (icon.empty()) {
+        fs::path beside = project;
+        beside.replace_extension(".ico");
+        bool read = false;
+        std::string bytes = slurp(beside, read);
+        if (read) {
+            icon = std::move(bytes);
+        }
+    }
+    return icon;
+}
+
 bool build(const fs::path& image, const fs::path& project,
            const fs::path& output, const std::vector<std::string>& options,
            std::string& problem,
@@ -673,7 +688,11 @@ bool build(const fs::path& image, const fs::path& project,
         const fs::path relative = fs::relative(it->path(), directory, error);
         const bool same = fs::equivalent(it->path(), target, error);
         error.clear();  // the output may not exist yet
-        if (skipped(relative) || same) {
+        // A Linux program built earlier has no `.exe` to be known by.
+        const bool built = it->path().extension().empty() &&
+                           locate(it->path()).payload != 0U &&
+                           wfc::elf::read(it->path()).ok;
+        if (skipped(relative) || same || built) {
             continue;
         }
         files.push_back(relative);
@@ -768,8 +787,11 @@ bool build(const fs::path& image, const fs::path& project,
             return false;
         }
     }
-    // The resources go in first: rewriting them would drop appended data.
-    if (!stamp_version(target, project, type_library, problem)) {
+    // The resources go in first: rewriting them would drop appended data. A
+    // Linux program (ADR-0016) has none.
+    const bool linux_program = wfc::elf::read(image).ok;
+    if (!linux_program &&
+        !stamp_version(target, project, type_library, problem)) {
         return false;
     }
     std::ofstream out(target, std::ios::binary | std::ios::app);
@@ -780,8 +802,60 @@ bool build(const fs::path& image, const fs::path& project,
         problem = "cannot write " + target.string();
         return false;
     }
+#ifndef _WIN32
+    if (linux_program) {
+        fs::permissions(target,
+                        fs::perms::owner_exec | fs::perms::group_exec |
+                            fs::perms::others_exec,
+                        fs::perm_options::add, error);
+        if (error) {
+            problem = "cannot make " + target.string() + " executable";
+            return false;
+        }
+    }
+#endif
     return true;
 }
+
+namespace {
+
+// Where a program lays out its files. Windows has a temporary folder for each
+// user; /tmp is everyone's, where another user could wait with files of the
+// same names, so a Linux program uses the user's cache folder.
+[[nodiscard]] fs::path extraction_folder(std::error_code& error) {
+#ifndef _WIN32
+    const char* const cache = std::getenv("XDG_CACHE_HOME");
+    const char* const home = std::getenv("HOME");
+    fs::path base;
+    if (cache != nullptr && cache[0] == '/') {
+        base = cache;
+    } else if (home != nullptr && home[0] == '/') {
+        base = fs::path(home) / ".cache";
+    }
+    if (!base.empty()) {
+        fs::create_directories(base / "wfc", error);
+        if (!error) {
+            return base / "wfc";
+        }
+    }
+    // No home (a service): a folder of this user alone, or none.
+    error.clear();
+    const fs::path own =
+        fs::temp_directory_path(error) / ("wfc-" + std::to_string(::getuid()));
+    static_cast<void>(::mkdir(own.c_str(), 0700));
+    struct stat found{};
+    if (::lstat(own.c_str(), &found) != 0 || !S_ISDIR(found.st_mode) ||
+        found.st_uid != ::getuid() || (found.st_mode & 0077U) != 0U) {
+        error = std::make_error_code(std::errc::permission_denied);
+        return {};
+    }
+    return own;
+#else
+    return fs::temp_directory_path(error);
+#endif
+}
+
+}  // namespace
 
 std::optional<std::vector<std::string>> unpack(const fs::path& image,
                                                std::string& problem) {
@@ -820,7 +894,12 @@ std::optional<std::vector<std::string>> unpack(const fs::path& image,
                   static_cast<unsigned long long>(fnv1a(payload)));
     std::error_code error;
     const fs::path root =
-        fs::temp_directory_path(error) / (std::string("wfc-pkg-") + name);
+        extraction_folder(error) / (std::string("wfc-pkg-") + name);
+    if (error) {
+        problem =
+            "cannot make a folder for the program's files: " + error.message();
+        return std::vector<std::string>{};
+    }
     for (std::uint32_t i = 0; good && i < file_count; ++i) {
         std::string relative;
         std::uint64_t size = 0;

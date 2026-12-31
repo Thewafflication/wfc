@@ -3,6 +3,8 @@
 
 #include "frm_parser.hpp"
 
+#include "../interpreter/host_path.hpp"
+
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -340,11 +342,12 @@ std::string write_frm_header(const FrmFile& form) {
     return out;
 }
 
-bool read_frx_record(const std::string& path, const long offset,
+bool read_frx_record(const std::string& written, const long offset,
                      std::string& bytes) {
     if (offset < 0) {
         return false;
     }
+    const std::string path = detail::host_path(written);
     // A form asks for many records of one .frx: keep the last file read.
     static std::mutex cache_lock;
     static std::string cached_path;

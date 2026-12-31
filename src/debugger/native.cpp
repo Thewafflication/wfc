@@ -15,8 +15,10 @@ namespace wfc::debugger {
 
 namespace {
 
+#ifdef _WIN32
 // The debugger of the program that runs (one program per process).
 NativeDebugger* g_active = nullptr;
+#endif
 
 std::string lowered(std::string_view text) {
     std::string result(text);

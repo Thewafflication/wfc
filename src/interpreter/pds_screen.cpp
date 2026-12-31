@@ -23,6 +23,15 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif !defined(_WIN32)
+#include <unistd.h>
+
+#include "../terminal/posix_console.hpp"
+#endif
+
+// The screen can be shown: on a Windows console, or on a terminal of Linux.
+#if defined(WFC_BRUN71_HAS_CONSOLE) || !defined(_WIN32)
+#define WFC_PDS_HAS_HOST
 #endif
 
 namespace wfc::detail::pds {
@@ -34,11 +43,17 @@ using Clock = std::chrono::steady_clock;
 // the program is stopped with error 62 instead of waiting for ever.
 constexpr long kEmptyPollsAfterEnd = 1000000;
 
+#if defined(WFC_BRUN71_HAS_CONSOLE)
+using Host = brun71::Console;
+#elif !defined(_WIN32)
+using Host = terminal::PosixConsole;
+#endif
+
 struct Session {
     brun71::TextScreen screen;
     brun71::KeyBuffer keys;
-#ifdef WFC_BRUN71_HAS_CONSOLE
-    std::unique_ptr<brun71::Console> host;
+#ifdef WFC_PDS_HAS_HOST
+    std::unique_ptr<Host> host;
 #endif
     bool console_input = false;  // keys come from the console
     bool live = false;           // the screen is shown on the console
@@ -68,6 +83,40 @@ bool is_console(DWORD which) {
 }
 #endif
 
+#ifdef WFC_PDS_HAS_HOST
+struct Ends {
+    bool output = false;  // the program's output is a console
+    bool input = false;   // so is its input
+};
+
+// WFC_PDS_CONSOLE=0 keeps the screen off the console.
+Ends console_ends() {
+#ifdef WFC_BRUN71_HAS_CONSOLE
+    char setting[4] = {};
+    const DWORD length = GetEnvironmentVariableA("WFC_PDS_CONSOLE", setting, 4);
+    const bool allowed = !(length == 1 && setting[0] == '0');
+    return Ends{allowed && is_console(STD_OUTPUT_HANDLE),
+                is_console(STD_INPUT_HANDLE)};
+#else
+    const char* const setting = std::getenv("WFC_PDS_CONSOLE");
+    const bool allowed = setting == nullptr || std::string_view(setting) != "0";
+    return Ends{allowed && terminal::is_terminal(STDOUT_FILENO),
+                terminal::is_terminal(STDIN_FILENO)};
+#endif
+}
+
+void ring(Session& state) {
+#ifdef WFC_BRUN71_HAS_CONSOLE
+    static_cast<void>(state);
+    MessageBeep(MB_OK);
+#else
+    if (state.host) {
+        state.host->beep();
+    }
+#endif
+}
+#endif
+
 void finish_at_exit() {
     const std::string text = finish();
     if (!text.empty()) {
@@ -81,23 +130,17 @@ Session& session() {
     if (!g_session) {
         g_session = std::make_unique<Session>();
         g_finished = false;
-#ifdef WFC_BRUN71_HAS_CONSOLE
-        // WFC_PDS_CONSOLE=0 keeps the screen off the console.
-        char setting[4] = {};
-        const DWORD length =
-            GetEnvironmentVariableA("WFC_PDS_CONSOLE", setting, 4);
-        const bool allowed = !(length == 1 && setting[0] == '0');
-        const bool output = allowed && is_console(STD_OUTPUT_HANDLE);
-        const bool input = is_console(STD_INPUT_HANDLE);
+#ifdef WFC_PDS_HAS_HOST
+        const auto [output, input] = console_ends();
         if (output || input) {
             // Shown only when the output is the console; otherwise the
             // buffer is a way to read the console's keys.
-            g_session->host = brun71::Console::open(output);
+            g_session->host = Host::open(output);
         }
         g_session->console_input = input && g_session->host != nullptr;
         g_session->live = output && g_session->host != nullptr;
         g_session->screen.on_bell = [] {
-            MessageBeep(MB_OK);
+            ring(*g_session);
         };
 #endif
         std::atexit(finish_at_exit);
@@ -252,7 +295,7 @@ int take_trapped(Session& state) {
 // console, or one key of the standard input when the buffer is empty), then
 // lets the traps take theirs. Returns how many the traps took.
 int fetch(Session& state) {
-#ifdef WFC_BRUN71_HAS_CONSOLE
+#ifdef WFC_PDS_HAS_HOST
     if (state.console_input) {
         state.host->poll(state.keys,
                          state.mouse_wanted ? &state.mouse : nullptr);
@@ -280,7 +323,7 @@ brun71::TextScreen& screen() {
 void changed(const bool force) {
     Session& state = session();
     state.dirty = true;
-#ifdef WFC_BRUN71_HAS_CONSOLE
+#ifdef WFC_PDS_HAS_HOST
     if (!state.host) {
         return;
     }
@@ -349,7 +392,7 @@ brun71::Key wait_key() {
         if (const auto key = state.keys.pop()) {
             return *key;
         }
-#ifdef WFC_BRUN71_HAS_CONSOLE
+#ifdef WFC_PDS_HAS_HOST
         if (state.console_input) {
             static_cast<void>(state.host->wait(100));
             static_cast<void>(fetch(state));
@@ -403,7 +446,7 @@ namespace {
 // Plays tones on the console's speaker (Beep) when the screen is shown
 // there; otherwise there is nothing to hear and no time is spent.
 void play_tones(const std::vector<brun71::Tone>& tones) {
-#ifdef WFC_BRUN71_HAS_CONSOLE
+#ifdef WFC_PDS_HAS_HOST
     if (!session().live) {
         return;
     }
@@ -412,12 +455,21 @@ void play_tones(const std::vector<brun71::Tone>& tones) {
         if (tone.milliseconds <= 0) {
             continue;
         }
+#ifndef WFC_BRUN71_HAS_CONSOLE
+        // A terminal has its bell only; the tone takes its time.
+        if (tone.frequency != 0) {
+            ring(session());
+        }
+        std::this_thread::sleep_for(
+            std::chrono::milliseconds(tone.milliseconds));
+#else
         if (tone.frequency == 0) {
             Sleep(static_cast<DWORD>(tone.milliseconds));
         } else {
             Beep(static_cast<DWORD>(tone.frequency),
                  static_cast<DWORD>(tone.milliseconds));
         }
+#endif
     }
 #else
     static_cast<void>(tones);
@@ -447,7 +499,7 @@ void sleep(const double seconds) {
         return;
     }
     const bool forever = seconds <= 0.0;
-#ifdef WFC_BRUN71_HAS_CONSOLE
+#ifdef WFC_PDS_HAS_HOST
     if (state.console_input) {
         const auto end = Clock::now() + std::chrono::duration<double>(seconds);
         while (state.keys.empty()) {
@@ -571,7 +623,7 @@ std::optional<brun71::Key> next_key(const int wait_ms) {
     if (state.keys.empty()) {
         static_cast<void>(fetch(state));
     }
-#ifdef WFC_BRUN71_HAS_CONSOLE
+#ifdef WFC_PDS_HAS_HOST
     if (state.keys.empty() && state.console_input && wait_ms > 0) {
         static_cast<void>(state.host->wait(wait_ms));
         static_cast<void>(fetch(state));
@@ -590,7 +642,7 @@ bool keys_ended() {
 void enable_mouse() {
     Session& state = session();
     state.mouse_wanted = true;
-#ifdef WFC_BRUN71_HAS_CONSOLE
+#ifdef WFC_PDS_HAS_HOST
     if (state.console_input && state.host) {
         state.host->enable_mouse();
     }
@@ -625,7 +677,7 @@ std::string finish() {
     }
     g_finished = true;
     std::string text = screen_text(g_session->screen);
-#ifdef WFC_BRUN71_HAS_CONSOLE
+#ifdef WFC_PDS_HAS_HOST
     g_session->host.reset();
 #endif
     return text;

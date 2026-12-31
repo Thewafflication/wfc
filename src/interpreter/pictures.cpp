@@ -3,6 +3,8 @@
 
 #include "pictures.hpp"
 
+#include "host_path.hpp"
+
 #ifdef _WIN32
 #include "../ui/gdi_draw.hpp"
 #endif
@@ -273,13 +275,13 @@ constexpr Integer kInvalidPointer = static_cast<Integer>(0x80004003U);
     failure = NativeFailure{static_cast<Integer>(result), "Automation error"};
     return false;
 }
-#endif
 
 void write_back(CallArgument& argument, const Integer value) {
     if (argument.byref_target != nullptr) {
         *argument.byref_target = Value{value};
     }
 }
+#endif
 
 }  // namespace
 
@@ -736,7 +738,7 @@ std::optional<Value> Interpreter::load_picture_builtin(
     if (path->empty()) {
         return make_empty_picture_value();  // LoadPicture("") clears
     }
-    std::ifstream stream(*path, std::ios::binary);
+    std::ifstream stream(host_path(*path), std::ios::binary);
     if (!stream) {
         static_cast<void>(raise_runtime(53, "File not found", offset));
         return std::nullopt;
@@ -776,7 +778,7 @@ bool Interpreter::parse_savepicture_statement(const std::size_t offset) {
         set_error("WFC0073", "Type mismatch", offset);
         return false;
     }
-    std::ofstream out(*name, std::ios::binary | std::ios::trunc);
+    std::ofstream out(host_path(*name), std::ios::binary | std::ios::trunc);
     if (!out) {
         static_cast<void>(raise_runtime(75, "Path/File access error", offset));
         return false;
