@@ -449,6 +449,11 @@ public:
     }
     // A text box's options, and its selection in UTF-16 units: the host's
     // selection is what the user last selected.
+    // A ComboBox's Style: 0 drop-down, 1 simple, 2 a list without typing.
+    virtual void set_combo_style(WindowId window, int style) {
+        static_cast<void>(window);
+        static_cast<void>(style);
+    }
     virtual void set_edit_options(WindowId window, const EditOptions& options) {
         static_cast<void>(window);
         static_cast<void>(options);
@@ -750,6 +755,9 @@ public:
         static_cast<void>(window);
         static_cast<void>(snapshot);
     }
+    // Whether it wants the snapshot again after such an event: it keeps no
+    // state of its own, as the controls of Windows do.
+    [[nodiscard]] virtual bool echoes_common() const { return false; }
     // Starts a mouse drag from `window` (DragMode = Automatic or `Drag`): the
     // host captures the mouse and, on release, posts a "DropOn" event to the
     // window under the pointer: arguments (source window, x, y twips).

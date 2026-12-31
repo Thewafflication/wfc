@@ -96,7 +96,17 @@ printf 'Type=Exe\r\nObject={0}#1.0#0; Other.OCX\r\n' >ocx.vbp
 printf 'Module=Program; main.bas\r\n' >>ocx.vbp
 refused 'other.ocx, which exists for Windows only' build ocx.vbp -o "$work/ocx"
 refused '--link static' build p.vbp -o "$work/x" --link dynamic
-refused 'no windows on Linux yet' p.vbp --gui
+saved_display=${DISPLAY-}
+DISPLAY=
+export DISPLAY
+refused 'the forms need a display' p.vbp --gui
+DISPLAY=$saved_display
+printf 'Type=Exe\r\nForm=ole.frm\r\nStartup="Form1"\r\n' >ole.vbp
+printf 'VERSION 5.00\r\nBegin VB.Form Form1\r\n' >ole.frm
+printf '   Begin VB.OLE Ole1\r\n' >>ole.frm
+printf '   End\r\nEnd\r\nAttribute VB_Name = "Form1"\r\n' >>ole.frm
+refused 'does not draw VB.OLE on Linux yet' \
+    build ole.vbp -o "$work/ole"
 refused 'debugged on Windows only' debug --native p.vbp
 # An AppImage: any ELF program can stand for its runtime here, with a warning.
 printf 'Type=Exe\r\nModule=Program; main.bas\r\nTitle="My \\ App"\r\n' >app.vbp

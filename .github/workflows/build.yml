@@ -548,12 +548,12 @@ jobs:
       - name: Build
         run: cmake --build out/linux --parallel "$(nproc)"
 
-      - name: Get the AppImage runtime
+      - name: Get the AppImage runtime and an X server
         # The official release src/appimage.cpp names, checked against the
         # SHA-256 there. `wfc build --appimage` itself downloads nothing.
         run: |
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools
+          sudo apt-get install -y squashfs-tools xvfb fonts-dejavu-core
           case '${{ matrix.arch }}' in
             x64) file=runtime-x86_64 ;;
             arm64) file=runtime-aarch64 ;;

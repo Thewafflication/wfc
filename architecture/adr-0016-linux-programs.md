@@ -3,8 +3,8 @@
 **Content type:** Architecture decision record
 
 **Status:** Accepted for the runtime, the compiler and console programs (the
-owner asked for native Linux executables, 2026-12-31); the window system of
-step 5 and the AppImage of step 6 are proposals until the owner decides
+owner asked for native Linux executables, 2026-12-31) and for windows drawn
+by WFC itself (the owner chose it over GTK and Qt, 2026-12-31)
 
 **Date:** 2026-12-31
 
@@ -99,10 +99,10 @@ need the Win32 API; it would be labelled as containing Wine.
    beside the Linux `wfc`. A console program gains little from an AppImage: it
    is one file already.
 
-## Windowed programs (proposed)
+## Windowed programs
 
-Status: a recommendation with a prototype. The owner decides before it is
-built out; until then `--gui` and `wfc build` refuse forms on Linux.
+Status: accepted. The owner chose "WFC draws them" on 2026-12-31. The host is
+`src/drawn`; `wfc build` refuses a form with a control it does not draw yet.
 
 `UiHost` (ADR-0005) asks for more than a widget set gives. Controls lie at
 exact twip positions, also on top of each other. A program draws on forms and
@@ -120,7 +120,7 @@ members, and snapshots of common controls that the host only paints.
 | Wayland | yes | yes | yes | through XWayland |
 | Look of the desktop, input methods, screen readers | yes | yes | partly | must be written |
 
-**Recommendation: WFC draws the controls itself** on a picture in memory, in
+**Decision: WFC draws the controls itself** on a picture in memory, in
 the look of the classic Windows controls, and a thin layer shows the picture.
 That layer is X11, loaded with `dlopen` when a program shows its first form:
 a console program never needs it, the build needs no headers, and x64 and
@@ -135,11 +135,14 @@ screen readers come late or not at all; programs look like Windows 95 to 2000
 and not like the user's desktop. GTK or Qt would be the choice if the look of
 the desktop mattered more than the layout of the form.
 
-The prototype (about 1,700 lines, 200 KB of code) runs a VB6 form with a text
-box, buttons, a list, option buttons, a check box, a frame, a scroll bar and
-a picture box, interpreted and compiled, in an X11 window with the mouse and
-the keyboard. It reads TrueType fonts itself. It has no menus, dialogs,
-pictures, common controls or MDI.
+The host has the intrinsic controls, the common controls except Animation, MDI
+forms, menus, message and input boxes, the file, color and font dialogs,
+pictures (BMP, GIF, JPEG, icons), the drawing methods and drags inside a
+program. It reads TrueType fonts itself. It does not yet have printing,
+Animation, renaming an item of a tree or list by typing, metafiles, or drags to
+and from other programs. The common controls keep no state in the host: after
+each action of the user the model sends its snapshot again
+(`UiHost::echoes_common`), which the controls of Windows do not need.
 
 ## Consequences
 

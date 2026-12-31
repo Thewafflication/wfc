@@ -183,6 +183,82 @@ void examine(const std::filesystem::path& file, std::set<std::string>& reported,
     return file;
 }
 
+// The controls the window host draws (src/drawn), and those without a window.
+[[nodiscard]] bool drawn_class(const std::string& name) {
+    static const std::set<std::string> drawn = {"vb.form",
+                                                "vb.mdiform",
+                                                "vb.usercontrol",
+                                                "vb.propertypage",
+                                                "vb.menu",
+                                                "vb.label",
+                                                "vb.commandbutton",
+                                                "vb.textbox",
+                                                "vb.checkbox",
+                                                "vb.optionbutton",
+                                                "vb.frame",
+                                                "vb.listbox",
+                                                "vb.combobox",
+                                                "vb.hscrollbar",
+                                                "vb.vscrollbar",
+                                                "vb.picturebox",
+                                                "vb.image",
+                                                "vb.shape",
+                                                "vb.line",
+                                                "vb.timer",
+                                                "vb.drivelistbox",
+                                                "vb.dirlistbox",
+                                                "vb.filelistbox",
+                                                "vb.data",
+                                                "mscomdlg.commondialog",
+                                                "mscomctllib.imagelist",
+                                                "mscomctllib.toolbar",
+                                                "mscomctllib.statusbar",
+                                                "mscomctllib.tabstrip",
+                                                "mscomctllib.treeview",
+                                                "mscomctllib.listview",
+                                                "mscomctllib.slider",
+                                                "mscomctllib.progressbar",
+                                                "mscomctllib.imagecombo",
+                                                "mscomctl2.updown",
+                                                "mscomctl2.monthview",
+                                                "mscomctl2.dtpicker",
+                                                "mscomctl2.flatscrollbar"};
+    return drawn.contains(name);
+}
+
+// Why the forms of a project cannot be windows: the first control the window
+// host does not draw. A class of the project's own (a UserControl) is no
+// class of a library, whose names WFC knows.
+[[nodiscard]] std::string undrawn_control(
+    const std::filesystem::path& project) {
+    for (const auto& file : sources_of(project)) {
+        const auto lines = lines_of(file);
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            const std::string line = lowered(lines[i]);
+            if (!line.starts_with("begin ")) {
+                continue;
+            }
+            std::string name = line.substr(6U, line.find(' ', 6U) - 6U);
+            // The controls of Visual Basic 5 are drawn as those of 6.
+            if (name.starts_with("comctllib.") ||
+                name.starts_with("comctl2.")) {
+                name.insert(0U, "ms");
+            }
+            const bool library =
+                name.starts_with("vb.") || name.starts_with("mscom");
+            if (library && !drawn_class(name)) {
+                const auto end = lines[i].find(' ', 6U);
+                return file.filename().string() + ':' + std::to_string(i + 1U) +
+                       ": WFC does not draw " + lines[i].substr(6U, end - 6U) +
+                       " on Linux yet; WfcTextUI=1 in the project shows the "
+                       "forms in the terminal, and --console makes a program "
+                       "without windows";
+            }
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 LinuxFindings check_for_linux(const LinuxRequest& request) {
@@ -196,10 +272,7 @@ LinuxFindings check_for_linux(const LinuxRequest& request) {
     } else if (request.pdb) {
         found.refusal = "--pdb is for the debuggers of Windows";
     } else if (request.windows) {
-        found.refusal =
-            "WFC has no windows on Linux yet; WfcTextUI=1 in the project "
-            "shows the forms in the terminal, and --console makes a program "
-            "without windows";
+        found.refusal = undrawn_control(request.project);
     }
     if (!found.refusal.empty()) {
         return found;

@@ -35,6 +35,9 @@
 #include <wfc/mscomctl2/scrollbar.hpp>
 #include <wfc/mscomctl2/updown.hpp>
 #include <wfc/mswinsck/engine.hpp>
+#ifndef _WIN32
+#include "../drawn/window_host.hpp"
+#endif
 #include "../ui/control_tables.hpp"
 #include "../ui/printer_device.hpp"
 #include "host_path.hpp"
@@ -865,6 +868,13 @@ struct FormSupport {
                                     in.fit_screen_size_);
                 }
                 in.forms_->host = std::move(native);
+                return;
+            }
+        }
+#else
+        if (in.ui_mode_ == "win32") {
+            in.forms_->host = ui::make_window_host();
+            if (in.forms_->host != nullptr) {
                 return;
             }
         }
@@ -2414,11 +2424,13 @@ struct FormSupport {
             return true;
         }
         if (source.class_key == "textbox") {
-            if (flag_of(source, "locked")) {
+            if (flag_of(source, "locked") && ascii != 0) {
                 return true;
             }
             const double limit = number_of(source, "maxlength");
+            const auto selected = state.host->edit_selection(source.window);
             if (ascii >= 32 && limit > 0.0 &&
+                (!selected || selected->second == 0) &&
                 static_cast<double>(utf16_length(text_value(source, "text"))) >=
                     limit) {
                 return true;
@@ -2431,6 +2443,9 @@ struct FormSupport {
             return true;
         }
         source.values["text"] = Value{state.host->text(source.window)};
+        if (source.class_key == "combobox") {
+            source.list_index = -1;  // typed, not chosen
+        }
         if (is_bindable(source) && !text_value(source, "datafield").empty()) {
             source.values["datachanged"] = Value{true};
         }
@@ -5312,6 +5327,10 @@ struct FormSupport {
         if (object.class_key == "textbox") {
             host.set_edit_options(object.window, edit_options(object));
         }
+        if (object.class_key == "combobox") {
+            host.set_combo_style(object.window,
+                                 static_cast<int>(number_of("style")));
+        }
         push_pointer_and_tip(in, object);
         if (object.is_form) {
             push_form_icon(in, object);
@@ -7529,10 +7548,13 @@ struct FormSupport {
                 std::holds_alternative<std::string>(event.arguments[1])
                     ? std::get<std::string>(event.arguments[1])
                     : std::string{};
-            ComctlSupport::from_host(*source, true);
+            ComctlSupport::from_host(*source, !state.host->echoes_common());
             const bool ok = ComctlSupport::user_input(in, *form, *source,
                                                       lower_text(action), rest);
             ComctlSupport::from_host(*source, false);
+            if (state.host->echoes_common()) {
+                comctl_push(in, *source);
+            }
             return ok;
         }
         if (name == "dropon" && event.arguments.size() == 3U) {

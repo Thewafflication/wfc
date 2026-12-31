@@ -2,7 +2,8 @@
 
 **Content type:** Project requirement
 
-**Status:** Partially implemented (no windows, no Winsock control)
+**Status:** Partially implemented (no printing, Animation control or Winsock
+control)
 
 ## Statement
 
@@ -29,6 +30,11 @@
 - **Terminal.** Text programs and forms with `WfcTextUI=1` use the terminal's
   other screen, its colors, keys and mouse. The terminal is given back at the
   end and when SIGINT, SIGTERM, SIGHUP or SIGQUIT ends the program.
+- **Windows.** Forms are windows of the X server (`DISPLAY`; on Wayland through
+  XWayland), with controls, menus and dialogs WFC draws itself in the classic
+  look. `libX11.so.6` is loaded with the first form; a program without forms
+  does not need it. Text uses the TrueType fonts installed, with a near one
+  for a Windows font that is not there.
 - **AppImage.** `--appimage`, with a Linux target, writes one file: the AppImage
   runtime and a SquashFS picture with the program, a desktop entry (`Title=` of
   the project; in a terminal for a text program) and the project's icon as a
@@ -36,12 +42,14 @@
   file `appimage-runtime` beside the target's `wfc`; when it is missing, wfc
   names its official address and SHA-256 and downloads nothing. Another file
   than the tested one gives a warning.
-- **Refused by `wfc build`, exit status 3:** forms in windows, ActiveX DLLs,
-  ActiveX controls WFC has none of its own for, the Winsock control,
-  `--link dynamic` and `--pdb`.
+- **Refused by `wfc build`, exit status 3:** forms with a control WFC does not
+  draw yet (it is named with file and line; the OLE container and Animation
+  are such), ActiveX DLLs, ActiveX controls WFC has none of its own for, the
+  Winsock control, `--link dynamic` and `--pdb`.
 - **Warned of by `wfc build`:** each `Declare` WFC has no routine for and each
   `CreateObject` of a class it has not (error 429).
-- **At run time** `--gui` and `wfc debug --native` end with the reason.
+- **At run time** forms without a display and `wfc debug --native` end with the
+  reason.
 
 ## Verification
 
@@ -56,6 +64,11 @@
   runs one with the official runtime as well.
 - `TC-ADR0016-terminal-form`: a form on a pseudo-terminal, its keys and mouse,
   and the terminal after a normal end, SIGTERM and Ctrl+C.
+- `TC-ADR0016-drawn-host`: the window host on a display in memory: mouse, keys,
+  text, lists, menus, dialogs, pictures, drags, the common controls, calendars
+  and MDI forms.
+- `TC-ADR0016-window`: a form, and an MDI form with common controls, on an X
+  server, interpreted and as programs; CI uses Xvfb.
 - `TC-ADR0016-terminal-codec` (every system): sequences and keys.
 - `TC-ADR0016-debugger-*`, `TC-ADR0016-dap-*`: the debugger.
 

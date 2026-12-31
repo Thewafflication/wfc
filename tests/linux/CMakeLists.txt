@@ -28,6 +28,25 @@ add_test(
   COMMAND wfc_pty_tests "$<TARGET_FILE:wfc>" --interpret "${text_form}"
 )
 
+# Windows: the drawn host on a display in memory, then forms on an X server
+# (the running one, or Xvfb; skipped where there is neither).
+add_executable(wfc_drawn_host_tests drawn_host_tests.cpp)
+target_include_directories(wfc_drawn_host_tests PRIVATE "${wfc_root}/src")
+target_link_libraries(wfc_drawn_host_tests PRIVATE wfc_frontend)
+wfc_enable_strict_warnings(wfc_drawn_host_tests)
+add_test(NAME TC-ADR0016-drawn-host COMMAND wfc_drawn_host_tests)
+add_test(
+  NAME TC-ADR0016-window
+  COMMAND
+    sh "${CMAKE_CURRENT_SOURCE_DIR}/window_test.sh" "$<TARGET_FILE:wfc>"
+    "${CMAKE_CURRENT_BINARY_DIR}/window-test"
+)
+set_tests_properties(
+  TC-ADR0016-drawn-host
+  TC-ADR0016-window
+  PROPERTIES LABELS "integration;linux" TIMEOUT 120 SKIP_RETURN_CODE 77
+)
+
 string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" processor)
 if(processor MATCHES "^(aarch64|arm64)$")
   set(linux_target linux-arm64)

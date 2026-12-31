@@ -41,6 +41,9 @@
 #include "elf_file.hpp"
 #include "interpreter/native_engine.hpp"
 #include "large_stack.hpp"
+#ifndef _WIN32
+#include "drawn/window_host.hpp"
+#endif
 #include "linux_check.hpp"
 #include "package.hpp"
 #include "pe_file.hpp"
@@ -304,20 +307,21 @@ std::string declares_of(const std::string& source) {
     return found;
 }
 
-// Whether the forms can be shown as asked. False, with the reason, on a system
-// WFC has no windows for: never a silent run without them.
+// Whether the forms can be shown as asked. False, with the reason, on a Linux
+// system without a display: never a silent run without them.
 bool can_show(const std::string& ui_mode, const bool quiet = false) {
 #ifdef _WIN32
     static_cast<void>(ui_mode);
     static_cast<void>(quiet);
     return true;
 #else
-    if (ui_mode != "win32") {
+    if (ui_mode != "win32" || wfc::ui::has_display()) {
         return true;
     }
     if (!quiet) {
-        std::cerr << "wfc: error: WFC has no windows on Linux yet; --text-ui "
-                     "shows the forms in the terminal\n";
+        std::cerr << "wfc: error: the forms need a display: there is no X "
+                     "server (DISPLAY) or no libX11.so.6; --text-ui shows "
+                     "them in the terminal\n";
     }
     return false;
 #endif

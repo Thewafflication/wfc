@@ -208,6 +208,32 @@ target_sources(
         include/wfc/project.hpp
         include/wfc/version.hpp
 )
+if(NOT WIN32 AND NOT WFC_WINELIB)
+  # Windows on Linux, drawn by WFC (ADR-0016).
+  target_sources(
+    wfc_frontend
+    PRIVATE
+      src/drawn/canvas.cpp
+      src/drawn/drawn_calendar.cpp
+      src/drawn/drawn_choices.cpp
+      src/drawn/drawn_common.cpp
+      src/drawn/drawn_dialogs.cpp
+      src/drawn/drawn_drag.cpp
+      src/drawn/drawn_draw.cpp
+      src/drawn/drawn_host.cpp
+      src/drawn/drawn_input.cpp
+      src/drawn/drawn_look.cpp
+      src/drawn/drawn_mdi.cpp
+      src/drawn/drawn_menus.cpp
+      src/drawn/drawn_paint.cpp
+      src/drawn/image.cpp
+      src/drawn/text_area.cpp
+      src/drawn/typeface.cpp
+      src/drawn/window_host.cpp
+      src/drawn/x11_display.cpp
+  )
+  target_link_libraries(wfc_frontend PUBLIC ${CMAKE_DL_LIBS})
+endif()
 target_compile_features(wfc_frontend PUBLIC cxx_std_20)
 target_include_directories(
   wfc_frontend
