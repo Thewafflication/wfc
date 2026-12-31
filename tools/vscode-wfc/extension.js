@@ -4,13 +4,15 @@
 "use strict";
 
 const vscode = require("vscode");
+const { adapterCommand } = require("./adapter");
 const { FormEditor } = require("./form-editor");
 const { Linter } = require("./lint");
 
 class WfcAdapterFactory {
-  createDebugAdapterDescriptor() {
-    const wfc = vscode.workspace.getConfiguration("wfc").get("path") || "wfc";
-    return new vscode.DebugAdapterExecutable(wfc, ["debug", "--dap"]);
+  createDebugAdapterDescriptor(session) {
+    const { command, args } = adapterCommand(session.configuration,
+      vscode.workspace.getConfiguration("wfc"), process.platform);
+    return new vscode.DebugAdapterExecutable(command, args);
   }
 }
 
@@ -26,7 +28,7 @@ class WfcConfigurationProvider {
         config.program = editor.document.fileName;
       }
     }
-    if (!config.program) {
+    if (!config.program && !(config.connect && config.remoteProgram)) {
       return vscode.window
         .showInformationMessage("Name a .vbp or .bas file as the program.")
         .then(() => undefined);

@@ -70,4 +70,45 @@ The program runs in the interpreter; its `Print` output appears in the
 Debug Console. With `"native": true` the program is compiled to machine
 code (for the machine wfc runs on) and debugged as such, with the same breakpoints, stepping and
 variables. A program built with `wfc build --pdb` can also be debugged in
-Visual Studio, WinDbg or cdb with its PDB.
+Visual Studio, WinDbg or cdb with its PDB. `"gui": true` shows the program's
+forms in windows.
+
+## Debug on another machine
+
+The program can run on another machine, of another processor or system, while
+VS Code stays here. Start the server there; it accepts connections from that
+machine only, so an SSH tunnel carries this one (and encrypts it):
+
+```powershell
+wfc debug --listen 4711
+```
+
+```powershell
+ssh -N -L 4711:127.0.0.1:4711 user@other-machine
+```
+
+Add `connect` to the configuration:
+
+```json
+{
+  "type": "wfc",
+  "request": "launch",
+  "name": "Debug on another machine",
+  "program": "${workspaceFolder}/Project1.vbp",
+  "connect": "127.0.0.1:4711",
+  "send": ["data"]
+}
+```
+
+The project's files go into a private folder there, which is removed at the
+end; breakpoints and the call stack use the files here. `send` names files and
+folders the program reads, `tokenFile` a file with the server's token, and
+`remoteProgram` a file of the other machine to run instead of sending the
+project. On Linux and macOS the extension uses the small program `wfc-remote`
+(set `wfc.remotePath` when it is not on `PATH`); it needs neither WFC nor Wine:
+
+```sh
+cmake -S src/remote -B out/remote && cmake --build out/remote
+```
+
+A program that runs already cannot be attached to.

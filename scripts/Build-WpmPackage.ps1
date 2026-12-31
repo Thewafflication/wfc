@@ -305,6 +305,10 @@ try {
             ''
             'or the launcher script <folder>/wfc.exe when wine is on the PATH.'
             'Paths given to wfc are Linux paths.'
+            ''
+            '<folder>/wfc-remote debugs programs on another machine that runs'
+            '"wfc debug --listen"; it needs no Wine. Make it executable'
+            'first: chmod +x <folder>/wfc-remote'
         )
         New-Item -ItemType Directory -Force -Path (Join-Path $linux '.wpm') |
             Out-Null

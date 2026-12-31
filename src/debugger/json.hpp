@@ -55,6 +55,11 @@ public:
     [[nodiscard]] const std::string& as_string() const;
     [[nodiscard]] const std::vector<Json>& items() const;
     [[nodiscard]] std::size_t size() const;
+    // The array's items and the object's members, to change them in place.
+    [[nodiscard]] std::vector<Json>& items() { return items_; }
+    [[nodiscard]] std::vector<std::pair<std::string, Json>>& members() {
+        return members_;
+    }
 
     // An object member (a null value when absent or not an object).
     [[nodiscard]] const Json& operator[](std::string_view key) const;

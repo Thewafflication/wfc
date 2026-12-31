@@ -44,6 +44,11 @@ add_subdirectory(lib/wfc-brun71)
 # ADODB over SQLite (the built-in ADODB.Connection and ADODB.Recordset).
 add_subdirectory(lib/wfc-adodb)
 
+# Remote debugging (ADR-0017). Standard C++ and sockets only: a Linux machine
+# that debugs programs elsewhere needs neither Wine nor the rest of WFC
+# (src/remote/CMakeLists.txt builds it alone).
+add_subdirectory(src/remote)
+
 add_library(wfc_frontend STATIC)
 target_sources(
   wfc_frontend
@@ -58,8 +63,6 @@ target_sources(
     src/console_host.hpp
     src/debugger/dap.cpp
     src/debugger/dap.hpp
-    src/debugger/json.cpp
-    src/debugger/json.hpp
     src/debugger/native.cpp
     src/debugger/native.hpp
     src/debugger/session.cpp
@@ -202,6 +205,7 @@ target_link_libraries(
   wfc_frontend
   PUBLIC
     Threads::Threads
+    wfc_remote
     wfc_mscomctl
     wfc_mscomctl2
     wfc_comdlg32
@@ -3276,6 +3280,20 @@ Print v.x & q.x]=]
       TC-ADR0013-debugger-${case_test}
       PROPERTIES LABELS "integration;debugger" TIMEOUT 120
     )
+    # The same through `wfc debug --listen` and `--connect` (ADR-0017).
+    add_test(
+      NAME TC-ADR0017-remote-${case_test}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DREMOTE=$<TARGET_FILE:wfc_remote_tests>" "-DINPUT=${case_input}"
+        "-DCOMMANDS=${commands_file}" ${case_native}
+        "-DEXPECTED=${case_expected}" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/run_debugger_case.cmake"
+    )
+    set_tests_properties(
+      TC-ADR0017-remote-${case_test}
+      PROPERTIES LABELS "integration;debugger" TIMEOUT 120
+    )
   endforeach()
 
   # Debug Adapter Protocol sessions (ADR-0013): NN-name.dap holds the
@@ -3302,6 +3320,39 @@ Print v.x & q.x]=]
     )
     set_tests_properties(
       TC-ADR0013-dap-${case_name}
+      PROPERTIES LABELS "integration;debugger" TIMEOUT 120
+    )
+    add_test(
+      NAME TC-ADR0017-remote-${case_name}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DREMOTE=$<TARGET_FILE:wfc_remote_tests>" "-DSCRIPT=${script_file}"
+        "-DEXPECTED=${case_dir}/${case_name}.expected"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/dap-cases" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/run_dap_case.cmake"
+    )
+    set_tests_properties(
+      TC-ADR0017-remote-${case_name}
+      PROPERTIES LABELS "integration;debugger" TIMEOUT 120
+    )
+  endforeach()
+
+  # Pause, a new breakpoint, disconnect and a dropped connection while a
+  # program runs that never ends (ADR-0017).
+  foreach(mode IN ITEMS interpreted native)
+    if(mode STREQUAL "native" AND NOT WIN32)
+      continue()
+    endif()
+    add_test(
+      NAME TC-ADR0017-remote-running-${mode}
+      COMMAND
+        wfc_remote_tests running "$<TARGET_FILE:wfc>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/remote/Loop.bas"
+        $<$<STREQUAL:${mode},native>:--native>
+      COMMAND_EXPAND_LISTS
+    )
+    set_tests_properties(
+      TC-ADR0017-remote-running-${mode}
       PROPERTIES LABELS "integration;debugger" TIMEOUT 120
     )
   endforeach()

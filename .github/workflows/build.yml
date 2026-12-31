@@ -186,6 +186,21 @@ jobs:
           ./scripts/Invoke-Tests.ps1 -Preset '${{ matrix.preset }}' `
             -JUnitPath $result
 
+      # Remote debugging between architectures (ADR-0017): an x64 client and
+      # the x86 server of this job, over the loopback address.
+      - name: Debug x86 programs from x64
+        if: matrix.arch == 'x86'
+        shell: pwsh
+        run: |
+          cmake -S src/remote -B out/remote-x64 -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build out/remote-x64 --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/Test-RemoteDebugging.ps1 `
+            -Server 'out/build/${{ matrix.preset }}/Debug/wfc.exe' `
+            -Client out/remote-x64/Release/wfc_remote_tests.exe
+          exit $LASTEXITCODE
+
       - name: Record tested artifact identities
         if: always()
         shell: pwsh
@@ -505,11 +520,37 @@ jobs:
           echo "$output"
           test "$(echo "$output" | tr -d ' \r')" = 3
 
+      # The client of remote debugging needs no Wine (ADR-0017).
+      - name: Build and test wfc-remote
+        run: |
+          cmake -S src/remote -B out/remote -G Ninja
+          cmake --build out/remote
+          ctest --test-dir out/remote --output-on-failure --no-tests=error
+
+      # Programs that run on Linux, in the interpreter (ADR-0017).
+      - name: Debug programs on Linux through a server
+        if: matrix.arch == 'x64'
+        run: |
+          printf '#!/bin/sh\nexec wine64 %s "$@"\n' \
+            "$PWD/out/winelib/wfc.exe.so" > out/wfc-server
+          chmod +x out/wfc-server
+          cases=tests/debugger
+          for name in 01-break-step 02-class-error 03-inspect 04-breaks \
+              07-form-events 09-evaluate; do
+            program=$cases/$name.vbp
+            test -f "$program" || program=$cases/$name.bas
+            echo "$name"
+            timeout 120 out/remote/wfc_remote_tests session \
+              "$PWD/out/wfc-server" "$program" < "$cases/$name.gdb" |
+              tr -d '\r' | diff - <(tr -d '\r' < "$cases/$name.expected")
+          done
+
       - name: Collect package input
         run: |
           target=out/package-input/linux-${{ matrix.arch }}
           mkdir -p "$target"
           cp out/winelib/wfc.exe out/winelib/wfc.exe.so "$target"
+          cp out/remote/wfc-remote "$target"
 
       - name: Upload package input
         uses: actions/upload-artifact@v7

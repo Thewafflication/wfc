@@ -1259,9 +1259,13 @@ private:
 // compiled to machine code, debugged through the protocol.
 int debug_native_dap(const char* const program_name,
                      const std::string& program) {
-    const char* const arguments[] = {program_name, program.c_str()};
+    std::vector<const char*> arguments{program_name, program.c_str()};
+    if (g_dap_launch["arguments"]["gui"].as_bool()) {
+        arguments.push_back("--gui");  // its forms in windows
+    }
     auto prepared = std::make_unique<PreparedNative>();
-    if (const int failure = prepare_native(2, arguments, 1, *prepared);
+    if (const int failure = prepare_native(static_cast<int>(arguments.size()),
+                                           arguments.data(), 1, *prepared);
         failure != 0) {
         g_dap_connection->fail(g_dap_launch, "the program does not compile");
         return failure;
@@ -1320,17 +1324,24 @@ int debug_adapter(const char* const program_name) {
     if (g_dap_launch["arguments"]["native"].as_bool()) {
         return debug_native_dap(program_name, program);
     }
-    const char* const forwarded[] = {program_name, program.c_str(), "--debug"};
-    return run(3, forwarded);
+    std::vector<const char*> forwarded{program_name, program.c_str(),
+                                       "--debug"};
+    if (g_dap_launch["arguments"]["gui"].as_bool()) {
+        forwarded.push_back("--gui");  // its forms in windows
+    }
+    return run(static_cast<int>(forwarded.size()), forwarded.data());
 }
 
 // `wfc debug --native` (ADR-0013): the program compiled to machine code
 // runs in this process under the terminal debugger.
 int debug_native(const int argument_count, const char* const arguments[]) {
     std::vector<const char*> forwarded;
+    bool prompt = _isatty(_fileno(stdin)) != 0;
     for (int i = 0; i < argument_count; ++i) {
         const std::string_view argument = arguments[i];
-        if (argument != "--debug" && argument != "--native") {
+        if (argument == "--prompt") {
+            prompt = true;  // the terminal is on another machine (ADR-0017)
+        } else if (argument != "--debug" && argument != "--native") {
             forwarded.push_back(arguments[i]);
         }
     }
@@ -1341,7 +1352,7 @@ int debug_native(const int argument_count, const char* const arguments[]) {
         return failure;
     }
     wfc::debugger::Terminal terminal(prepared->project, std::cin, std::cout,
-                                     _isatty(_fileno(stdin)) != 0);
+                                     prompt);
     if (!terminal.wait_for_run()) {
         return 0;
     }
@@ -1532,9 +1543,12 @@ int run(const int argument_count, const char* const arguments[]) {
         long exit_after_ms = 0;
         std::string ui_script_override;
         bool debug = false;
+        bool prompt = false;
         for (int i = 1; i < argument_count; ++i) {
             if (std::string_view(arguments[i]) == "--debug") {
                 debug = true;  // `wfc debug` (ADR-0013)
+            } else if (std::string_view(arguments[i]) == "--prompt") {
+                prompt = true;  // its terminal is elsewhere (ADR-0017)
             } else if (std::string_view(arguments[i]) == "--gui") {
                 ui_mode = "win32";  // run forms in real windows
             } else if (std::string_view(arguments[i]) == "--text-ui") {
@@ -1688,8 +1702,9 @@ int run(const int argument_count, const char* const arguments[]) {
             return server.finish(debugged);
         }
         if (debug) {
-            wfc::debugger::Terminal terminal(project, std::cin, std::cout,
-                                             _isatty(_fileno(stdin)) != 0);
+            wfc::debugger::Terminal terminal(
+                project, std::cin, std::cout,
+                prompt || _isatty(_fileno(stdin)) != 0);
             if (!terminal.wait_for_run()) {
                 return 0;
             }

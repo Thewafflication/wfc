@@ -7,6 +7,8 @@
 
 #include "compiler/native_image.hpp"
 #include "console_host.hpp"
+#include "remote/client.hpp"
+#include "remote/server.hpp"
 #include "version_order.hpp"
 #include "wfc/version.hpp"
 
@@ -57,6 +59,13 @@ constexpr Option kOptions[] = {
     {"--interpret", 0},
     {"--debug", 0},
     {"--dap", 0},
+    {"--prompt", 0},
+    {"--listen", 1},
+    {"--once", 0},
+    {"--connect", 1},
+    {"--token-file", 1},
+    {"--remote-program", 1},
+    {"--send", 1},
     {"--exit-after", 1},
     {"--ui-script", 1},
     {"--screenshots", 1},
@@ -218,6 +227,9 @@ void print_help() {
            "without wfc\n"
            "  wfc debug <project.vbp>           debug a project in the "
            "interpreter\n"
+           "  wfc debug --listen <port>         let another machine debug "
+           "here; see\n"
+           "                                    'wfc help debug'\n"
            "  wfc libs                          the libraries and their "
            "versions\n"
            "  wfc env                           where wfc is installed and "
@@ -309,7 +321,17 @@ void print_command_help(const std::string& command) {
                      "machine code (x64) with\nthe same commands.\n\n"
                      "wfc debug --dap serves the Debug Adapter Protocol on "
                      "stdin and stdout for\nVS Code and other editors; the "
-                     "launch request names the program. See\nADR-0013.\n";
+                     "launch request names the program. See\nADR-0013.\n\n"
+                     "wfc debug --listen [ADDRESS:]PORT [--token-file <file>] "
+                     "[--once]\n\n"
+                     "Lets a debugger on another machine run and debug "
+                     "programs on this one, one\nclient at a time. Without an "
+                     "address only this machine can connect: reach it\n"
+                     "through an SSH tunnel. The connection is not encrypted; "
+                     "any other address needs\na token (a file with one line, "
+                     "or WFC_DEBUG_TOKEN). --once ends after one\nsession.\n\n"
+                     "wfc debug "
+                  << wfc::remote::client_help();
     } else if (command == "check") {
         std::cout << "wfc check <project.vbp | file.bas ...>\n\n"
                      "Compiles without running. Prints the first error with "
@@ -681,6 +703,24 @@ std::vector<LibraryInfo> libraries() {
     return result;
 }
 
+// How to start this wfc again.
+static std::vector<std::string> own_command() {
+#ifdef __WINE__
+    // The loader that runs this process, and the shared object it loaded.
+    std::error_code error;
+    const auto loader = fs::read_symlink("/proc/self/exe", error);
+    return {loader.string(), wfc::package::running_image().string()};
+#elif defined(_WIN32)
+    std::string buffer(32768, '\0');
+    buffer.resize(GetModuleFileNameA(nullptr, buffer.data(),
+                                     static_cast<DWORD>(buffer.size())));
+    return {buffer};
+#else
+    std::error_code error;
+    return {fs::read_symlink("/proc/self/exe", error).string()};
+#endif
+}
+
 std::optional<int> dispatch(std::vector<std::string>& arguments) {
     if (arguments.size() < 2U) {
         print_help();
@@ -719,6 +759,21 @@ std::optional<int> dispatch(std::vector<std::string>& arguments) {
     if (first == "console-host") {
         // WFC Editor starts this for a shell tab; not a command for people.
         return run_console_host({arguments.begin() + 2, arguments.end()});
+    }
+    if (first == "debug") {
+        // Remote debugging (ADR-0017): the server starts this wfc again for
+        // each program.
+        const std::vector<std::string> rest(arguments.begin() + 2,
+                                            arguments.end());
+        const auto has = [&](const char* const option) {
+            return std::find(rest.begin(), rest.end(), option) != rest.end();
+        };
+        if (has("--listen")) {
+            return remote::server_command(rest, own_command());
+        }
+        if (has("--connect")) {
+            return remote::client_command(rest);
+        }
     }
 
     // `wfc run|check|build <input> [options]` is the long spelling; a file

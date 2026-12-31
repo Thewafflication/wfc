@@ -429,3 +429,4 @@ narrow corpus cannot be mistaken for complete VB6 language support.
 - [REQ-0303 — Packaged programs](req-0303-packaged-programs.md)
 - [REQ-0306 — Implicit loop variables and default-property assignment](req-0306-implicit-declaration-defaults.md)
 - [REQ-0307 — Calling `Declare`d DLL routines](req-0307-declare-dll-calls.md)
+- [REQ-0330 — Debugging a program on another machine](req-0330-remote-debugging.md)
