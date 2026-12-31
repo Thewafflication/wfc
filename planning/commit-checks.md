@@ -59,6 +59,8 @@ each tool's version before use and fail when it is missing or different
 Outside CI the tests run on a desktop of their own (`wfc_private_desktop`),
 which nobody sees: the PC can be locked or in use meanwhile, and no test window
 takes the keyboard. The progress window stays on the normal desktop.
+Windows refuses the clipboard while the PC is locked; the three tests that need
+the real one are skipped then, except in CI.
 
 The tests of a new checkout listen on loopback only, so Windows does not ask
 about its firewall. With `tests/vb6games` checked out it does: CaptureKing

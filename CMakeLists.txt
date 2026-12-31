@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   WFC
-  VERSION 0.9.19
+  VERSION 0.9.20
   DESCRIPTION "Waughtal Foundation Classes"
   LANGUAGES CXX
 )
@@ -715,6 +715,14 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
           TIMEOUT 90
           PASS_REGULAR_EXPRESSION "caption = ok"
       )
+      # Windows opens the clipboard for nobody while the PC is locked. CI is
+      # never locked: there it stays an error.
+      if(gui_case STREQUAL "menu-shortcut" AND NOT DEFINED ENV{CI})
+        set_tests_properties(
+          TC-MP0010-gui-${gui_case}-${gui_mode}
+          PROPERTIES SKIP_REGULAR_EXPRESSION "Can't open Clipboard"
+        )
+      endif()
     endforeach()
   endforeach()
   # A TextBox's options and selection reach its window (REQ-0118).
