@@ -15,7 +15,8 @@ Layout below the root:
                            vb6projw.exe, vb6lint.exe, wfceditor.exe,
                            wfc-prompt.cmd of this
                            machine's architecture; bin\<arch>\ for another
-                           architecture installed beside it
+                           architecture installed beside it;
+                           bin\linux-<arch>\wfc makes native Linux programs
   lib\<name>\<ver>\<arch>\ the libraries, each in its own versioned folder
                            (wfcrt, msvbvm60, and mscomctl, comdlg32,
                            mswinsck when present)
@@ -34,7 +35,8 @@ stays with it and gets the editor in its "Open with" menu.
 .PARAMETER Source
 The folder of the package: one folder per architecture (x64, x86, arm64)
 holding wfc.exe, wfcl.exe, wfccom.dll, wfcrt.dll, msvbvm60.dll and optionally
-mscomctl.ocx, comdlg32.ocx and mswinsck.ocx.
+mscomctl.ocx, comdlg32.ocx and mswinsck.ocx; linux-x64 and linux-arm64 with
+the wfc for Linux are optional.
 
 .PARAMETER Scope
 Machine (all users, needs administrator rights), User, or Auto (default).
@@ -355,6 +357,14 @@ foreach ($architecture in $architectures) {
         Copy-Item -LiteralPath $file -Destination $folder -Force
         $libraries["$library $architecture"] = $libraryVersion
     }
+}
+# The runtimes of native Linux programs (wfc build --target linux-x64).
+foreach ($name in 'linux-x64', 'linux-arm64') {
+    $file = Join-Path (Join-Path $Source $name) 'wfc'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+    $folder = Join-Path $bin $name
+    New-Item -ItemType Directory -Force -Path $folder | Out-Null
+    Copy-Item -LiteralPath $file -Destination $folder -Force
 }
 $version = '0.0.0'
 if ($libraries.Contains("wfcrt $native")) {

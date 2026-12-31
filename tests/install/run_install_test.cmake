@@ -26,6 +26,9 @@ foreach(
   endif()
 endforeach()
 
+# The runtime of native Linux programs is only copied.
+file(WRITE "${WORK}/pkg/linux-x64/wfc" "a program for Linux")
+
 get_filename_component(scripts "${INSTALLER}" DIRECTORY)
 file(
   COPY "${scripts}/../tools/file-icons/vbp.ico"
@@ -89,6 +92,7 @@ foreach(
   bin/wfcl.exe
   bin/wfccom.dll
   bin/wfc-prompt.cmd
+  bin/linux-x64/wfc
   install.json
   Install-Wfc.ps1
   icons/vbp.ico

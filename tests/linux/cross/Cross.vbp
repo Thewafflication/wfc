@@ -1,0 +1,5 @@
+Type=Exe
+Form=Cross.frm
+Module=Results; Results.bas
+Startup="Sub Main"
+Title="Cross"

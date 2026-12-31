@@ -19,7 +19,11 @@ Two stages (see planning/MP-0008-release-plan.md):
                                            Visual Basic file types, the VS Code
                                            extension (wfc-vscode.vsix),
                                            LICENSE, README.MD and
-                                           the install scripts; it depends on
+                                           the install scripts, and for
+                                           -LinuxRuntimes the runtimes of
+                                           native Linux programs from
+                                           out/package-input/linux-native-*
+                                           in linux-<arch>; it depends on
                                            the library packages (wfc-vbrun,
                                            wfc-mscomctl, wfc-mscomctl2,
                                            wfc-comdlg32, wfc-mswinsck,
@@ -28,7 +32,9 @@ Two stages (see planning/MP-0008-release-plan.md):
                wfc-linux-any-<version>.zip for -LinuxArchitectures, from
                                            out/package-input/linux-<arch>
                                            (the Winelib build: wfc.exe.so and
-                                           its launcher), LICENSE, README.MD
+                                           its launcher), LICENSE, README.MD;
+                                           with -LinuxRuntimes also the wfc
+                                           that needs no Wine
 
 The corpus games and the libraries are packaged and released by their own
 repositories (vb6games, wfc-vbrun, wfc-mscomctl, ...).
@@ -48,6 +54,10 @@ build (out/build/windows-<arch>-release/Release).
 
 .PARAMETER LinuxArchitectures
 Linux architectures for wfc-linux-any; none by default.
+
+.PARAMETER LinuxRuntimes
+Architectures (x64, arm64) of the native Linux wfc (ADR-0016) to put into the
+packages, so that wfc on Windows makes Linux programs; none by default.
 
 .PARAMETER Wpm
 Path of wpm.exe.
@@ -71,6 +81,7 @@ param(
     [switch]$Collect,
     [string[]]$Architectures = @('x64'),
     [string[]]$LinuxArchitectures = @(),
+    [string[]]$LinuxRuntimes = @(),
     [string]$Wpm = 'wpm.exe',
     [string]$SigningKey,
     [string]$InputRoot = 'out/package-input',
@@ -171,6 +182,21 @@ function Invoke-Collect([string]$Architecture) {
     }
 }
 
+# The wfc for Linux without Wine, one folder per architecture as wfc looks for
+# them (linux-x64, linux-arm64).
+function Copy-LinuxRuntime([string]$Directory) {
+    foreach ($architecture in $LinuxRuntimes) {
+        $collected = Get-InputDirectory "linux-native-$architecture"
+        $file = Join-Path $collected 'wfc'
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+            throw "Missing Linux runtime for ${architecture}: $file"
+        }
+        $target = Join-Path $Directory "linux-$architecture"
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        Copy-Item -LiteralPath $file -Destination $target
+    }
+}
+
 function Write-PackageInfo([string]$Directory, [string]$Name,
                            [string]$Description, [string]$Revision,
                            [string]$Architecture = 'any',
@@ -246,6 +272,7 @@ try {
         if (Test-Path -LiteralPath $legacy -PathType Leaf) {
             Copy-Item -LiteralPath $legacy -Destination $target
         }
+        Copy-LinuxRuntime $tool
         Copy-Item LICENSE $tool
         # WPM runs .wpm/install.cmd and .wpm/remove.cmd: they hand over to the
         # install script, which installs machine-wide as an administrator
@@ -293,6 +320,7 @@ try {
             New-Item -ItemType Directory -Force -Path $target | Out-Null
             Copy-Item (Join-Path $collected '*') $target -Recurse
         }
+        Copy-LinuxRuntime $linux
         Copy-Item LICENSE, README.MD $linux
         Copy-Item planning/compatibility-profile-1.0.md $linux
         Set-Content (Join-Path $linux 'LINUX.txt') -Encoding ascii -Value @(
@@ -305,6 +333,14 @@ try {
             ''
             'or the launcher script <folder>/wfc.exe when wine is on the PATH.'
             'Paths given to wfc are Linux paths.'
+            if ($LinuxRuntimes.Count -gt 0) {
+                ''
+                'linux-x64/wfc and linux-arm64/wfc need no Wine and make native'
+                'Linux programs. Make the file executable and run it:'
+                ''
+                '    chmod +x linux-x64/wfc'
+                '    linux-x64/wfc build hello.vbp -o hello'
+            }
         )
         New-Item -ItemType Directory -Force -Path (Join-Path $linux '.wpm') |
             Out-Null

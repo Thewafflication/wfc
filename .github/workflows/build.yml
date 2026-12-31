@@ -581,13 +581,94 @@ jobs:
           if ldd out/linux/wfc | grep -Ev 'linux-vdso|ld-linux|libc\.|libm\.'
           then exit 1; fi
 
+      - name: Strip the runtime for the packages
+        run: |
+          mkdir -p out/linux-runtime
+          strip -o out/linux-runtime/wfc out/linux/wfc
+          out/linux-runtime/wfc --version
+
       - name: Upload the runtime
         uses: actions/upload-artifact@v7
         with:
-          name: wfc-linux-native-${{ matrix.arch }}
-          path: out/linux/wfc
+          name: wfc-linux-native-${{ matrix.arch }}-runtime
+          path: out/linux-runtime/wfc
           if-no-files-found: error
           retention-days: 14
+
+  linux-programs:
+    name: Linux programs made on Windows
+    needs: [release, linux-native]
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download wfc
+        uses: actions/download-artifact@v7
+        with:
+          name: wfc-x64-package-input
+          path: out/wfc
+
+      - name: Download the Linux runtimes
+        uses: actions/download-artifact@v7
+        with:
+          pattern: wfc-linux-native-*-runtime
+          path: out/runtimes
+
+      - name: Build
+        shell: pwsh
+        run: |
+          foreach ($arch in 'x64', 'arm64') {
+            Move-Item "out/runtimes/wfc-linux-native-$arch-runtime" `
+              "out/wfc/linux-$arch"
+            New-Item -ItemType Directory -Force "out/made/$arch" | Out-Null
+            foreach ($mode in 'native', 'interpret') {
+              out/wfc/wfc.exe build tests/linux/cross/Cross.vbp "--$mode" `
+                --target "linux-$arch" -o "out/made/$arch/$mode"
+              if ($LASTEXITCODE -ne 0) { exit 1 }
+            }
+          }
+
+      - name: Upload the programs
+        uses: actions/upload-artifact@v7
+        with:
+          name: wfc-linux-programs
+          path: out/made
+          if-no-files-found: error
+          retention-days: 14
+
+  linux-programs-run:
+    name: Run them on Linux ${{ matrix.arch }}
+    needs: linux-programs
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Download the programs
+        uses: actions/download-artifact@v7
+        with:
+          name: wfc-linux-programs
+          path: out/made
+
+      - name: Run
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb fonts-dejavu-core
+          for mode in native interpret; do
+            sh tests/linux/cross/run.sh "out/made/${{ matrix.arch }}/$mode"
+          done
 
   games:
     name: VB6 games x64
@@ -648,7 +729,7 @@ jobs:
     if: >-
       startsWith(github.ref, 'refs/tags/') ||
       (github.event_name == 'workflow_dispatch' && inputs.package_version != '')
-    needs: [build, release, linux, games]
+    needs: [build, release, linux, linux-native, linux-programs-run, games]
     runs-on: windows-2022
     timeout-minutes: 30
     environment: release
@@ -665,6 +746,12 @@ jobs:
         with:
           pattern: wfc-*-package-input
           path: out/package-input-download
+
+      - name: Download the runtimes of Linux programs
+        uses: actions/download-artifact@v7
+        with:
+          pattern: wfc-linux-native-*-runtime
+          path: out/linux-runtimes
 
       - name: Arrange package input
         shell: pwsh
@@ -683,6 +770,13 @@ jobs:
               throw "Missing Linux package input for $arch."
             }
             Move-Item $from "out/package-input/linux-$arch"
+          }
+          foreach ($arch in 'x64', 'arm64') {
+            $from = "out/linux-runtimes/wfc-linux-native-$arch-runtime"
+            if (-not (Test-Path "$from/wfc")) {
+              throw "Missing Linux runtime for $arch."
+            }
+            Move-Item $from "out/package-input/linux-native-$arch"
           }
 
       - name: Install WPM
@@ -708,6 +802,7 @@ jobs:
             [IO.File]::WriteAllText($keyPath, $env:WPM_PRIVATE_KEY)
             ./scripts/Build-WpmPackage.ps1 -Version $env:PACKAGE_VERSION `
               -Architectures x86, x64, arm64 -LinuxArchitectures x64, arm64 `
+              -LinuxRuntimes x64, arm64 `
               -SigningKey $keyPath
             wpm trust add release_keys/wfc-release.public
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
