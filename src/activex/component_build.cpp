@@ -9,6 +9,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "../interpreter/control_site.hpp"
 #include "component_build.hpp"
 #include "interface_model.hpp"
 #include "type_library.hpp"
@@ -49,6 +50,9 @@ std::string component_type_library(const ComponentProject& request,
                                                      : project.class_sources[i];
         item.file = project.class_files[i];
         item.is_form = !project.class_form_texts[i].empty();
+        item.is_control =
+            request.is_control &&
+            wfc::detail::is_control_design(project.class_form_texts[i]);
         const fs::path file = item.file;
         std::ifstream stream(
             file.is_absolute() ? file : request.file.parent_path() / file,
@@ -66,6 +70,17 @@ std::string component_type_library(const ComponentProject& request,
     ModelError wrong;
     const auto library = read_library(project.project_name, request.description,
                                       classes, request.constants, wrong);
+    bool has_control = false;
+    for (const auto& item : library.classes) {
+        has_control = has_control || item.is_control;
+    }
+    if (request.is_control && !has_control &&
+        (wrong.text.empty() || wrong.file.empty())) {
+        problem =
+            "an ActiveX control project needs a public UserControl (its "
+            "Public property)";
+        return {};
+    }
     if (!wrong.text.empty()) {
         problem = place(wrong.file, wrong.line) + wrong.text;
         return {};
@@ -187,10 +202,17 @@ std::string component_manifest(const fs::path& dll,
         const TypeAttributes type(info.get());
         const std::string id = narrow(guid_text(type->guid).c_str());
         if (type->typekind == TKIND_COCLASS &&
-            (type->wTypeFlags & TYPEFLAG_FCANCREATE) != 0) {
+            (type->wTypeFlags & (TYPEFLAG_FCANCREATE | TYPEFLAG_FCONTROL)) !=
+                0) {
             classes += "    <comClass clsid=\"" + id + "\" progid=\"" +
                        escaped(project + "." + name_of(info.get())) +
-                       "\" tlbid=\"" + type_library + "\"/>\n";
+                       "\" tlbid=\"" + type_library + "\"" +
+                       ((type->wTypeFlags & TYPEFLAG_FCONTROL) != 0
+                            ? " miscStatusContent=\"recomposeonresize,"
+                              "cantlinkinside,insideout,activatewhenvisible,"
+                              "setclientsitefirst\""
+                            : "") +
+                       "/>\n";
         } else if (type->typekind == TKIND_DISPATCH &&
                    (type->wTypeFlags & TYPEFLAG_FDUAL) != 0) {
             // Automation's own marshaller carries the interface.

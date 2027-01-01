@@ -60,6 +60,14 @@ End Sub
 Public Sub HoldCtrl(ByVal down As Boolean)
     Dim keys(255) As Byte
     GetKeyboardState keys(0)
+    ' Shift or Alt held at the keyboard when the test starts would make this
+    ' another shortcut.
+    keys(&H10) = 0
+    keys(&HA0) = 0
+    keys(&HA1) = 0
+    keys(&H12) = 0
+    keys(&HA4) = 0
+    keys(&HA5) = 0
     keys(&H11) = IIf(down, &H80, 0)
     keys(&HA2) = IIf(down, &H80, 0)
     SetKeyboardState keys(0)

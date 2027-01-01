@@ -84,7 +84,7 @@
   Cancelling a read that does not run raises -2147024882.
 - **`UserControl`** in the code of a control names the control itself
   (`UserControl.Width`), after `Is` too when a member follows.
-- **`PropertyChanged`** is accepted and does nothing.
+- **`PropertyChanged`** is accepted and does nothing on a form of the project.
 - **Form and MDI form `Initialize`.** `Form_Initialize` and `MDIForm_Initialize`
   run when the form instance is created (before `Load`).
 
@@ -97,8 +97,8 @@ of the outer control (`Parent.Name` raises 438); WFC gives its name. The
 
 `Paint`, `AsyncRead` from a web address (53 is raised),
 `PropertyBag.WriteProperty` with a control as the value, windowless and `Public` constituent controls, design-time property
-pages and exposure of a UserControl as an ActiveX control to other containers
-are not implemented. Custom property values come from plain lines in the form
+pages are not implemented. Other programs show a UserControl when its project
+is built as an ActiveX control (`REQ-0328`). Custom property values come from plain lines in the form
 file, not from an `.frx` blob. VB6 raises `Resize` before `ReadProperties` when
 `Initialize` touched `Ambient` or `Extender` and the form file has `_ExtentX`,
 and sometimes raises a last `Resize`

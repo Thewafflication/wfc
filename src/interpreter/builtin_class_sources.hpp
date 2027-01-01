@@ -462,6 +462,7 @@ Private mDisplayName As String
 Private mDisplayAsDefault As Boolean
 Private mScaleUnits As String
 Private mFont As Object
+Private mUserMode As Boolean
 Public Property Get BackColor() As Long
 BackColor = mBackColor
 End Property
@@ -478,7 +479,7 @@ Public Property Get LocaleID() As Long
 LocaleID = 1033
 End Property
 Public Property Get UserMode() As Boolean
-UserMode = True
+UserMode = mUserMode
 End Property
 Public Property Get UIDead() As Boolean
 UIDead = False

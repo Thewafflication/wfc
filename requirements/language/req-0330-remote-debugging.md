@@ -23,7 +23,8 @@ operating systems (2026-12-31);
 - **Client.** `wfc debug --connect HOST:PORT [options] PROJECT`, and
   `wfc-remote` with the same options, shall debug the project there with the
   commands of `wfc debug`, or serve the Debug Adapter Protocol with `--dap`.
-  The exit code is the program's.
+  The exit code is the program's. VS Code (`connect` in `launch.json`) and WFC
+  Editor (**Debug > On Another Machine**) use them.
 - **Files.** The client sends the project file, its members, their binary
   files, the resource file and what `--send` names. The server writes them
   into a private folder and nowhere else, and removes it after the session.
@@ -44,4 +45,4 @@ not react or crashes; with a stand-in for WFC, also on Linux),
 `TC-ADR0017-remote-*` (every case of `tests/debugger` through a server, with
 the transcript of the local run), `TC-ADR0017-remote-running-*` (pause, a new
 breakpoint, disconnect and a dropped connection of a program that never ends),
-`adapter.test.js` (the command VS Code starts).
+`TC-EDITOR-editor-remote` (WFC Editor), `adapter.test.js` (the command VS Code starts).

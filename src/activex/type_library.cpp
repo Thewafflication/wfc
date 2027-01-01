@@ -748,6 +748,7 @@ private:
             ComPointer<ICreateTypeInfo2> made;
             const UINT flags =
                 (info.creatable ? static_cast<UINT>(TYPEFLAG_FCANCREATE) : 0U) |
+                (info.is_control ? static_cast<UINT>(TYPEFLAG_FCONTROL) : 0U) |
                 (info.global ? static_cast<UINT>(TYPEFLAG_FAPPOBJECT |
                                                  TYPEFLAG_FPREDECLID)
                              : 0U);

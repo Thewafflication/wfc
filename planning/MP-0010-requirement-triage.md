@@ -79,7 +79,7 @@ WERM port, and have no `Proposed` requirement of their own.
 | Accessibility (names and roles for screen readers) | profile "forms and controls"; roadmap suites | done in WP-7 (`REQ-0322`; `TC-MP0004-win32-host` reads them as a screen reader does) | - | - |
 | Per-monitor DPI | MP-0004 deferral | system DPI only | C (variance: system DPI) or B | M |
 | `UserControl` events `InitProperties`, `WriteProperties`, `AmbientChanged`, `EnterFocus`/`ExitFocus`, `AccessKeyPress`, `AsyncRead*` | `REQ-0294` (Implemented), `REQ-0064` | done in WP-6 (corpus 266, 268, 269 and 271) | - | - |
-| A WFC `UserControl` or OCX library control in a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294`, `COMPATIBILITY.md` of `wfc-mscomctl` | in-project only; `DllGetClassObject` refuses MSComctl controls | C | L |
+| A WFC `UserControl` or OCX library control in a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294`, `REQ-0328`, `COMPATIBILITY.md` of `wfc-mscomctl` | UserControls done (`Type=Control`, 2026-12-31); library controls in-project only; `DllGetClassObject` refuses MSComctl controls | C | L |
 | `ObjectEvent` of `VBControlExtender` | `REQ-0068`, `REQ-0293` | done in WP-6 (corpus 270) | - | - |
 | `GetObject` with a moniker (`"winmgmts:"`) | WERM port #10 | done in WP-5: monikers bound already; the errors now match VB6 (`TC-MP0002-corpus-265-getobject-moniker`) | - | - |
 | Known differences of the reference probes (`control-probe` 27, `-2` 28, `-3` 11, `-4` 1; `statement-probe`, `argument-probe`) | `evidence/reference/*/known-differences*.txt` | listed, not dispositioned | B: fix, or record each as a variance | M |

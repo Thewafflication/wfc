@@ -5,6 +5,7 @@
 
 #include "win32_host.hpp"
 
+#include "../old_windows.hpp"
 #include "gdi_draw.hpp"
 
 #define WIN32_LEAN_AND_MEAN
@@ -75,6 +76,7 @@ constexpr wchar_t kPictureClass[] = L"WfcPicture";
 constexpr wchar_t kIdProperty[] = L"WfcId";
 constexpr wchar_t kRoleGiven[] = L"WfcRole";
 constexpr wchar_t kCloseClass[] = L"WfcClose";
+constexpr wchar_t kGuestClass[] = L"WfcGuest";
 
 [[nodiscard]] std::wstring widen(const std::string& text) {
     if (text.empty()) {
@@ -405,6 +407,12 @@ struct Win32Support {
                 control_message(*host, message, wparam, lparam)) {
                 return 0;
             }
+        }
+        if (host != nullptr && host->guest_window_ != nullptr &&
+            (message == WM_SETFOCUS || message == WM_KILLFOCUS ||
+             message == WM_KEYDOWN || message == WM_KEYUP ||
+             message == WM_CHAR)) {
+            guest_message(*host, hwnd, message, wparam);
         }
         long button = 0;
         bool down = false;
@@ -1171,6 +1179,11 @@ struct Win32Support {
             paint(host, hwnd, wparam);
             return 0;
         }
+        if (host != nullptr && message == WM_TIMER) {
+            // A Timer on a UserControl.
+            host->queue(UiEvent{static_cast<WindowId>(wparam), "Timer", {}});
+            return 0;
+        }
         if (host != nullptr &&
             control_message(*host, message, wparam, lparam)) {
             return 0;
@@ -1189,6 +1202,57 @@ struct Win32Support {
             return TRUE;
         }
         return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+
+    // The window of a guest: the message about waiting events, and the timers
+    // that belong to no window of the program.
+    static LRESULT CALLBACK guest_proc(HWND hwnd, UINT message, WPARAM wparam,
+                                       LPARAM lparam) {
+        if (message == WM_NCCREATE) {
+            const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lparam);
+            SetWindowLongPtrW(
+                hwnd, GWLP_USERDATA,
+                reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        }
+        Win32Host* const host = host_of(hwnd);
+        if (host != nullptr && message == WM_APP) {
+            host->guest_told_ = false;
+            if (host->guest_.wait) {
+                host->guest_.wait();
+            }
+            return 0;
+        }
+        if (host != nullptr && message == WM_TIMER) {
+            host->queue(
+                UiEvent{kNoWindow, wparam == 1U ? "WfcWake" : "WfcExit", {}});
+            return 0;
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+
+    // The keys and the focus of a window of a guest, which the message loop of
+    // `next_event` sees otherwise.
+    static void guest_message(Win32Host& host, HWND hwnd, const UINT message,
+                              const WPARAM wparam) {
+        if (message == WM_KEYDOWN || message == WM_KEYUP ||
+            message == WM_CHAR) {
+            host.queue_key(hwnd, message, static_cast<std::uintptr_t>(wparam));
+            return;
+        }
+        // The form that holds the window.
+        WindowId form = id_of(hwnd);
+        const auto* entry = host.find(form);
+        while (entry != nullptr && !entry->is_form) {
+            form = entry->parent;
+            entry = host.find(form);
+        }
+        const HWND other = reinterpret_cast<HWND>(wparam);
+        if (entry == nullptr || !host.guest_.focus ||
+            (other != nullptr &&
+             (other == entry->hwnd || IsChild(entry->hwnd, other) != FALSE))) {
+            return;  // from one of its windows to another
+        }
+        host.guest_.focus(form, id_of(hwnd), message == WM_SETFOCUS);
     }
 
     static bool register_form_class() {
@@ -1214,6 +1278,11 @@ struct Win32Support {
             }
             window_class.lpfnWndProc = FlatBar::proc;
             window_class.lpszClassName = kFlatBarClass;
+            if (RegisterClassExW(&window_class) == 0) {
+                return false;
+            }
+            window_class.lpfnWndProc = guest_proc;
+            window_class.lpszClassName = kGuestClass;
             return RegisterClassExW(&window_class) != 0;
         }();
         return registered;
@@ -1231,7 +1300,7 @@ Win32Host::Win32Host() {
     InitCommonControlsEx(&controls);
     // System DPI awareness: windows are laid out from twips at the system DPI
     // instead of being bitmap-scaled by Windows. (Already set is fine.)
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+    use_system_dpi();
     if (const HDC context = GetDC(nullptr)) {
         dpi_x_ = GetDeviceCaps(context, LOGPIXELSX);
         dpi_y_ = GetDeviceCaps(context, LOGPIXELSY);
@@ -1262,8 +1331,8 @@ Win32Host::Win32Host() {
 }
 
 void unregister_window_classes() {
-    for (const wchar_t* const name :
-         {kFormClass, kPictureClass, kFlatBarClass, kCloseClass, kInputClass}) {
+    for (const wchar_t* const name : {kFormClass, kPictureClass, kFlatBarClass,
+                                      kCloseClass, kInputClass, kGuestClass}) {
         UnregisterClassW(name, own_module());
     }
 }
@@ -1296,6 +1365,18 @@ Win32Host::~Win32Host() {
     if (font_ != nullptr) {
         DeleteObject(font_);
     }
+    if (guest_window_ != nullptr) {
+        DestroyWindow(guest_window_);
+    }
+}
+
+// The window's id when it is one of this host: a program and the controls it
+// holds can each have windows with the same id.
+WindowId Win32Host::own_id(HWND__* const window) const {
+    const WindowId id =
+        window != nullptr ? Win32Support::id_of(window) : kNoWindow;
+    const auto* entry = find(id);
+    return entry != nullptr && entry->hwnd == window ? id : kNoWindow;
 }
 
 Win32Host::Entry* Win32Host::find(const WindowId window) {
@@ -1310,6 +1391,34 @@ const Win32Host::Entry* Win32Host::find(const WindowId window) const {
 
 void Win32Host::queue(UiEvent event) {
     queue_.push_back(std::move(event));
+    tell_guest();
+}
+
+// Posts one message, however much waits: the events run when the program that
+// has the message loop comes to it.
+void Win32Host::tell_guest() {
+    if (guest_window_ != nullptr && !guest_told_) {
+        guest_told_ = PostMessageW(guest_window_, WM_APP, 0, 0) != FALSE;
+    }
+}
+
+void Win32Host::set_guest(GuestCalls calls) {
+    guest_ = std::move(calls);
+    if (guest_window_ == nullptr) {
+        guest_window_ =
+            CreateWindowExW(0, kGuestClass, L"", 0, 0, 0, 0, 0, HWND_MESSAGE,
+                            nullptr, own_module(), this);
+    }
+    tell_guest();
+}
+
+std::optional<UiEvent> Win32Host::queued_event() {
+    if (queue_.empty()) {
+        return std::nullopt;
+    }
+    UiEvent event = std::move(queue_.front());
+    queue_.pop_front();
+    return event;
 }
 
 HWND__* Win32Host::handle_of(const WindowId window) const {
@@ -1845,7 +1954,10 @@ void Win32Host::destroy_window(const WindowId window) {
     }
     // A form that goes away is not repainted for each child that leaves it,
     // and its menu bar is not rebuilt for each menu item.
-    if (teardown_ == 0 && entry->is_form && entry->hwnd != nullptr) {
+    const bool redraw_off =
+        teardown_ == 0 && entry->is_form && entry->hwnd != nullptr &&
+        (GetWindowLongPtrW(entry->hwnd, GWL_STYLE) & WS_VISIBLE) != 0;
+    if (redraw_off) {
         SendMessageW(entry->hwnd, WM_SETREDRAW, FALSE, 0);
     }
     struct Depth {
@@ -1894,6 +2006,12 @@ void Win32Host::destroy_window(const WindowId window) {
     }
     if (handle != nullptr) {
         refuse_ole_drops(handle);
+    }
+    if (redraw_off) {
+        // Without redrawing a window counts as hidden, and what lies under a
+        // hidden window is not repainted when it goes: its picture would stay
+        // on a desktop that is not composed (Windows Vista and 7 Basic).
+        SendMessageW(handle, WM_SETREDRAW, TRUE, 0);
     }
     if (handle != nullptr && mdi_client != nullptr) {
         // DestroyWindow would leave the child in the MDI client's list, and
@@ -4199,8 +4317,7 @@ void Win32Host::set_focus(const WindowId window) {
 }
 
 WindowId Win32Host::focus() const {
-    const HWND focused = GetFocus();
-    return focused != nullptr ? Win32Support::id_of(focused) : kNoWindow;
+    return own_id(GetFocus());
 }
 
 void Win32Host::set_timer(const WindowId window, const long interval_ms) {
@@ -4272,13 +4389,35 @@ void Win32Host::wake_timer(const int slot, const long interval_ms) {
     UINT_PTR& id = wake_timers_[slot];
     if (interval_ms <= 0) {
         if (id != 0) {
-            KillTimer(nullptr, id);
+            KillTimer(guest_window_, id);
             id = 0;
         }
         return;
     }
+    if (guest_window_ != nullptr) {
+        id = SetTimer(guest_window_, static_cast<UINT_PTR>(slot) + 1U,
+                      static_cast<UINT>(interval_ms), nullptr);
+        return;
+    }
     // With no window the system chooses the id; passing it back replaces it.
     id = SetTimer(nullptr, id, static_cast<UINT>(interval_ms), nullptr);
+}
+
+// KeyDown, KeyUp or KeyPress of the window; gives back the Shift argument.
+long Win32Host::queue_key(HWND__* const window, const unsigned int message,
+                          const std::uintptr_t key) {
+    const WindowId target = Win32Support::id_of(window);
+    const long shift = (GetKeyState(VK_SHIFT) < 0 ? 1L : 0L) |
+                       (GetKeyState(VK_CONTROL) < 0 ? 2L : 0L) |
+                       (GetKeyState(VK_MENU) < 0 ? 4L : 0L);
+    if (message == WM_CHAR) {
+        queue(UiEvent{target, "KeyPress", {static_cast<long>(key)}});
+    } else {
+        queue(UiEvent{target,
+                      message == WM_KEYDOWN ? "KeyDown" : "KeyUp",
+                      {static_cast<long>(key), shift}});
+    }
+    return shift;
 }
 
 std::optional<UiEvent> Win32Host::next_event(const bool wait) {
@@ -4310,21 +4449,12 @@ std::optional<UiEvent> Win32Host::next_event(const bool wait) {
             }
             if (message.message == WM_KEYDOWN || message.message == WM_KEYUP ||
                 message.message == WM_CHAR) {
-                const WindowId target = Win32Support::id_of(message.hwnd);
-                if (target != kNoWindow) {
-                    const long shift = (GetKeyState(VK_SHIFT) < 0 ? 1L : 0L) |
-                                       (GetKeyState(VK_CONTROL) < 0 ? 2L : 0L) |
-                                       (GetKeyState(VK_MENU) < 0 ? 4L : 0L);
-                    if (message.message == WM_CHAR) {
-                        queue(UiEvent{target,
-                                      "KeyPress",
-                                      {static_cast<long>(message.wParam)}});
-                    } else {
-                        queue(UiEvent{
-                            target,
-                            message.message == WM_KEYDOWN ? "KeyDown" : "KeyUp",
-                            {static_cast<long>(message.wParam), shift}});
-                    }
+                const WindowId target = own_id(message.hwnd);
+                // (The windows of a guest see to their keys themselves.)
+                if (target != kNoWindow && guest_window_ == nullptr) {
+                    const long shift =
+                        queue_key(message.hwnd, message.message,
+                                  static_cast<std::uintptr_t>(message.wParam));
                     // A menu's shortcut belongs to the menu (VB translates
                     // it as an accelerator): the control does not see the
                     // key, so Ctrl+V does not paste before Edit > Paste.

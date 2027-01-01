@@ -178,6 +178,9 @@ public:
     void kill_timer(WindowId window) override;
     [[nodiscard]] std::optional<UiEvent> next_event(bool wait) override;
     void post_event(UiEvent event) override;
+    void set_guest(GuestCalls calls) override;
+    void something_waits() override { tell_guest(); }
+    [[nodiscard]] std::optional<UiEvent> queued_event() override;
     [[nodiscard]] bool exhausted() const override;
 
     // The native window handle of a host window (tests).
@@ -258,6 +261,14 @@ private:
     // through the same call).
     int teardown_{0};
     std::deque<UiEvent> queue_;
+    // As a guest (set_guest): who is told, the window that gets the message
+    // about waiting events and the timers, and whether one is on its way.
+    GuestCalls guest_;
+    HWND__* guest_window_{nullptr};
+    bool guest_told_{false};
+    void tell_guest();
+    [[nodiscard]] WindowId own_id(HWND__* window) const;
+    long queue_key(HWND__* window, unsigned int message, std::uintptr_t key);
     WindowId next_id_{1};
     int next_command_{1000};
     long screen_pointer_{0};  // Screen.MousePointer

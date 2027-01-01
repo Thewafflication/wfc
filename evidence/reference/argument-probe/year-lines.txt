@@ -1,0 +1,8 @@
+# Lines of vb6-reference.txt with dates written without a year: Visual Basic
+# takes the current year, so their answer depends on when they were measured.
+# <year> is the year of the run, <January 5> the day number of that date in it,
+# <leap year> True or False.
+# Filled in with the year below, every line must be the one of the reference.
+recorded in 2026
+CDate('1/2') = Date:1/2/<year>
+CDate('Jan 2') = Date:1/2/<year>

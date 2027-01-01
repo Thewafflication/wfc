@@ -76,6 +76,7 @@ narrow corpus cannot be mistaken for complete VB6 language support.
 - [REQ-0319 — The library functions answer for edge arguments as Visual Basic 6 does](req-0319-library-edge-arguments.md)
 - [REQ-0320 — Statements, objects and errors behave as in Visual Basic 6](req-0320-statement-behaviour.md)
 - [REQ-0323 — `wfc build` makes an ActiveX DLL](req-0323-activex-dll.md)
+- [REQ-0328 — `wfc build` makes an ActiveX control](req-0328-activex-control.md)
   defines the type, value or error of `+ - * / \ Mod ^ & And Or Xor Eqv Imp`,
   measured under Visual Basic 6 (it revises how REQ-0268 writes a small
   number).

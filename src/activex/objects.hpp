@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../compiler/native_library.hpp"
+#include "../interpreter/control_site.hpp"
 #include "interfaces.hpp"
 
 namespace wfc::activex {
@@ -30,10 +31,12 @@ struct ServedIdentity : IUnknown {
     virtual void* STDMETHODCALLTYPE object() = 0;
 };
 
+class ControlPart;
 class Exported;
 
 // One DLL at work: its program, its interfaces and its objects in use.
-class Server final : public wfc::detail::ComBridge {
+class Server final : public wfc::detail::ComBridge,
+                     public wfc::detail::ControlEvents {
 public:
     Server(std::unique_ptr<wfc::compiler::NativeLibrary> program,
            std::unique_ptr<ComLibrary> library);
@@ -56,6 +59,20 @@ public:
     [[nodiscard]] IDispatch* dispatch_of(wfc::compiler::LibraryObject object);
     void add(wfc::compiler::LibraryObject object, Exported* exported);
     void remove(wfc::compiler::LibraryObject object);
+    // A new control of the class, without a site yet; null with `failure`.
+    [[nodiscard]] IDispatch* new_control(
+        const ComClass& type, wfc::compiler::LibraryFailure& failure);
+    // Runs what waits in the windows of the controls.
+    [[nodiscard]] HRESULT drain();
+
+    // ControlEvents
+    void events_wait() override;
+    void property_changed(const wfc::detail::InstanceData& control,
+                          const std::string& name) override;
+    void resized(const wfc::detail::InstanceData& control, double width,
+                 double height) override;
+    void focus_moved(const wfc::detail::InstanceData& control,
+                     bool inside) override;
 
     // ComBridge
     [[nodiscard]] void* export_object(
@@ -73,11 +90,15 @@ private:
     void raise(wfc::compiler::LibraryObject source, const std::string& name,
                std::vector<wfc::detail::Value>& arguments);
 
+    [[nodiscard]] ControlPart* part_of(
+        const wfc::detail::InstanceData& control) const;
+
     std::unique_ptr<wfc::compiler::NativeLibrary> program_;
     std::unique_ptr<ComLibrary> library_;
     std::unordered_map<wfc::compiler::LibraryObject, Exported*> exported_;
     DWORD thread_{GetCurrentThreadId()};
     long uses_{};
+    bool failed_{};  // an event handler failed: no more events run
 };
 
 // An object of the program in use outside: it keeps the object alive.
@@ -90,6 +111,8 @@ public:
 
     // Not a new reference.
     [[nodiscard]] virtual IDispatch* dispatch() = 0;
+    // What makes it a control; null for any other object.
+    [[nodiscard]] virtual ControlPart* control() { return nullptr; }
     virtual void raise(const std::string& /*name*/,
                        std::vector<wfc::detail::Value>& /*arguments*/) {}
 

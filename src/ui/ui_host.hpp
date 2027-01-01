@@ -354,6 +354,15 @@ struct PopupMenuRequest {
 // False: a handler failed, and the menu closes.
 using MenuEvents = std::function<bool(const UiEvent&)>;
 
+// What a host tells a program whose windows are guests of another one.
+struct GuestCalls final {
+    // Events wait to be taken with `queued_event` (or something else may have
+    // to be done: a repaint). Called from the message loop.
+    std::function<void()> wait;
+    // The focus came into the form, to `window`, or left it from there.
+    std::function<void(WindowId form, WindowId window, bool inside)> focus;
+};
+
 class UiHost {
 public:
     UiHost() = default;
@@ -845,6 +854,15 @@ public:
         return 0;
     }
     virtual void refresh_surfaces() {}
+    // The windows live in a program that has the message loop (an ActiveX
+    // control): `calls` says when something waits and where the focus goes.
+    virtual void set_guest(GuestCalls calls) { static_cast<void>(calls); }
+    // The program has something to do that is no event (a repaint).
+    virtual void something_waits() {}
+    // The next event that waits, without a look at the messages.
+    [[nodiscard]] virtual std::optional<UiEvent> queued_event() {
+        return std::nullopt;
+    }
     // The Refresh method: `window` is repainted now, before the program
     // returns to the message loop.
     virtual void refresh_window(WindowId window) { static_cast<void>(window); }

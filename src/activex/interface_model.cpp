@@ -809,7 +809,8 @@ LibraryInfo read_library(const std::string& name,
     std::vector<std::pair<const ClassText*, Attributes>> exposed;
     for (const auto& item : classes) {
         auto attributes = read_attributes(item.raw);
-        const bool is_public = !item.is_form && attributes.flag("vb_exposed");
+        const bool is_public =
+            (!item.is_form || item.is_control) && attributes.flag("vb_exposed");
         (is_public ? names.public_classes : names.private_classes)
             .emplace(lower(item.name), item.name);
         collect(item, is_public, names, error);
@@ -823,7 +824,8 @@ LibraryInfo read_library(const std::string& name,
     for (const auto& [item, attributes] : exposed) {
         ClassInfo info;
         info.name = item->name;
-        info.creatable = attributes.flag("vb_creatable");
+        info.is_control = item->is_control;
+        info.creatable = !item->is_control && attributes.flag("vb_creatable");
         info.global = attributes.flag("vb_globalnamespace");
         if (const auto text = attributes.of_class.find("vb_description");
             text != attributes.of_class.end()) {

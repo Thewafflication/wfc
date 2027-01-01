@@ -12,6 +12,9 @@ endif()
 set(command "${WFC}" debug)
 if(REMOTE)
   set(command "${REMOTE}" session "${WFC}")
+  if(COMMANDS MATCHES "01-break-step")
+    list(APPEND mode "--gui") # an option goes along, as WFC Editor sends it
+  endif()
 endif()
 execute_process(
   COMMAND ${command} ${mode} "${INPUT}"

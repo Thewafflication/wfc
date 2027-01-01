@@ -230,7 +230,10 @@ std::unique_ptr<ComLibrary> ComLibrary::read(
         item->name = name_of(info.get());
         item->key = lower(item->name);
         item->clsid = attributes->guid;
-        item->creatable = (attributes->wTypeFlags & TYPEFLAG_FCANCREATE) != 0;
+        // (Visual Basic does not say that a control can be created.)
+        item->is_control = (attributes->wTypeFlags & TYPEFLAG_FCONTROL) != 0;
+        item->creatable = item->is_control ||
+                          (attributes->wTypeFlags & TYPEFLAG_FCANCREATE) != 0;
         for (UINT k = 0; k < attributes->cImplTypes; ++k) {
             INT flags = 0;
             HREFTYPE type = 0;

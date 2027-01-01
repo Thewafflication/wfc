@@ -18,7 +18,9 @@
 
 namespace wfc::detail {
 struct EngineSetup;
-}
+class NativeEngine;
+struct NativeError;
+}  // namespace wfc::detail
 
 namespace wfc::compiler {
 
@@ -80,6 +82,19 @@ public:
                             std::vector<LibraryArgument>& arguments,
                             wfc::detail::Value& result,
                             LibraryFailure& failure) const;
+    // Work with the engine of the program, which has its UserControls (the
+    // functions for controls in native_engine.hpp). False: `failure` says why.
+    [[nodiscard]] bool with_engine(
+        const std::function<bool(wfc::detail::NativeEngine&,
+                                 wfc::detail::NativeError&)>& work,
+        LibraryFailure& failure) const;
+    // The object of a UserControl of the engine, and back (null for others).
+    [[nodiscard]] LibraryObject control_object(
+        const wfc::detail::InstanceData& control) const;
+    [[nodiscard]] std::shared_ptr<wfc::detail::InstanceData> control_of(
+        LibraryObject object) const;
+    // An error nobody took, shown as Visual Basic shows it.
+    void show(const LibraryFailure& failure) const;
     // The object as the program's own code holds it in a Variant, and back
     // (null for anything else).
     [[nodiscard]] wfc::detail::Value wrap(LibraryObject object) const;

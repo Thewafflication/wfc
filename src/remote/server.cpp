@@ -466,7 +466,8 @@ private:
     }
 
     void run_terminal(const Json& request) {
-        std::vector<std::string> arguments;
+        // The programs come first: `wfc debug --gui <program>` is not taken.
+        auto arguments = programs_;
         for (const auto& item : request["arguments"]["arguments"].items()) {
             const auto& option = item.as_string();
             if (option == "--native" || option == "--interpret" ||
@@ -483,7 +484,6 @@ private:
             channel_.fail(request, "wfc/open comes first");
             return;
         }
-        arguments.insert(arguments.end(), programs_.begin(), programs_.end());
         const auto run = start(request, arguments);
         if (run == nullptr) {
             return;

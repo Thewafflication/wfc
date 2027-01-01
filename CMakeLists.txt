@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
   WFC
-  VERSION 0.9.20
+  VERSION 0.9.21
   DESCRIPTION "Waughtal Foundation Classes"
   LANGUAGES CXX
 )
@@ -80,6 +80,8 @@ target_sources(
     src/activex/com_support.hpp
     src/activex/component_build.cpp
     src/activex/component_build.hpp
+    src/activex/control.cpp
+    src/activex/control.hpp
     src/activex/interface_model.cpp
     src/activex/interface_model.hpp
     src/activex/interfaces.cpp
@@ -131,6 +133,7 @@ target_sources(
     src/interpreter/pds_statements.cpp
     src/interpreter/pictures.cpp
     src/interpreter/pictures.hpp
+    src/interpreter/control_site.hpp
     src/interpreter/forms.cpp
     src/interpreter/forms.hpp
     src/interpreter/winapi.cpp
@@ -160,6 +163,8 @@ target_sources(
     src/interpreter/vb_value.hpp
     src/large_stack.cpp
     src/module_linker.cpp
+    src/old_windows.cpp
+    src/old_windows.hpp
     src/project.cpp
     src/ui/control_lookup.cpp
     src/ui/control_tables.cpp
@@ -3656,6 +3661,11 @@ Print v.x & q.x]=]
         if(EXISTS "${probe_folder}/known-differences.txt")
           set(probe_known "-DKNOWN=${probe_folder}/known-differences.txt")
         endif()
+        # The lines whose answer depends on the current year.
+        set(probe_year_lines "")
+        if(EXISTS "${probe_folder}/year-lines.txt")
+          set(probe_year_lines "-DYEAR_LINES=${probe_folder}/year-lines.txt")
+        endif()
         # A 32-bit process has no room for the stack of a deep
         # recursion in the interpreter.
         if(
@@ -3687,8 +3697,8 @@ Print v.x & q.x]=]
             "-DREFERENCE=${probe_folder}/vb6-reference.txt"
             "-DWORK=${CMAKE_BINARY_DIR}/${probe_name}-probe-${probe_mode}"
             "-DPROJECT=${probe_project}" "-DOUTPUT=${probe_output}"
-            "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" ${probe_known} -P
-            "${probe_runner}"
+            "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" ${probe_known}
+            ${probe_year_lines} -P "${probe_runner}"
         )
         set_tests_properties(
           TC-MP0002-${probe_name}-probe-${probe_mode}
@@ -4275,6 +4285,28 @@ Print v.x & q.x]=]
       )
     endforeach()
 
+    # An ActiveX control made by `wfc build`, in a container written in C++
+    # and on a form of WFC (REQ-0328).
+    add_executable(wfc_ocx_client tests/activex/ocx_client.cpp)
+    target_compile_features(wfc_ocx_client PRIVATE cxx_std_20)
+    target_link_libraries(wfc_ocx_client PRIVATE gdi32 ole32 oleaut32 user32)
+    wfc_enable_strict_warnings(wfc_ocx_client)
+    foreach(mode IN ITEMS static dynamic form)
+      add_test(
+        NAME TC-REQ0328-control-${mode}
+        COMMAND
+          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+          "-DCLIENT=$<TARGET_FILE:wfc_ocx_client>"
+          "-DINSTALLER=$<TARGET_FILE:wfc_dll_client>" "-DMODE=${mode}"
+          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/activex-control-${mode}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/activex/run_ocx_test.cmake"
+      )
+      set_tests_properties(
+        TC-REQ0328-control-${mode}
+        PROPERTIES LABELS "integration;package;activex" TIMEOUT 300
+      )
+    endforeach()
+
     # What cannot be in a DLL is an error that names it.
     set(
       dll_refused
@@ -4288,7 +4320,7 @@ Print v.x & q.x]=]
       "Ending|End cannot be used in an ActiveX DLL"
       "Private|needs a public class"
       "Compatible|gone.dll, which does not exist"
-      "Ocx|is an ActiveX control project"
+      "Ocx|needs a public UserControl"
     )
     foreach(item IN LISTS dll_refused)
       string(REGEX REPLACE "[|].*" "" project "${item}")

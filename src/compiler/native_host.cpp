@@ -6,6 +6,7 @@
 
 #include "../interpreter/native_engine.hpp"
 #include "../interpreter/pds_screen.hpp"
+#include "../old_windows.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1403,7 +1404,6 @@ struct RtVariant final {
     return *program().engine;
 }
 
-// The end of the program: what the interpreter printed, and its open line.
 // A program without a console (started from the desktop) shows the error that
 // ends it in a message box, as VB6 programs do; stderr would lose it.
 void show_error(const std::int32_t number, const std::string& description) {
@@ -1424,10 +1424,22 @@ void show_error(const std::int32_t number, const std::string& description) {
     std::wstring path(32768, L'\0');
     path.resize(GetModuleFileNameW(nullptr, path.data(),
                                    static_cast<DWORD>(path.size())));
-    const std::wstring text = L"Run-time error '" + std::to_wstring(number) +
-                              L"':\n\n" + wide(description);
-    MessageBoxW(nullptr, text.c_str(),
-                std::filesystem::path(path).stem().c_str(),
+    // The program's name without its folder and extension. (Not through
+    // std::filesystem: Winelib's paths are narrow.)
+    std::size_t first = 0;
+    std::size_t last = path.size();
+    for (std::size_t at = 0; at < path.size(); ++at) {
+        if (path[at] == L'\\') {
+            first = at + 1;
+            last = path.size();
+        } else if (path[at] == L'.') {
+            last = at;
+        }
+    }
+    const std::wstring title = path.substr(first, last - first);
+    const std::wstring text = wide("Run-time error '" + std::to_string(number) +
+                                   "':\n\n" + description);
+    MessageBoxW(nullptr, text.c_str(), title.c_str(),
                 MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 #else
     static_cast<void>(number);
@@ -1435,6 +1447,7 @@ void show_error(const std::int32_t number, const std::string& description) {
 #endif
 }
 
+// The end of the program: what the interpreter printed, and its open line.
 void finish_output() {
     flush_engine_output();
     if (program().engine_line_open) {
@@ -5441,16 +5454,16 @@ enum class StackLimit { half_of_rest, small_reserve };
     // room too). A library is called from any depth of its host's stack: it
     // keeps a fixed part of the whole stack free.
     {
-        ULONG_PTR low = 0;
-        ULONG_PTR high = 0;
+        std::uintptr_t low = 0;
+        std::uintptr_t high = 0;
 #ifdef __WINE__
         {
             const auto* tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
-            low = reinterpret_cast<ULONG_PTR>(tib->StackLimit);
-            high = reinterpret_cast<ULONG_PTR>(tib->StackBase);
+            low = reinterpret_cast<std::uintptr_t>(tib->StackLimit);
+            high = reinterpret_cast<std::uintptr_t>(tib->StackBase);
         }
 #else
-        GetCurrentThreadStackLimits(&low, &high);
+        thread_stack_limits(low, high);
 #endif
         const auto here = reinterpret_cast<std::uintptr_t>(&previous);
         const std::uintptr_t remaining = here > low ? here - low : 0;
@@ -5742,6 +5755,44 @@ bool NativeLibrary::call(const LibraryObject object, const std::string& key,
     }
     object_release(held);
     return true;
+}
+
+bool NativeLibrary::with_engine(
+    const std::function<bool(wfc::detail::NativeEngine&,
+                             wfc::detail::NativeError&)>& work,
+    LibraryFailure& failure) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    wfc::detail::NativeError problem;
+    if (work(compiler::engine(), problem)) {
+        return true;
+    }
+    failure.number = problem.number;
+    failure.description = problem.description;
+    failure.source =
+        problem.source.empty() ? state_->program.name : problem.source;
+    failure.help_file = problem.help_file;
+    failure.help_context = problem.help_context;
+    return false;
+}
+
+LibraryObject NativeLibrary::control_object(
+    const wfc::detail::InstanceData& control) const {
+    return control.compiled.get();
+}
+
+std::shared_ptr<wfc::detail::InstanceData> NativeLibrary::control_of(
+    const LibraryObject object) const {
+    const auto found = state_->program.form_of.find(object_at(object));
+    return found != state_->program.form_of.end() ? found->second.lock()
+                                                  : nullptr;
+}
+
+void NativeLibrary::show(const LibraryFailure& failure) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    // To the error stream when there is one, else in a message box.
+    std::cerr << "Run-time error '" << failure.number
+              << "': " << failure.description << '\n';
+    show_error(failure.number, failure.description);
 }
 
 wfc::detail::Value NativeLibrary::wrap(const LibraryObject object) const {
