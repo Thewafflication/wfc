@@ -2,7 +2,7 @@
   "name": "wfc-debug",
   "displayName": "WFC Visual Basic Debugger",
   "description": "Check Visual Basic 6 code, design its forms and debug programs run by wfc.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "thewafflication",
   "license": "GPL-3.0-or-later",
   "engines": {
@@ -40,6 +40,11 @@
           "default": "wfc",
           "description": "The wfc program (a name on PATH or a full path)."
         },
+        "wfc.remotePath": {
+          "type": "string",
+          "default": "",
+          "description": "The wfc-remote program, which debugs programs on another machine. Empty: wfc itself on Windows, wfc-remote on PATH elsewhere."
+        },
         "wfc.lint.enabled": {
           "type": "boolean",
           "default": true,
@@ -59,7 +64,6 @@
         "languages": ["vb"],
         "configurationAttributes": {
           "launch": {
-            "required": ["program"],
             "properties": {
               "program": {
                 "type": "string",
@@ -75,6 +79,28 @@
                 "type": "boolean",
                 "description": "Debug the program compiled to machine code instead of in the interpreter.",
                 "default": false
+              },
+              "gui": {
+                "type": "boolean",
+                "description": "Show the program's forms in windows.",
+                "default": false
+              },
+              "connect": {
+                "type": "string",
+                "description": "Debug on another machine: the address of its 'wfc debug --listen', as HOST:PORT. The project's files are sent there."
+              },
+              "tokenFile": {
+                "type": "string",
+                "description": "With connect: a file with the server's token."
+              },
+              "send": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "With connect: files and folders the program reads, relative to the project, to send with it."
+              },
+              "remoteProgram": {
+                "type": "string",
+                "description": "With connect: run this file of the other machine instead of sending the project."
               }
             }
           }
@@ -96,6 +122,16 @@
               "request": "launch",
               "name": "Debug with wfc",
               "program": "^\"\\${workspaceFolder}/Project1.vbp\""
+            }
+          },
+          {
+            "label": "WFC: Debug a project on another machine",
+            "body": {
+              "type": "wfc",
+              "request": "launch",
+              "name": "Debug on another machine",
+              "program": "^\"\\${workspaceFolder}/Project1.vbp\"",
+              "connect": "127.0.0.1:4711"
             }
           }
         ]

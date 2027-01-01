@@ -58,7 +58,24 @@ when `Sub Main` and `Class_Terminate` run, and what it registers.
   debuggers (ADR-0013). Unloading the ActiveX DLL leaves it behind, since a DLL
   must not free another while it goes; loaded again, the ActiveX DLL copies its
   code to fresh memory instead.
-- Open: several apartments, ActiveX controls.
+- Open: several apartments.
+
+## Addendum: ActiveX controls (2026-12-31, `REQ-0328`)
+
+A project of `Type=Control` is built the same way; its public UserControls get
+the OLE interfaces of a control on top (`src/activex/control.cpp`).
+
+1. **A form stands for the container.** The engine knows UserControls on forms
+   only. Each control made from outside gets a hidden form without a border
+   (`WfcSite_<name>`), so `Extender`, `Ambient`, sizes and focus work as on a
+   form of the project. In-place activation makes the window of that form a
+   child of the container's window.
+2. **The container has the message loop.** The window host is a guest then
+   (`UiHost::set_guest`): events of its windows wait in the queue as always,
+   one posted message has them run, and nothing looks into the message queue
+   of the thread.
+3. **An error nobody handles does not end the container.** Visual Basic 6 ends
+   the process; a control of WFC says what happened and stays quiet.
 
 ## References
 

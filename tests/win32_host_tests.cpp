@@ -13,6 +13,7 @@
 #undef small  // a macro of rpcndr.h
 
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -20,6 +21,7 @@
 #include <variant>
 #include <vector>
 
+#include "../src/old_windows.hpp"
 #include "win32_host.hpp"
 
 namespace {
@@ -156,6 +158,31 @@ std::vector<Told> drawn_children(const HWND window) {
     return out;
 }
 
+// Counts how often a window is taken off the screen: only then does the system
+// repaint what lies under it.
+LRESULT CALLBACK count_hiding(HWND window, UINT message, WPARAM wparam,
+                              LPARAM lparam, UINT_PTR /*id*/,
+                              DWORD_PTR counter) {
+    if (message == WM_WINDOWPOSCHANGED &&
+        (reinterpret_cast<const WINDOWPOS*>(lparam)->flags & SWP_HIDEWINDOW) !=
+            0U) {
+        ++*reinterpret_cast<int*>(counter);
+    }
+    return DefSubclassProc(window, message, wparam, lparam);
+}
+
+int hidings_when_destroyed(wfc::ui::Win32Host& host, const bool visible) {
+    const auto form = host.create_window("Form", wfc::ui::kNoWindow);
+    static_cast<void>(host.create_window("CommandButton", form));
+    host.set_bounds(form, wfc::ui::Rect{0, 0, 3000, 2000});
+    host.set_visible(form, visible);
+    int hidings = 0;
+    SetWindowSubclass(host.handle_of(form), count_hiding, 1,
+                      reinterpret_cast<DWORD_PTR>(&hidings));
+    host.destroy_window(form);
+    return hidings;
+}
+
 }  // namespace
 
 int main() {
@@ -202,6 +229,47 @@ int main() {
     host.pump();
 
     UiEvent event;
+    {
+        // The character of a KeyPress waits for what the program makes of it
+        // (REQ-0289).
+        HWND const field = host.handle_of(edit);
+        const auto press = [&](const wchar_t key, const long code) {
+            PostMessageW(field, WM_CHAR, key, 1);
+            expect(wait_for(host, "KeyPress", event) && event.held != 0U,
+                   "a character is held for its KeyPress");
+            expect(GetWindowTextLengthW(field) ==
+                       static_cast<int>(host.text(edit).size()),
+                   "the control has not got it yet");
+            host.type_char(event.held, code);
+            host.type_char(event.held, code);  // only once
+        };
+        press(L'a', 'B');
+        press(L'x', 0);
+        press(L'c', 'c');
+        expect(host.text(edit) == "Bc", "changed, dropped and kept character");
+        host.set_text(edit, "");
+
+        // Paint (REQ-0290): for a part made invalid, not for drawing.
+        host.set_paints(form, true);
+        RECT part{10, 20, 30, 50};
+        InvalidateRect(host.handle_of(form), &part, FALSE);
+        expect(wait_for(host, "Paint", event) && event.window == form,
+               "an invalid part raises Paint");
+        const auto box = host.begin_paint(form, 0xFFFFFF, false);
+        expect(box.has_value() && box->width > 0.0 && box->height > 0.0,
+               "the part is known");
+        host.end_paint(form);
+        expect(!host.begin_paint(form, 0xFFFFFF, false).has_value(),
+               "nothing is left to paint");
+        wfc::ui::DrawOp dot;
+        dot.kind = "pset";
+        host.draw(form, dot);
+        host.pump();
+        expect(host.take_paint(form) == kNoWindow, "drawing raises no Paint");
+        host.expose(form, std::nullopt, true);
+        expect(host.take_paint(form) == form, "Refresh raises it at once");
+        host.set_paints(form, false);
+    }
     SendMessageW(host.handle_of(button), BM_CLICK, 0, 0);
     expect(wait_for(host, "Click", event) && event.window == button,
            "button click becomes a Click event");
@@ -1266,6 +1334,21 @@ int main() {
             host.destroy_window(window_id);
         }
     }
+
+    // Windows Vista and 7 do not have the function that gives the stack.
+    std::uintptr_t low = 0;
+    std::uintptr_t high = 0;
+    std::uintptr_t old_low = 0;
+    std::uintptr_t old_high = 0;
+    wfc::thread_stack_limits(low, high);
+    wfc::thread_stack_limits_before_windows_8(old_low, old_high);
+    expect(low != 0U && low == old_low && high == old_high,
+           "the stack limits as Windows Vista and 7 find them");
+
+    expect(hidings_when_destroyed(host, true) == 1,
+           "a form that closes leaves nothing on the screen");
+    expect(hidings_when_destroyed(host, false) == 0,
+           "a hidden form that closes is not shown");
 
     PostMessageW(host.handle_of(form), WM_CLOSE, 0, 0);
     expect(wait_for(host, "Close", event) && event.window == form,

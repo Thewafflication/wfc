@@ -62,9 +62,11 @@ End Type
 
 Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As Long, R As RECT) As Long
 Private Declare Function GetFocus Lib "user32" () As Long
+Private Declare Function GetKeyboardState Lib "user32" (KeyState As Byte) As Long
 Private Declare Function GetWindow Lib "user32" (ByVal hWnd As Long, ByVal Cmd As Long) As Long
 Private Declare Function PostMessageA Lib "user32" (ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
 Private Declare Function SendMessageA Lib "user32" (ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Private Declare Function SetKeyboardState Lib "user32" (KeyState As Byte) As Long
 
 Private WithEvents Ud As VBControlExtender
 Private WithEvents Dp As VBControlExtender
@@ -681,7 +683,17 @@ Private Sub Fields()
     RecFormat "XXXX"
 End Sub
 
+' Caps Lock of the keyboard must not change what a key types here. This is the
+' key state of this program only.
+Private Sub IgnoreCapsLock()
+    Dim Keys(255) As Byte
+    GetKeyboardState Keys(0)
+    Keys(&H14) = 0
+    SetKeyboardState Keys(0)
+End Sub
+
 Private Sub PressKey(ByVal Label As String, ByVal Key As Long)
+    IgnoreCapsLock
     PostMessageA Dp.object.hWnd, &H100, Key, 1
     DoEvents
     PostMessageA Dp.object.hWnd, &H101, Key, &HC0000001

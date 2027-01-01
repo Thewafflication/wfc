@@ -1,0 +1,109 @@
+--- a text box
+  one KeyPress 97 65
+  one Change A
+  one KeyPress 98 66
+  one Change AB
+  one KeyPress 120 0
+  one KeyPress 99 99
+  one Change ABc
+  one KeyPress 48 48
+  one Change ABc0
+  one KeyPress 122 122
+  one Change ABc0z
+text ABc0z
+--- Backspace, allowed and not
+  one KeyPress 8 8
+  one Change ABc0
+text ABc0
+  one KeyPress 8 0
+text ABc0
+--- over the selection
+  one KeyPress 120 0
+text ABc0 sel 2
+  one KeyPress 97 65
+  one Change Ac0
+text Ac0 at 1
+--- above 127, changed to and from
+  one Change 
+  one KeyPress 101 101
+  one Change e
+  one KeyPress 113 233
+  one Change e<233>
+  one KeyPress 233 101
+  one Change e<233>e
+text e<233>e
+--- keys
+  one Change 12
+  one KeyDown 46
+  one Change 2
+  one KeyUp 46
+text 2
+  one KeyDown 53
+  one KeyUp 53
+  one KeyPress 53 53
+  one Change 52
+text 52
+--- the text set in KeyPress
+  one Change 
+  one Change set
+  one KeyPress 116 116
+  one Change tset
+text tset
+--- the focus moved in KeyPress
+  one KeyPress 102 102
+  one Change tfset
+text tfset other 
+--- DoEvents in KeyPress
+  one Change 
+  one KeyPress 98 66
+  one Change B
+  one KeyPress 100 100
+  one Change Bd
+text Bd
+--- several lines
+  many KeyPress 97 65
+  many Change A
+  many KeyPress 13 13
+  many Change A<13><10>
+  many KeyPress 120 0
+text A<13><10>
+--- MaxLength, Locked
+  one Change 
+  one KeyPress 97 65
+  one Change A
+  one KeyPress 97 65
+  one Change AA
+  one KeyPress 97 65
+text AA
+  one KeyPress 97 65
+text AA
+--- a combo box
+  combo KeyPress 97 65
+  combo Change A
+  combo KeyPress 120 0
+  combo KeyPress 98 66
+  combo Change AB
+text AB
+--- a list
+  list KeyPress 97 65
+  list Click 1
+list 1
+  list KeyPress 120 0
+list 1
+  list KeyPress 113 233
+list 1
+--- KeyPreview
+  one Change 
+  form KeyPress 97
+  one KeyPress 97 65
+  one Change A
+  form KeyPress 0
+  form KeyPress 98
+  one KeyPress 98 66
+  one Change AB
+text AB
+--- a list loses the focus
+--- a list clicked twice
+  list Click 0
+  list DblClick
+--- end

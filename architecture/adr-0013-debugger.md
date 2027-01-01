@@ -90,8 +90,8 @@ or on the terminal.
   debugger on the interpreter (`--interpret` is implied in phase 1).
 - `wfc debug --dap <project...>` serves DAP over stdin/stdout; the program's
   `Print` output and `Debug.Print` go out as DAP `output` events
-  (`stdout`/`console` categories), never on stdout itself. `--dap-port N`
-  (TCP on 127.0.0.1) is a later addition if an editor needs it.
+  (`stdout`/`console` categories), never on stdout itself. Over
+  TCP it is served by `wfc debug --listen` (ADR-0017).
 - A minimal VS Code extension (`tools/vscode-wfc/`: `package.json` declaring
   debug type `wfc` and the `wfc debug --dap` executable) makes F5 work. It is
   not needed by the tests.

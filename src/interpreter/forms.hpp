@@ -14,6 +14,7 @@
 
 #include "../ui/headless_host.hpp"
 #include "../ui/text_host.hpp"
+#include "control_site.hpp"
 #include "interpreter.hpp"
 
 namespace wfc::detail {
@@ -35,6 +36,20 @@ struct PendingKey {
     long ascii{0};
 };
 
+// A UserControl in a container of another program (control_site.hpp): the form
+// that stands for the container.
+struct ControlSite {
+    std::shared_ptr<InstanceData> form;
+    bool focused{false};
+};
+
+// The focus came to a window of such a control, or left the control from it.
+struct FocusMove {
+    const InstanceData* control{};
+    ui::WindowId window{ui::kNoWindow};
+    bool inside{};
+};
+
 struct FormRuntime {
     std::unique_ptr<ui::UiHost> host;
     ui::HeadlessHost* headless{nullptr};
@@ -44,6 +59,8 @@ struct FormRuntime {
     std::vector<std::string> script;
     std::size_t script_next{0};
     bool script_loaded{false};
+    // What KeyPress left of a scripted keystroke, for the ScriptType after it.
+    std::optional<long> script_typed;
     // `--exit-after <ms>` with a real host: the host's exit wake-up armed, and
     // whether it has fired.
     bool exit_armed{false};
@@ -92,6 +109,11 @@ struct FormRuntime {
     // Hosts of UserControls that became visible: Show is raised when the
     // program next returns to the event loop (REQ-0294).
     std::vector<std::weak_ptr<InstanceData>> pending_shows;
+    // The controls in containers of other programs, by the UserControl; who
+    // hears of them; and where the focus went since the last drain.
+    std::map<const InstanceData*, ControlSite> sites;
+    ControlEvents* control_events{nullptr};
+    std::vector<FocusMove> focus_moves;
 };
 
 // Whether the data dragged over the program has `format`, or with `get` that
@@ -114,6 +136,40 @@ void unwrap_user_control(Value& value, const std::string& class_name);
 [[nodiscard]] bool raise_user_control_event(
     Interpreter& in, InstanceData& uc, const std::string& event,
     const std::vector<CallArgument>& arguments, std::size_t offset);
+
+// A UserControl of the project in a container of another program: created
+// (Initialize), started (InitProperties, or ReadProperties from `store`),
+// saved, sized (twips), shown, told of ambient values, and released. False: a
+// handler failed.
+[[nodiscard]] bool create_control(Interpreter& in, const std::string& name,
+                                  ControlEvents& events, Value& control);
+[[nodiscard]] bool start_control(Interpreter& in, const InstanceData& control,
+                                 PropertyStore* store);
+[[nodiscard]] bool save_control(Interpreter& in, const InstanceData& control,
+                                PropertyStore& store);
+[[nodiscard]] bool size_control(Interpreter& in, const InstanceData& control,
+                                double width, double height);
+[[nodiscard]] bool show_control(Interpreter& in, const InstanceData& control,
+                                bool visible);
+[[nodiscard]] bool change_ambient(Interpreter& in, const InstanceData& control,
+                                  const AmbientProperties& given,
+                                  const std::optional<std::string>& changed);
+// Moves the focus to the next or previous control inside; false when there is
+// none, and the container has its turn.
+[[nodiscard]] bool tab_in_control(Interpreter& in, const InstanceData& control,
+                                  bool forward);
+void focus_user_control(Interpreter& in, const InstanceData& control);
+[[nodiscard]] bool drain_controls(Interpreter& in);
+// Raises the Paint events of the control and the surfaces in it, for a
+// picture of it (IViewObject::Draw).
+[[nodiscard]] bool paint_control(Interpreter& in, const InstanceData& control);
+// The window of the control (`inner`), or of the site around it.
+[[nodiscard]] std::intptr_t control_window(Interpreter& in,
+                                           const InstanceData& control,
+                                           bool inner);
+[[nodiscard]] std::pair<double, double> control_size(
+    Interpreter& in, const InstanceData& control);
+void release_control(Interpreter& in, const InstanceData& control);
 
 }  // namespace wfc::detail
 

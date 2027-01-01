@@ -1,0 +1,35 @@
+First Changed Level=12
+Level 12, 7
+Title , two
+Shape 0, 1
+Error 380
+First Beaten Count=1
+First Beaten Count=2
+First Beaten Count=3
+=12 on  user=True 3600x1500
+two=7 on  user=True 1800x900
+Removed
+Second Changed Level=3
+--- control
+Initialize ? 3000x1500
+InitProperties  user=True 3000x1500
+Resize  user=True 0x0
+Resize  user=True 15x15
+Resize  user=True 3000x15
+Resize  user=True 3000x1500
+Initialize ? 3000x1500
+InitProperties  user=True 3000x1500
+Resize  user=True 0x0
+Resize  user=True 15x15
+Resize  user=True 1800x15
+Resize  user=True 1800x900
+Show  user=True 3000x1500
+Show  user=True 1800x900
+Paint 3000x1500
+Paint 1800x900
+Resize  user=True 3600x1500
+Paint 3600x1500
+Hide
+Terminate
+Hide
+Terminate

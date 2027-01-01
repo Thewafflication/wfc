@@ -14,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+#include "control_site.hpp"
 #include "vb_value.hpp"
 #include "wfc/evaluator.hpp"
 
@@ -179,6 +180,34 @@ public:
                                                 const std::string& name,
                                                 std::vector<Value>& arguments,
                                                 NativeError& error);
+    // The UserControls of the project in containers of other programs
+    // (control_site.hpp). `control` is the UserControl itself.
+    [[nodiscard]] std::optional<Value> create_control(const std::string& name,
+                                                      ControlEvents& events,
+                                                      NativeError& error);
+    [[nodiscard]] bool start_control(const InstanceData& control,
+                                     PropertyStore* store, NativeError& error);
+    [[nodiscard]] bool save_control(const InstanceData& control,
+                                    PropertyStore& store, NativeError& error);
+    [[nodiscard]] bool size_control(const InstanceData& control, double width,
+                                    double height, NativeError& error);
+    [[nodiscard]] bool show_control(const InstanceData& control, bool visible,
+                                    NativeError& error);
+    [[nodiscard]] bool change_ambient(const InstanceData& control,
+                                      const AmbientProperties& given,
+                                      const std::optional<std::string>& changed,
+                                      NativeError& error);
+    void focus_control(const InstanceData& control);
+    [[nodiscard]] bool tab_in_control(const InstanceData& control,
+                                      bool forward);
+    [[nodiscard]] bool drain_controls(NativeError& error);
+    [[nodiscard]] bool paint_control(const InstanceData& control,
+                                     NativeError& error);
+    [[nodiscard]] std::intptr_t control_window(const InstanceData& control,
+                                               bool inner);
+    [[nodiscard]] std::pair<double, double> control_size(
+        const InstanceData& control);
+    void release_control(const InstanceData& control);
     // Whether `Option Compare Text` is on.
     [[nodiscard]] bool text_compare() const;
     void set_text_compare(bool on);

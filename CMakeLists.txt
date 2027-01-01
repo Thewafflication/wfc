@@ -44,6 +44,11 @@ add_subdirectory(lib/wfc-brun71)
 # ADODB over SQLite (the built-in ADODB.Connection and ADODB.Recordset).
 add_subdirectory(lib/wfc-adodb)
 
+# Remote debugging (ADR-0017). Standard C++ and sockets only: a Linux machine
+# that debugs programs elsewhere needs neither Wine nor the rest of WFC
+# (src/remote/CMakeLists.txt builds it alone).
+add_subdirectory(src/remote)
+
 add_library(wfc_frontend STATIC)
 target_sources(
   wfc_frontend
@@ -58,8 +63,6 @@ target_sources(
     src/console_host.hpp
     src/debugger/dap.cpp
     src/debugger/dap.hpp
-    src/debugger/json.cpp
-    src/debugger/json.hpp
     src/debugger/native.cpp
     src/debugger/native.hpp
     src/debugger/session.cpp
@@ -77,6 +80,8 @@ target_sources(
     src/activex/com_support.hpp
     src/activex/component_build.cpp
     src/activex/component_build.hpp
+    src/activex/control.cpp
+    src/activex/control.hpp
     src/activex/interface_model.cpp
     src/activex/interface_model.hpp
     src/activex/interfaces.cpp
@@ -128,6 +133,7 @@ target_sources(
     src/interpreter/pds_statements.cpp
     src/interpreter/pictures.cpp
     src/interpreter/pictures.hpp
+    src/interpreter/control_site.hpp
     src/interpreter/forms.cpp
     src/interpreter/forms.hpp
     src/interpreter/winapi.cpp
@@ -157,6 +163,8 @@ target_sources(
     src/interpreter/vb_value.hpp
     src/large_stack.cpp
     src/module_linker.cpp
+    src/old_windows.cpp
+    src/old_windows.hpp
     src/project.cpp
     src/ui/control_lookup.cpp
     src/ui/control_tables.cpp
@@ -202,6 +210,7 @@ target_link_libraries(
   wfc_frontend
   PUBLIC
     Threads::Threads
+    wfc_remote
     wfc_mscomctl
     wfc_mscomctl2
     wfc_comdlg32
@@ -626,6 +635,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       345-new-again
       346-set-container
       351-temporaries-after-error
+      352-form-paint
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
@@ -724,6 +734,29 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
           PROPERTIES SKIP_REGULAR_EXPRESSION "Can't open Clipboard"
         )
       endif()
+    endforeach()
+  endforeach()
+  # When Paint comes and for what part (REQ-0290), and a KeyAscii changed in
+  # KeyPress (REQ-0289), as the same programs compiled by Visual Basic 6 wrote
+  # them down.
+  foreach(gui_case IN ITEMS paint keypress)
+    foreach(gui_mode IN ITEMS native interpret)
+      add_test(
+        NAME TC-MP0010-gui-${gui_case}-${gui_mode}
+        COMMAND
+          ${CMAKE_COMMAND} "-DWFC=$<TARGET_FILE:wfc>"
+          "-DDESKTOP=$<TARGET_FILE:wfc_private_desktop>"
+          "-DCASE=gui-${gui_case}" "-DMODE=${gui_mode}"
+          "-DWORK=${CMAKE_BINARY_DIR}/gui-${gui_case}-${gui_mode}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/run_recorded.cmake"
+      )
+      set_tests_properties(
+        TC-MP0010-gui-${gui_case}-${gui_mode}
+        PROPERTIES
+          RESOURCE_LOCK desktop
+          LABELS "integration;windows;mp-0010;forms"
+          TIMEOUT 90
+      )
     endforeach()
   endforeach()
   # A TextBox's options and selection reach its window (REQ-0118).
@@ -3277,6 +3310,20 @@ Print v.x & q.x]=]
       TC-ADR0013-debugger-${case_test}
       PROPERTIES LABELS "integration;debugger" TIMEOUT 120
     )
+    # The same through `wfc debug --listen` and `--connect` (ADR-0017).
+    add_test(
+      NAME TC-ADR0017-remote-${case_test}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DREMOTE=$<TARGET_FILE:wfc_remote_tests>" "-DINPUT=${case_input}"
+        "-DCOMMANDS=${commands_file}" ${case_native}
+        "-DEXPECTED=${case_expected}" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/run_debugger_case.cmake"
+    )
+    set_tests_properties(
+      TC-ADR0017-remote-${case_test}
+      PROPERTIES LABELS "integration;debugger" TIMEOUT 120
+    )
   endforeach()
 
   # Debug Adapter Protocol sessions (ADR-0013): NN-name.dap holds the
@@ -3303,6 +3350,39 @@ Print v.x & q.x]=]
     )
     set_tests_properties(
       TC-ADR0013-dap-${case_name}
+      PROPERTIES LABELS "integration;debugger" TIMEOUT 120
+    )
+    add_test(
+      NAME TC-ADR0017-remote-${case_name}
+      COMMAND
+        "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+        "-DREMOTE=$<TARGET_FILE:wfc_remote_tests>" "-DSCRIPT=${script_file}"
+        "-DEXPECTED=${case_dir}/${case_name}.expected"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/dap-cases" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/run_dap_case.cmake"
+    )
+    set_tests_properties(
+      TC-ADR0017-remote-${case_name}
+      PROPERTIES LABELS "integration;debugger" TIMEOUT 120
+    )
+  endforeach()
+
+  # Pause, a new breakpoint, disconnect and a dropped connection while a
+  # program runs that never ends (ADR-0017).
+  foreach(mode IN ITEMS interpreted native)
+    if(mode STREQUAL "native" AND NOT WIN32)
+      continue()
+    endif()
+    add_test(
+      NAME TC-ADR0017-remote-running-${mode}
+      COMMAND
+        wfc_remote_tests running "$<TARGET_FILE:wfc>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/remote/Loop.bas"
+        $<$<STREQUAL:${mode},native>:--native>
+      COMMAND_EXPAND_LISTS
+    )
+    set_tests_properties(
+      TC-ADR0017-remote-running-${mode}
       PROPERTIES LABELS "integration;debugger" TIMEOUT 120
     )
   endforeach()
@@ -4230,6 +4310,28 @@ Print v.x & q.x]=]
       )
     endforeach()
 
+    # An ActiveX control made by `wfc build`, in a container written in C++
+    # and on a form of WFC (REQ-0328).
+    add_executable(wfc_ocx_client tests/activex/ocx_client.cpp)
+    target_compile_features(wfc_ocx_client PRIVATE cxx_std_20)
+    target_link_libraries(wfc_ocx_client PRIVATE gdi32 ole32 oleaut32 user32)
+    wfc_enable_strict_warnings(wfc_ocx_client)
+    foreach(mode IN ITEMS static dynamic form)
+      add_test(
+        NAME TC-REQ0328-control-${mode}
+        COMMAND
+          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+          "-DCLIENT=$<TARGET_FILE:wfc_ocx_client>"
+          "-DINSTALLER=$<TARGET_FILE:wfc_dll_client>" "-DMODE=${mode}"
+          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/activex-control-${mode}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/activex/run_ocx_test.cmake"
+      )
+      set_tests_properties(
+        TC-REQ0328-control-${mode}
+        PROPERTIES LABELS "integration;package;activex" TIMEOUT 300
+      )
+    endforeach()
+
     # What cannot be in a DLL is an error that names it.
     set(
       dll_refused
@@ -4243,7 +4345,7 @@ Print v.x & q.x]=]
       "Ending|End cannot be used in an ActiveX DLL"
       "Private|needs a public class"
       "Compatible|gone.dll, which does not exist"
-      "Ocx|is an ActiveX control project"
+      "Ocx|needs a public UserControl"
     )
     foreach(item IN LISTS dll_refused)
       string(REGEX REPLACE "[|].*" "" project "${item}")

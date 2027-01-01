@@ -39,6 +39,7 @@ Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As Long, R As RE
 Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As Long, R As RECT) As Long
 Private Declare Function IsWindowVisible Lib "user32" (ByVal hWnd As Long) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As Long) As Long
+Private Declare Function RedrawWindow Lib "user32" (ByVal hWnd As Long, ByVal Update As Long, ByVal Region As Long, ByVal Flags As Long) As Long
 Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As Long, ByVal hDC As Long) As Long
 Private Declare Function GetPixel Lib "gdi32" (ByVal hDC As Long, ByVal X As Long, ByVal Y As Long) As Long
 Private Declare Function SetWindowPos Lib "user32" (ByVal hWnd As Long, ByVal After As Long, ByVal X As Long, ByVal Y As Long, ByVal W As Long, ByVal H As Long, ByVal Flags As Long) As Long
@@ -472,6 +473,9 @@ Private Sub Stops()
     WaitFor "3"
     An.object.Stop
     E = Ev
+    ' A clip that stopped draws its next frame when its window is painted again,
+    ' and another window can cause that at any time: paint it now.
+    RedrawWindow Screen1, 0, 0, &H105
     Rec "Stop", E & Way
     An.object.Stop
     E = Ev

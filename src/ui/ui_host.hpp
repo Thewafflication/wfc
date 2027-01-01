@@ -36,6 +36,9 @@ struct UiEvent {
     WindowId window{kNoWindow};
     std::string name;
     std::vector<EventArgument> arguments;
+    // KeyPress: the character the control has not got yet, for `type_char`;
+    // 0 for none.
+    std::uint64_t held{0};
 };
 
 // A font as a form or control describes it.
@@ -353,6 +356,15 @@ struct PopupMenuRequest {
 // meanwhile (timers). "WfcWake" lets the program do its own waiting work.
 // False: a handler failed, and the menu closes.
 using MenuEvents = std::function<bool(const UiEvent&)>;
+
+// What a host tells a program whose windows are guests of another one.
+struct GuestCalls final {
+    // Events wait to be taken with `queued_event` (or something else may have
+    // to be done: a repaint). Called from the message loop.
+    std::function<void()> wait;
+    // The focus came into the form, to `window`, or left it from there.
+    std::function<void(WindowId form, WindowId window, bool inside)> focus;
+};
 
 class UiHost {
 public:
@@ -845,9 +857,65 @@ public:
         return 0;
     }
     virtual void refresh_surfaces() {}
+    // The windows live in a program that has the message loop (an ActiveX
+    // control): `calls` says when something waits and where the focus goes.
+    virtual void set_guest(GuestCalls calls) { static_cast<void>(calls); }
+    // The program has something to do that is no event (a repaint).
+    virtual void something_waits() {}
+    // The next event that waits, without a look at the messages.
+    [[nodiscard]] virtual std::optional<UiEvent> queued_event() {
+        return std::nullopt;
+    }
     // The Refresh method: `window` is repainted now, before the program
     // returns to the message loop.
     virtual void refresh_window(WindowId window) { static_cast<void>(window); }
+
+    // The Paint event (REQ-0290). With `set_paints` the surface gets "Paint"
+    // events when a part of it has to be painted again; what the program
+    // draws on it raises none.
+    virtual void set_paints(WindowId window, bool paints) {
+        static_cast<void>(window);
+        static_cast<void>(paints);
+    }
+    // A part of the surface (twips; all of it without `area`) has to be
+    // painted again: when the program next waits, or `at_once` (then
+    // `take_paint` has the event).
+    virtual void expose(WindowId window, const std::optional<Rect>& area,
+                        bool at_once) {
+        static_cast<void>(window);
+        static_cast<void>(area);
+        static_cast<void>(at_once);
+    }
+    // Takes the "Paint" event that waits for the window (kNoWindow: for any)
+    // and returns whose it is; kNoWindow for none.
+    [[nodiscard]] virtual WindowId take_paint(WindowId window) {
+        static_cast<void>(window);
+        return kNoWindow;
+    }
+    // How many of them came so far: a call outside the program (UpdateWindow)
+    // that made this grow wants them raised before it returns.
+    [[nodiscard]] virtual std::uint64_t paints_raised() const { return 0; }
+    // Starts to paint what has to be (`whole`: all of it): that part gets the
+    // background color, and drawing is limited to it until `unlimit_paint`. The
+    // bounds of the part in twips; none when there is none.
+    [[nodiscard]] virtual std::optional<Rect> begin_paint(WindowId window,
+                                                          long background,
+                                                          bool whole) {
+        static_cast<void>(window);
+        static_cast<void>(background);
+        static_cast<void>(whole);
+        return std::nullopt;
+    }
+    virtual void unlimit_paint(WindowId window) { static_cast<void>(window); }
+    // The painting is done: the screen shows it.
+    virtual void end_paint(WindowId window) { static_cast<void>(window); }
+
+    // Gives the control the character it has not got yet (UiEvent::held), as
+    // the program's KeyPress left it: `code` is KeyAscii, 0 for no character.
+    virtual void type_char(std::uint64_t held, long code) {
+        static_cast<void>(held);
+        static_cast<void>(code);
+    }
 
     // Has a blocking message loop deliver "WfcWake", so that the program polls
     // its sockets. Called from the message loop.

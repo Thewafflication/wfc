@@ -72,6 +72,7 @@ struct ClassInfo final {
     std::string description;
     bool creatable{};
     bool global{};
+    bool is_control{};  // a UserControl
     std::vector<MemberInfo> members;
     std::vector<MemberInfo> events;
     std::vector<std::string> implements;  // as written
@@ -109,7 +110,8 @@ struct ClassText final {
     std::string source;  // as the compiler reads it
     std::string raw;     // the file, with every attribute
     std::string file;
-    bool is_form{};
+    bool is_form{};     // a form, or ...
+    bool is_control{};  // ... a UserControl, which can be public
 };
 
 // Where the declarations cannot become a COM interface.

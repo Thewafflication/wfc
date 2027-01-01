@@ -22,6 +22,7 @@ struct ComponentProject final {
     const std::vector<std::string>& class_texts;
     const std::set<std::string>& callable;
     bool is_64_bit{};
+    bool is_control{};  // `Type=Control`: its UserControls can be public
 };
 
 // The type library of the DLL: its bytes, or empty with `problem`
