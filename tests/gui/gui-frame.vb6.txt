@@ -1,0 +1,115 @@
+--- lines
+  fraNone across: F0F0F0*104
+  fraNone down: F0F0F0*64
+  fraNone caption: F0F0F0*60
+  fraEmpty across: F0F0F0*104
+  fraEmpty down: F0F0F0*64
+  fraFixed across: F0F0F0*2 A0A0A0*1 FFFFFF*1 F0F0F0*96 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraFixed down: F0F0F0*8 A0A0A0*1 FFFFFF*1 F0F0F0*50 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraColor across: F0F0F0*2 C0FFFF*100 F0F0F0*2
+  fraColor down: F0F0F0*2 C0FFFF*60 F0F0F0*2
+--- changed
+  fraNone across: F0F0F0*2 A0A0A0*1 FFFFFF*1 F0F0F0*96 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraNone down: F0F0F0*8 A0A0A0*1 FFFFFF*1 F0F0F0*50 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraEmpty across: F0F0F0*2 A0A0A0*1 FFFFFF*1 F0F0F0*96 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraEmpty down: F0F0F0*8 A0A0A0*1 FFFFFF*1 F0F0F0*50 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraFixed across: F0F0F0*104
+  fraFixed down: F0F0F0*64
+  fraColor across: F0F0F0*2 A0A0A0*1 FFFFFF*1 C0FFFF*96 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraColor down: F0F0F0*2 C0FFFF*6 A0A0A0*1 FFFFFF*1 C0FFFF*50 A0A0A0*1 FFFFFF*1 F0F0F0*2
+--- changed back
+  fraNone across: F0F0F0*104
+  fraNone down: F0F0F0*64
+  fraNone caption: F0F0F0*60
+  fraEmpty across: F0F0F0*104
+  fraEmpty down: F0F0F0*64
+  fraFixed across: F0F0F0*2 A0A0A0*1 FFFFFF*1 F0F0F0*96 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraFixed down: F0F0F0*8 A0A0A0*1 FFFFFF*1 F0F0F0*50 A0A0A0*1 FFFFFF*1 F0F0F0*2
+  fraColor across: F0F0F0*2 C0FFFF*100 F0F0F0*2
+  fraColor down: F0F0F0*2 C0FFFF*60 F0F0F0*2
+--- places
+  fraHold 10,80 200x80
+  lblIn 150,150 900x300
+  imgIn 150,525 900x300
+  cmdIn 1200,150 600x300
+  fraDeep 1950,75 900x900
+  lblDeep 75,150 600x300
+  picHold 220,80 200x80
+  fraPic 5,5 80x60
+  lblPic 75,150 600x300
+  lblOn 100,10 40x20
+  lblOut 10,170 60x20
+  linIn 150,900 1200,900
+  lblIn 300,150 750x300
+  linIn 150,900 1350,900
+  lblIn 150,150 900x300
+  lblIn 10,10 60x20
+  lblIn 150,150 900x300
+  lblOut 102.2222,170.8333 13.33333x8.333333
+  lblIn 150,150 900x300
+--- mouse
+  lblIn
+    lblIn MouseMove 150,75
+    lblIn MouseDown 150,75
+    lblIn MouseUp 150,75
+  imgIn
+    imgIn MouseMove 150,150
+    imgIn MouseDown 150,150
+    imgIn MouseUp 150,150
+  cmdIn
+    cmdIn MouseMove 150,75
+    cmdIn MouseDown 150,75
+    cmdIn MouseUp 150,75
+  lblDeep
+    lblDeep MouseMove 75,75
+    lblDeep MouseDown 75,75
+    lblDeep MouseUp 75,75
+  lblPic
+    lblPic MouseMove 75,75
+    lblPic MouseDown 75,75
+    lblPic MouseUp 75,75
+  lblOn
+    lblOn MouseMove 150,75
+    lblOn MouseDown 150,75
+    lblOn MouseUp 150,75
+  lblOut
+    lblOut MouseMove 150,75
+    lblOut MouseDown 150,75
+    lblOut MouseUp 150,75
+  imgOut
+    imgOut MouseMove 150,75
+    imgOut MouseDown 150,75
+    imgOut MouseUp 150,75
+  cmdOut
+    cmdOut MouseMove 150,75
+    cmdOut MouseDown 150,75
+    cmdOut MouseUp 150,75
+  txtOut
+    txtOut MouseMove 120,90
+    txtOut MouseDown 120,90
+    txtOut MouseUp 120,90
+  chkOut
+    chkOut MouseMove 150,75
+    chkOut MouseDown 150,75
+    chkOut MouseUp 150,75
+  lstOut
+    lstOut MouseMove 120,90
+    lstOut MouseDown 120,90
+    lstOut MouseUp 120,90
+  picTwips
+    picTwips MouseMove 150,150
+    picTwips MouseDown 150,150
+    picTwips MouseUp 150,150
+  fraHold
+    fraHold MouseMove 1350,975
+    fraHold MouseDown 1350,975
+    fraHold MouseUp 1350,975
+  picHold
+    picHold MouseMove 180,70
+    picHold MouseDown 180,70
+    picHold MouseUp 180,70
+  form
+    Form MouseMove 400,220
+    Form MouseDown 400,220
+    Form MouseUp 400,220
+--- end

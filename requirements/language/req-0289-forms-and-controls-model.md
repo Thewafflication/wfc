@@ -159,8 +159,19 @@
     which an `Image` shows without a picture too. `AutoSize` makes a `Label` as
     large as its text and the edges. The mouse is measured from the outer
     corner of a `Label`.
-  - Known limits: the edge of a flat `UserControl` is the sunken one (not
-    measured), and a `Frame` with `BorderStyle` 0 still shows its line.
+  - Known limit: the edge of a flat `UserControl` is the sunken one (not
+    measured).
+- **Frames and scales** (measured from VB6, `tests/gui/gui-frame.vb6.txt`):
+  - A `Frame` with `BorderStyle` 0 shows only its background, neither its box
+    nor its caption; it can be changed at run time.
+  - A `Frame` has no scale. The place and size of what lies right in it are in
+    twips, whatever the `ScaleMode` of the form.
+  - `X` and `Y` of `MouseDown`, `MouseUp` and `MouseMove` are in the scale of
+    a form or a picture box for its own events, and in twips for the other
+    intrinsic controls.
+  - Not measured: `X` and `Y` of `DragDrop` and `DragOver` on a control, and
+    the mouse events of library controls. These are in the scale of the form;
+    in a `Frame` those of the mouse are in twips.
 
 ## MDI forms
 

@@ -1,0 +1,7 @@
+Type=Exe
+Form=gui-frame.frm
+Module=modFrame; gui-frame.bas
+Startup="Sub Main"
+Name="guiframe"
+ExeName32="gui-frame.exe"
+CompilationType=0

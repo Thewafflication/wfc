@@ -3264,6 +3264,17 @@ struct FormSupport {
                 member == "y2");
     }
 
+    // Right in a Frame, which has no scale: there it is twips (measured from
+    // VB6, REQ-0289).
+    [[nodiscard]] static bool in_frame(InstanceData& form,
+                                       const ControlObject& object) {
+        const ControlObject* holder =
+            object.container.empty()
+                ? nullptr
+                : control_named(form, object.container, object.container_index);
+        return holder != nullptr && holder->class_key == "frame";
+    }
+
     // The units per twip (and the origin) of the scale a control's Left, Top,
     // Width and Height are read and written in: its container's ScaleMode.
     // False when that is twips, as it is by default.
@@ -3275,7 +3286,7 @@ struct FormSupport {
             return false;
         }
         const auto owner = object.form.lock();
-        if (!owner) {
+        if (!owner || in_frame(*owner, object)) {
             return false;
         }
         double dx = 0.0;
@@ -4805,7 +4816,8 @@ struct FormSupport {
     [[nodiscard]] static bool has_host_border(const ControlObject& object) {
         return object.class_key == "textbox" || object.class_key == "label" ||
                object.class_key == "picturebox" ||
-               object.class_key == "usercontrol" || object.class_key == "ole";
+               object.class_key == "usercontrol" || object.class_key == "ole" ||
+               object.class_key == "frame";
     }
     static void push_border(Interpreter& in, const ControlObject& object) {
         // (How VB6 shows a flat UserControl was not measured.)
@@ -7464,7 +7476,8 @@ struct FormSupport {
             return true;
         }
         if (member == "appearance" && !(now == old_value) &&
-            has_host_border(self) && self.class_key != "usercontrol") {
+            has_host_border(self) && self.class_key != "usercontrol" &&
+            self.class_key != "frame") {
             if (live) {
                 push_border(in, self);
             }
@@ -7987,9 +8000,15 @@ struct FormSupport {
             raw_arguments.size() == 4U) {
             state.mouse_at = {std::get<double>(raw_arguments[2]),
                               std::get<double>(raw_arguments[3])};
-            // The host reports twips; the program sees its scale units.
+            // The host reports twips. A form and a picture box give their own
+            // scale units, and so does the form for a control of a library;
+            // the other controls give twips (measured from VB6, REQ-0289).
+            const bool library =
+                source->comctl != nullptr || source->is_activex();
             const ControlObject* scale_owner =
-                is_surface(*source) ? source : control_of(*form);
+                is_surface(*source)                    ? source
+                : library && !in_frame(*form, *source) ? control_of(*form)
+                                                       : nullptr;
             if (scale_owner != nullptr) {
                 raw_arguments[2] = from_twips_x(
                     *scale_owner, std::get<double>(raw_arguments[2]));

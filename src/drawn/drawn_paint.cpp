@@ -350,7 +350,7 @@ void DrawnHost::paint_window(Canvas& canvas, const Hit& hit) {
                        kField, kField);
             canvas.rim(outer, kShade, kShade);
         }
-        if (!label.text.empty()) {
+        if (!label.text.empty() && entry.edge != Edge::none) {
             const Box title{box.left + 7, box.top,
                             box.left + 11 + font.width(label.text),
                             box.top + font.height()};

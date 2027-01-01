@@ -166,7 +166,8 @@ struct Win32Host::Entry {
     long label_fore{-1};
     long label_back{-1};
     bool label_transparent{false};
-    bool applying{false};  // a snapshot is being applied to a common control
+    bool plain_frame{false};  // BorderStyle 0
+    bool applying{false};     // a snapshot is being applied to a common control
     // Full-screen mode: where the form's own area starts inside its window.
     int off_x{0};
     int off_y{0};
@@ -459,6 +460,27 @@ struct Win32Support {
         if (host != nullptr &&
             guest_key(*host, hwnd, message, wparam, lparam)) {
             return 0;
+        }
+        if (const auto* entry =
+                host != nullptr ? host->find(id_of(hwnd)) : nullptr;
+            entry != nullptr && entry->plain_frame) {
+            // Only its background shows: no box and no caption.
+            if (message == WM_PAINT && wparam == 0) {
+                PAINTSTRUCT paint;
+                BeginPaint(hwnd, &paint);  // erases
+                EndPaint(hwnd, &paint);
+                return 0;
+            }
+            if (message == WM_PAINT || message == WM_PRINTCLIENT) {
+                return 0;
+            }
+            if (message == WM_SETTEXT || message == WM_ENABLE) {
+                // The group box paints these at once.
+                const LRESULT result =
+                    DefSubclassProc(hwnd, message, wparam, lparam);
+                InvalidateRect(hwnd, nullptr, TRUE);
+                return result;
+            }
         }
         long button = 0;
         bool down = false;
@@ -1081,6 +1103,9 @@ struct Win32Support {
             host->paint_surface(hwnd, dc, &paint.rcPaint);
         }
         EndPaint(hwnd, &paint);
+        if (const auto* entry = host->find(id_of(hwnd))) {
+            host->show_clear_labels(*entry, paint.rcPaint);
+        }
     }
 
     static LRESULT CALLBACK form_proc(HWND hwnd, UINT message, WPARAM wparam,
@@ -2797,6 +2822,13 @@ void Win32Host::set_border(const WindowId window, const Edge edge) {
         return;
     }
     const HWND hwnd = it->second->hwnd;
+    if (it->second->kind == "Frame") {
+        const bool plain = edge == Edge::none;
+        if (std::exchange(it->second->plain_frame, plain) != plain) {
+            InvalidateRect(hwnd, nullptr, TRUE);
+        }
+        return;
+    }
     const auto put = [hwnd](const int index, const LONG_PTR bit,
                             const bool on) {
         const auto before =
@@ -4538,22 +4570,10 @@ void Win32Host::refresh_window(const WindowId window) {
     }
 }
 
-void Win32Host::show_surface(const Entry& entry, const tagRECT* const area) {
-    if (entry.surface_dc == nullptr || entry.hwnd == nullptr ||
-        IsWindowVisible(entry.hwnd) == FALSE) {
-        return;
-    }
-    const RECT whole{0, 0, entry.surface_width, entry.surface_height};
-    const RECT& part = area != nullptr ? *area : whole;
-    if (const HDC screen = GetDC(entry.hwnd)) {
-        // (The clip box of a ClipControls = False surface does not matter.)
-        BitBlt(screen, part.left, part.top, part.right - part.left,
-               part.bottom - part.top, entry.surface_dc, part.left, part.top,
-               SRCCOPY);
-        ReleaseDC(entry.hwnd, screen);
-    }
-    // That went over the transparent labels: they show again, at once (a
-    // message to paint would come after the next copy).
+// The surface went over the transparent labels on it: they show again, at once.
+// A message to paint comes only when the program waits, and until then they
+// would be gone.
+void Win32Host::show_clear_labels(const Entry& entry, const tagRECT& part) {
     for (const auto& [id, label] : windows_) {
         if (label->kind != "Label" || !label->label_transparent ||
             label->hwnd == nullptr || IsWindowVisible(label->hwnd) == FALSE ||
@@ -4569,8 +4589,27 @@ void Win32Host::show_surface(const Entry& entry, const tagRECT* const area) {
             SendMessageW(label->hwnd, WM_PAINT,
                          reinterpret_cast<WPARAM>(screen), 0);
             ReleaseDC(label->hwnd, screen);
+            // (Smoothed text that is drawn twice gets heavier.)
+            ValidateRect(label->hwnd, &touched);
         }
     }
+}
+
+void Win32Host::show_surface(const Entry& entry, const tagRECT* const area) {
+    if (entry.surface_dc == nullptr || entry.hwnd == nullptr ||
+        IsWindowVisible(entry.hwnd) == FALSE) {
+        return;
+    }
+    const RECT whole{0, 0, entry.surface_width, entry.surface_height};
+    const RECT& part = area != nullptr ? *area : whole;
+    if (const HDC screen = GetDC(entry.hwnd)) {
+        // (The clip box of a ClipControls = False surface does not matter.)
+        BitBlt(screen, part.left, part.top, part.right - part.left,
+               part.bottom - part.top, entry.surface_dc, part.left, part.top,
+               SRCCOPY);
+        ReleaseDC(entry.hwnd, screen);
+    }
+    show_clear_labels(entry, part);
     invalidate_frames(entry, part);
 }
 

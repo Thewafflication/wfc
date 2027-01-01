@@ -479,7 +479,8 @@ public:
         return {};
     }
     // The edge of a text box, a picture box, a label, a user control or an
-    // OLE container (BorderStyle and Appearance).
+    // OLE container (BorderStyle and Appearance). A frame without one shows
+    // neither its box nor its caption.
     virtual void set_border(WindowId window, Edge edge) {
         static_cast<void>(window);
         static_cast<void>(edge);

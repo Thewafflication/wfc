@@ -286,6 +286,7 @@ private:
                    std::intptr_t details);
     void queue_paint(WindowId window);
     std::uint64_t paints_raised_{0};
+    void show_clear_labels(const Entry& entry, const tagRECT& part);
     // Shows a part of the surface on the screen (all of it without `area`).
     void show_surface(const Entry& entry, const tagRECT* area = nullptr);
     // The characters that wait for the program's KeyPress (type_char).
