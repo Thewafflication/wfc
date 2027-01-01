@@ -378,6 +378,17 @@ void test_token(const std::string& self) {
     check(client.ask("wfc/begin")["success"].as_bool(), "the first goes on");
 }
 
+// Who comes as the one before goes is no second client.
+void test_reconnect(const std::string& self) {
+    const Server server(self, {});
+    for (int i = 0; i < 100; ++i) {
+        if (!Client(server.port()).hello({})) {
+            check(false, "connection " + std::to_string(i));
+            return;
+        }
+    }
+}
+
 void test_exposure() {
     // Never bound: the refusal comes before the socket.
     ServerOptions options;
@@ -672,6 +683,7 @@ int main(const int argument_count, const char* const arguments[]) {
     test_framing();
     test_projects(folder);
     test_token(self);
+    test_reconnect(self);
     test_exposure();
     test_web_page(self);
     test_files(self, folder);

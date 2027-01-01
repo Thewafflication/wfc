@@ -30,6 +30,7 @@ namespace {
 using namespace std::chrono_literals;
 
 constexpr auto kHelloTime = 10s;
+constexpr auto kLeaving = 3s;     // for the client before to be gone
 constexpr auto kLook = 200ms;     // how often a wait looks at other things
 constexpr auto kEndTime = 5s;     // for a program that is asked to end
 constexpr auto kClosedTime = 2s;  // for one whose client has gone
@@ -670,6 +671,14 @@ int serve(const ServerOptions& options, const std::atomic<bool>& stop,
     std::atomic<bool> served{false};
     while (!stop) {
         std::shared_ptr<Socket> client = listener.accept(kLook);
+        if (client != nullptr && active != nullptr) {
+            // Its session may be ending: whoever comes next, often the same
+            // person again, is not refused for that.
+            const auto limit = Clock::now() + kLeaving;
+            while (!ended && !stop && Clock::now() < limit) {
+                std::this_thread::sleep_for(5ms);
+            }
+        }
         if (ended.exchange(false)) {
             worker.join();
             active.reset();
