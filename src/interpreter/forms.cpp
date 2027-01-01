@@ -570,6 +570,7 @@ public:
     bool default_shown{false};  // ... and its Ambient.DisplayAsDefault
     bool resizing{false};       // ... and a Resize of it is running
     bool sized{false};          // a UserControl: it has had a Resize
+    bool user_mode{true};       // a host: what Ambient.UserMode says
     // A UserControl: the AsyncReads that run, by property name in lower
     // case, and whether CancelAsyncRead stopped them.
     std::map<std::string, bool> async_reads;
@@ -1165,6 +1166,37 @@ struct FormSupport {
     // (ReadProperties of what the first element's WriteProperties kept).
     enum class UserControlOrigin { kFormFile, kAdded, kElement };
 
+    // The UserControl of a host, and what ties the two together; null (with an
+    // error raised) when it cannot be made.
+    [[nodiscard]] static std::shared_ptr<InstanceData> make_hosted(
+        Interpreter& in, InstanceData& form, ControlObject& host) {
+        auto made = in.instantiate_class(host.usercontrol_class, in.offset_);
+        if (!made.has_value()) {
+            return nullptr;
+        }
+        const auto* held = std::get_if<ObjectInstance>(&*made);
+        ControlObject* control = held != nullptr && held->data != nullptr
+                                     ? control_of(*held->data)
+                                     : nullptr;
+        if (control == nullptr || control->class_key != "usercontrol") {
+            static_cast<void>(in.raise_runtime(
+                429, "ActiveX component can't create object: " + host.name,
+                in.offset_));
+            return nullptr;
+        }
+        host.inner = *made;
+        control->extender = control_value(form, host);
+        control->loaded = true;
+        for (const char* key : {"width", "height"}) {
+            if (!host.values.contains(key) && control->values.contains(key)) {
+                // Added without a size: the one it was designed with, or
+                // that its Initialize gave it.
+                host.values[key] = control->values[key];
+            }
+        }
+        return held->data;
+    }
+
     // Creates the UserControl a form hosts: its own constituent controls in a
     // child window, the events of its creation in VB6's order, and the event
     // link to the form.
@@ -1193,31 +1225,11 @@ struct FormSupport {
                 return false;
             }
         }
-        auto made = in.instantiate_class(host.usercontrol_class, in.offset_);
-        if (!made.has_value()) {
+        const auto uc = make_hosted(in, form, host);
+        if (uc == nullptr) {
             return false;
         }
-        const auto* held = std::get_if<ObjectInstance>(&*made);
-        ControlObject* control = held != nullptr && held->data != nullptr
-                                     ? control_of(*held->data)
-                                     : nullptr;
-        if (control == nullptr || control->class_key != "usercontrol") {
-            static_cast<void>(in.raise_runtime(
-                429, "ActiveX component can't create object: " + host.name,
-                in.offset_));
-            return false;
-        }
-        const auto uc = held->data;
-        host.inner = *made;
-        control->extender = control_value(form, host);
-        control->loaded = true;
-        for (const char* key : {"width", "height"}) {
-            if (!host.values.contains(key) && control->values.contains(key)) {
-                // Added without a size: the one it was designed with, or
-                // that its Initialize gave it.
-                host.values[key] = control->values[key];
-            }
-        }
+        ControlObject* control = control_of(*uc);
         if (!create_windows(in, *uc, *control,
                             parent_window(form, form_object, host))) {
             return false;
@@ -1699,6 +1711,11 @@ struct FormSupport {
                 if (host->window != ui::kNoWindow) {
                     mirror_all(in, *host);
                 }
+                auto& state = runtime(in);
+                if (const auto uc = control.form.lock();
+                    state.sites.contains(uc.get())) {
+                    state.control_events->resized(*uc, wide, high);
+                }
             }
         };
         const bool nested = host != nullptr && host->resizing;
@@ -1746,6 +1763,14 @@ struct FormSupport {
             }
         }
         return true;
+    }
+
+    // The control goes with its window, even when the program still has the
+    // extender.
+    static void release_activex(ControlObject& control) {
+        if (control.is_activex()) {
+            control.inner = Value{Nothing{}};
+        }
     }
 
     [[nodiscard]] static std::string render_value(const Value& value) {
@@ -3432,6 +3457,8 @@ struct FormSupport {
             }
         }
         dirty.emplace_back(form, surface.window);
+        // (A control in another program runs when its host is told so.)
+        runtime(in).host->something_waits();
     }
 
     // Performs the repaints queued by mark_dirty.
@@ -6048,6 +6075,7 @@ struct FormSupport {
         object.window = ui::kNoWindow;
         const auto reset = [](ControlObject& item) {
             ocx_unloaded(item);
+            release_activex(item);
             item.values = item.design;
             item.was_unloaded = true;
             item.window = ui::kNoWindow;
@@ -9379,6 +9407,7 @@ void FormSupport::fill_ambient(const ControlObject& control) {
     };
     fields["mbackcolor"] = color("backcolor", -2147483633);
     fields["mforecolor"] = color("forecolor", -2147483630);
+    fields["musermode"] = Value{host->user_mode};
     fields["mdisplayasdefault"] = Value{host->default_shown};
     fields["mdisplayname"] =
         Value{host->index < 0 ? host->display_name
@@ -9538,6 +9567,17 @@ bool ControlObject::get(Interpreter& in, const std::string& member,
             data->native = std::make_shared<FontObject>(owner);
             result = Value{ObjectInstance{std::move(data)}};
             return true;
+        }
+    }
+    if (class_key == "usercontrol" && member == "propertychanged") {
+        // The container of another program is told.
+        auto& state = FormSupport::runtime(in);
+        if (const auto owner = form.lock();
+            owner != nullptr && state.sites.contains(owner.get())) {
+            state.control_events->property_changed(
+                *owner, arguments.empty() || arguments[0].omitted
+                            ? std::string{}
+                            : FormSupport::render_value(arguments[0].value));
         }
     }
     if (FormSupport::form_member(in, *this, member, result)) {
@@ -11047,6 +11087,7 @@ bool FormSupport::controls_edit(Interpreter& in,
             runtime_state.bindings.erase(object->window);
             runtime_state.host->destroy_window(object->window);
         }
+        release_activex(*object);
         form->fields.variables.erase(name);
         form->fields.object_variables.erase(name);
         return true;
@@ -11250,7 +11291,7 @@ bool FormSupport::form_member(Interpreter& in, ControlObject& self,
         return true;
     }
     if (self.class_key == "usercontrol" && member == "propertychanged") {
-        result = Value{Empty{}};  // there is no designer to notify
+        result = Value{Empty{}};  // a form has no designer to notify
         return true;
     }
     if (self.is_form && member == "controls") {
@@ -12070,6 +12111,7 @@ bool Interpreter::run_forms_at_exit() {
 #include <wfc/mswinsck/mswinsck.inc>
 #include <wfc/mscomctl2/mscomctl2.inc>
 #include "ocx_dispatch.inc"
+#include "control_site.inc"
 // clang-format on
 
 }  // namespace wfc::detail

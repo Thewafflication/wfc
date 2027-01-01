@@ -285,9 +285,17 @@ build, and `CompatibleMode=2` with `CompatibleEXE32=` in the `.vbp` keeps those
 of an earlier DLL, also one made by VB6, or says which member broke the
 compatibility. The `Public Type`s of public classes are records of the type
 library and work in members, arrays, events and Variants. Not supported, and
-refused with the reason: `End` and ActiveX controls. Forms must be shown
-modally, and all objects of a DLL live in one thread. See
+refused with the reason: `End`. Forms must be shown modally, and all objects of
+a DLL live in one thread. See
 [REQ-0323](requirements/language/req-0323-activex-dll.md).
+
+**ActiveX controls.** A project with `Type=Control` builds as an `.ocx`
+(`wfc build Gadgets.vbp -o Gadgets.ocx`), registered and used like an ActiveX
+DLL. Its public UserControls work in the containers of other programs and on
+forms (`Controls.Add("Gadgets.Meter", "ctlMeter")`): properties kept in a
+property bag or a stream, events, focus, timers and ambient properties.
+Property pages, and fonts or pictures as saved properties, are not supported.
+See [REQ-0328](requirements/language/req-0328-activex-control.md).
 
 **Cross-compiling.** `wfc build <project.vbp> -o app.exe --target
 x86|x64|arm64` writes a program for that architecture, whichever one wfc runs

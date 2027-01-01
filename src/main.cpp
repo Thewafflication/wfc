@@ -456,6 +456,19 @@ int prepare_native(const int argument_count, const char* const arguments[],
                 }
                 at = end + 1U;
             }
+            if (form.is_user_control && prepared.library) {
+                // The form that stands for the container of an ActiveX
+                // control; only the engine knows it.
+                static std::deque<std::string> site_names;
+                static std::deque<std::string> site_texts;
+                const auto& site = site_names.emplace_back(
+                    wfc::detail::kSiteFormPrefix + project.class_names[i]);
+                const auto& text =
+                    site_texts.emplace_back(wfc::detail::site_form_text(
+                        project.project_name, project.class_names[i]));
+                setup.classes.push_back(
+                    wfc::ClassModuleSource{site, "", text, {}});
+            }
             classes.push_back(std::move(form));
             continue;
         }
@@ -647,6 +660,12 @@ int run_native(const int argument_count, const char* const arguments[],
 std::string project_setting(const std::filesystem::path& project,
                             std::string_view key);
 
+// An ActiveX DLL, or an ActiveX control: a DLL whose UserControls other
+// programs show (Visual Basic calls it .ocx).
+bool is_component(const std::string& type) {
+    return type == "oledll" || type == "control";
+}
+
 // The type library of a compiled ActiveX DLL project (ADR-0015); empty with
 // `problem` when its public classes cannot have one.
 std::string type_library_of(const std::filesystem::path& file,
@@ -657,7 +676,8 @@ std::string type_library_of(const std::filesystem::path& file,
          project_setting(file, "CompatibleMode"),
          project_setting(file, "CompatibleEXE32"), prepared.compiled.constants,
          prepared.compiled.class_texts, prepared.compiled.callable,
-         prepared.image.architecture != wfc::compiler::Architecture::x86},
+         prepared.image.architecture != wfc::compiler::Architecture::x86,
+         lower(project_setting(file, "Type")) == "control"},
         problem);
 }
 
@@ -675,7 +695,7 @@ int check_project(const int argument_count, const char* const arguments[]) {
             prepared->target = architecture;
         }
         if (file.extension() == ".vbp" &&
-            lower(project_setting(file, "Type")) == "oledll") {
+            is_component(lower(project_setting(file, "Type")))) {
             prepared->library = true;
             component = std::filesystem::absolute(file);
         }
@@ -831,25 +851,20 @@ int build_package(const int argument_count, const char* const arguments[]) {
     project = std::filesystem::absolute(project);
     output = std::filesystem::absolute(output);
     const auto type = lower(project_setting(project, "Type"));
-    if (type == "control") {
-        std::cerr << "wfc: error: " << project.filename().string()
-                  << " is an ActiveX control project (Type=Control), which wfc "
-                     "build cannot make yet\n";
-        return 3;
-    }
-    // An ActiveX DLL (ADR-0015): always machine code.
-    const bool component = type == "oledll";
+    // An ActiveX DLL or control (ADR-0015): always machine code.
+    const bool component = is_component(type);
     if (component && (interpret || target == Target::win2000 ||
                       std::find(options.begin(), options.end(),
                                 "--fullscreen") != options.end())) {
-        std::cerr << "wfc: error: an ActiveX DLL (Type=OleDll) is machine "
-                     "code that other programs load; it cannot be combined "
-                     "with --interpret, --fullscreen or --target win2000\n";
+        std::cerr << "wfc: error: an ActiveX DLL (Type=OleDll) or control "
+                     "(Type=Control) is machine code that other programs "
+                     "load; it cannot be combined with --interpret, "
+                     "--fullscreen or --target win2000\n";
         return 2;
     }
     if (manifest && !component) {
-        std::cerr << "wfc: error: --manifest is for ActiveX DLL projects "
-                     "(Type=OleDll)\n";
+        std::cerr << "wfc: error: --manifest is for ActiveX DLL and "
+                     "control projects (Type=OleDll, Type=Control)\n";
         return 2;
     }
     native = native || component;

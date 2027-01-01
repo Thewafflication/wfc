@@ -5757,6 +5757,44 @@ bool NativeLibrary::call(const LibraryObject object, const std::string& key,
     return true;
 }
 
+bool NativeLibrary::with_engine(
+    const std::function<bool(wfc::detail::NativeEngine&,
+                             wfc::detail::NativeError&)>& work,
+    LibraryFailure& failure) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    wfc::detail::NativeError problem;
+    if (work(compiler::engine(), problem)) {
+        return true;
+    }
+    failure.number = problem.number;
+    failure.description = problem.description;
+    failure.source =
+        problem.source.empty() ? state_->program.name : problem.source;
+    failure.help_file = problem.help_file;
+    failure.help_context = problem.help_context;
+    return false;
+}
+
+LibraryObject NativeLibrary::control_object(
+    const wfc::detail::InstanceData& control) const {
+    return control.compiled.get();
+}
+
+std::shared_ptr<wfc::detail::InstanceData> NativeLibrary::control_of(
+    const LibraryObject object) const {
+    const auto found = state_->program.form_of.find(object_at(object));
+    return found != state_->program.form_of.end() ? found->second.lock()
+                                                  : nullptr;
+}
+
+void NativeLibrary::show(const LibraryFailure& failure) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    // To the error stream when there is one, else in a message box.
+    std::cerr << "Run-time error '" << failure.number
+              << "': " << failure.description << '\n';
+    show_error(failure.number, failure.description);
+}
+
 wfc::detail::Value NativeLibrary::wrap(const LibraryObject object) const {
     const wfc::detail::ProgramScope scope(&state_->program);
     return wrap_object(object_at(object));

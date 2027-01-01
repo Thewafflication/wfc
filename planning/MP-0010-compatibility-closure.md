@@ -51,7 +51,7 @@ and command line of the side plan, and the language and library probes
 | Item | Requirement | 1.0 behavior to document |
 | --- | --- | --- |
 | OLE container: object creation, linking, insert/paste-special dialogs, in-place activation | `REQ-0129` | container shell stores its properties; creating an object reports a documented diagnostic |
-| A WFC `UserControl` or OCX library control hosted by a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294` (part), `wfc-mscomctl` `COMPATIBILITY.md` | controls work inside WFC programs only |
+| A WFC `UserControl` or OCX library control hosted by a foreign container (`IOleObject`, `IViewObject`) | `REQ-0294`, `REQ-0328`, `wfc-mscomctl` `COMPATIBILITY.md` | a project of `Type=Control` is an `.ocx` since 2026-12-31; the controls of the libraries work inside WFC programs only |
 | Per-monitor DPI | profile, forms | system DPI awareness (variance) |
 | `RightToLeft` | `REQ-0112` (part) | property stored, layout left-to-right (variance) |
 | WCRT-linked smoke for x64/ARM64 | `REQ-0138` | WCRT used only by the opt-in Windows 2000 runtime |

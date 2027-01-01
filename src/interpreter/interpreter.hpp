@@ -382,6 +382,7 @@ struct MemberShape;
 enum class MemberAccess;
 struct FormRuntime;
 struct FormSupport;
+struct ControlSiteSupport;
 struct NativeSupport;
 
 // A failure a native object reports instead of a value.
@@ -2304,6 +2305,7 @@ private:
     [[nodiscard]] std::string com_type_name(InstanceData& instance);
     // Forms and intrinsic controls (REQ-0289); forms.cpp.
     friend struct FormSupport;
+    friend struct ControlSiteSupport;
     friend struct NativeSupport;
     // The text of a compiled program, so the built-in classes it mentions are
     // registered for the engine.

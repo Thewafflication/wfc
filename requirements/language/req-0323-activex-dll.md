@@ -83,8 +83,7 @@ interpreter is no fallback for a DLL.
 - After an error in a member a `ByRef` argument of the caller keeps its old
   value; Visual Basic 6 leaves what the member had written until then.
 - An array with more than one dimension inside a type is not compiled.
-- ActiveX controls (`Type=Control`) and ActiveX EXEs are not built as servers;
-  a DLL is not built with Winelib.
+- ActiveX EXEs are not built as servers (ActiveX controls: REQ-0328); a DLL is not built with Winelib.
 - `Sub Main` runs once for each load; Visual Basic 6 runs it again when all
   objects had gone and a new one is made.
 - The help context of an error that another program raised without one is 0

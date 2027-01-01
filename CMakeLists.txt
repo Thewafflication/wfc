@@ -77,6 +77,8 @@ target_sources(
     src/activex/com_support.hpp
     src/activex/component_build.cpp
     src/activex/component_build.hpp
+    src/activex/control.cpp
+    src/activex/control.hpp
     src/activex/interface_model.cpp
     src/activex/interface_model.hpp
     src/activex/interfaces.cpp
@@ -128,6 +130,7 @@ target_sources(
     src/interpreter/pds_statements.cpp
     src/interpreter/pictures.cpp
     src/interpreter/pictures.hpp
+    src/interpreter/control_site.hpp
     src/interpreter/forms.cpp
     src/interpreter/forms.hpp
     src/interpreter/winapi.cpp
@@ -4231,6 +4234,28 @@ Print v.x & q.x]=]
       )
     endforeach()
 
+    # An ActiveX control made by `wfc build`, in a container written in C++
+    # and on a form of WFC (REQ-0328).
+    add_executable(wfc_ocx_client tests/activex/ocx_client.cpp)
+    target_compile_features(wfc_ocx_client PRIVATE cxx_std_20)
+    target_link_libraries(wfc_ocx_client PRIVATE gdi32 ole32 oleaut32 user32)
+    wfc_enable_strict_warnings(wfc_ocx_client)
+    foreach(mode IN ITEMS static dynamic form)
+      add_test(
+        NAME TC-REQ0328-control-${mode}
+        COMMAND
+          "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+          "-DCLIENT=$<TARGET_FILE:wfc_ocx_client>"
+          "-DINSTALLER=$<TARGET_FILE:wfc_dll_client>" "-DMODE=${mode}"
+          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/activex-control-${mode}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/activex/run_ocx_test.cmake"
+      )
+      set_tests_properties(
+        TC-REQ0328-control-${mode}
+        PROPERTIES LABELS "integration;package;activex" TIMEOUT 300
+      )
+    endforeach()
+
     # What cannot be in a DLL is an error that names it.
     set(
       dll_refused
@@ -4244,7 +4269,7 @@ Print v.x & q.x]=]
       "Ending|End cannot be used in an ActiveX DLL"
       "Private|needs a public class"
       "Compatible|gone.dll, which does not exist"
-      "Ocx|is an ActiveX control project"
+      "Ocx|needs a public UserControl"
     )
     foreach(item IN LISTS dll_refused)
       string(REGEX REPLACE "[|].*" "" project "${item}")

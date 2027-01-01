@@ -11,6 +11,7 @@
 #include <new>
 
 #include "../interpreter/interpreter.hpp"
+#include "control.hpp"
 #include "marshal.hpp"
 
 namespace wfc::activex {
@@ -165,6 +166,79 @@ private:
     return S_OK;
 }
 
+// The list of the event source of an object. (A control has one more point,
+// for its properties; like Visual Basic it does not list that one.)
+class Points final : public IEnumConnectionPoints {
+public:
+    explicit Points(std::vector<ComPointer<IConnectionPoint>> items,
+                    const std::size_t at = 0)
+        : items_(std::move(items)), at_(at) {}
+    Points(const Points&) = delete;
+    Points& operator=(const Points&) = delete;
+
+    STDMETHODIMP QueryInterface(REFIID wanted, void** result) override {
+        if (result == nullptr) {
+            return E_POINTER;
+        }
+        *result = nullptr;
+        if (wanted != IID_IUnknown && wanted != IID_IEnumConnectionPoints) {
+            return E_NOINTERFACE;
+        }
+        *result = static_cast<IEnumConnectionPoints*>(this);
+        AddRef();
+        return S_OK;
+    }
+    STDMETHODIMP_(ULONG) AddRef() override { return ++references_; }
+    STDMETHODIMP_(ULONG) Release() override {
+        const ULONG left = --references_;
+        if (left == 0U) {
+            delete this;
+        }
+        return left;
+    }
+    STDMETHODIMP Next(const ULONG wanted, IConnectionPoint** const into,
+                      ULONG* const given) override {
+        if (into == nullptr || (given == nullptr && wanted != 1U)) {
+            return E_POINTER;
+        }
+        ULONG count = 0;
+        while (count < wanted && at_ < items_.size()) {
+            into[count] = items_[at_++].get();
+            into[count++]->AddRef();
+        }
+        if (given != nullptr) {
+            *given = count;
+        }
+        return count == wanted ? S_OK : S_FALSE;
+    }
+    STDMETHODIMP Skip(const ULONG count) override {
+        const std::size_t left = items_.size() - at_;
+        at_ += std::min<std::size_t>(count, left);
+        return count <= left ? S_OK : S_FALSE;
+    }
+    STDMETHODIMP Reset() override {
+        at_ = 0;
+        return S_OK;
+    }
+    STDMETHODIMP Clone(IEnumConnectionPoints** const result) override {
+        if (result == nullptr) {
+            return E_POINTER;
+        }
+        *result = nullptr;
+        return guarded([&]() -> HRESULT {
+            *result = new Points(items_, at_);
+            return S_OK;
+        });
+    }
+
+private:
+    ~Points() = default;
+
+    std::vector<ComPointer<IConnectionPoint>> items_;
+    std::size_t at_;
+    ULONG references_{1};
+};
+
 class Object;
 
 // One interface of an object: what a client's pointer points to. Its first
@@ -233,7 +307,15 @@ public:
         for (const auto* const item : type.implemented) {
             add_face(*item, item->name + "_");
         }
+        if (auto control =
+                type.is_control ? server.program().control_of(held) : nullptr) {
+            control_ = std::make_unique<ControlPart>(
+                server, type, std::move(control),
+                static_cast<IConnectionPointContainer&>(*this));
+        }
     }
+
+    [[nodiscard]] ControlPart* control() override { return control_.get(); }
 
     [[nodiscard]] IDispatch* dispatch() override {
         return reinterpret_cast<IDispatch*>(&faces_.front());
@@ -298,7 +380,15 @@ public:
             return E_POINTER;
         }
         *result = nullptr;
-        return E_NOTIMPL;
+        return guarded([&]() -> HRESULT {
+            std::vector<ComPointer<IConnectionPoint>> items;
+            if (type_.events_info) {
+                AddRef();
+                items.emplace_back(static_cast<IConnectionPoint*>(&events_));
+            }
+            *result = new Points(std::move(items));
+            return S_OK;
+        });
     }
     STDMETHODIMP FindConnectionPoint(REFIID wanted,
                                      IConnectionPoint** const result) override {
@@ -306,6 +396,11 @@ public:
             return E_POINTER;
         }
         *result = nullptr;
+        if (control_ != nullptr && wanted == IID_IPropertyNotifySink) {
+            *result = &control_->notifies();
+            AddRef();
+            return S_OK;
+        }
         if (!type_.events_info || wanted != type_.events_iid) {
             return E_NOINTERFACE;  // what Visual Basic's objects say
         }
@@ -329,6 +424,7 @@ private:
     const ComClass& type_;
     std::deque<Face> faces_;  // their addresses stay
     EventPoint events_;
+    std::unique_ptr<ControlPart> control_;  // for a UserControl
     ULONG references_{1};
 };
 
@@ -354,6 +450,9 @@ HRESULT Object::query(REFIID wanted, void** const result) {
                 *result = &face;
                 break;
             }
+        }
+        if (*result == nullptr && control_ != nullptr) {
+            *result = control_->find(wanted);
         }
     }
     if (*result == nullptr) {
@@ -1183,6 +1282,87 @@ IDispatch* Server::dispatch_of(const LibraryObject object) {
         return (new Object(*this, *type, object))->dispatch();
     }
     return (new NamedObject(*this, object))->dispatch();
+}
+
+IDispatch* Server::new_control(const ComClass& type, LibraryFailure& failure) {
+    Value made{wfc::detail::Nothing{}};
+    if (!program_->with_engine(
+            [&](wfc::detail::NativeEngine& engine,
+                wfc::detail::NativeError& error) {
+                auto control = engine.create_control(type.name, *this, error);
+                if (control) {
+                    made = std::move(*control);
+                }
+                return control.has_value();
+            },
+            failure)) {
+        return nullptr;
+    }
+    const auto* const instance =
+        std::get_if<wfc::detail::ObjectInstance>(&made);
+    const LibraryObject object = instance != nullptr
+                                     ? program_->control_object(*instance->data)
+                                     : nullptr;
+    if (object == nullptr) {
+        failure.number = 429;
+        failure.description = "ActiveX component can't create object";
+        failure.source = program_->context().name;
+        return nullptr;
+    }
+    return dispatch_of(object);
+}
+
+HRESULT Server::drain() {
+    if (failed_) {
+        return S_OK;
+    }
+    const ProgramScope scope(&program_->context());
+    use();  // a handler may have the container let go of everything
+    LibraryFailure failure;
+    const bool good = program_->with_engine(
+        [](wfc::detail::NativeEngine& engine, wfc::detail::NativeError& error) {
+            return engine.drain_controls(error);
+        },
+        failure);
+    leave();
+    if (good) {
+        return S_OK;
+    }
+    // Visual Basic ends the whole process here. The container goes on, and
+    // the controls of this file run no more events.
+    failed_ = true;
+    program_->show(failure);
+    return report(failure);
+}
+
+void Server::events_wait() {
+    static_cast<void>(guarded([&] { return drain(); }));
+}
+
+ControlPart* Server::part_of(const wfc::detail::InstanceData& control) const {
+    const auto found = exported_.find(program_->control_object(control));
+    return found != exported_.end() ? found->second->control() : nullptr;
+}
+
+void Server::property_changed(const wfc::detail::InstanceData& control,
+                              const std::string& name) {
+    if (auto* const part = part_of(control)) {
+        part->property_changed(name);
+    }
+}
+
+void Server::resized(const wfc::detail::InstanceData& control,
+                     const double width, const double height) {
+    if (auto* const part = part_of(control)) {
+        part->resized(width, height);
+    }
+}
+
+void Server::focus_moved(const wfc::detail::InstanceData& control,
+                         const bool inside) {
+    if (auto* const part = part_of(control)) {
+        part->focus_moved(inside);
+    }
 }
 
 void Server::add(const LibraryObject object, Exported* const exported) {

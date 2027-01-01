@@ -118,6 +118,12 @@ private:
         if (!program.start(failure)) {
             return report(failure);
         }
+        if (type_.is_control) {
+            const ComPointer<IDispatch> made(
+                server_.new_control(type_, failure));
+            return made ? made->QueryInterface(wanted, result)
+                        : report(failure);
+        }
         auto* const object = program.create(type_.key, failure);
         if (object == nullptr) {
             return report(failure);
@@ -176,6 +182,9 @@ private:
 // "Automation objects": what Visual Basic's components say they are.
 constexpr const wchar_t* kAutomationObjects =
     L"{40FC6ED5-2438-11CF-A3DB-080036F12502}";
+
+// "Controls".
+constexpr const wchar_t* kControls = L"{40FC6ED4-2438-11CF-A3DB-080036F12502}";
 
 // The functions for one user are of Windows Vista and later.
 using RegisterForUser = HRESULT(STDAPICALLTYPE*)(ITypeLib*, OLECHAR*, OLECHAR*);
@@ -247,9 +256,11 @@ template <typename Function>
         }
         const TypeAttributes type(info.get());
         if (type->typekind != TKIND_COCLASS ||
-            (type->wTypeFlags & TYPEFLAG_FCANCREATE) == 0) {
+            (type->wTypeFlags & (TYPEFLAG_FCANCREATE | TYPEFLAG_FCONTROL)) ==
+                0) {
             continue;
         }
+        const bool is_control = (type->wTypeFlags & TYPEFLAG_FCONTROL) != 0;
         const std::wstring progid = project + L"." + widen(name_of(info.get()));
         const std::wstring id = guid_text(type->guid);
         const std::wstring key = L"CLSID\\" + id;
@@ -268,6 +279,13 @@ template <typename Function>
         registry.set(key + L"\\Programmable", {});
         registry.set(key + L"\\TypeLib", guid_text(library_id));
         registry.set(key + L"\\VERSION", L"1.0");
+        if (is_control) {
+            // What the lists of controls and the containers look for.
+            registry.set(key + L"\\Implemented Categories\\" + kControls, {});
+            registry.set(key + L"\\Control", {});
+            registry.set(key + L"\\MiscStatus", L"0");
+            registry.set(key + L"\\MiscStatus\\1", L"131473");
+        }
         registry.set(progid, progid);
         registry.set(progid + L"\\Clsid", id);
     }
