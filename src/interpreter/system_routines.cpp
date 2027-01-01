@@ -8,7 +8,7 @@
 #include <string_view>
 #include <thread>
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(__WINE__)
 #include <process.h>
 #else
 #include <unistd.h>
@@ -115,7 +115,7 @@ Word sleep_for(const Words& w) {
 }
 
 Word process_id(const Words& /*w*/) {
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(__WINE__)
     return _getpid();
 #else
     return ::getpid();
@@ -155,7 +155,7 @@ Word fill_time(const Word address, const bool local) {
                           .count() %
                       1000;
     std::tm parts{};
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(__WINE__)
     static_cast<void>(local ? localtime_s(&parts, &seconds)
                             : gmtime_s(&parts, &seconds));
 #else

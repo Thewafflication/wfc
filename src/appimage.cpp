@@ -136,7 +136,9 @@ public:
         put(head, kNone, 8);  // extended attributes
         put(head, inodes, 8);
         put(head, folders, 8);
-        put(head, kNone, 8);  // fragments
+        // No fragments: their table is empty, where it would be. (Squashfs
+        // tools 4.5 does not take "none" here.)
+        put(head, owner, 8);
         put(head, kNone, 8);  // exports
         out.replace(0, head.size(), head);
         return out;
