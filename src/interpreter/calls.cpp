@@ -261,6 +261,7 @@ std::optional<Value> Interpreter::instantiate_class(
                                {}, offset, class_iterator->second.source,
                                instance.get())
                  .has_value()) {
+            instance->discarded = true;
             return std::nullopt;
         }
     }
@@ -1374,6 +1375,12 @@ std::optional<Value> Interpreter::invoke_definition(
     }
     if (result.has_value()) {
         hold_object(*result);
+        if (const auto* const array = std::get_if<ArrayValue>(&*result)) {
+            // The objects in it end with the statement if nothing takes them.
+            for (const auto& element : array->elements) {
+                hold_object(element);
+            }
+        }
     }
     return result;
 }
@@ -1564,7 +1571,7 @@ bool Interpreter::terminate_if_last_reference(Value& value) {
         return false;
     }
     const auto class_iterator = class_definitions_.find(instance->class_name);
-    if (class_iterator != class_definitions_.end()) {
+    if (class_iterator != class_definitions_.end() && !instance->discarded) {
         const auto terminate_iterator =
             class_iterator->second.methods.find("class_terminate");
         if (terminate_iterator != class_iterator->second.methods.end()) {

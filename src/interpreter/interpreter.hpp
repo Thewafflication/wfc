@@ -516,6 +516,8 @@ struct InstanceData : std::enable_shared_from_this<InstanceData> {
     std::map<const void*, Scope> static_scopes;
     // The compiled object that holds the code of this form (native programs).
     std::shared_ptr<void> compiled;
+    // Its Class_Initialize failed: Class_Terminate does not run.
+    bool discarded{};
 };
 
 // `a Is b`: one object, whichever of its interfaces each reference holds.

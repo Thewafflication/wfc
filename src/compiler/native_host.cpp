@@ -1924,12 +1924,9 @@ void object_addref(RtObject* object) {
     }
 }
 
-void object_release(RtObject* object) {
-    if (object == nullptr || --object->refs > 0) {
-        return;
-    }
+void object_end(RtObject* object, const bool terminate) {
     object->refs = 1000000;  // a release inside Terminate must not recurse
-    if (object->record->terminate >= 0) {
+    if (terminate && object->record->terminate >= 0) {
         // Class_Terminate runs even while an error is pending: it sees none.
         const std::int32_t saved =
             program().error.pending != nullptr ? *program().error.pending : 0;
@@ -1953,6 +1950,19 @@ void object_release(RtObject* object) {
     events_forget(object);
     delete object->store;
     std::free(object);
+}
+
+void object_release(RtObject* object) {
+    if (object != nullptr && --object->refs <= 0) {
+        object_end(object, true);
+    }
+}
+
+// An object whose Class_Initialize failed: Class_Terminate does not run.
+void object_discard(RtObject* object) {
+    if (object != nullptr && --object->refs <= 0) {
+        object_end(object, false);
+    }
 }
 
 void events_attach(RtObject* source, RtObject* sink, const RtString* prefix) {
@@ -5388,6 +5398,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         address_of(&variant_error_value),
         address_of(&variant_value_type),
         address_of(&variant_let_default),
+        address_of(&object_discard),
     };
     std::memcpy(memory, table, used * sizeof(void*));
     DWORD previous = 0;

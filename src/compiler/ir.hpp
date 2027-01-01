@@ -344,7 +344,10 @@ enum class Service : int {
     // `o = value` without Set for an object variable: (the object, value) puts
     // the value in the default member; error 91 for Nothing.
     variant_let_default = 145,
-    count = 146,
+    // (object): one whose Class_Initialize failed goes away without its
+    // Class_Terminate.
+    object_discard = 146,
+    count = 147,
 };
 
 struct Instruction final {
@@ -358,6 +361,8 @@ struct Instruction final {
     Check check{Check::none};
     Condition condition{Condition::equal};
     int target{};
+    // Where an error of this arithmetic goes (-1: the function's own place).
+    int error_target{-1};
     // `move` copies eight bytes; `call` and `runtime` store an eight-byte
     // result (a string handle) instead of four.
     bool wide{};

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <map>
 
 #include "native_image.hpp"
 
@@ -478,9 +479,11 @@ private:
     struct FunctionState final {
         std::vector<std::int64_t> label_positions;
         std::vector<Fixup> fixups;
-        std::vector<std::size_t> stack_jumps;     // b.lo to the stack stub
-        std::vector<std::size_t> overflow_jumps;  // b.cond to the stub
-        std::vector<std::size_t> zero_jumps;
+        std::vector<std::size_t> stack_jumps;  // b.lo to the stack stub
+        // The jumps (b.cond) to error 6 and 11, by where the error goes.
+        std::map<int, std::vector<std::size_t>> overflow_jumps;
+        std::map<int, std::vector<std::size_t>> zero_jumps;
+        int error_target{};  // of the instruction that is translated
     };
 
     void jump(const int label) {
@@ -504,12 +507,12 @@ private:
     }
 
     void overflow_if(const std::uint32_t condition) {
-        state_.overflow_jumps.push_back(image_.size());
+        state_.overflow_jumps[state_.error_target].push_back(image_.size());
         emit(0x54000000U | condition);
     }
 
     void zero_divisor_if(const std::uint32_t condition) {
-        state_.zero_jumps.push_back(image_.size());
+        state_.zero_jumps[state_.error_target].push_back(image_.size());
         emit(0x54000000U | condition);
     }
 
@@ -667,9 +670,12 @@ private:
         }
         for (const auto& instruction : function.code) {
             note_line(instruction.line);
+            state_.error_target = instruction.error_target >= 0
+                                      ? instruction.error_target
+                                      : function.error_label;
             emit_instruction(function, instruction);
         }
-        emit_stubs(function);
+        emit_stubs();
         patch_labels();
     }
 
@@ -700,7 +706,7 @@ private:
         emit(0xD65F03C0U);
     }
 
-    void emit_stubs(const ir::Function& function) {
+    void emit_stubs() {
         if (!state_.stack_jumps.empty()) {
             for (const auto at : state_.stack_jumps) {
                 resolve_conditional(at);
@@ -709,20 +715,22 @@ private:
             emit(0x91000000U | (kFp << 5) | kSp);  // mov sp, x29
             move_immediate(0, 28, false);
             call_service(ir::Service::raise_error);
-            emit_epilogue();  // the caller sees the pending error
+            move_immediate(0, 0, true);  // no result to release
+            emit_epilogue();             // the caller sees the pending error
         }
-        const auto stub = [&](std::vector<std::size_t>& jumps,
-                              const int number) {
-            if (jumps.empty()) {
-                return;
-            }
-            for (const auto at : jumps) {
-                resolve_conditional(at);
-            }
-            move_immediate(0, static_cast<std::uint64_t>(number), false);
-            call_service(ir::Service::raise_error);
-            jump(function.error_label);
-        };
+        const auto stub =
+            [&](const std::map<int, std::vector<std::size_t>>& by_target,
+                const int number) {
+                for (const auto& [target, jumps] : by_target) {
+                    for (const auto at : jumps) {
+                        resolve_conditional(at);
+                    }
+                    move_immediate(0, static_cast<std::uint64_t>(number),
+                                   false);
+                    call_service(ir::Service::raise_error);
+                    jump(target);
+                }
+            };
         stub(state_.overflow_jumps, 6);
         stub(state_.zero_jumps, 11);
     }

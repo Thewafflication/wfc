@@ -625,6 +625,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       344-module-names
       345-new-again
       346-set-container
+      351-temporaries-after-error
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
