@@ -634,6 +634,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       344-module-names
       345-new-again
       346-set-container
+      352-form-paint
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native
@@ -732,6 +733,29 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
           PROPERTIES SKIP_REGULAR_EXPRESSION "Can't open Clipboard"
         )
       endif()
+    endforeach()
+  endforeach()
+  # When Paint comes and for what part (REQ-0290), and a KeyAscii changed in
+  # KeyPress (REQ-0289), as the same programs compiled by Visual Basic 6 wrote
+  # them down.
+  foreach(gui_case IN ITEMS paint keypress)
+    foreach(gui_mode IN ITEMS native interpret)
+      add_test(
+        NAME TC-MP0010-gui-${gui_case}-${gui_mode}
+        COMMAND
+          ${CMAKE_COMMAND} "-DWFC=$<TARGET_FILE:wfc>"
+          "-DDESKTOP=$<TARGET_FILE:wfc_private_desktop>"
+          "-DCASE=gui-${gui_case}" "-DMODE=${gui_mode}"
+          "-DWORK=${CMAKE_BINARY_DIR}/gui-${gui_case}-${gui_mode}" -P
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui/run_recorded.cmake"
+      )
+      set_tests_properties(
+        TC-MP0010-gui-${gui_case}-${gui_mode}
+        PROPERTIES
+          RESOURCE_LOCK desktop
+          LABELS "integration;windows;mp-0010;forms"
+          TIMEOUT 90
+      )
     endforeach()
   endforeach()
   # A TextBox's options and selection reach its window (REQ-0118).

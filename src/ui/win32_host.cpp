@@ -158,6 +158,11 @@ struct Win32Host::Entry {
     int surface_width{0};
     int surface_height{0};
     long surface_background{0xF0F0F0};
+    // The program has a Paint event for the surface (set_paints): the part
+    // that waits for it, and whether it runs now.
+    bool paints{false};
+    HRGN exposed{nullptr};
+    int painting{0};
     long label_fore{-1};
     long label_back{-1};
     bool label_transparent{false};
@@ -393,6 +398,31 @@ struct Win32Support {
         return loaded;
     }
 
+    // A key for a window of a guest; true when the control must not have it
+    // yet: it gets a character after the KeyPress (type_char).
+    static bool guest_key(Win32Host& host, HWND hwnd, const UINT message,
+                          const WPARAM wparam, const LPARAM lparam) {
+        if (host.guest_window_ == nullptr || host.typing_ ||
+            (message != WM_KEYDOWN && message != WM_KEYUP &&
+             message != WM_CHAR)) {
+            return false;
+        }
+        host.queue_key(hwnd, message, static_cast<std::uintptr_t>(wparam),
+                       static_cast<std::intptr_t>(lparam));
+        return message == WM_CHAR;
+    }
+
+    // The field inside a combo box, for its keys in a guest.
+    static LRESULT CALLBACK field_proc(HWND hwnd, UINT message, WPARAM wparam,
+                                       LPARAM lparam, UINT_PTR,
+                                       DWORD_PTR data) {
+        auto* const host = reinterpret_cast<Win32Host*>(data);
+        return host != nullptr &&
+                       guest_key(*host, hwnd, message, wparam, lparam)
+                   ? 0
+                   : DefSubclassProc(hwnd, message, wparam, lparam);
+    }
+
     // Mouse input of every hosted window (subclassed): MouseDown / MouseUp /
     // MouseMove events in twips, and the drop that ends a drag.
     static LRESULT CALLBACK mouse_proc(HWND hwnd, UINT message, WPARAM wparam,
@@ -408,11 +438,14 @@ struct Win32Support {
                 return 0;
             }
         }
-        if (host != nullptr && host->guest_window_ != nullptr &&
-            (message == WM_SETFOCUS || message == WM_KILLFOCUS ||
-             message == WM_KEYDOWN || message == WM_KEYUP ||
-             message == WM_CHAR)) {
+        if (host != nullptr &&
+            (message == WM_SETFOCUS || message == WM_KILLFOCUS) &&
+            host->guest_window_ != nullptr) {
             guest_message(*host, hwnd, message, wparam);
+        }
+        if (host != nullptr &&
+            guest_key(*host, hwnd, message, wparam, lparam)) {
+            return 0;
         }
         long button = 0;
         bool down = false;
@@ -858,9 +891,12 @@ struct Win32Support {
         if (code == BN_CLICKED && !list_box_kind(entry->kind) &&
             entry->kind != "ComboBox" && entry->kind != "DriveListBox") {
             host.queue(UiEvent{control, "Click", {}});
-        } else if (code == BN_DBLCLK) {
+        } else if (code == BN_DBLCLK && !list_box_kind(entry->kind) &&
+                   entry->kind != "ComboBox" && entry->kind != "DriveListBox") {
+            // (The number is CBN_EDITCHANGE and LBN_KILLFOCUS too.)
             host.queue(UiEvent{control, "DblClick", {}});
-        } else if (code == EN_CHANGE || code == CBN_EDITCHANGE) {
+        } else if (code == EN_CHANGE ||
+                   (code == CBN_EDITCHANGE && !list_box_kind(entry->kind))) {
             host.queue(UiEvent{control, "Change", {}});
         } else if (code == LBN_SELCHANGE || code == CBN_SELCHANGE) {
             const LRESULT chosen = SendMessageW(
@@ -965,6 +1001,23 @@ struct Win32Support {
         }
     }
 
+    // Adds to what waits for the Paint event of a surface.
+    static void expose_part(Win32Host::Entry& entry, const HRGN part) {
+        if (entry.exposed == nullptr) {
+            entry.exposed = CreateRectRgn(0, 0, 0, 0);
+        }
+        CombineRgn(entry.exposed, entry.exposed, part, RGN_OR);
+    }
+
+    // A surface with another size is painted again. One with a Paint event is
+    // not: VB6 raises it only for the part that is new.
+    static void repaint_sized(Win32Host& host, HWND hwnd) {
+        const auto* entry = host.find(id_of(hwnd));
+        if (entry == nullptr || !entry->paints) {
+            InvalidateRect(hwnd, nullptr, TRUE);
+        }
+    }
+
     // WM_PAINT of a form or picture box: the persistent surface is copied
     // to the screen. Drawing invalidates the window without erasing it, so
     // the background message alone would leave the new drawing unshown
@@ -973,6 +1026,17 @@ struct Win32Support {
         if (wparam != 0) {
             host->paint_surface(hwnd, reinterpret_cast<HDC>(wparam));
             return;
+        }
+        if (auto* const entry = host->find(id_of(hwnd));
+            entry != nullptr && entry->paints && !host->capturing_) {
+            // The program's Paint draws that part, once what came before it
+            // (a Resize) was handled.
+            const HRGN part = CreateRectRgn(0, 0, 0, 0);
+            if (GetUpdateRgn(hwnd, part, FALSE) > NULLREGION) {
+                expose_part(*entry, part);
+                host->queue_paint(entry->id);
+            }
+            DeleteObject(part);
         }
         PAINTSTRUCT paint;
         const HDC dc = BeginPaint(hwnd, &paint);
@@ -1002,6 +1066,7 @@ struct Win32Support {
         const WindowId form = id_of(hwnd);
         switch (message) {
             case WM_SIZE:
+                repaint_sized(*host, hwnd);
                 if (const auto* frame = host->find(form);
                     frame != nullptr && frame->client != nullptr) {
                     RECT area;
@@ -1179,6 +1244,9 @@ struct Win32Support {
             paint(host, hwnd, wparam);
             return 0;
         }
+        if (host != nullptr && message == WM_SIZE) {
+            repaint_sized(*host, hwnd);
+        }
         if (host != nullptr && message == WM_TIMER) {
             // A Timer on a UserControl.
             host->queue(UiEvent{static_cast<WindowId>(wparam), "Timer", {}});
@@ -1230,15 +1298,10 @@ struct Win32Support {
         return DefWindowProcW(hwnd, message, wparam, lparam);
     }
 
-    // The keys and the focus of a window of a guest, which the message loop of
+    // The focus of a window of a guest, which the message loop of
     // `next_event` sees otherwise.
     static void guest_message(Win32Host& host, HWND hwnd, const UINT message,
                               const WPARAM wparam) {
-        if (message == WM_KEYDOWN || message == WM_KEYUP ||
-            message == WM_CHAR) {
-            host.queue_key(hwnd, message, static_cast<std::uintptr_t>(wparam));
-            return;
-        }
         // The form that holds the window.
         WindowId form = id_of(hwnd);
         const auto* entry = host.find(form);
@@ -1259,7 +1322,7 @@ struct Win32Support {
         static const bool registered = [] {
             WNDCLASSEXW window_class{};
             window_class.cbSize = sizeof(window_class);
-            window_class.style = CS_HREDRAW | CS_VREDRAW;
+            // (No CS_HREDRAW: see repaint_sized.)
             window_class.lpfnWndProc = form_proc;
             window_class.hInstance = own_module();
             window_class.hCursor =
@@ -1377,6 +1440,18 @@ WindowId Win32Host::own_id(HWND__* const window) const {
         window != nullptr ? Win32Support::id_of(window) : kNoWindow;
     const auto* entry = find(id);
     return entry != nullptr && entry->hwnd == window ? id : kNoWindow;
+}
+
+// The window whose keys these are: the field of a combo box is a window of its
+// own inside it.
+WindowId Win32Host::key_target(HWND__* const window) const {
+    const WindowId id = own_id(window);
+    if (id != kNoWindow || window == nullptr) {
+        return id;
+    }
+    const WindowId outer = own_id(GetParent(window));
+    const auto* entry = find(outer);
+    return entry != nullptr && entry->kind == "ComboBox" ? outer : kNoWindow;
 }
 
 Win32Host::Entry* Win32Host::find(const WindowId window) {
@@ -1533,6 +1608,10 @@ WindowId Win32Host::create_window(const std::string& kind,
     } else if (kind == "ComboBox") {
         make_child(L"COMBOBOX",
                    CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP);
+        if (HWND field = GetWindow(entry->hwnd, GW_CHILD)) {
+            SetWindowSubclass(field, Win32Support::field_proc, 1,
+                              reinterpret_cast<DWORD_PTR>(this));
+        }
     } else if (kind == "TabStrip") {
         make_child(L"SysTabControl32", TCS_TABS | TCS_TOOLTIPS | WS_TABSTOP);
     } else if (kind == "Toolbar") {
@@ -1585,10 +1664,10 @@ WindowId Win32Host::create_window(const std::string& kind,
     } else if (kind == "FlatHScrollBar" || kind == "FlatVScrollBar") {
         make_child(kFlatBarClass, WS_TABSTOP);
     } else if (kind == "PictureBox" || kind == "UserControl" || kind == "OLE") {
-        entry->hwnd =
-            CreateWindowExW(WS_EX_CLIENTEDGE, kPictureClass, L"",
-                            WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0,
-                            0, 0, parent_handle, id_value, instance, this);
+        entry->hwnd = CreateWindowExW(
+            kind == "UserControl" ? 0U : WS_EX_CLIENTEDGE, kPictureClass, L"",
+            WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0, 0, 0,
+            parent_handle, id_value, instance, this);
         entry->surface_background =
             kind == "OLE" ? 0xFFFFFF
                           : static_cast<long>(GetSysColor(COLOR_BTNFACE));
@@ -1994,6 +2073,9 @@ void Win32Host::destroy_window(const WindowId window) {
     if (entry->surface_dc != nullptr) {
         DeleteDC(entry->surface_dc);
         DeleteObject(entry->surface_bitmap);
+    }
+    if (entry->exposed != nullptr) {
+        DeleteObject(entry->exposed);
     }
     const bool named_by_tip = entry->named_by_tip;
     HFONT own_font = entry->font;
@@ -3260,6 +3342,8 @@ void Win32Host::set_label_style(const WindowId window, const long fore,
         return;
     }
     Entry& entry = *it->second;
+    const bool same = entry.label_fore == fore && entry.label_back == back &&
+                      entry.label_transparent == transparent;
     entry.label_fore = fore;
     entry.label_back = back;
     entry.label_transparent = transparent;
@@ -3284,7 +3368,13 @@ void Win32Host::set_label_style(const WindowId window, const long fore,
         RECT area;
         GetWindowRect(entry.hwnd, &area);
         MapWindowPoints(nullptr, parent, reinterpret_cast<POINT*>(&area), 2);
-        InvalidateRect(parent, &area, TRUE);
+        const auto* surface = find(own_id(parent));
+        if (surface == nullptr || !surface->paints) {
+            InvalidateRect(parent, &area, TRUE);
+        } else if (!same || transparent) {
+            // Its Paint is not raised for the text or the colors of a label.
+            show_surface(*surface, &area);
+        }
     }
     InvalidateRect(entry.hwnd, nullptr, TRUE);
 }
@@ -3989,9 +4079,12 @@ bool Win32Host::capture(const WindowId window, const std::string& path) {
     pump();
     Sleep(60);  // let the window manager show a window created a moment ago
     pump();
-    // A form shown from inside a handler has not painted yet.
+    // A form shown from inside a handler has not painted yet. (The program
+    // is not asked to paint for a picture.)
+    capturing_ = true;
     RedrawWindow(entry->hwnd, nullptr, nullptr,
                  RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    capturing_ = false;
     RECT area{};
     GetWindowRect(entry->hwnd, &area);
     const int width = area.right - area.left;
@@ -4261,6 +4354,15 @@ void Win32Host::draw(const WindowId window, const DrawOp& operation) {
     if (entry->hwnd == nullptr) {
         return;
     }
+    if (entry->paints) {
+        // To the screen at once: a part made invalid would raise a Paint. A
+        // hidden window is painted when it shows. Inside Paint the picture
+        // and the controls come with the rest (end_paint).
+        if (operation.immediate || entry->painting == 0) {
+            show_surface(*entry, &touched);
+        }
+        return;
+    }
     if (operation.immediate && IsWindowVisible(entry->hwnd) != FALSE) {
         // AutoRedraw False: the drawing goes to the screen now, as in VB6.
         if (HDC screen = GetDC(entry->hwnd)) {
@@ -4356,7 +4458,11 @@ std::intptr_t Win32Host::surface_dc(const WindowId window) {
 void Win32Host::refresh_surfaces() {
     for (const auto& [id, window] : windows_) {
         if (window->surface_dc != nullptr && window->hwnd != nullptr) {
-            InvalidateRect(window->hwnd, nullptr, FALSE);
+            if (window->paints) {
+                show_surface(*window);
+            } else {
+                InvalidateRect(window->hwnd, nullptr, FALSE);
+            }
         }
     }
 }
@@ -4371,6 +4477,150 @@ void Win32Host::refresh_window(const WindowId window) {
         RedrawWindow(entry->hwnd, nullptr, nullptr,
                      RDW_INVALIDATE | RDW_UPDATENOW);
     }
+}
+
+void Win32Host::show_surface(const Entry& entry, const tagRECT* const area) {
+    if (entry.surface_dc == nullptr || entry.hwnd == nullptr ||
+        IsWindowVisible(entry.hwnd) == FALSE) {
+        return;
+    }
+    const RECT whole{0, 0, entry.surface_width, entry.surface_height};
+    const RECT& part = area != nullptr ? *area : whole;
+    if (const HDC screen = GetDC(entry.hwnd)) {
+        // (The clip box of a ClipControls = False surface does not matter.)
+        BitBlt(screen, part.left, part.top, part.right - part.left,
+               part.bottom - part.top, entry.surface_dc, part.left, part.top,
+               SRCCOPY);
+        ReleaseDC(entry.hwnd, screen);
+    }
+    invalidate_frames(entry, part);
+}
+
+void Win32Host::set_paints(const WindowId window, const bool paints) {
+    auto* entry = find(window);
+    if (entry == nullptr || entry->paints == paints) {
+        return;
+    }
+    entry->paints = paints;
+    if (!paints && entry->exposed != nullptr) {
+        DeleteObject(entry->exposed);
+        entry->exposed = nullptr;
+    }
+}
+
+// Once, however much waits.
+void Win32Host::queue_paint(const WindowId window) {
+    ++paints_raised_;
+    if (std::none_of(queue_.begin(), queue_.end(),
+                     [window](const UiEvent& event) {
+                         return event.window == window && event.name == "Paint";
+                     })) {
+        queue(UiEvent{window, "Paint", {}});
+    }
+}
+
+void Win32Host::expose(const WindowId window, const std::optional<Rect>& area,
+                       const bool at_once) {
+    auto* entry = find(window);
+    if (entry == nullptr || entry->hwnd == nullptr) {
+        return;
+    }
+    if (area.has_value()) {
+        const auto low = [](const double twips, const long dpi) {
+            return static_cast<LONG>(
+                std::floor(twips * static_cast<double>(dpi) / 1440.0 + 0.01));
+        };
+        const auto high = [](const double twips, const long dpi) {
+            return static_cast<LONG>(
+                std::ceil(twips * static_cast<double>(dpi) / 1440.0 - 0.01));
+        };
+        RECT part{low(area->left, dpi_x_), low(area->top, dpi_y_),
+                  high(area->left + area->width, dpi_x_),
+                  high(area->top + area->height, dpi_y_)};
+        OffsetRect(&part, entry->off_x, entry->off_y);
+        InvalidateRect(entry->hwnd, &part, FALSE);
+    } else {
+        InvalidateRect(entry->hwnd, nullptr, FALSE);
+    }
+    if (at_once) {
+        UpdateWindow(entry->hwnd);
+    }
+}
+
+WindowId Win32Host::take_paint(const WindowId window) {
+    const auto found = std::find_if(
+        queue_.begin(), queue_.end(), [window](const UiEvent& event) {
+            return event.name == "Paint" &&
+                   (window == kNoWindow || event.window == window);
+        });
+    if (found == queue_.end()) {
+        return kNoWindow;
+    }
+    const WindowId taken = found->window;
+    queue_.erase(found);
+    return taken;
+}
+
+std::optional<Rect> Win32Host::begin_paint(const WindowId window,
+                                           const long background,
+                                           const bool whole) {
+    Entry* entry = ensure_surface(window);
+    if (entry == nullptr || (!whole && entry->exposed == nullptr)) {
+        return std::nullopt;
+    }
+    RECT client{};
+    GetClientRect(entry->hwnd, &client);
+    const HRGN part = CreateRectRgnIndirect(&client);
+    if (!whole) {
+        CombineRgn(part, part, entry->exposed, RGN_AND);
+    }
+    if (entry->exposed != nullptr) {
+        DeleteObject(entry->exposed);
+        entry->exposed = nullptr;
+    }
+    RECT box{};
+    if (GetRgnBox(part, &box) <= NULLREGION) {
+        DeleteObject(part);
+        return std::nullopt;
+    }
+    ++entry->painting;
+    entry->surface_background = background;
+    const HBRUSH brush = CreateSolidBrush(to_colorref(background));
+    FillRgn(entry->surface_dc, part, brush);
+    DeleteObject(brush);
+    SelectClipRgn(entry->surface_dc, part);
+    DeleteObject(part);
+    const auto twips = [](const LONG pixels, const long dpi) {
+        return static_cast<double>(pixels) * 1440.0 / static_cast<double>(dpi);
+    };
+    return Rect{twips(box.left - entry->off_x, dpi_x_),
+                twips(box.top - entry->off_y, dpi_y_),
+                twips(box.right - box.left, dpi_x_),
+                twips(box.bottom - box.top, dpi_y_)};
+}
+
+void Win32Host::unlimit_paint(const WindowId window) {
+    if (const auto* entry = find(window);
+        entry != nullptr && entry->surface_dc != nullptr) {
+        // The surface may be larger than the window is now.
+        RECT client{};
+        GetClientRect(entry->hwnd, &client);
+        const HRGN all = CreateRectRgnIndirect(&client);
+        SelectClipRgn(entry->surface_dc, all);
+        DeleteObject(all);
+    }
+}
+
+void Win32Host::end_paint(const WindowId window) {
+    auto* entry = find(window);
+    if (entry == nullptr) {
+        return;  // the handler unloaded its form
+    }
+    entry->painting = std::max(0, entry->painting - 1);
+    if (entry->surface_dc != nullptr) {
+        SelectClipRgn(entry->surface_dc, nullptr);
+    }
+    show_surface(*entry);
 }
 
 void Win32Host::wake() {
@@ -4404,20 +4654,52 @@ void Win32Host::wake_timer(const int slot, const long interval_ms) {
 }
 
 // KeyDown, KeyUp or KeyPress of the window; gives back the Shift argument.
+// The control gets the character of a KeyPress from `type_char`.
 long Win32Host::queue_key(HWND__* const window, const unsigned int message,
-                          const std::uintptr_t key) {
-    const WindowId target = Win32Support::id_of(window);
+                          const std::uintptr_t key,
+                          const std::intptr_t details) {
+    const WindowId target = key_target(window);
     const long shift = (GetKeyState(VK_SHIFT) < 0 ? 1L : 0L) |
                        (GetKeyState(VK_CONTROL) < 0 ? 2L : 0L) |
                        (GetKeyState(VK_MENU) < 0 ? 4L : 0L);
     if (message == WM_CHAR) {
-        queue(UiEvent{target, "KeyPress", {static_cast<long>(key)}});
+        const std::uint64_t id = ++last_held_;
+        held_chars_.push_back(HeldChar{id, window, key, details});
+        queue(UiEvent{target, "KeyPress", {static_cast<long>(key)}, id});
     } else {
         queue(UiEvent{target,
                       message == WM_KEYDOWN ? "KeyDown" : "KeyUp",
                       {static_cast<long>(key), shift}});
     }
     return shift;
+}
+
+void Win32Host::type_char(const std::uint64_t held, const long code) {
+    const auto found =
+        std::find_if(held_chars_.begin(), held_chars_.end(),
+                     [held](const HeldChar& one) { return one.id == held; });
+    if (found == held_chars_.end()) {
+        return;
+    }
+    const HeldChar one = *found;
+    held_chars_.erase(found);
+    if (code == 0 || IsWindow(one.window) == FALSE) {
+        return;
+    }
+    WPARAM key = one.key;
+    if (static_cast<long>(one.key) != code) {
+        // KeyAscii is a character of the ANSI code page.
+        key = static_cast<WPARAM>(code & 0xFF);
+        const char narrow = static_cast<char>(code & 0xFF);
+        wchar_t wide = 0;
+        if (key > 127U &&
+            MultiByteToWideChar(CP_ACP, 0, &narrow, 1, &wide, 1) == 1) {
+            key = static_cast<WPARAM>(wide);
+        }
+    }
+    const bool before = std::exchange(typing_, true);
+    SendMessageW(one.window, WM_CHAR, key, static_cast<LPARAM>(one.details));
+    typing_ = before;
 }
 
 std::optional<UiEvent> Win32Host::next_event(const bool wait) {
@@ -4449,12 +4731,16 @@ std::optional<UiEvent> Win32Host::next_event(const bool wait) {
             }
             if (message.message == WM_KEYDOWN || message.message == WM_KEYUP ||
                 message.message == WM_CHAR) {
-                const WindowId target = own_id(message.hwnd);
+                const WindowId target = key_target(message.hwnd);
                 // (The windows of a guest see to their keys themselves.)
                 if (target != kNoWindow && guest_window_ == nullptr) {
                     const long shift =
                         queue_key(message.hwnd, message.message,
-                                  static_cast<std::uintptr_t>(message.wParam));
+                                  static_cast<std::uintptr_t>(message.wParam),
+                                  static_cast<std::intptr_t>(message.lParam));
+                    if (message.message == WM_CHAR) {
+                        continue;  // the control gets it from type_char
+                    }
                     // A menu's shortcut belongs to the menu (VB translates
                     // it as an accelerator): the control does not see the
                     // key, so Ctrl+V does not paste before Edit > Paste.

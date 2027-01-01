@@ -1,0 +1,7 @@
+Type=Exe
+Form=gui-keypress.frm
+Module=modKeys; gui-keypress.bas
+Startup="Sub Main"
+Name="guikeypress"
+ExeName32="gui-keypress.exe"
+CompilationType=0

@@ -229,6 +229,47 @@ int main() {
     host.pump();
 
     UiEvent event;
+    {
+        // The character of a KeyPress waits for what the program makes of it
+        // (REQ-0289).
+        HWND const field = host.handle_of(edit);
+        const auto press = [&](const wchar_t key, const long code) {
+            PostMessageW(field, WM_CHAR, key, 1);
+            expect(wait_for(host, "KeyPress", event) && event.held != 0U,
+                   "a character is held for its KeyPress");
+            expect(GetWindowTextLengthW(field) ==
+                       static_cast<int>(host.text(edit).size()),
+                   "the control has not got it yet");
+            host.type_char(event.held, code);
+            host.type_char(event.held, code);  // only once
+        };
+        press(L'a', 'B');
+        press(L'x', 0);
+        press(L'c', 'c');
+        expect(host.text(edit) == "Bc", "changed, dropped and kept character");
+        host.set_text(edit, "");
+
+        // Paint (REQ-0290): for a part made invalid, not for drawing.
+        host.set_paints(form, true);
+        RECT part{10, 20, 30, 50};
+        InvalidateRect(host.handle_of(form), &part, FALSE);
+        expect(wait_for(host, "Paint", event) && event.window == form,
+               "an invalid part raises Paint");
+        const auto box = host.begin_paint(form, 0xFFFFFF, false);
+        expect(box.has_value() && box->width > 0.0 && box->height > 0.0,
+               "the part is known");
+        host.end_paint(form);
+        expect(!host.begin_paint(form, 0xFFFFFF, false).has_value(),
+               "nothing is left to paint");
+        wfc::ui::DrawOp dot;
+        dot.kind = "pset";
+        host.draw(form, dot);
+        host.pump();
+        expect(host.take_paint(form) == kNoWindow, "drawing raises no Paint");
+        host.expose(form, std::nullopt, true);
+        expect(host.take_paint(form) == form, "Refresh raises it at once");
+        host.set_paints(form, false);
+    }
     SendMessageW(host.handle_of(button), BM_CLICK, 0, 0);
     expect(wait_for(host, "Click", event) && event.window == button,
            "button click becomes a Click event");

@@ -59,6 +59,8 @@ struct FormRuntime {
     std::vector<std::string> script;
     std::size_t script_next{0};
     bool script_loaded{false};
+    // What KeyPress left of a scripted keystroke, for the ScriptType after it.
+    std::optional<long> script_typed;
     // `--exit-after <ms>` with a real host: the host's exit wake-up armed, and
     // whether it has fired.
     bool exit_armed{false};
@@ -158,6 +160,9 @@ void unwrap_user_control(Value& value, const std::string& class_name);
                                   bool forward);
 void focus_user_control(Interpreter& in, const InstanceData& control);
 [[nodiscard]] bool drain_controls(Interpreter& in);
+// Raises the Paint events of the control and the surfaces in it, for a
+// picture of it (IViewObject::Draw).
+[[nodiscard]] bool paint_control(Interpreter& in, const InstanceData& control);
 // The window of the control (`inner`), or of the site around it.
 [[nodiscard]] std::intptr_t control_window(Interpreter& in,
                                            const InstanceData& control,

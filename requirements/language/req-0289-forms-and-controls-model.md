@@ -139,6 +139,12 @@
   focus then (so `{TAB}` moves later keys on) and typing into a text box edits
   it and raises `KeyPress` and `Change`; the Win32 host injects real input.
   A bad key name raises 5.
+- **`KeyAscii` changed in `KeyPress`** (measured from VB6,
+  `tests/gui/gui-keypress.vb6.txt`): the control gets the changed character
+  after the handlers, and none for 0, Backspace and Enter included. With
+  `KeyPreview` the control's own `KeyPress` sees what the form made of it. The
+  keys of the field in a `ComboBox` are those of the `ComboBox`, which raises
+  `Change` for what is typed.
 
 ## MDI forms
 

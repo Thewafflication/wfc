@@ -17,7 +17,8 @@ WFC's control prints the same (`tests/activex/ocx_client.txt`) but for these:
   `IQuickActivate`, which WFC's control does not have, and
   `IProvideClassInfo2`, which it has;
 - the extent before the container gave one: 0x0 in Visual Basic 6, the size
-  the control was designed with in WFC.
-
-The control draws in `Resize` as well as in `Paint`, since WFC raises no
-`Paint` (`REQ-0294`).
+  the control was designed with in WFC;
+- a Paint that `PrintWindow` asks for: inside the call in Visual Basic 6, at
+  the next message or call in WFC (as often, and with the same picture);
+- in the ATL window: Visual Basic 6 paints twice before `Show` and once more
+  when the frame goes, WFC once after `Show`.

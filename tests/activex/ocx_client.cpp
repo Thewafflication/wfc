@@ -802,6 +802,11 @@ int run(const std::wstring& file) {
         pump(50);
         step("label " + window_colors(one.window(), mark, mark));
 
+        RECT part{0, 0, 30, 30};
+        InvalidateRect(one.window(), &part, TRUE);
+        pump(50);
+        step("a part painted again");
+
         HWND button = nullptr;
         EnumChildWindows(one.window(), &first_button,
                          reinterpret_cast<LPARAM>(&button));
@@ -820,8 +825,8 @@ int run(const std::wstring& file) {
         PostMessageW(under, WM_LBUTTONUP, 0, MAKELPARAM(20, 20));
         pump(50);
         step("mouse");
-        for (const WPARAM key :
-             {WPARAM{VK_TAB}, WPARAM{'A'}, WPARAM{VK_TAB}, WPARAM{VK_TAB}}) {
+        for (const WPARAM key : {WPARAM{VK_TAB}, WPARAM{'A'}, WPARAM{'B'},
+                                 WPARAM{'X'}, WPARAM{VK_TAB}, WPARAM{VK_TAB}}) {
             press(one.object, key);
         }
         const int before = events.count;

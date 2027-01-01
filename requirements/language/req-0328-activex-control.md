@@ -42,6 +42,9 @@ for it too. A project without a public UserControl is refused.
   and `LostFocus` follow the focus, and the container is told of the
   activation. Tab moves inside the control (`TranslateAccelerator`) and is the
   container's past the last stop.
+- **Painting.** `Paint` comes as on a form (`REQ-0290`), and for each `Draw` of
+  `IViewObject2`. A `KeyAscii` changed in `KeyPress` is what the control inside
+  gets (`REQ-0289`).
 - **Several.** A container may hold any number of controls of the file; they
   share its standard modules, as in Visual Basic 6.
 
@@ -59,8 +62,9 @@ the unload of the form, even when the program still has its extender.
 - `Ambient.Font` and the other ambient values are those of a form.
 - Access keys and the `Default` button of a container do not reach the control
   (`GetControlInfo` lists none).
-- What `REQ-0294` leaves out is left out here too: `Paint` and `KeyAscii`
-  changed in `KeyPress`.
+- `Paint` follows the message that asked for it: a picture taken with
+  `PrintWindow` shows what the control last drew, and its `Paint` comes
+  afterwards. (`IViewObject::Draw` waits for it, as in Visual Basic 6.)
 - A saved stream of a Visual Basic 6 control cannot be read, nor the other way
   round; property bags (the `.frm` files of Visual Basic 6) can.
 - Visual Basic 6 numbers the members without a `VB_UserMemId` differently.

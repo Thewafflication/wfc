@@ -144,7 +144,11 @@ Private Sub Entry_KeyDown(KeyCode As Integer, Shift As Integer)
     Note "KeyDown " & KeyCode & " " & Shift
 End Sub
 Private Sub Entry_KeyPress(KeyAscii As Integer)
-    Note "KeyPress " & KeyAscii
+    Dim was As Integer
+    was = KeyAscii
+    If KeyAscii = 98 Then KeyAscii = 42
+    If KeyAscii = 120 Then KeyAscii = 0
+    Note "KeyPress " & was & " " & KeyAscii
 End Sub
 Private Sub Entry_Change()
     Note "Change " & Entry.Text
@@ -177,11 +181,7 @@ Private Sub UserControl_WriteProperties(PropBag As PropertyBag)
     PropBag.WriteProperty "Shape", mShape, shapeFlat
     PropBag.WriteProperty "Tint", UserControl.BackColor, &HFF00&
 End Sub
-Private Sub Draw()
-    Line (150, 150)-(1200, 1200), RGB(200, 60, 40), BF
-End Sub
 Private Sub UserControl_Resize()
-    Draw
     Note "Resize " & Place()
 End Sub
 Private Sub UserControl_Show()
@@ -191,7 +191,8 @@ Private Sub UserControl_Hide()
     Note "Hide"
 End Sub
 Private Sub UserControl_Paint()
-    Draw
+    Line (150, 150)-(1200, 1200), RGB(200, 60, 40), BF
+    Note "Paint " & ScaleWidth & "x" & ScaleHeight
 End Sub
 Private Sub UserControl_AmbientChanged(PropertyName As String)
     Note "AmbientChanged " & PropertyName & " " & Hex$(Ambient.BackColor)

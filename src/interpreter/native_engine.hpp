@@ -201,6 +201,8 @@ public:
     [[nodiscard]] bool tab_in_control(const InstanceData& control,
                                       bool forward);
     [[nodiscard]] bool drain_controls(NativeError& error);
+    [[nodiscard]] bool paint_control(const InstanceData& control,
+                                     NativeError& error);
     [[nodiscard]] std::intptr_t control_window(const InstanceData& control,
                                                bool inner);
     [[nodiscard]] std::pair<double, double> control_size(

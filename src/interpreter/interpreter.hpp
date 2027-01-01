@@ -678,6 +678,10 @@ public:
     void scan_option_explicit();
     // Shows what GDI calls made through `Declare` drew on form surfaces.
     void form_refresh_surfaces();
+    // The Paint events a call of a DLL caused (UpdateWindow), raised before it
+    // returns: how many came before the call. False: a handler failed.
+    [[nodiscard]] std::uint64_t form_paints_raised() const;
+    [[nodiscard]] bool form_paint_after_call(std::uint64_t before);
     // `Left(s, 1)` in form code is the string function, not the form's Left
     // property: true for that name when an argument list follows.
     [[nodiscard]] bool form_left_is_function(const std::string& name) const;

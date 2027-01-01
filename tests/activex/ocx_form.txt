@@ -25,7 +25,10 @@ Resize  user=True 1800x15
 Resize  user=True 1800x900
 Show  user=True 3000x1500
 Show  user=True 1800x900
+Paint 3000x1500
+Paint 1800x900
 Resize  user=True 3600x1500
+Paint 3600x1500
 Hide
 Terminate
 Hide

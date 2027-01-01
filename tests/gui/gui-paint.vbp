@@ -1,0 +1,10 @@
+Type=Exe
+Form=gui-paint.frm
+Form=gui-paint-canvas.frm
+Form=gui-paint-clip.frm
+UserControl=gui-paint.ctl
+Module=modPaint; gui-paint.bas
+Startup="Sub Main"
+Name="guipaint"
+ExeName32="gui-paint.exe"
+CompilationType=0

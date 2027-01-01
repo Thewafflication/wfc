@@ -48,6 +48,8 @@
   `Height` 380. A size given in `Initialize` holds until the control gets the
   one of the form file, after `ReadProperties` (without it the size is 0
   there). The extender keeps a size between two pixels as given, at least 30.
+- **`Paint`** comes as on a form (`REQ-0290`), and after each `Paint` of the
+  surface the control is right on.
 - **`Parent`** is the form the control is on, also from inside a `Frame` or
   `PictureBox` (that is `Extender.Container`), and the UserControl for one
   inside another. In `Initialize` and `Terminate` it raises error 398.
@@ -95,7 +97,7 @@ of the outer control (`Parent.Name` raises 438); WFC gives its name. The
 `BorderStyle` of a UserControl does not make its `ScaleWidth` smaller in WFC.
 `ParentControls` is not implemented.
 
-`Paint`, `AsyncRead` from a web address (53 is raised),
+`AsyncRead` from a web address (53 is raised),
 `PropertyBag.WriteProperty` with a control as the value, windowless and `Public` constituent controls, design-time property
 pages are not implemented. Other programs show a UserControl when its project
 is built as an ActiveX control (`REQ-0328`). Custom property values come from plain lines in the form

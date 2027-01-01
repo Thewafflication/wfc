@@ -129,6 +129,19 @@ public:
     [[nodiscard]] std::intptr_t surface_dc(WindowId window) override;
     void refresh_surfaces() override;
     void refresh_window(WindowId window) override;
+    void set_paints(WindowId window, bool paints) override;
+    void expose(WindowId window, const std::optional<Rect>& area,
+                bool at_once) override;
+    [[nodiscard]] WindowId take_paint(WindowId window) override;
+    [[nodiscard]] std::uint64_t paints_raised() const override {
+        return paints_raised_;
+    }
+    [[nodiscard]] std::optional<Rect> begin_paint(WindowId window,
+                                                  long background,
+                                                  bool whole) override;
+    void unlimit_paint(WindowId window) override;
+    void end_paint(WindowId window) override;
+    void type_char(std::uint64_t held, long code) override;
     [[nodiscard]] std::optional<std::string> input_box(
         WindowId owner, const std::string& prompt, const std::string& title,
         const std::string& initial, bool& supported) override;
@@ -268,7 +281,24 @@ private:
     bool guest_told_{false};
     void tell_guest();
     [[nodiscard]] WindowId own_id(HWND__* window) const;
-    long queue_key(HWND__* window, unsigned int message, std::uintptr_t key);
+    [[nodiscard]] WindowId key_target(HWND__* window) const;
+    long queue_key(HWND__* window, unsigned int message, std::uintptr_t key,
+                   std::intptr_t details);
+    void queue_paint(WindowId window);
+    std::uint64_t paints_raised_{0};
+    // Shows a part of the surface on the screen (all of it without `area`).
+    void show_surface(const Entry& entry, const tagRECT* area = nullptr);
+    // The characters that wait for the program's KeyPress (type_char).
+    struct HeldChar {
+        std::uint64_t id;
+        HWND__* window;
+        std::uintptr_t key;
+        std::intptr_t details;
+    };
+    std::deque<HeldChar> held_chars_;
+    std::uint64_t last_held_{0};
+    bool typing_{false};     // type_char gives a control its character
+    bool capturing_{false};  // painting for a picture of the window
     WindowId next_id_{1};
     int next_command_{1000};
     long screen_pointer_{0};  // Screen.MousePointer

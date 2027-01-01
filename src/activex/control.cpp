@@ -1055,6 +1055,13 @@ STDMETHODIMP ControlPart::Draw(const DWORD aspect, LONG /*index*/,
     if (const HRESULT drawn = server_.drain(); FAILED(drawn)) {
         return drawn;
     }
+    if (const HRESULT painted =
+            run([&](NativeEngine& engine, NativeError& error) {
+                return engine.paint_control(*control_, error);
+            });
+        FAILED(painted)) {
+        return painted;
+    }
     const HWND own = window(true);
     RECT area{};
     if (own == nullptr || GetClientRect(own, &area) == FALSE ||

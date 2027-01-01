@@ -77,6 +77,9 @@ void HeadlessHost::destroy_window(const WindowId window) {
 
 void HeadlessHost::set_bounds(const WindowId window, const Rect& bounds) {
     if (auto* target = find(window)) {
+        target->exposed = target->exposed ||
+                          bounds.width > target->bounds.width ||
+                          bounds.height > target->bounds.height;
         target->bounds = bounds;
         trace_.push_back("bounds #" + std::to_string(window));
     }
@@ -89,6 +92,16 @@ Rect HeadlessHost::bounds(const WindowId window) const {
 
 void HeadlessHost::set_visible(const WindowId window, const bool visible) {
     if (auto* target = find(window)) {
+        if (!visible) {
+            // Windows keeps nothing of a hidden window or what is in it.
+            for (auto& [id, other] : windows_) {
+                const Window* around = &other;
+                while (around != nullptr && around != target) {
+                    around = find(around->parent);
+                }
+                other.exposed = other.exposed || around == target;
+            }
+        }
         target->visible = visible;
         trace_.push_back(std::string(visible ? "show #" : "hide #") +
                          std::to_string(window));
@@ -481,11 +494,66 @@ void HeadlessHost::kill_timer(const WindowId window) {
 std::optional<UiEvent> HeadlessHost::next_event(const bool wait) {
     static_cast<void>(wait);
     if (queue_.empty()) {
-        return std::nullopt;
+        // As in Windows, painting waits for everything else.
+        const WindowId exposed = take_paint(kNoWindow);
+        return exposed != kNoWindow
+                   ? std::optional<UiEvent>{UiEvent{exposed, "Paint", {}}}
+                   : std::nullopt;
     }
     UiEvent event = std::move(queue_.front());
     queue_.pop_front();
     return event;
+}
+
+void HeadlessHost::set_paints(const WindowId window, const bool paints) {
+    if (auto* target = find(window)) {
+        target->paints = paints;
+    }
+}
+
+void HeadlessHost::expose(const WindowId window,
+                          const std::optional<Rect>& area,
+                          const bool /*at_once*/) {
+    if (auto* target = find(window)) {
+        target->exposed = target->exposed || !area.has_value() ||
+                          (area->width > 0.0 && area->height > 0.0);
+    }
+}
+
+void HeadlessHost::refresh_window(const WindowId window) {
+    expose(window, std::nullopt, true);
+}
+
+WindowId HeadlessHost::take_paint(const WindowId window) {
+    for (auto& [id, target] : windows_) {
+        if ((window != kNoWindow && id != window) || !target.paints ||
+            !target.exposed) {
+            continue;
+        }
+        const Window* around = &target;
+        while (around != nullptr && around->visible) {
+            around = find(around->parent);
+        }
+        if (around == nullptr) {  // it and all around it is visible
+            target.exposed = false;
+            return id;
+        }
+    }
+    return kNoWindow;
+}
+
+std::optional<Rect> HeadlessHost::begin_paint(const WindowId window,
+                                              const long background,
+                                              const bool /*whole*/) {
+    const auto* target = find(window);
+    if (target == nullptr) {
+        return std::nullopt;
+    }
+    DrawOp clear;
+    clear.kind = "cls";
+    clear.color = background;
+    draw(window, clear);
+    return Rect{0.0, 0.0, target->bounds.width, target->bounds.height};
 }
 
 void HeadlessHost::post_event(UiEvent event) {

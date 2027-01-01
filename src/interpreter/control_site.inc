@@ -378,6 +378,36 @@ struct ControlSiteSupport {
         }
     }
 
+    [[nodiscard]] static bool paint(Interpreter& in, const InstanceData& uc) {
+        const auto parts = parts_of(in, uc);
+        const auto form = parts ? parts->control->form.lock() : nullptr;
+        if (form == nullptr) {
+            return true;
+        }
+        auto& host = *FormSupport::runtime(in).host;
+        static_cast<void>(host.take_paint(parts->control->window));
+        if (!FormSupport::paint_now(in, *form, *parts->control, true)) {
+            return false;
+        }
+        std::vector<std::shared_ptr<InstanceData>> boxes;
+        FormSupport::for_each_control(*form, [&](ControlObject& object) {
+            if (FormSupport::wants_paint(in, object)) {
+                boxes.push_back(object.self.lock());
+            }
+        });
+        for (const auto& box : boxes) {
+            ControlObject* object = box != nullptr ? control_of(*box) : nullptr;
+            if (object == nullptr || object->window == ui::kNoWindow) {
+                continue;
+            }
+            static_cast<void>(host.take_paint(object->window));
+            if (!FormSupport::paint_now(in, *form, *object, true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // The window of the control, or of the site around it.
     [[nodiscard]] static std::intptr_t window(Interpreter& in,
                                               const InstanceData& uc,
@@ -474,6 +504,9 @@ void focus_user_control(Interpreter& in, const InstanceData& control) {
 }
 bool drain_controls(Interpreter& in) {
     return ControlSiteSupport::drain(in);
+}
+bool paint_control(Interpreter& in, const InstanceData& control) {
+    return ControlSiteSupport::paint(in, control);
 }
 std::intptr_t control_window(Interpreter& in, const InstanceData& control,
                              const bool inner) {

@@ -1,0 +1,209 @@
+--- load
+  Uc Resize
+  Load
+  .
+--- show
+  Resize 300x240
+  .
+  Paint 0,0-300,240
+  Uc Paint 0,0-40,30
+  picOff Paint 0,0-40,30
+pixels FFFFFF FFFFFF FFFFFF
+--- hide, show
+  .
+  .
+  Paint 0,0-300,240
+  Uc Paint 0,0-40,30
+  picOff Paint 0,0-40,30
+--- refresh
+  Paint 0,0-300,240
+  Uc Paint 0,0-40,30
+  .
+--- refresh the picture boxes and the control
+  picOff Paint 0,0-40,30
+  next
+  next
+  Uc Paint 0,0-40,30
+  poked
+  .
+--- a label refreshed
+  .
+--- wider
+  Resize 320x240
+  .
+  Paint 0,0-320,240
+  Uc Paint 0,0-40,30
+--- narrower
+  Resize 300x240
+  .
+--- taller and wider
+  Resize 320x260
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-40,30
+--- moved
+  .
+--- picture box wider
+  picOff Resize
+  .
+  picOff Paint 0,0-60,30
+--- picture box moved
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-40,30
+--- picture box hidden, shown
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-40,30
+  .
+  picOff Paint 0,0-60,30
+--- control wider
+  Uc Resize
+  .
+  Uc Paint 0,0-50,30
+--- a part invalid
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+--- drawn outside Paint, then another part invalid
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+pixels FF
+--- the same, drawn inside that part, not erased
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+pixels FFFFFF
+--- the shape
+pixels 808000
+--- two parts invalid, updated at once
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+  .
+--- drawn, outside Paint
+  .
+pixels FF
+--- refresh takes the drawing away
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+  .
+pixels FFFFFF
+--- Cls
+  .
+pixels FFFFFF
+--- BackColor
+  .
+pixels C0FFC0 C0FFC0
+--- ForeColor
+  .
+--- a shape moved
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+  .
+--- a shape recolored
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+--- a shape hidden
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+--- label moved
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+  .
+--- label caption
+  .
+--- minimized
+  Resize 0x0
+  .
+--- restored
+  Resize 320x260
+  .
+  Paint 0,0-320,260
+  Uc Paint 0,0-50,30
+  picOff Paint 0,0-60,30
+--- AutoRedraw on
+  .
+--- refresh
+  .
+--- wider
+  Resize 340x260
+  .
+--- a part invalid
+  .
+--- AutoRedraw off
+  .
+--- refresh inside Paint
+  Paint 0,0-340,260
+  Paint 0,0-340,260
+  Paint 0,0-340,260
+  Uc Paint 0,0-50,30
+  nested done
+  nested done
+  .
+--- drawing outside the part
+  .
+  Paint 0,0-340,260
+  Uc Paint 0,0-50,30
+pixels FFFF00 FFFF00 FFFF00
+--- over a shape: in Paint
+  Paint 0,0-340,260
+  Uc Paint 0,0-50,30
+  .
+pixels 808080
+--- over it: outside
+pixels FFFF
+  .
+--- unload
+  Unload
+  .
+--- shown by Show alone, drawn in Load
+  canvas Load
+  canvas Resize
+shown
+  .
+  canvas Paint 0,0-200,100
+pixels FFFFFF FF00
+  .
+--- the same with AutoRedraw
+  canvas Load
+  canvas Resize
+  .
+pixels FF FFFFFF
+--- ClipControls off
+  clip Load
+  clip Resize
+  .
+  clip Paint 0,0-200,100
+pixels FFFFFF FF00 808000
+--- a part invalid
+  .
+  clip Paint 90,20-105,50
+pixels FFFF00 FFFFFF 808000 808000
+--- refresh
+  clip Paint 0,0-200,100
+  .
+pixels FFFF00 FFFF00 808000 808000
+--- wider
+  clip Resize
+  .
+  clip Paint 200,0-220,100
+pixels FFFF00 FFFFFF
+--- shape moved
+  clip Paint 100,40-125,60
+  .
+--- shape recolored
+  .
+  clip Paint 105,40-125,60
+  .
+--- modal
+  canvas Load
+  canvas Resize
+  canvas Paint 0,0-200,100
+  canvas Timer
+--- end

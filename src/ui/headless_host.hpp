@@ -47,6 +47,16 @@ public:
     void draw(WindowId window, const DrawOp& operation) override;
     [[nodiscard]] std::optional<long> pixel(WindowId window, double x,
                                             double y) const override;
+    // The Paint event: when the surface is first seen, shown again or grows,
+    // and for what the program exposes.
+    void set_paints(WindowId window, bool paints) override;
+    void expose(WindowId window, const std::optional<Rect>& area,
+                bool at_once) override;
+    void refresh_window(WindowId window) override;
+    [[nodiscard]] WindowId take_paint(WindowId window) override;
+    [[nodiscard]] std::optional<Rect> begin_paint(WindowId window,
+                                                  long background,
+                                                  bool whole) override;
     void set_focus(WindowId window) override;
     [[nodiscard]] WindowId focus() const override;
     void set_timer(WindowId window, long interval_ms) override;
@@ -79,6 +89,8 @@ private:
         Rect bounds;
         bool visible{false};
         bool enabled{true};
+        bool paints{false};
+        bool exposed{true};
         std::string text;
         std::vector<std::string> items;
         long selection{-1};

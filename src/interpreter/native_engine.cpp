@@ -1406,6 +1406,13 @@ bool NativeEngine::drain_controls(NativeError& error) {
         in, error, [&] { return detail::drain_controls(in); });
 }
 
+bool NativeEngine::paint_control(const InstanceData& control,
+                                 NativeError& error) {
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(
+        in, error, [&] { return detail::paint_control(in, control); });
+}
+
 std::intptr_t NativeEngine::control_window(const InstanceData& control,
                                            const bool inner) {
     return detail::control_window(*interpreter_, control, inner);

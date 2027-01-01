@@ -569,6 +569,7 @@ public:
     bool events_live{false};    // ... and its events reach the form
     bool default_shown{false};  // ... and its Ambient.DisplayAsDefault
     bool resizing{false};       // ... and a Resize of it is running
+    unsigned long paints{0};    // the Paint events it has had
     bool sized{false};          // a UserControl: it has had a Resize
     bool user_mode{true};       // a host: what Ambient.UserMode says
     // A UserControl: the AsyncReads that run, by property name in lower
@@ -3412,6 +3413,12 @@ struct FormSupport {
         clear.color = color_of(surface, "backcolor");
         draw_op(in, surface, clear);
         paint_surface_picture(in, surface);
+        paint_lightweights(in, form, surface);
+    }
+
+    // The controls without a window that `surface` holds, over what is there.
+    static void paint_lightweights(Interpreter& in, InstanceData& form,
+                                   ControlObject& surface) {
         std::vector<ControlObject*> lightweights;
         for_each_control(form, [&](ControlObject& object) {
             if (paints_on_surface(form, object)) {
@@ -3444,6 +3451,208 @@ struct FormSupport {
                 runtime(in).host->refresh_window(object->window);
             }
         }
+    }
+
+    // ----- The Paint event (REQ-0290, measured from VB6) -----------------
+
+    // Whether the program paints the surface itself: AutoRedraw is False and
+    // there is a handler for its Paint.
+    [[nodiscard]] static bool wants_paint(Interpreter& in,
+                                          const ControlObject& surface) {
+        if (surface.window == ui::kNoWindow || surface.printer != nullptr ||
+            !(surface.is_form ? surface.class_key != "mdiform"
+                              : surface.class_key == "picturebox") ||
+            flag_of(surface, "autoredraw")) {
+            return false;
+        }
+        const auto form = surface.form.lock();
+        if (form == nullptr) {
+            return false;
+        }
+        const std::string handler =
+            (!surface.is_form                     ? surface.name
+             : surface.class_key == "usercontrol" ? std::string{"usercontrol"}
+                                                  : std::string{"form"}) +
+            "_paint";
+        if (current_program().hooks != nullptr &&
+            current_program().hooks->has(*form, handler)) {
+            return true;
+        }
+        const auto found = in.class_definitions_.find(form->class_name);
+        if (found != in.class_definitions_.end() &&
+            found->second.methods.contains(handler)) {
+            return true;
+        }
+        const auto self =
+            surface.is_form ? nullptr : surface.self.lock();  // WithEvents
+        return self != nullptr && !self->event_sinks.empty();
+    }
+
+    // Tells the host whether it is so now.
+    static bool update_paints(Interpreter& in, const ControlObject& surface) {
+        if (surface.is_user_control_host()) {
+            return false;  // the window belongs to the UserControl inside
+        }
+        const bool wants = wants_paint(in, surface);
+        runtime(in).host->set_paints(surface.window, wants);
+        return wants;
+    }
+
+    // Raises the Paint events that wait for the surface, as Refresh does.
+    [[nodiscard]] static bool paint_waiting(Interpreter& in,
+                                            const ui::WindowId window) {
+        auto& state = runtime(in);
+        for (;;) {
+            const ui::WindowId taken = state.host->take_paint(window);
+            if (taken == ui::kNoWindow) {
+                return true;
+            }
+            if (!dispatch(in, ui::UiEvent{taken, "Paint", {}})) {
+                return false;
+            }
+        }
+    }
+
+    // A change that VB6 paints before the statement ends.
+    [[nodiscard]] static bool paint_at_once(Interpreter& in,
+                                            const ControlObject& surface) {
+        const ui::WindowId window = surface.window;
+        // Nothing more is exposed: only what waits already.
+        runtime(in).host->expose(window, ui::Rect{}, true);
+        return paint_waiting(in, window);
+    }
+
+    // One Paint: the part that needs it gets the background and the picture,
+    // then the program draws, and the controls without a window come over
+    // that. `whole`: the surface is painted anyhow.
+    [[nodiscard]] static bool paint_now(Interpreter& in, InstanceData& form,
+                                        ControlObject& surface,
+                                        const bool whole = false) {
+        auto& host = *runtime(in).host;
+        if (!wants_paint(in, surface)) {
+            return true;
+        }
+        const auto keep = form.shared_from_this();
+        const ui::WindowId window = surface.window;
+        const auto part =
+            host.begin_paint(window, color_of(surface, "backcolor"), whole);
+        if (!part.has_value()) {
+            return true;
+        }
+        paint_surface_picture(in, surface);
+        // With ClipControls the program may draw anywhere.
+        const bool anywhere = flag_of(surface, "clipcontrols");
+        if (anywhere) {
+            host.unlimit_paint(window);
+        }
+        const std::string name = surface.is_form ? std::string{} : surface.name;
+        const long index = surface.index;
+        const unsigned long turn = ++surface.paints;
+        std::vector<Value> none;
+        const bool good =
+            raise_unflushed(in, form, name, index, "paint", none, in.offset_);
+        ControlObject* after = control_named(form, name, index);
+        if (after == nullptr || after->window != window) {
+            return good;  // the handler unloaded it
+        }
+        paint_lightweights(in, form, *after);
+        host.end_paint(window);
+        if (!good) {
+            return false;
+        }
+        if (after->paints != turn) {
+            return true;  // the handler painted it again, with all of it
+        }
+        // The UserControls right on the surface are painted with it.
+        for (const auto& entry : user_control_hosts(form)) {
+            const ControlObject* hosted = control_of(*entry);
+            const auto uc =
+                hosted != nullptr ? hosted_instance(*hosted) : nullptr;
+            ControlObject* inner = uc != nullptr ? control_of(*uc) : nullptr;
+            const ControlObject* owner = control_of(form);
+            if (inner == nullptr || owner == nullptr ||
+                parent_window(form, *owner, *hosted) != window ||
+                !flag_of(*hosted, "visible") ||
+                (!anywhere && !overlaps(*part, *hosted))) {
+                continue;
+            }
+            // What its window was about to ask for is done with this one.
+            host.expose(inner->window, ui::Rect{}, true);
+            static_cast<void>(host.take_paint(inner->window));
+            if (!paint_now(in, *uc, *inner, true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    [[nodiscard]] static bool overlaps(const ui::Rect& part,
+                                       const ControlObject& control) {
+        const double left = number_of(control, "left");
+        const double top = number_of(control, "top");
+        return left < part.left + part.width &&
+               part.left < left + number_of(control, "width") &&
+               top < part.top + part.height &&
+               part.top < top + number_of(control, "height");
+    }
+
+    // The place of a control on its surface, in twips.
+    [[nodiscard]] static ui::Rect drawn_place(const ControlObject& object,
+                                              const double dx,
+                                              const double dy) {
+        if (object.class_key == "line") {
+            const auto [left, right] =
+                std::minmax({number_of(object, "x1"), number_of(object, "x2")});
+            const auto [top, bottom] =
+                std::minmax({number_of(object, "y1"), number_of(object, "y2")});
+            const double edge =
+                std::max(1.0, number_of(object, "borderwidth")) * 15.0;
+            return ui::Rect{left + dx - edge, top + dy - edge,
+                            right - left + 2.0 * edge,
+                            bottom - top + 2.0 * edge};
+        }
+        return ui::Rect{
+            number_of(object, "left") + dx, number_of(object, "top") + dy,
+            number_of(object, "width"), number_of(object, "height")};
+    }
+
+    // `member` of a control drawn on `surface` (or a Label) changed: where it
+    // was and is has to be painted again.
+    static void expose_control(Interpreter& in, ControlObject& self,
+                               const std::string& member,
+                               const Value& old_value,
+                               const ControlObject& surface, const double dx,
+                               const double dy) {
+        const Value now = self.values[member];
+        if (now == old_value) {
+            return;
+        }
+        auto& host = *runtime(in).host;
+        if (self.class_key == "image" && !is_geometry_member(self, member)) {
+            // Its size may have changed with its picture.
+            host.expose(surface.window, std::nullopt, false);
+            return;
+        }
+        host.expose(surface.window, drawn_place(self, dx, dy), false);
+        if (is_geometry_member(self, member) && is_number(old_value)) {
+            self.values[member] = old_value;
+            host.expose(surface.window, drawn_place(self, dx, dy), false);
+            self.values[member] = now;
+        }
+    }
+
+    // The surface of a control that VB6 draws on it, when the program paints
+    // that surface.
+    [[nodiscard]] static ControlObject* painted_surface(
+        Interpreter& in, const ControlObject& self, double& dx, double& dy) {
+        if (!is_lightweight(self) && self.class_key != "label") {
+            return nullptr;
+        }
+        const auto owner = self.form.lock();
+        ControlObject* surface =
+            owner != nullptr ? surface_for(*owner, self, dx, dy) : nullptr;
+        return surface != nullptr && wants_paint(in, *surface) ? surface
+                                                               : nullptr;
     }
 
     // Queues `surface` for one repaint at the next flush_repaints.
@@ -3481,7 +3690,9 @@ struct FormSupport {
                         found = &object;
                     }
                 });
-                if (found != nullptr) {
+                if (found != nullptr && wants_paint(in, *found)) {
+                    state.host->expose(found->window, std::nullopt, false);
+                } else if (found != nullptr) {
                     repaint_surface(in, *form, *found);
                 }
             }
@@ -3934,7 +4145,7 @@ struct FormSupport {
                 }
             }
             if (!flag_of(surface, "autoredraw") &&
-                surface.window != ui::kNoWindow) {
+                surface.window != ui::kNoWindow && !wants_paint(in, surface)) {
                 // The screen is cleared at once, as in VB6.
                 runtime(in).host->refresh_window(surface.window);
             }
@@ -5386,6 +5597,10 @@ struct FormSupport {
         if (object.class_key == "timer") {
             apply_timer(in, object);
         }
+        update_paints(in, object);
+        if (object.class_key == "usercontrol") {
+            host.set_border(object.window, number_of("borderstyle") != 0.0);
+        }
         if (object.is_form && object.values.contains("backcolor")) {
             // A form's own BackColor paints its surface.
             ui::DrawOp clear = base_op(object, "cls");
@@ -5488,6 +5703,12 @@ struct FormSupport {
                            const char* moment) {
         if (in.screenshot_directory_.empty() || form.window == ui::kNoWindow) {
             return;
+        }
+        const ui::WindowId window = form.window;
+        if (wants_paint(in, form)) {
+            // What its Paint draws is in the picture.
+            runtime(in).host->expose(window, ui::Rect{}, true);
+            static_cast<void>(paint_waiting(in, window));
         }
         std::error_code ignored;
         std::filesystem::create_directories(in.screenshot_directory_, ignored);
@@ -6404,6 +6625,16 @@ struct FormSupport {
                 }
             }
             moving_control() = false;
+            double at_x = 0.0;
+            double at_y = 0.0;
+            if (const ControlObject* painted =
+                    self.class_key != "line"
+                        ? painted_surface(in, self, at_x, at_y)
+                        : nullptr;
+                painted != nullptr && !paint_at_once(in, *painted)) {
+                failure = reported();
+                return true;
+            }
             if (self.window != ui::kNoWindow &&
                 (has_frame(self) || is_aligned(self))) {
                 const bool sized = number_of(self, "width") != width_before ||
@@ -6538,6 +6769,9 @@ struct FormSupport {
             }
             if (window != ui::kNoWindow) {
                 runtime(in).host->refresh_window(window);
+                if (!is_lightweight(self) && !paint_waiting(in, window)) {
+                    failure = reported();
+                }
             }
             return true;
         }
@@ -7007,8 +7241,18 @@ struct FormSupport {
              member == "visible" || member == "caption" ||
              is_geometry_member(self, member))) {
             // The background of a Label is painted on its surface.
-            if (const auto owner = self.form.lock();
-                owner && label_fills_surface(*owner, self)) {
+            double at_x = 0.0;
+            double at_y = 0.0;
+            if (const ControlObject* painted =
+                    member != "caption" ? painted_surface(in, self, at_x, at_y)
+                                        : nullptr) {
+                if (member != "backcolor" ||
+                    label_fills_surface(*self.form.lock(), self)) {
+                    expose_control(in, self, member, old_value, *painted, at_x,
+                                   at_y);
+                }
+            } else if (const auto owner = self.form.lock();
+                       owner && label_fills_surface(*owner, self)) {
                 double dx = 0.0;
                 double dy = 0.0;
                 if (ControlObject* surface =
@@ -7029,7 +7273,18 @@ struct FormSupport {
         }
         if (is_lightweight(self) && live) {
             push_drawn(in, self, member);
-            if (const auto owner = self.form.lock()) {
+            double at_x = 0.0;
+            double at_y = 0.0;
+            if (const ControlObject* painted =
+                    painted_surface(in, self, at_x, at_y)) {
+                expose_control(in, self, member, old_value, *painted, at_x,
+                               at_y);
+                if (is_geometry_member(self, member) &&
+                    self.class_key != "line" && !moving_control() &&
+                    !(now == old_value) && !paint_at_once(in, *painted)) {
+                    failure = reported();
+                }
+            } else if (const auto owner = self.form.lock()) {
                 double dx = 0.0;
                 double dy = 0.0;
                 if (ControlObject* surface =
@@ -7118,7 +7373,9 @@ struct FormSupport {
             push_label_style(in, self);
             return true;
         }
-        if (member == "borderstyle" && live && self.class_key == "picturebox") {
+        if (member == "borderstyle" && live &&
+            (self.class_key == "picturebox" ||
+             self.class_key == "usercontrol")) {
             host.set_border(self.window, flag_of(self, "borderstyle"));
             return true;
         }
@@ -7216,6 +7473,16 @@ struct FormSupport {
             clear.color = color_of(self, "backcolor");
             draw_op(in, self, clear);
             paint_surface_picture(in, self);
+            if (wants_paint(in, self)) {
+                host.expose(self.window, std::nullopt, false);
+                if (!paint_at_once(in, self)) {
+                    failure = reported();
+                }
+            }
+            return true;
+        }
+        if (member == "autoredraw" && live) {
+            update_paints(in, self);
             return true;
         }
         if (live && !self.is_form &&
@@ -7265,6 +7532,16 @@ struct FormSupport {
                                             size && !(now == old_value)));
             }
             mirror_all(in, self);
+            double at_x = 0.0;
+            double at_y = 0.0;
+            if (const ControlObject* painted =
+                    !moving_control() && !(now == old_value)
+                        ? painted_surface(in, self, at_x, at_y)
+                        : nullptr;
+                painted != nullptr && !paint_at_once(in, *painted)) {
+                failure = reported();
+                return true;
+            }
             if (self.is_user_control_host() &&
                 (member == "width" || member == "height")) {
                 return moving_control() ||
@@ -7321,6 +7598,23 @@ struct FormSupport {
             // So did those that ran while a menu of the bar was open.
             return !std::exchange(state.menu_failed, false);
         }
+        // The control gets the character of a KeyPress as the handlers left
+        // it, when all of them are done.
+        struct Typing {
+            FormRuntime& state;
+            std::uint64_t held;
+            long code;
+            void finish() {
+                if (held != 0U) {
+                    state.host->type_char(std::exchange(held, 0U), code);
+                }
+            }
+            ~Typing() { finish(); }
+        } typing{state, event.held,
+                 event.held != 0U && !event.arguments.empty() &&
+                         std::holds_alternative<long>(event.arguments[0])
+                     ? std::get<long>(event.arguments[0])
+                     : 0L};
         const auto binding = state.bindings.find(event.window);
         if (binding == state.bindings.end()) {
             return true;
@@ -7335,6 +7629,9 @@ struct FormSupport {
             return true;
         }
         const std::string name = lower_text(event.name);
+        if (name == "paint") {
+            return paint_now(in, *form, *source);
+        }
         // The Click of a menu a script opens has the limits of a real one:
         // it may not show or hide the items of its own menu (error 388).
         struct Opening {
@@ -7512,19 +7809,27 @@ struct FormSupport {
         }
         // With KeyPreview the form sees key events first and can swallow
         // them by zeroing the key code.
+        std::vector<ui::EventArgument> raw_arguments = event.arguments;
+        if (name == "keypress") {
+            state.script_typed = 0L;  // unless the handlers say otherwise
+        }
         if ((name == "keydown" || name == "keyup" || name == "keypress") &&
             !source->is_form) {
             ControlObject* owner = control_of(*form);
             if (owner != nullptr && flag_of(*owner, "keypreview")) {
                 auto preview =
                     table_arguments(*owner, event.name, event.arguments);
+                typing.code = 0;
                 if (!raise(in, *form, "", -1, name, preview, in.offset_)) {
                     return false;
                 }
-                if (!preview.empty() &&
-                    whole_value(preview[0]).value_or(0) == 0) {
+                const long left =
+                    preview.empty() ? 0L : whole_value(preview[0]).value_or(0);
+                if (left == 0) {
                     return true;
                 }
+                // The control sees what the form made of the key.
+                raw_arguments[0] = left;
             }
         }
         if (name == "scripttype" && event.arguments.size() == 1U &&
@@ -7532,11 +7837,13 @@ struct FormSupport {
              source->class_key == "combobox")) {
             // A scripted keystroke in a real window: the edit control gets
             // no input from the system, so the text changes here.
+            const long given = std::holds_alternative<long>(event.arguments[0])
+                                   ? std::get<long>(event.arguments[0])
+                                   : 0L;
             return default_typing(
                 in, *source,
-                std::holds_alternative<long>(event.arguments[0])
-                    ? std::get<long>(event.arguments[0])
-                    : 0L);
+                std::exchange(state.script_typed, std::nullopt)
+                    .value_or(given));
         }
         if (name == "comctlinput" && source->comctl != nullptr &&
             event.arguments.size() == 2U) {
@@ -7582,7 +7889,6 @@ struct FormSupport {
                            from_twips_y(*scale_owner,
                                         std::get<double>(event.arguments[2])));
         }
-        std::vector<ui::EventArgument> raw_arguments = event.arguments;
         if ((name == "mousedown" || name == "mouseup" || name == "mousemove") &&
             raw_arguments.size() == 4U) {
             state.mouse_at = {std::get<double>(raw_arguments[2]),
@@ -7606,7 +7912,13 @@ struct FormSupport {
         auto arguments = table_arguments(*source, event.name, raw_arguments);
         if (!raise(in, *form, source->is_form ? std::string{} : source->name,
                    source->index, name, arguments, in.offset_)) {
+            typing.code = 0;  // an error ends the program
             return false;
+        }
+        if (name == "keypress" && !arguments.empty()) {
+            typing.code = whole_value(arguments[0]).value_or(0);
+            state.script_typed = typing.code;
+            typing.finish();
         }
         if (name == "click" && !source->is_form &&
             source->class_key == "commandbutton") {
@@ -11428,6 +11740,15 @@ void Interpreter::form_refresh_surfaces() {
     if (forms_ && forms_->host) {
         forms_->host->refresh_surfaces();
     }
+}
+
+std::uint64_t Interpreter::form_paints_raised() const {
+    return forms_ && forms_->host ? forms_->host->paints_raised() : 0U;
+}
+
+bool Interpreter::form_paint_after_call(const std::uint64_t before) {
+    return form_paints_raised() == before ||
+           FormSupport::paint_waiting(*this, ui::kNoWindow);
 }
 
 bool Interpreter::form_screen_metric(const long index, long& value) {

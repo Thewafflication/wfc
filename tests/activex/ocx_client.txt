@@ -63,13 +63,17 @@ list of points 00000000
 points 1
 drawn 00000000 00283CC8 0000FF00
   > Resize Meter1 user=True 3000x1500
+  > Paint 3000x1500
   site: activate
 verb -5 00000000
 window yes
   > Show Meter1 user=True 3000x1500
+  > Paint 3000x1500
 size 200x100, child 1
 colors 00283CC8 0000FF00
 drawn 00000000 00283CC8 0000FF00
+  > Paint 3000x1500
+  > Paint 3000x1500
 Level 3:7
 Title 8:Meter1
   site: property changed 0
@@ -80,6 +84,8 @@ label 00FFFFFF 00FFFFFF
   site: property changed 1745027073
 Title = hello 00000000
 label 00FF0000 00FF0000
+  > Paint 3000x1500
+  > Paint 3000x1500
   site: property changed 1745027074
 Shape = 1 00000000
 Describe 8:hello=12 on Meter1 user=True 3000x1500
@@ -101,6 +107,10 @@ set extent 00000000 5292x2646
 Grow 00000000 5292x2646
   > Resize Meter1 user=True 3600x1800
 label 00FF0000 00FF0000
+  > Paint 3600x1800
+  > Paint 3600x1800
+a part painted again
+  > Paint 3600x1800
 button
   site: focus
   site: UI activate
@@ -115,14 +125,21 @@ key 9 00000000
   > Entry_GotFocus
 key 65 00000001
   > KeyDown 65 0
-  > KeyPress 97
+  > KeyPress 97 97
   > Change a
+key 66 00000001
+  > KeyDown 66 0
+  > KeyPress 98 42
+  > Change a*
+key 88 00000001
+  > KeyDown 88 0
+  > KeyPress 120 0
 key 9 00000001
   > KeyDown 9 0
-  > KeyPress 9
+  > KeyPress 9 9
 key 9 00000001
   > KeyDown 9 0
-  > KeyPress 9
+  > KeyPress 9 9
   event: Beaten 3:1
   event: Beaten 3:2
   event: Beaten 3:3
@@ -140,6 +157,7 @@ verb -3 00000000
   > Hide
 verb -1 00000000
   > Show Meter1 user=True 3600x1800
+  > Paint 3600x1800
 --- saved
 dirty 00000000
 save 00000000
@@ -195,7 +213,8 @@ attach 00000000
   > Initialize ? 3000x1500
   > Resize  user=True 3000x1500
   > Show  user=True 3000x1500
-size 200x100 colors 0000FF00 0000FF00
+  > Paint 3000x1500
+size 200x100 colors 00283CC8 0000FF00
 frame gone
   > Hide
   > Terminate
