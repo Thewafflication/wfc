@@ -1,0 +1,144 @@
+-- statements
+  end part
+let: 380
+  end part
+late let: 380
+  end part
+late 438: 438
+  end v
+variant let: 380
+  end v
+variant 438: 438
+  end part
+  end part.a
+  end part.a.b
+chain: 1000
+  end part
+  end part.a
+  end part.a.b
+late chain: 1000
+  end part.half
+  end part
+half made: 1001
+  end part
+division: 11
+  end part
+  end part
+overflow: 6
+  end part
+integer overflow: 6
+  end part
+  end part
+strings: 5
+  end part
+  end part
+  end part
+string arguments: 1003
+  end x0
+  end x1
+array index: 9
+  end any
+by reference: 1005
+  end r1
+  end r2
+rest: 1002
+  end calm (quiet)
+quiet: 0
+  end part
+if body: 1006
+if: 0
+  end part
+for: 1007
+  end part
+select: 1008
+done
+-- blocks
+  end part
+do body: 1009
+do: 0
+  end part
+with: 380
+  end part.with.in
+in with: 380
+  end part.with
+after with: 0
+  end part
+round 1: 0
+  end part
+round 2: 0
+  end part
+round 3: 380
+done
+-- handler
+  end part
+trouble 380
+  end part
+after let
+  end part
+  end part.c
+trouble 380
+after child
+after with let
+  end part
+-- outside
+  end part
+  end local
+pass let: 380
+  end part
+pass with: 380
+  end part
+pass divide: 11
+  end part
+leaves: 0
+-- lists
+  end g0
+  end g1
+good index: 0
+  end h0
+  end h1
+bad index: 9
+  end l0
+  end l1
+late bad index: 9
+  end part.half
+  end part
+late half: 1001
+  end bad part
+bad new: 1010
+nothing True
+  end part.deep
+deep 1: 380
+  end part.loop
+  end part
+  end part.deep
+deep 2: 380
+  end part.loop
+  end part
+  end part.deep
+deep 3: 380
+  end part.loop
+  end part
+after for: 0
+  end part
+after gosub: 380
+-- calls
+  end part
+  end mine
+with local: 380
+  end part
+  end part.late
+late with: 380
+  end part
+  end part.t0.u0
+trouble 380
+  end part.t0.u1
+trouble 380
+  end part.t0.u2
+with done
+  end part.t0
+  end part
+trouble 11
+  end part
+part.z5
+  end part.z5
+retry: 0

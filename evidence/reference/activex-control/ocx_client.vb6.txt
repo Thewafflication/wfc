@@ -1,0 +1,224 @@
+type _Meter kind 4 flags 000010D0
+  Level 00000000 kind 2 flags 00000000
+  Level 00000000 kind 4 flags 00000000
+  Title 68030002 kind 2 flags 00000000
+  Title 68030002 kind 4 flags 00000000
+  Shape 68030001 kind 2 flags 00000000
+  Shape 68030001 kind 4 flags 00000000
+  Tint 68030000 kind 2 flags 00000000
+  Tint 68030000 kind 4 flags 00000000
+  Describe 60030005 kind 1 flags 00000000
+  Grow 60030006 kind 1 flags 00000000
+  Start 60030007 kind 1 flags 00000000
+  Halt 60030008 kind 1 flags 00000000
+type Meter kind 5 flags 00000020
+type _Scale kind 4 flags 000010D0
+  Half 60030000 kind 1 flags 00000000
+type Scale kind 5 flags 00000000
+type __Meter kind 4 flags 00001090
+  Changed 00000001 kind 1 flags 00000000
+  Pressed 00000002 kind 1 flags 00000000
+  Beaten 00000003 kind 1 flags 00000000
+type MeterShape kind 0 flags 00000000
+class object 00000000
+--- a new control
+create 00000000
+  > Initialize ? 3000x1500
+  IDispatch yes
+  IOleObject yes
+  IOleControl yes
+  IOleWindow yes
+  IOleInPlaceObject yes
+  IOleInPlaceObjectWindowless no
+  IOleInPlaceActiveObject yes
+  IViewObject yes
+  IViewObject2 yes
+  IViewObjectEx no
+  IPersist yes
+  IPersistStream no
+  IPersistStreamInit yes
+  IPersistStorage yes
+  IPersistPropertyBag yes
+  IPersistMemory no
+  IDataObject yes
+  IProvideClassInfo yes
+  IProvideClassInfo2 no
+  IConnectionPointContainer yes
+  ISpecifyPropertyPages yes
+  IPerPropertyBrowsing yes
+  IQuickActivate yes
+  IPointerInactive no
+  ISupportErrorInfo yes
+  IOleCache no
+misc status 00000000 00000000
+set site 00000000 0x0
+init new 00000000 0x0
+  > InitProperties Meter1 user=True 3000x1500
+set extent 00000000 5292x2646
+find events 00000000
+find notify 00000000
+advise events 00000000
+advise notify 00000000
+list of points 00000000
+points 1
+drawn 00000000 00283CC8 0000FF00
+  > Resize Meter1 user=True 3000x1500
+  > Paint 3000x1500
+  site: activate
+verb -5 00000000
+window yes
+  > Show Meter1 user=True 3000x1500
+  > Paint 3000x1500
+size 200x100, child 1
+colors 00283CC8 0000FF00
+  > Paint 3000x1500
+drawn 00000000 00283CC8 0000FF00
+  > Paint 3000x1500
+Level 3:7
+Title 8:Meter1
+  site: property changed 0
+  event: Changed 3:12
+Level = 12 00000000
+Level = -1 800A017C
+label 00FFFFFF 00FFFFFF
+  > Paint 3000x1500
+  site: property changed 1745027074
+Title = hello 00000000
+label 00FF0000 00FF0000
+  > Paint 3000x1500
+  site: property changed 1745027073
+Shape = 1 00000000
+Describe 8:hello=12 on Meter1 user=True 3000x1500
+Scale 80020006
+freeze 00000000
+  site: property changed 0
+  event: Changed 3:13
+Level = 13 00000000
+thaw 00000000
+ambient back color 00000000
+  > AmbientChanged BackColor FF
+control info 00000000 0 0
+set rects 00000000 5292x2646
+  > Resize Meter1 user=True 4500x2250
+  site: position 200x100
+set extent 00000000 5292x2646
+  > Resize Meter1 user=True 3000x1500
+  site: position 240x120
+Grow 00000000 5292x2646
+  > Resize Meter1 user=True 3600x1800
+label 00FF0000 00FF0000
+  > Paint 3600x1800
+  > Paint 3600x1800
+a part painted again
+  > Paint 3600x1800
+button
+  site: focus
+  site: UI activate
+  site: active object
+  event: Pressed
+clicked
+  > Press_Click
+  > EnterFocus
+mouse
+  > MouseDown 1 300 300
+key 9 00000000
+  > Entry_GotFocus
+key 65 00000001
+  > KeyDown 65 0
+  > KeyPress 97 97
+  > Change a
+key 66 00000001
+  > KeyDown 66 0
+  > KeyPress 98 42
+  > Change a*
+key 88 00000001
+  > KeyDown 88 0
+  > KeyPress 120 0
+key 9 00000001
+  > KeyDown 9 0
+  > KeyPress 9 9
+key 9 00000001
+  > KeyDown 9 0
+  > KeyPress 9 9
+  event: Beaten 3:1
+  event: Beaten 3:2
+  event: Beaten 3:3
+beats
+verb -4 00000000
+focus inside 1
+  site: no active object
+  site: UI deactivate
+  site: no focus
+UI deactivate 00000000
+focus away
+  > Entry_LostFocus
+  > ExitFocus
+verb -3 00000000
+  > Hide
+verb -1 00000000
+  > Show Meter1 user=True 3600x1800
+  > Paint 3600x1800
+--- saved
+dirty 00000000
+save 00000000
+  > WriteProperties
+  Level = 3:13
+  Shape = 3:1
+  Title = 8:hello
+  _ExtentX = 3:6350
+  _ExtentY = 3:3175
+save to a stream 00000000
+  > WriteProperties
+dirty 00000001
+--- loaded from a bag
+create 00000000
+  > Initialize ? 3000x1500
+set site 00000000 0x0
+load 00000000 0x0
+  > Resize Meter2 user=True 3600x1800
+  > ReadProperties 13 hello Meter2 user=True 3600x1800
+verb -5 00000000
+  > Resize Meter2 user=True 3000x1500
+Describe 8:hello=13 on Meter2 user=True 3000x1500
+close 00000000
+  > Resize Meter2 user=True 3600x1800
+unset site 00000000
+release 0
+  > Terminate
+--- loaded from a stream
+create 00000000
+  > Initialize ? 3000x1500
+set site 00000000 0x0
+load 00000000 0x0
+  > Resize Meter3 user=True 3600x1800
+  > ReadProperties 13 hello Meter3 user=True 3600x1800
+verb -5 00000000
+  > Resize Meter3 user=True 3000x1500
+Describe 8:hello=13 on Meter3 user=True 3000x1500
+close 00000000
+  > Resize Meter3 user=True 3600x1800
+unset site 00000000
+release 0
+  > Terminate
+--- the end
+  > Hide
+  site: deactivate
+in-place deactivate 00000000
+close 00000000
+unset site 00000000
+release 0
+  > Terminate
+--- through ATL
+attach 00000000
+  > Initialize ? 3000x1500
+  > Resize  user=True 3000x1500
+  > Paint 3000x1500
+  > Paint 3000x1500
+  > Show  user=True 3000x1500
+size 200x100 colors 00283CC8 0000FF00
+frame gone
+  > Paint 3000x1500
+  > Hide
+  > Terminate
+can unload 00000000
+unloaded

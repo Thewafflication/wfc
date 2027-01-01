@@ -1,21 +1,24 @@
 #!/bin/sh
 # Forms in windows on an X server (REQ-0335): interpreted and as a program.
 # usage: window_test.sh <wfc> <work folder>
-# Without an X server it runs in Xvfb; without that it is skipped (77).
+# It runs in Xvfb, else on the X server there is, else it is skipped (77).
 wfc=$1
 work=$2
 
-if [ -z "${DISPLAY-}" ]; then
-    if ! command -v xvfb-run >/dev/null; then
-        [ -z "${CI-}" ] || {
-            echo 'FAIL: CI has no X server'
-            exit 1
-        }
-        echo 'no X server and no xvfb-run: skipped'
-        exit 77
-    fi
+# The server of the test itself comes first: a window manager of a desktop may
+# give the windows other sizes.
+if [ -z "${WFC_TEST_DISPLAY-}" ] && command -v xvfb-run >/dev/null; then
+    export WFC_TEST_DISPLAY=1
     # It must not reset between two programs: the next one could not connect.
     exec xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' sh "$0" "$wfc" "$work"
+fi
+if [ -z "${DISPLAY-}" ]; then
+    [ -z "${CI-}" ] || {
+        echo 'FAIL: CI has no X server'
+        exit 1
+    }
+    echo 'no X server and no xvfb-run: skipped'
+    exit 77
 fi
 
 fail() {
@@ -36,6 +39,7 @@ Begin VB.Form Form1
    ScaleHeight     =   3000
    ScaleWidth      =   4500
    Begin VB.TextBox Text1
+      BorderStyle     =   0  'None
       Height          =   300
       Left            =   1500
       Text            =   "abc"
@@ -180,6 +184,7 @@ End
 Attribute VB_Name = "Child"
 Option Explicit
 Private steps As Long
+Private paints As Long
 Private Sub Say(ByVal Text As String)
     Open App.Path & "/out.txt" For Append As #1
     Print #1, Text
@@ -192,12 +197,16 @@ Private Sub Form_Load()
     Slider1.Value = 4
     Month1.Value = #2/14/2027#
 End Sub
+Private Sub Form_Paint()
+    paints = paints + 1
+End Sub
 Private Sub Timer1_Timer()
     steps = steps + 1
     Select Case steps
     Case 1
         Say Main.ActiveForm.Caption & " " & Tree.Nodes.Count
         Say Slider1.Value & " " & Format$(Month1.Value, "yyyy-mm-dd")
+        Say "painted " & paints
         WindowState = vbMaximized
     Case 2
         Say "maximized " & (Width > 7000)
@@ -214,6 +223,7 @@ END_OF_FORM
 cat >expected <<'END_OF_TEXT'
 Child 2
 4 2027-02-14
+painted 1
 maximized True
 normal 6000
 unload

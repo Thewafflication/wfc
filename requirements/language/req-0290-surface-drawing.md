@@ -2,7 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Accepted (first increment; pictures and AutoRedraw semantics follow)
+**Status:** Accepted (the limits below)
 
 ## Statement
 
@@ -44,12 +44,41 @@ A form and a `PictureBox` are drawing surfaces.
   `FillStyle` is transparent (the default, 1); `BF` always fills with the line
   color. `DrawWidth` is the pen width; only solid and transparent fills exist.
 
+- **`Paint`** of a form, a `PictureBox` and a `UserControl` (measured from
+  VB6, `tests/gui/gui-paint.vb6.txt`) comes while `AutoRedraw` is False and a
+  part of the surface has to be painted again:
+  - at the first display, after `Activate` and `GotFocus`; when it is shown
+    again or restored; when it grows, after `Resize` (not when it shrinks or
+    moves); when something that covered it goes away; for `InvalidateRect`. It
+    waits for the program to return to the event loop, and comes once for all
+    that waits.
+  - before the statement ends, for `Refresh`, a new `Picture`, an `UpdateWindow`
+    through `Declare`, and a `Shape`, `Image` or `Label` that is moved or sized.
+    A `Line` that changes, and a control that is hidden or gets another color,
+    are painted later.
+  - not for `Cls`, `BackColor`, `ForeColor` or drawing.
+
+  The part is erased first, and what the program drew there is gone; drawings
+  elsewhere stay. With `ClipControls` True (the default) the handler may draw
+  anywhere; with False its drawing is limited to the part. `Shape`, `Line`,
+  `Image` and `Label` come over what `Paint` drew. A `UserControl` right on a
+  surface is painted after it. The headless host raises `Paint` at the first
+  display, when a surface is shown again or grows, and for what the program
+  changes.
+
 ## Known limits
 
-`DrawStyle` (dashes), hatch fill styles, `DrawMode`, `AutoRedraw` and the `Paint`
-event's repaint behavior are not implemented yet; the Win32 host draws
-persistently on a backing surface (as `AutoRedraw = True`).
+`DrawStyle` (dashes), hatch fill styles and `DrawMode` are not implemented yet.
+A surface without a `Paint` handler keeps what was drawn on it, as with
+`AutoRedraw = True`; VB6 loses it. While the user drags the border of a form,
+`Resize` and `Paint` come when the button is let go, and while a message box is
+open, when it closes. A `UserControl` is painted with its form only when the
+form has a `Paint` handler too. VB6 raises `Paint` twice for a new `Width` of a
+`Shape`; WFC once. A `Label` with text is a window in WFC: what the program draws
+outside `Paint` does not cover it. The text host raises no `Paint`.
 
 ## Verification
 
-`TC-MP0002-corpus-157-form-graphics` `-165-form-point-paintpicture` and `-166-form-fill`.
+`TC-MP0002-corpus-157-form-graphics` `-165-form-point-paintpicture` and
+`-166-form-fill`; `TC-MP0010-gui-paint-native` and `-interpret` (the same
+program compiled by VB6 wrote the expected file).

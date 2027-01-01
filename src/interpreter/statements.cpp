@@ -2294,15 +2294,19 @@ bool Interpreter::parse_with_statement(const std::size_t statement_offset) {
     if (!with_err) {
         value = parse_expression();
         if (!value.has_value()) {
-            return false;
+            // An error here under Resume Next enters the block without an
+            // object, so its members raise error 91 (measured).
+            if (!execute_ || !recover_runtime_error(expression_offset)) {
+                return false;
+            }
+            if (retry_statement_) {
+                return true;
+            }
+            execute_ = !control_exit_requested();
+            value = Value{Nothing{}};
         }
         is_object = std::holds_alternative<ObjectInstance>(*value) ||
                     std::holds_alternative<Nothing>(*value);
-        if (enclosing_execution && !is_object) {
-            set_error("WFC0136", "With requires an object reference",
-                      expression_offset);
-            return false;
-        }
     }
     if (!consume_loop_header_end()) {
         return false;
@@ -2311,8 +2315,11 @@ bool Interpreter::parse_with_statement(const std::size_t statement_offset) {
                                  ? std::string("err")
                                  : "with." + std::to_string(++with_counter_);
     if (!with_err) {
-        with_scope_.object_variables.insert(name);
-        with_slots_[name] = is_object ? std::move(*value) : Value{Nothing{}};
+        // Any value can stand there: its members then raise error 424.
+        if (is_object) {
+            with_scope_.object_variables.insert(name);
+        }
+        with_slots_[name] = std::move(*value);
     }
     with_names_.push_back(name);
     const auto cleanup = [&] {

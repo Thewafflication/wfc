@@ -1,0 +1,8 @@
+Type=Exe
+Form=gui-border.frm
+UserControl=gui-border.ctl
+Module=modBorder; gui-border.bas
+Startup="Sub Main"
+Name="guiborder"
+ExeName32="gui-border.exe"
+CompilationType=0

@@ -139,6 +139,18 @@
   focus then (so `{TAB}` moves later keys on) and typing into a text box edits
   it and raises `KeyPress` and `Change`; the Win32 host injects real input.
   A bad key name raises 5.
+- **`KeyAscii` changed in `KeyPress`** (measured from VB6,
+  `tests/gui/gui-keypress.vb6.txt`): the control gets the changed character
+  after the handlers, and none for 0, Backspace and Enter included. With
+  `KeyPreview` the control's own `KeyPress` sees what the form made of it. The
+  keys of the field in a `ComboBox` are those of the `ComboBox`, which raises
+  `Change` for what is typed.
+- **`BorderStyle`** of a `TextBox`, a `PictureBox` and an `OLE` container
+  (measured from VB6, `tests/gui/gui-border.vb6.txt`): 0 has no edge and 1, the
+  default, the sunken one of two pixels; each can be changed at run time, and
+  another value raises 380. A text box keeps the place of its text from its
+  creation. Known limits: `Appearance` 0 (flat) gives no flat edge, and a
+  `Label` shows no edge for 1.
 
 ## MDI forms
 
@@ -284,4 +296,4 @@ MDI menu merging are not yet implemented.
 
 ## Verification
 
-`TC-MP0002-corpus-151-form-basic`, `-152-form-timer-arrays`, `-153-form-lists`, `-154-form-scrollbars`, `-155-form-menus-dialogs`, `-156-form-modal`, `-158-form-navigation`, `-159-form-controls-collection`, `-160-form-end`, `-161-form-fonts-misc`, `-164-form-sendkeys`, `-167-form-mdi`, `-168-form-drag`, `-170-form-filelists`, `-171-form-databinding`, `-172-form-frx-list`, `-173-form-controls-add`, `-183-licenses`, `-184-form-mouse`, `-185-form-oledrag`, `-187-form-printform`, `-174-form-button-picture`, `169-printer`, `TC-MP0004-gui-mdi`, `TC-MP0004-form-unsupported-control`, `TC-MP0004-form-missing-resource`, `TC-MP0004-win32-host` and `TC-MP0004-gui-form-timer` and the `wfc_ui_tests` units.
+`TC-MP0002-corpus-151-form-basic`, `-152-form-timer-arrays`, `-153-form-lists`, `-154-form-scrollbars`, `-155-form-menus-dialogs`, `-156-form-modal`, `-158-form-navigation`, `-159-form-controls-collection`, `-160-form-end`, `-161-form-fonts-misc`, `-164-form-sendkeys`, `-167-form-mdi`, `-168-form-drag`, `-170-form-filelists`, `-171-form-databinding`, `-172-form-frx-list`, `-173-form-controls-add`, `-183-licenses`, `-184-form-mouse`, `-185-form-oledrag`, `-187-form-printform`, `-174-form-button-picture`, `169-printer`, `TC-MP0004-gui-mdi`, `TC-MP0004-form-unsupported-control`, `TC-MP0004-form-missing-resource`, `TC-MP0004-win32-host` and `TC-MP0004-gui-form-timer`, `TC-MP0010-gui-border-native`, `-interpret` and the `wfc_ui_tests` units.

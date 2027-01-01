@@ -440,8 +440,10 @@ private:
         std::vector<std::int64_t> label_positions;
         std::vector<Fixup> fixups;
         std::vector<std::size_t> stack_jumps;
-        std::vector<Fixup> overflow_jumps;
-        std::vector<Fixup> zero_jumps;
+        // The jumps to error 6 and 11, by where the error goes from there.
+        std::map<int, std::vector<std::size_t>> overflow_jumps;
+        std::map<int, std::vector<std::size_t>> zero_jumps;
+        int error_target{};  // of the instruction that is translated
         int outgoing{};
     };
 
@@ -463,13 +465,13 @@ private:
 
     void jcc_overflow(const std::uint8_t cc) {
         bytes({0x0F, static_cast<std::uint8_t>(0x80 | cc)});
-        state_.overflow_jumps.push_back(Fixup{image_.size(), 0});
+        state_.overflow_jumps[state_.error_target].push_back(image_.size());
         dword(0);
     }
 
     void jcc_zero_divisor() {
         bytes({0x0F, 0x84});
-        state_.zero_jumps.push_back(Fixup{image_.size(), 0});
+        state_.zero_jumps[state_.error_target].push_back(image_.size());
         dword(0);
     }
 
@@ -545,10 +547,13 @@ private:
         }
         for (const auto& instruction : function.code) {
             note_line(instruction.line);
+            state_.error_target = instruction.error_target >= 0
+                                      ? instruction.error_target
+                                      : function.error_label;
             emit_instruction(function, instruction, call_fixups);
         }
-        // Every function ends with `ret`; the stubs follow it.
-        emit_stubs(function);
+        // Every function ends with `ret` or a jump; the stubs follow it.
+        emit_stubs();
         patch_labels();
     }
 
@@ -627,7 +632,7 @@ private:
         lines_->push_back({offset, line});
     }
 
-    void emit_stubs(const ir::Function& function) {
+    void emit_stubs() {
         if (!state_.stack_jumps.empty()) {
             const std::size_t here = image_.size();
             for (const auto at : state_.stack_jumps) {
@@ -637,32 +642,31 @@ private:
             bytes({0x48, 0x8D, 0x65, 0xE0});  // lea rsp, [rbp - 32]
             load32(kEcx, ir::immediate(28));
             call_service(ir::Service::raise_error);
-            byte(0xC9);  // leave
-            byte(0xC3);  // ret: the caller sees the pending error
+            bytes({0x33, 0xC0});  // xor eax, eax: no result to release
+            byte(0xC9);           // leave
+            byte(0xC3);           // ret: the caller sees the pending error
         }
-        if (!state_.overflow_jumps.empty()) {
+        emit_error_calls(state_.overflow_jumps, 6);
+        emit_error_calls(state_.zero_jumps, 11);
+    }
+
+    void emit_error_calls(
+        const std::map<int, std::vector<std::size_t>>& jumps_by_target,
+        const int number) {
+        for (const auto& [target, jumps] : jumps_by_target) {
             const std::size_t here = image_.size();
-            for (const auto& jump : state_.overflow_jumps) {
-                patch32(jump.at,
-                        static_cast<std::int32_t>(here - (jump.at + 4U)));
+            for (const auto at : jumps) {
+                patch32(at, static_cast<std::int32_t>(here - (at + 4U)));
             }
-            emit_error_call(6, function);
-        }
-        if (!state_.zero_jumps.empty()) {
-            const std::size_t here = image_.size();
-            for (const auto& jump : state_.zero_jumps) {
-                patch32(jump.at,
-                        static_cast<std::int32_t>(here - (jump.at + 4U)));
-            }
-            emit_error_call(11, function);
+            emit_error_call(number, target);
         }
     }
 
-    // Raises the error and goes to where this function handles errors.
-    void emit_error_call(const int number, const ir::Function& function) {
+    // Raises the error and goes to where it is handled.
+    void emit_error_call(const int number, const int target) {
         load32(kEcx, ir::immediate(number));
         call_service(ir::Service::raise_error);
-        jmp(function.error_label);
+        jmp(target);
     }
 
     void call_service(const ir::Service service) {

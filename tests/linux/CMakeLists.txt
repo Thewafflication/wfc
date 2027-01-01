@@ -195,6 +195,19 @@ foreach(script IN LISTS linux_debugger)
     ${test_name}
     PROPERTIES LABELS "integration;linux;debugger" TIMEOUT 120
   )
+  # The same through `wfc debug --listen` and `--connect` (ADR-0017).
+  string(REPLACE "ADR0016" "ADR0017-remote" remote_name "${test_name}")
+  add_test(
+    NAME ${remote_name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
+      "-DREMOTE=$<TARGET_FILE:wfc_remote_tests>"
+      "-DEXPECTED=${directory}/${name}.expected" ${arguments}
+  )
+  set_tests_properties(
+    ${remote_name}
+    PROPERTIES LABELS "integration;linux;debugger" TIMEOUT 120
+  )
 endforeach()
 
 # This test of the library steps past the C constant LONG_MAX, which has 64

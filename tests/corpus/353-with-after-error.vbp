@@ -1,0 +1,6 @@
+Type=Exe
+Module=WithsMain; 353-with-after-error.bas
+Class=Inner; 351-temporaries-after-error.cls.inner
+Class=Outer; 351-temporaries-after-error.cls.outer
+Startup="Sub Main"
+Name="Withs"

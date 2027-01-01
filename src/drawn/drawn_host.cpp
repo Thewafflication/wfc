@@ -66,8 +66,9 @@ void DrawnHost::changed(const WindowId window) {
     }
 }
 
-WindowId DrawnHost::create_window(const std::string& kind,
+WindowId DrawnHost::create_window(const std::string& wanted,
                                   const WindowId parent) {
+    const std::string kind = without_plain_edge(wanted);
     const WindowId id = next_id_++;
     Window entry;
     // What follows a colon are creation flags of the kind.
@@ -88,6 +89,7 @@ WindowId DrawnHost::create_window(const std::string& kind,
         entry.kind = "ComboBox";
     }
     entry.up_down = entry.kind == "DTPicker" && flags.ends_with('1');
+    entry.border = kind == wanted;
     entry.parent = parent;
     entry.order = ++last_order_;
     windows_.emplace(id, std::move(entry));
@@ -202,6 +204,8 @@ void DrawnHost::set_bounds(const WindowId window, const Rect& bounds) {
     }
     const Rect old = entry->bounds;
     entry->bounds = bounds;
+    entry->exposed = entry->exposed || px(bounds.width) > px(old.width) ||
+                     px(bounds.height) > px(old.height);
     changed(window);
     if (entry->native == 0) {
         return;
@@ -251,6 +255,17 @@ void DrawnHost::set_visible(const WindowId window, const bool visible) {
     const bool front = mdi != kNoWindow && active_child(mdi) == window;
     entry->visible = visible;
     changed(window);
+    if (!visible) {
+        // What was hidden is painted again when it shows, with all in it.
+        for (auto& [id, other] : windows_) {
+            WindowId around = id;
+            while (around != kNoWindow && around != window) {
+                const Window* const step = find(around);
+                around = step != nullptr ? step->parent : kNoWindow;
+            }
+            other.exposed = other.exposed || around == window;
+        }
+    }
     if (mdi != kNoWindow) {
         if (!visible) {
             if (front) {

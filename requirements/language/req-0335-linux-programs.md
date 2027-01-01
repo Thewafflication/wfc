@@ -69,6 +69,8 @@ control)
   and MDI forms.
 - `TC-ADR0016-window`: a form, and an MDI form with common controls, on an X
   server, interpreted and as programs; CI uses Xvfb.
+- `TC-ADR0017-remote-*` debug interpreted programs on Linux through
+  `wfc debug --listen`.
 - CI builds `tests/linux/cross` on Windows with the release's wfc for x64 and
   ARM64, compiled and interpreted, and runs the programs on Linux
   ("Linux programs made on Windows"). `TC-MP0010-install` finds the Linux

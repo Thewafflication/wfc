@@ -123,6 +123,12 @@ Also out of scope, matching REQ-0203's own precedent:
 - `TC-MP0002-class-lifecycle-cli` verifies `Class_Initialize`, `Me`, and
   `Class_Terminate` (via `Set x = Nothing`) together through
   `wfc --class ... --eval`.
+- `TC-MP0002-corpus-351-temporaries-after-error` and its `-native` twin,
+  measured with VB6: an error that leaves a statement releases the objects the
+  statement made, in the order they were made and before the handler or the
+  next statement runs; a `With` block left by an error or `Exit Sub` releases
+  its object; an object whose `Class_Initialize` fails goes away without its
+  `Class_Terminate`.
 
 ## Traceability
 

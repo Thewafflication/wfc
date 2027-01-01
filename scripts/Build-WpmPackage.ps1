@@ -333,6 +333,10 @@ try {
             ''
             'or the launcher script <folder>/wfc.exe when wine is on the PATH.'
             'Paths given to wfc are Linux paths.'
+            ''
+            '<folder>/wfc-remote debugs programs on another machine that runs'
+            '"wfc debug --listen"; it needs no Wine. Make it executable'
+            'first: chmod +x <folder>/wfc-remote'
             if ($LinuxRuntimes.Count -gt 0) {
                 ''
                 'linux-x64/wfc and linux-arm64/wfc need no Wine and make native'

@@ -1038,6 +1038,68 @@ void run(const char* const name, void (*const test)()) {
 
 }  // namespace
 
+// A program with a Paint event is told when a surface needs it, after
+// everything else, and never for what it drew itself.
+void paint_events() {
+    Bench bench;
+    auto& host = bench.host;
+    const WindowId box = bench.add("PictureBox", Rect{0, 0, 1500, 1500});
+    const WindowId plain = bench.add("TextBox/plain", Rect{1500, 0, 900, 300});
+    // A text box without an edge.
+    CHECK(plain != wfc::ui::kNoWindow);
+    host.set_text(plain, "abc");
+    // It is a text box.
+    CHECK(host.text(plain) == "abc");
+    host.set_paints(bench.form, true);
+    host.set_paints(box, true);
+    // Nothing to paint before the form shows.
+    CHECK(host.take_paint(wfc::ui::kNoWindow) == wfc::ui::kNoWindow);
+    bench.show();
+    std::map<WindowId, int> paints;
+    const auto count = [&] {
+        paints.clear();
+        while (const auto event = host.next_event(false)) {
+            paints[event->window] += event->name == "Paint" ? 1 : 0;
+        }
+    };
+    count();
+    // (Bench.show may have read events already.)
+    // Each is painted once.
+    CHECK(host.take_paint(wfc::ui::kNoWindow) == wfc::ui::kNoWindow);
+    const auto part = host.begin_paint(box, 0x0000FF, false);
+    // All of it is painted.
+    CHECK(part.has_value() && part->width == 1500.0);
+    host.end_paint(box);
+    // In the new background.
+    CHECK(host.pixel(box, 300, 300) == 0x0000FFL);
+    count();
+    // Painting asks for no more.
+    CHECK(paints[box] == 0);
+    host.set_bounds(box, Rect{0, 0, 1200, 1500});
+    count();
+    // Nor does a smaller one.
+    CHECK(paints[box] == 0);
+    host.set_bounds(box, Rect{0, 0, 1800, 1500});
+    count();
+    // A larger one does.
+    CHECK(paints[box] == 1 && paints[bench.form] == 0);
+    host.set_visible(box, false);
+    host.expose(bench.form, std::nullopt, false);
+    count();
+    // Not while hidden.
+    CHECK(paints[box] == 0 && paints[bench.form] == 1);
+    host.set_visible(box, true);
+    count();
+    // Shown again.
+    CHECK(paints[box] == 1);
+    host.refresh_window(box);
+    // Refresh.
+    CHECK(host.take_paint(box) == box);
+    host.expose(box, Rect{}, true);
+    // An empty part.
+    CHECK(host.take_paint(box) == wfc::ui::kNoWindow);
+}
+
 int main() {
     run("mouse_and_focus", mouse_and_focus);
     run("text_editing", text_editing);
@@ -1048,6 +1110,7 @@ int main() {
     run("dialogs", dialogs);
     run("color_and_font", color_and_font);
     run("painting", painting);
+    run("paint_events", paint_events);
     run("pictures_and_pointer", pictures_and_pointer);
     run("ole_drag", ole_drag);
     run("window_manager", window_manager);

@@ -92,6 +92,17 @@ public:
     void pump() override;
     void repaint() override;
     void refresh_window(WindowId window) override;
+    // The Paint event. A surface keeps what was drawn on it, so it comes when
+    // the surface is first seen, shown again or grows, and for what the
+    // program exposes; then all of it is painted.
+    void set_paints(WindowId window, bool paints) override;
+    void expose(WindowId window, const std::optional<Rect>& area,
+                bool at_once) override;
+    [[nodiscard]] WindowId take_paint(WindowId window) override;
+    [[nodiscard]] std::optional<Rect> begin_paint(WindowId window,
+                                                  long background,
+                                                  bool whole) override;
+    void end_paint(WindowId window) override;
     [[nodiscard]] bool capture(WindowId window,
                                const std::string& path) override;
     void draw(WindowId window, const DrawOp& operation) override;
@@ -200,6 +211,8 @@ private:
         // A form or picture box: what the program drew.
         std::unique_ptr<drawn::Canvas> surface;
         std::uint32_t paper{0xF0F0F0};  // the color of the last Cls
+        bool paints{false};             // the program has a Paint event for it
+        bool exposed{true};             // ... and one is due
         // A form.
         FormFrame frame;
         int state{0};

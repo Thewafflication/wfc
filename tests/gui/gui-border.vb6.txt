@@ -1,0 +1,72 @@
+--- shown
+  txtNone 0: 80x24 inside 80x24
+    text at 0,0
+  txtFixed 1: sunken 80x24 inside 76x20
+    text at 1,1
+  txtManyNone 0: 80x50 inside 80x50
+    text at 0,0
+  txtManyFixed 1: sunken 80x50 inside 76x46
+    text at 1,1
+  txtBarsNone 0: 80x60 inside 63x43
+    text at 0,0
+  txtBarsFixed 1: sunken 80x60 inside 59x39
+    text at 1,1
+  picNone 0: 60x40 inside 60x40
+  picFixed 1: sunken 60x40 inside 56x36
+  fraNone 0: 60x40 inside 60x40
+  fraFixed 1: 60x40 inside 60x40
+  oleNone 0: FFFFFF FFFFFF FFFFFF FFFFFF
+  oleFixed 1: A0A0A0 696969 FFFFFF FFFFFF
+  inner many lines 0: 70x70 inside 53x70
+    text at 0,0
+  inner one line 1: sunken 70x30 inside 66x26
+    text at 1,1
+--- changed
+  txtNone 1: sunken 80x24 inside 76x20
+    text at 0,0
+  txtFixed 0: 80x24 inside 80x24
+    text at 1,1
+  txtManyNone 1: sunken 80x50 inside 76x46
+    text at 0,0
+  txtManyFixed 0: 80x50 inside 80x50
+    text at 1,1
+  txtBarsNone 1: sunken 80x60 inside 59x39
+    text at 0,0
+  txtBarsFixed 0: 80x60 inside 63x43
+    text at 1,1
+  picNone 1: sunken 60x40 inside 56x36
+  picFixed 0: 60x40 inside 60x40
+  fraNone 1: 60x40 inside 60x40
+  fraFixed 0: 60x40 inside 60x40
+  oleNone 1: A0A0A0 696969 FFFFFF FFFFFF
+  oleFixed 0: FFFFFF FFFFFF FFFFFF FFFFFF
+  inner many lines 1: sunken 70x70 inside 49x66
+    text at 0,0
+  inner one line 0: 70x30 inside 70x30
+    text at 1,1
+--- changed back
+  txtNone 0: 80x24 inside 80x24
+    text at 0,0
+  txtFixed 1: sunken 80x24 inside 76x20
+    text at 1,1
+  txtManyNone 0: 80x50 inside 80x50
+    text at 0,0
+  txtManyFixed 1: sunken 80x50 inside 76x46
+    text at 1,1
+  txtBarsNone 0: 80x60 inside 63x43
+    text at 0,0
+  txtBarsFixed 1: sunken 80x60 inside 59x39
+    text at 1,1
+  picNone 0: 60x40 inside 60x40
+  picFixed 1: sunken 60x40 inside 56x36
+  fraNone 0: 60x40 inside 60x40
+  fraFixed 1: 60x40 inside 60x40
+  oleNone 0: FFFFFF FFFFFF FFFFFF FFFFFF
+  oleFixed 1: A0A0A0 696969 FFFFFF FFFFFF
+  inner many lines 0: 70x70 inside 53x70
+    text at 0,0
+  inner one line 1: sunken 70x30 inside 66x26
+    text at 1,1
+--- refused
+  error 380, still 0
+--- end

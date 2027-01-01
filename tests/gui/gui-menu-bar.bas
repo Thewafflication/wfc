@@ -4,6 +4,8 @@ Option Explicit
 ' it: Drive, an API timer, runs while the menu waits. Its keys: D down,
 ' R right, E Enter, X Esc, a question mark writes down the last menu's items,
 ' a dot waits one turn.
+Private Declare Function GetKeyboardState Lib "user32" (k As Byte) As Long
+Private Declare Function SetKeyboardState Lib "user32" (k As Byte) As Long
 Private Declare Function SetTimer Lib "user32" (ByVal hWnd As Long, ByVal id As Long, ByVal ms As Long, ByVal proc As Long) As Long
 Private Declare Function KillTimer Lib "user32" (ByVal hWnd As Long, ByVal id As Long) As Long
 Private Declare Function FindWindowEx Lib "user32" Alias "FindWindowExA" (ByVal p As Long, ByVal c As Long, ByVal cls As String, ByVal t As Long) As Long
@@ -58,7 +60,18 @@ Public Function Bar(ByVal h As Long) As String
     Bar = Items(GetMenu(h))
 End Function
 
+' A program starts with the mouse buttons as the user holds them. On a desktop
+' of its own it never hears of the release, and a menu takes no key while a
+' button is down: it would stay open for good.
+Private Sub ReleaseButtons()
+    Dim k(255) As Byte
+    GetKeyboardState k(0)
+    k(1) = 0: k(2) = 0
+    SetKeyboardState k(0)
+End Sub
+
 Public Sub StartDrive()
+    ReleaseButtons
     tid = SetTimer(0, 0, 50, AddressOf Drive)
 End Sub
 Public Sub EndDrive()

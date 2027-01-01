@@ -1,0 +1,7 @@
+Type=Exe
+Module=TempsMain; 351-temporaries-after-error.bas
+Class=Inner; 351-temporaries-after-error.cls.inner
+Class=Bad; 351-temporaries-after-error.cls.bad
+Class=Outer; 351-temporaries-after-error.cls.outer
+Startup="Sub Main"
+Name="Temps"

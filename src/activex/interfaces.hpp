@@ -88,6 +88,7 @@ struct ComClass final {
     std::string key;   // in lower case
     CLSID clsid{};
     bool creatable{};
+    bool is_control{};
     ComPointer<ITypeInfo> info;
     const ComInterface* face{};
     std::vector<const ComInterface*> implemented;

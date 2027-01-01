@@ -757,6 +757,7 @@ std::optional<Value> Interpreter::call_declared_dll(
         passed[i] = DllArgument{lanes[i], slots[i], reals[i]};
     }
     std::optional<DllResult> outcome;
+    const std::uint64_t paints = form_paints_raised();
 #ifdef _WIN32
     if (definition.is_function &&
         definition.external_return == ExternalType::Single) {
@@ -783,6 +784,9 @@ std::optional<Value> Interpreter::call_declared_dll(
 
     // Drawing calls may have changed a form surface: show it.
     form_refresh_surfaces();
+    if (!form_paint_after_call(paints)) {
+        return std::nullopt;
+    }
 
     // Copy the buffers back into the caller's variables.
     for (auto& buffer : buffers) {

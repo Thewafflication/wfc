@@ -383,6 +383,7 @@ struct MemberShape;
 enum class MemberAccess;
 struct FormRuntime;
 struct FormSupport;
+struct ControlSiteSupport;
 struct NativeSupport;
 
 // A failure a native object reports instead of a value.
@@ -517,6 +518,8 @@ struct InstanceData : std::enable_shared_from_this<InstanceData> {
     std::map<const void*, Scope> static_scopes;
     // The compiled object that holds the code of this form (native programs).
     std::shared_ptr<void> compiled;
+    // Its Class_Initialize failed: Class_Terminate does not run.
+    bool discarded{};
 };
 
 // `a Is b`: one object, whichever of its interfaces each reference holds.
@@ -678,6 +681,10 @@ public:
     void scan_option_explicit();
     // Shows what GDI calls made through `Declare` drew on form surfaces.
     void form_refresh_surfaces();
+    // The Paint events a call of a DLL caused (UpdateWindow), raised before it
+    // returns: how many came before the call. False: a handler failed.
+    [[nodiscard]] std::uint64_t form_paints_raised() const;
+    [[nodiscard]] bool form_paint_after_call(std::uint64_t before);
     // `Left(s, 1)` in form code is the string function, not the form's Left
     // property: true for that name when an argument list follows.
     [[nodiscard]] bool form_left_is_function(const std::string& name) const;
@@ -2305,6 +2312,7 @@ private:
     [[nodiscard]] std::string com_type_name(InstanceData& instance);
     // Forms and intrinsic controls (REQ-0289); forms.cpp.
     friend struct FormSupport;
+    friend struct ControlSiteSupport;
     friend struct NativeSupport;
     // The text of a compiled program, so the built-in classes it mentions are
     // registered for the engine.

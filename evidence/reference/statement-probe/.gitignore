@@ -9,3 +9,4 @@
 !classes.txt
 !known-differences*.txt
 *.dat
+!year-lines.txt

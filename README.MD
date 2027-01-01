@@ -210,6 +210,8 @@ wfc <project.vbp>                  run a project (compiled to machine code)
 wfc check <project.vbp>            compile only, report the first error
 wfc build <project.vbp> -o app.exe [--gui] [--link static|dynamic] [--bundle] [--pdb]
 wfc debug <project.vbp>            debug a project in the interpreter
+wfc debug --listen <port>          let another machine debug programs here
+wfc debug --connect <host:port> <project.vbp>   debug on another machine
 wfc libs                           the libraries and their versions
 wfc env                            where wfc is installed and what it finds
 wfc completion powershell          tab completion (| Out-String | Invoke-Expression)
@@ -221,6 +223,25 @@ it with `Command$` = `a "b c"`; a built program gets its own command
 line. `tools/wfc-editor` is such a tool, written in VB6: it shows what the
 files of a VB6 project hold (`.vbp`, `.frm` with `.frx`, `.res` and the
 rest) and checks a project's binary records (ADR-0014).
+
+A program can also be debugged on another machine, whatever its processor or
+system ([ADR-0017](architecture/adr-0017-remote-debugging.md)). `wfc debug
+--listen 4711` there accepts connections from that machine only; an SSH tunnel
+brings this one, and encrypts the connection:
+
+```text
+ssh -N -L 4711:127.0.0.1:4711 user@other-machine
+wfc debug --connect 127.0.0.1:4711 Project1.vbp
+```
+
+The project's files are sent (`--send data` adds files the program reads), and
+breakpoints name the files here. Listening on another address, such as
+`--listen 0.0.0.0:4711`, needs a token (`--token-file`) and is not encrypted:
+use it only in a network you trust, since a client can run any program. Linux
+machines need only `wfc-remote`, which takes the options of `wfc debug
+--connect` and builds without Wine: `cmake -S src/remote -B out/remote && cmake
+--build out/remote`. A program can also run on Linux, in the interpreter;
+`--native` there does not work yet.
 
 `vb6lint` (`tools/wfc-lint`) checks VB6 source without compiling it: `vb6lint
 Project1.vbp` prints the unused variables, unreachable code and other mistakes
@@ -285,9 +306,17 @@ build, and `CompatibleMode=2` with `CompatibleEXE32=` in the `.vbp` keeps those
 of an earlier DLL, also one made by VB6, or says which member broke the
 compatibility. The `Public Type`s of public classes are records of the type
 library and work in members, arrays, events and Variants. Not supported, and
-refused with the reason: `End` and ActiveX controls. Forms must be shown
-modally, and all objects of a DLL live in one thread. See
+refused with the reason: `End`. Forms must be shown modally, and all objects of
+a DLL live in one thread. See
 [REQ-0323](requirements/language/req-0323-activex-dll.md).
+
+**ActiveX controls.** A project with `Type=Control` builds as an `.ocx`
+(`wfc build Gadgets.vbp -o Gadgets.ocx`), registered and used like an ActiveX
+DLL. Its public UserControls work in the containers of other programs and on
+forms (`Controls.Add("Gadgets.Meter", "ctlMeter")`): properties kept in a
+property bag or a stream, events, focus, timers and ambient properties.
+Property pages, and fonts or pictures as saved properties, are not supported.
+See [REQ-0328](requirements/language/req-0328-activex-control.md).
 
 **Cross-compiling.** `wfc build <project.vbp> -o app.exe --target
 x86|x64|arm64` writes a program for that architecture, whichever one wfc runs

@@ -72,6 +72,7 @@ A class module compiles to functions, not to interpreted source:
   followed by the fields, laid out like the fields of a record. A handle points
   to the block; the null handle is `Nothing`. Variables own a reference; a
   function result transfers one; temporaries are released at the end of the
+  statement, or by code behind the procedure when an error leaves the
   statement; a ByVal parameter is copied (addref) and released on return.
 - Each method is an ordinary function whose first parameter is the object
   (`Me`); Property Get, Let and Set are methods with their own tables.

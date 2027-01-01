@@ -27,6 +27,8 @@
 # -DNO_FEBRUARY=<line> is the answer on a day that February does not have this
 # year (the 29th to the 31st) to a line that puts today in February. The
 # reference was measured on the 7th. -DDAY=<1 to 31> sets the day, for a test.
+# -DYEAR_LINES=<file> lists the lines whose answer depends on the year, because
+# their dates are written without one (a comment there says how).
 
 # Preserve empty list entries and enable IN_LIST in script mode.
 cmake_policy(SET CMP0007 NEW)
@@ -76,6 +78,7 @@ endif()
 if(LOOPBACK)
   set(ENV{WFC_LAN_ADDRESS} 127.0.0.1)
 endif()
+string(TIMESTAMP year_before "%Y")
 execute_process(
   COMMAND
     ${DESKTOP} "${WFC}" ${interpret_option} "${WORK}/${PROJECT}" ${gui_option}
@@ -141,19 +144,94 @@ if(DEFINED NO_FEBRUARY)
     set(wanted "${late_wanted}")
   endif()
 endif()
+# The program may have run into the next year: either one is right then.
+string(TIMESTAMP year_after "%Y")
+set(year_labels "")
+if(DEFINED YEAR_LINES)
+  file(STRINGS "${YEAR_LINES}" year_lines)
+  set(year_recorded "")
+  foreach(line IN LISTS year_lines)
+    if(line MATCHES "^recorded in ([0-9]+)$")
+      set(year_recorded "${CMAKE_MATCH_1}")
+    elseif(NOT line MATCHES "^#")
+      string(FIND "${line}" "${SEPARATOR}" split)
+      string(SUBSTRING "${line}" 0 ${split} label)
+      list(APPEND year_labels "${label}")
+      set("year_line_${label}" "${line}")
+    endif()
+  endforeach()
+  if(year_recorded STREQUAL "" OR year_labels STREQUAL "")
+    message(FATAL_ERROR "${YEAR_LINES} names no year or no lines")
+  endif()
+endif()
+# Sets <result> to the line with its <year>, <January d> and
+# <leap year> (True or False) filled in.
+function(line_in_year line year result)
+  string(REPLACE "<year>" "${year}" line "${line}")
+  # No century year without a leap day comes before 2100.
+  math(EXPR year_of_four "${year} % 4")
+  set(leap False)
+  if(year_of_four EQUAL 0)
+    set(leap True)
+  endif()
+  string(REPLACE "<leap year>" "${leap}" line "${line}")
+  # The day number of January 1st.
+  math(EXPR first "365 * (${year} - 1900) + (${year} - 1901) / 4 + 2")
+  while(line MATCHES "<January ([0-9]+)>")
+    math(EXPR serial "${first} + ${CMAKE_MATCH_1} - 1")
+    string(REPLACE "${CMAKE_MATCH_0}" "${serial}" line "${line}")
+  endwhile()
+  set(${result} "${line}" PARENT_SCOPE)
+endfunction()
+set(year_found 0)
 set(different 0)
 set(report "")
 # Expand each list once while pairing corresponding records.
 foreach(want have IN ZIP_LISTS wanted measured)
   string(FIND "${want}" "${SEPARATOR}" split)
   string(SUBSTRING "${want}" 0 ${split} label)
-  if(NOT want STREQUAL have AND NOT label IN_LIST known)
+  # An empty line has an empty label, and CMake finds that in an empty list.
+  set(may_differ FALSE)
+  set(has_year FALSE)
+  if(NOT label STREQUAL "")
+    if(label IN_LIST known)
+      set(may_differ TRUE)
+    endif()
+    if(label IN_LIST year_labels)
+      set(has_year TRUE)
+    endif()
+  endif()
+  if(has_year)
+    math(EXPR year_found "${year_found} + 1")
+    set(pattern "${year_line_${label}}")
+    line_in_year("${pattern}" "${year_recorded}" recorded)
+    if(NOT recorded STREQUAL want)
+      message(
+        FATAL_ERROR
+        "${YEAR_LINES} does not give the reference for ${year_recorded}:\n"
+        "  ${recorded}\n  ${want}"
+      )
+    endif()
+    line_in_year("${pattern}" "${year_before}" want)
+    if(NOT want STREQUAL have)
+      line_in_year("${pattern}" "${year_after}" want)
+    endif()
+  endif()
+  if(NOT want STREQUAL have AND NOT may_differ)
     math(EXPR different "${different} + 1")
     if(different LESS_EQUAL 10)
       string(APPEND report "\n  Visual Basic: ${want}\n  WFC:          ${have}")
     endif()
   endif()
 endforeach()
+list(LENGTH year_labels year_count)
+if(NOT year_found EQUAL year_count)
+  message(
+    FATAL_ERROR
+    "${year_found} lines of the reference have the ${year_count} labels of "
+    "${YEAR_LINES}"
+  )
+endif()
 if(different GREATER 0)
   message(
     FATAL_ERROR

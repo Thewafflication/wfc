@@ -975,13 +975,76 @@ void DrawnHost::pump() {
 }
 void DrawnHost::refresh_window(const WindowId window) {
     changed(window);
+    if (Window* entry = find(window); entry != nullptr && entry->paints) {
+        entry->exposed = true;  // the Paint event shows it
+        return;
+    }
+    repaint();
+}
+
+void DrawnHost::set_paints(const WindowId window, const bool paints) {
+    if (Window* entry = find(window)) {
+        entry->paints = paints;
+    }
+}
+
+void DrawnHost::expose(const WindowId window, const std::optional<Rect>& area,
+                       const bool /*at_once*/) {
+    if (Window* entry = find(window)) {
+        entry->exposed = entry->exposed || !area.has_value() ||
+                         (area->width > 0.0 && area->height > 0.0);
+    }
+}
+
+WindowId DrawnHost::take_paint(const WindowId window) {
+    for (auto& [id, entry] : windows_) {
+        if ((window != kNoWindow && id != window) || !entry.paints ||
+            !entry.exposed) {
+            continue;
+        }
+        const Window* around = &entry;
+        while (around != nullptr && around->visible) {
+            around = find(around->parent);
+        }
+        if (around == nullptr) {  // it and all around it is visible
+            entry.exposed = false;
+            return id;
+        }
+    }
+    return kNoWindow;
+}
+
+std::optional<Rect> DrawnHost::begin_paint(const WindowId window,
+                                           const long background,
+                                           const bool /*whole*/) {
+    const Window* entry = find(window);
+    if (entry == nullptr) {
+        return std::nullopt;
+    }
+    DrawOp clear;
+    clear.kind = "cls";
+    clear.color = background;
+    draw(window, clear);
+    return Rect{0.0, 0.0, entry->bounds.width, entry->bounds.height};
+}
+
+void DrawnHost::end_paint(const WindowId window) {
+    changed(window);
     repaint();
 }
 
 std::optional<UiEvent> DrawnHost::next_event(const bool wait) {
     while (true) {
         pump();
-        queue_timers();
+        if (queue_.empty() && popup_request_ == nullptr) {
+            // Painting waits for everything but timers.
+            if (const WindowId due = take_paint(kNoWindow); due != kNoWindow) {
+                return UiEvent{due, "Paint", {}};
+            }
+        }
+        if (queue_.empty()) {
+            queue_timers();  // the last of all, as in Windows
+        }
         if (tip_waits_ && tip_due_ <= Clock::now()) {
             show_tip();
         }

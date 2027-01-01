@@ -659,6 +659,8 @@ private:
         builder_ = &builder;
         const int finish = builder.new_label();
         builder.set_error_label(finish);
+        temp_ranges_.clear();
+        range_start_ = 0;
         if (module_.option_base != 0) {
             // The runtime's Array() and ReDim follow Option Base.
             static_cast<void>(
@@ -691,6 +693,7 @@ private:
         }
         builder.place(finish);
         builder.ret();
+        release_temps_on_error();
         builder_ = nullptr;
         program_.entry = static_cast<int>(program_.functions.size()) - 1;
     }
@@ -978,6 +981,13 @@ private:
                 if (target.object) {
                     fail("an object cannot be used as a record here",
                          expression.at);
+                }
+                if (target.may_lack) {
+                    const int there = builder_->new_label();
+                    builder_->branch(Opcode::branch_nonzero, target.there,
+                                     there);
+                    raise_number(91);
+                    builder_->place(there);
                 }
                 return Variable{ir::indirect(target.operand.value),
                                 VbType::record, false, target.index};
@@ -1846,8 +1856,10 @@ private:
         const auto result = builder.new_temp();
         function.result_slot = static_cast<int>(result.value);
         function.result_wide = true;
-        const int finish = builder.new_label();
-        builder.set_error_label(finish);
+        const int failed = builder.new_label();
+        builder.set_error_label(failed);
+        temp_ranges_.clear();
+        range_start_ = 0;
         builder.move_wide(result, ir::immediate(0));
         builder.runtime(Service::object_new, {ir::literal(info.record)}, result,
                         true);
@@ -1871,8 +1883,12 @@ private:
         if (info.initialize >= 0) {
             builder.call({}, info.initialize, {result}, false);
         }
-        builder.place(finish);
         builder.ret();
+        builder.place(failed);
+        builder.runtime(Service::object_discard, {result});
+        builder.move_wide(result, ir::immediate(0));
+        builder.ret();
+        release_temps_on_error();
         builder_ = nullptr;
     }
 
@@ -1959,9 +1975,12 @@ private:
         spellings_.clear();
         loops_.clear();
         owned_slots_.clear();
+        with_slots_.clear();
         owned_records_.clear();
         pending_.clear();
         pending_records_.clear();
+        temp_ranges_.clear();
+        range_start_ = 0;
         holds_.clear();
         active_holds_.clear();
         free_holds_.clear();
@@ -2069,6 +2088,7 @@ private:
                                 program_.strings.size() - 1U))});
         }
         late_zero_.clear();
+        range_start_ = entry_index_;
         see_constants_of(cls);
         labels_.clear();
         defined_labels_.clear();
@@ -2096,7 +2116,14 @@ private:
         for (std::size_t i = 0; i < late_zero_.size(); ++i) {
             builder.insert_zero(entry_index_ + i, late_zero_[i]);
         }
+        for (auto& range : temp_ranges_) {  // they lie behind that now
+            range.start += late_zero_.size();
+            range.end += late_zero_.size();
+        }
         builder.place(end_label_);
+        for (const auto& owned : with_slots_) {
+            builder.runtime(owned.release, {owned.slot});
+        }
         for (const auto& owned : owned_slots_) {
             builder.runtime(owned.release, {owned.slot});
         }
@@ -2109,6 +2136,7 @@ private:
         }
         record_debug_locals(function);
         builder.ret();
+        release_temps_on_error();
         builder_ = nullptr;
     }
 
@@ -3088,6 +3116,10 @@ private:
 
     // Releases the temporaries of the statement that just ended.
     void flush_temps() {
+        if (!pending_.empty()) {
+            temp_ranges_.push_back(
+                TempRange{range_start_, builder_->position(), pending_});
+        }
         for (const auto& temp : pending_) {
             builder_->runtime(temp.release, {temp.slot});
         }
@@ -3107,6 +3139,254 @@ private:
                 std::move(hold.slots));
         }
         active_holds_.clear();
+        range_start_ = builder_->position();
+    }
+
+    // ----- Temporaries of a statement that fails -----------------------------
+    //
+    // An error leaves a statement before `flush_temps` releases its
+    // temporaries. Each place where that can happen goes through code behind
+    // the procedure that releases those made so far, in the order they were
+    // made, and then to where the error was going. Statements that do not fail
+    // run none of it.
+
+    // The temporaries that the code from `start` to `end` makes. Their releases
+    // follow from `end` on, one instruction each.
+    struct TempRange final {
+        std::size_t start{};
+        std::size_t end{};
+        std::vector<Owned> temps;
+    };
+
+    // One of them, and the instruction that gives it its first value.
+    struct MadeTemp final {
+        Owned owned;
+        std::size_t made{};
+    };
+
+    // Arithmetic that can raise an error (6 or 11).
+    [[nodiscard]] static bool may_fail(const ir::Instruction& instruction) {
+        switch (instruction.op) {
+            case Opcode::divide:
+            case Opcode::modulo:
+            case Opcode::fadd:
+            case Opcode::fsub:
+            case Opcode::fmul:
+            case Opcode::fdivide:
+            case Opcode::round_single:
+            case Opcode::narrow:
+                return true;
+            case Opcode::add:
+            case Opcode::sub:
+            case Opcode::mul:
+            case Opcode::negate:
+                return instruction.check != Check::none;
+            default:
+                return false;
+        }
+    }
+
+    // Where the labels of a procedure are, and the first and the last jump to
+    // each.
+    struct LabelUse final {
+        std::size_t at{};
+        std::size_t first_jump{SIZE_MAX};
+        std::size_t last_jump{};
+    };
+    [[nodiscard]] static std::vector<LabelUse> label_uses(
+        const ir::Function& function) {
+        std::vector<LabelUse> uses(
+            static_cast<std::size_t>(function.label_count));
+        for (std::size_t i = 0; i < function.code.size(); ++i) {
+            const auto& instruction = function.code[i];
+            switch (instruction.op) {
+                case Opcode::label:
+                    uses[static_cast<std::size_t>(instruction.target)].at = i;
+                    break;
+                case Opcode::jump:
+                case Opcode::branch_zero:
+                case Opcode::branch_nonzero:
+                case Opcode::check_error: {
+                    auto& use =
+                        uses[static_cast<std::size_t>(instruction.target)];
+                    use.first_jump = std::min(use.first_jump, i);
+                    use.last_jump = std::max(use.last_jump, i);
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        std::sort(
+            uses.begin(), uses.end(),
+            [](const LabelUse& a, const LabelUse& b) { return a.at < b.at; });
+        return uses;
+    }
+
+    // Whether a jump from elsewhere reaches the code from `from` to `to`.
+    [[nodiscard]] static bool is_entered(const std::vector<LabelUse>& labels,
+                                         const std::size_t from,
+                                         const std::size_t to) {
+        auto label =
+            std::upper_bound(labels.begin(), labels.end(), from,
+                             [](const std::size_t at, const LabelUse& use) {
+                                 return at < use.at;
+                             });
+        for (; label != labels.end() && label->at < to; ++label) {
+            if (label->first_jump != SIZE_MAX &&
+                (label->first_jump < from || label->last_jump >= to)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Runs when the code of the procedure is complete.
+    void release_temps_on_error() {
+        if (temp_ranges_.empty()) {
+            return;
+        }
+        auto& code = builder_->function().code;
+        const auto labels = label_uses(builder_->function());
+        // Temporaries that a jump can pass by: they start empty and are made
+        // empty again after the release at this place.
+        std::vector<std::pair<std::size_t, Operand>> emptied;
+        std::vector<std::pair<TempRange, std::vector<MadeTemp>>> ranges;
+        for (const auto& range : temp_ranges_) {
+            std::map<std::int64_t, std::size_t> made;  // by slot
+            for (auto i = range.start; i < range.end; ++i) {
+                if (code[i].dst.kind == OperandKind::slot) {
+                    made.try_emplace(code[i].dst.value, i);
+                }
+            }
+            std::vector<MadeTemp> temps;
+            for (std::size_t i = 0; i < range.temps.size(); ++i) {
+                const auto& owned = range.temps[i];
+                const auto found = made.find(owned.slot.value);
+                const auto at =
+                    found != made.end() ? found->second : range.start;
+                if (found == made.end() || is_entered(labels, at, range.end)) {
+                    emptied.emplace_back(range.end + i, owned.slot);
+                }
+                temps.push_back(MadeTemp{owned, at});
+            }
+            std::stable_sort(temps.begin(), temps.end(),
+                             [](const MadeTemp& a, const MadeTemp& b) {
+                                 return a.made < b.made;
+                             });
+            ranges.emplace_back(range, std::move(temps));
+        }
+        for (const auto& [range, temps] : ranges) {
+            release_range_on_error(range, temps);
+        }
+        if (emptied.empty()) {
+            return;
+        }
+        const auto empty = [](const Operand& slot) {
+            ir::Instruction instruction;
+            instruction.op = Opcode::move;
+            instruction.dst = slot;
+            instruction.a = ir::immediate(0);
+            instruction.wide = true;
+            return instruction;
+        };
+        std::vector<ir::Instruction> whole;
+        whole.reserve(code.size() + 2U * emptied.size());
+        for (const auto& [at, slot] : emptied) {
+            whole.push_back(empty(slot));
+        }
+        auto next = emptied.begin();
+        for (std::size_t i = 0; i < code.size(); ++i) {
+            const auto line = code[i].line;
+            whole.push_back(std::move(code[i]));
+            for (; next != emptied.end() && next->first == i; ++next) {
+                whole.push_back(empty(next->second));
+                whole.back().line = line;
+            }
+        }
+        code = std::move(whole);
+    }
+
+    void release_range_on_error(const TempRange& range,
+                                const std::vector<MadeTemp>& temps) {
+        // A way in: how many temporaries there are, and which of them is the
+        // result of the call that failed (it goes first, as in Visual Basic).
+        struct Entry final {
+            std::size_t count{};
+            std::optional<std::size_t> result;
+            int label{};
+        };
+        std::vector<Entry> entries;
+        std::set<std::size_t> counts;
+        const int leave = builder_->function().error_label;
+        std::size_t count = 0;
+        for (auto i = range.start; i < range.end; ++i) {
+            // An operation that fails gives no value; a call that does has
+            // one, which the check behind it finds.
+            const auto& code = builder_->function().code;
+            const bool is_check =
+                code[i].op == Opcode::check_error && code[i].target == leave;
+            if (count > 0 && (is_check || may_fail(code[i]))) {
+                std::optional<std::size_t> result;
+                if (is_check && code[i - 1].op == Opcode::call &&
+                    code[i - 1].dst.kind == OperandKind::slot &&
+                    temps[count - 1].owned.slot.value ==
+                        code[i - 1].dst.value) {
+                    result = count - 1;
+                }
+                auto entry = std::find_if(
+                    entries.begin(), entries.end(), [&](const Entry& known) {
+                        return known.count == count && known.result == result;
+                    });
+                if (entry == entries.end()) {
+                    entries.push_back(
+                        Entry{count, result, builder_->new_label()});
+                    entry = std::prev(entries.end());
+                    counts.insert(count);
+                }
+                auto& instruction = builder_->function().code[i];
+                (is_check ? instruction.target : instruction.error_target) =
+                    entry->label;
+            }
+            while (count < temps.size() && temps[count].made <= i) {
+                ++count;
+            }
+        }
+        if (entries.empty()) {
+            return;
+        }
+        const int shared = builder_->new_label();
+        const auto present = builder_->new_temp();
+        for (const auto& entry : entries) {
+            builder_->place(entry.label);
+            if (entry.result.has_value()) {
+                release_hold(temps[*entry.result].owned);
+            }
+            if (counts.size() > 1U) {
+                builder_->emit(
+                    Opcode::move, present,
+                    ir::immediate(static_cast<std::int64_t>(entry.count)));
+            }
+            if (&entry != &entries.back()) {
+                builder_->jump(shared);
+            }
+        }
+        builder_->place(shared);
+        std::size_t done = 0;
+        for (const auto until : counts) {
+            if (done > 0) {
+                const auto more = builder_->new_temp();
+                builder_->compare(
+                    more, present,
+                    ir::immediate(static_cast<std::int64_t>(done)),
+                    Condition::greater);
+                builder_->branch(Opcode::branch_zero, more, leave);
+            }
+            for (; done < until; ++done) {
+                release_hold(temps[done].owned);
+            }
+        }
+        builder_->jump(leave);
     }
 
     // ----- Holding values during a call ------------------------------------
@@ -3116,8 +3396,8 @@ private:
     // the called procedure) can give the variable another value, which would
     // free the one in use. The statement then holds a reference of its own.
     // Unlike the temporaries in `pending_`, held slots are zeroed at entry and
-    // after each use, so they are also released when an error leaves the
-    // statement, and later statements use them again.
+    // after each use, so the error dispatch can release all of them, and later
+    // statements use them again.
 
     // `count` consecutive slots that own handles until the statement ends.
     [[nodiscard]] std::vector<Operand> take_hold(const Service release,
@@ -9089,6 +9369,8 @@ private:
         Operand operand;  // a slot: the object, or a pointer to the record
         int index{-1};    // the class, or the record type
         bool late{};      // a Variant holding an object of the engine
+        bool may_lack{};  // a record that an error may have kept away
+        Operand there{};  // and then whether it is there
     };
 
     [[nodiscard]] const WithTarget& current_with(const Position at) const {
@@ -9098,45 +9380,84 @@ private:
         return with_targets_.back();
     }
 
+    // Whether naming the record cannot fail: a variable, a field of one, or
+    // those of an enclosing With that has its record.
+    [[nodiscard]] bool is_certain_record(const Expr& place) const {
+        switch (place.kind) {
+            case ExprKind::name:
+                return true;
+            case ExprKind::with_target:
+                return !current_with(place.at).may_lack;
+            case ExprKind::member:
+                return is_certain_record(*place.operands[0]);
+            default:
+                return false;
+        }
+    }
+
+    // The start of the block of a With. An error in the expression of the With
+    // enters the block too when the program resumes at the next statement, as
+    // in Visual Basic; `lack` then leaves the block without an object, so its
+    // members raise error 91.
+    template <typename Lack>
+    void place_with_body(const int failed, const Lack& lack) {
+        if (!uses_errors_) {
+            return;
+        }
+        const int body = builder_->new_label();
+        builder_->jump(body);
+        builder_->place(failed);
+        lack();
+        builder_->place(body);
+    }
+
+    // A With block over an object. Its slot belongs to the procedure, so an
+    // `Exit Sub` or an error that leaves the block releases it too.
+    void lower_with_object(const Stmt& statement, const Value& value,
+                           WithTarget target, const int failed) {
+        target.operand = builder_->new_temp();
+        late_zero_.push_back(target.operand);
+        const Owned owned{target.operand, release_service(value.type)};
+        with_slots_.push_back(owned);
+        builder_->runtime(assign_service(value.type),
+                          {address_of(target.operand), value.operand});
+        flush_temps();
+        place_with_body(failed, [&] {
+            // What an earlier round left, as after a GoTo out of the block.
+            release_hold(owned);
+            if (target.late) {
+                builder_->runtime(Service::variant_nothing, {}, target.operand,
+                                  true);
+            }
+        });
+        with_targets_.push_back(target);
+        lower_block(statement.body);
+        with_targets_.pop_back();
+        release_hold(owned);
+    }
+
     void lower_with(const Stmt& statement) {
+        const int failed = builder_->new_label();
+        resume_at(failed);
         int cls = -1;
         if (!is_record_place(*statement.expr) &&
             !object_class_of(*statement.expr, cls)) {
             // An object reached by name: it is held as a Variant.
             const auto value =
                 to_variant(lower_expression(*statement.expr), statement.at);
-            const auto slot = builder_->new_temp();
-            builder_->move_wide(slot, ir::immediate(0));
-            builder_->runtime(Service::variant_assign,
-                              {address_of(slot), value.operand});
-            with_targets_.push_back(WithTarget{false, slot, -1, true});
-            lower_block(statement.body);
-            with_targets_.pop_back();
-            builder_->runtime(Service::variant_release, {slot});
+            lower_with_object(statement, value, WithTarget{false, {}, -1, true},
+                              failed);
             return;
         }
         if (object_class_of(*statement.expr, cls)) {
             const auto value = lower_expression(*statement.expr);
             if (late_bound(value)) {
-                const auto boxed = to_variant(value, statement.at);
-                const auto slot = builder_->new_temp();
-                builder_->move_wide(slot, ir::immediate(0));
-                builder_->runtime(Service::variant_assign,
-                                  {address_of(slot), boxed.operand});
-                with_targets_.push_back(WithTarget{false, slot, -1, true});
-                lower_block(statement.body);
-                with_targets_.pop_back();
-                builder_->runtime(Service::variant_release, {slot});
+                lower_with_object(statement, to_variant(value, statement.at),
+                                  WithTarget{false, {}, -1, true}, failed);
                 return;
             }
-            const auto slot = builder_->new_temp();
-            builder_->move_wide(slot, ir::immediate(0));
-            builder_->runtime(Service::object_assign,
-                              {address_of(slot), value.operand});
-            with_targets_.push_back(WithTarget{true, slot, value.cls});
-            lower_block(statement.body);
-            with_targets_.pop_back();
-            builder_->runtime(Service::object_release, {slot});
+            lower_with_object(statement, value, WithTarget{true, {}, value.cls},
+                              failed);
             return;
         }
         auto place = lower_place(*statement.expr);
@@ -9144,6 +9465,8 @@ private:
             fail("With needs an object or a record", statement.at);
         }
         const bool made = called_record(*statement.expr) >= 0;
+        const bool may_lack =
+            uses_errors_ && (made || !is_certain_record(*statement.expr));
         Variable kept;
         if (made) {
             // The result of a call stays for the whole block.
@@ -9154,7 +9477,20 @@ private:
         }
         const auto slot = builder_->new_temp();
         builder_->move_wide(slot, struct_pointer(place));
-        with_targets_.push_back(WithTarget{false, slot, place.udt});
+        WithTarget target{false, slot, place.udt};
+        target.may_lack = may_lack;
+        if (may_lack) {
+            target.there = builder_->new_temp();
+            late_zero_.push_back(target.there);
+            builder_->emit(Opcode::move, target.there, ir::immediate(1));
+        }
+        flush_temps();
+        place_with_body(failed, [&] {
+            if (may_lack) {
+                builder_->emit(Opcode::move, target.there, ir::immediate(0));
+            }
+        });
+        with_targets_.push_back(target);
         lower_block(statement.body);
         with_targets_.pop_back();
         if (made) {
@@ -11698,6 +12034,7 @@ private:
     std::vector<Operand> global_objects_;    // module-level objects
     std::vector<Variable> library_globals_;  // all module-level variables
     std::vector<WithTarget> with_targets_;   // the enclosing With blocks
+    std::vector<Owned> with_slots_;          // what those of the procedure hold
     std::vector<UdtInfo> udts_;
     std::map<std::string, int> udt_index_;
     std::vector<OwnedRecord> owned_records_;
@@ -11706,6 +12043,8 @@ private:
     std::map<int, int> descriptors_;  // record type -> string blob index
     std::vector<Owned> pending_;      // handle temporaries of a statement
     std::vector<Variable> pending_records_;  // and its records
+    std::vector<TempRange> temp_ranges_;     // those of the whole procedure
+    std::size_t range_start_{};       // where the last ones were released
     std::vector<Owned> holds_;        // every slot that can hold a handle
     std::vector<Hold> active_holds_;  // those the statement uses
     // Those no statement uses, by service and number of slots.

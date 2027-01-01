@@ -125,6 +125,7 @@ platform-mandated variance.
 | vb6proj: project-file tool written in VB6; `Command$` | [ADR-0014](adr-0014-vb6proj.md) |
 | ActiveX DLLs from `wfc build` | [ADR-0015](adr-0015-activex-dll.md) |
 | Native Linux programs | [ADR-0016](adr-0016-linux-programs.md) |
+| Remote debugging: server, client, security | [ADR-0017](adr-0017-remote-debugging.md) |
 
 ## Open MP-0001 Decisions
 

@@ -1,0 +1,4 @@
+Type=Exe
+Form=352-form-paint.frm
+Startup="Form1"
+WfcUiScript=352-form-paint.ui

@@ -1030,6 +1030,18 @@ struct NativeSupport {
         return in.is_udt_class(name);
     }
 
+    // Work on the forms that comes from outside the program.
+    template <typename Work>
+    static bool from_outside(Interpreter& in, NativeError& error, Work&& work) {
+        const Frame frame(in);
+        in.execute_ = true;
+        if (work()) {
+            return true;
+        }
+        take_error(in, error);
+        return false;
+    }
+
     static void fetch_error(Interpreter& in, NativeError& error) {
         take_error(in, error);
     }
@@ -1322,6 +1334,103 @@ bool NativeEngine::raise_user_control_event(InstanceData& uc,
     }
     NativeSupport::fetch_error(*interpreter_, error);
     return false;
+}
+
+std::optional<Value> NativeEngine::create_control(const std::string& name,
+                                                  ControlEvents& events,
+                                                  NativeError& error) {
+    Value made{Nothing{}};
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(
+               in, error,
+               [&] { return detail::create_control(in, name, events, made); })
+               ? std::optional<Value>{std::move(made)}
+               : std::nullopt;
+}
+
+bool NativeEngine::start_control(const InstanceData& control,
+                                 PropertyStore* const store,
+                                 NativeError& error) {
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(
+        in, error, [&] { return detail::start_control(in, control, store); });
+}
+
+bool NativeEngine::save_control(const InstanceData& control,
+                                PropertyStore& store, NativeError& error) {
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(
+        in, error, [&] { return detail::save_control(in, control, store); });
+}
+
+bool NativeEngine::size_control(const InstanceData& control, const double width,
+                                const double height, NativeError& error) {
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(in, error, [&] {
+        return detail::size_control(in, control, width, height);
+    });
+}
+
+bool NativeEngine::show_control(const InstanceData& control, const bool visible,
+                                NativeError& error) {
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(
+        in, error, [&] { return detail::show_control(in, control, visible); });
+}
+
+bool NativeEngine::change_ambient(const InstanceData& control,
+                                  const AmbientProperties& given,
+                                  const std::optional<std::string>& changed,
+                                  NativeError& error) {
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(in, error, [&] {
+        return detail::change_ambient(in, control, given, changed);
+    });
+}
+
+void NativeEngine::focus_control(const InstanceData& control) {
+    detail::focus_user_control(*interpreter_, control);
+}
+
+bool NativeEngine::tab_in_control(const InstanceData& control,
+                                  const bool forward) {
+    NativeError ignored;
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(in, ignored, [&] {
+        return detail::tab_in_control(in, control, forward);
+    });
+}
+
+bool NativeEngine::drain_controls(NativeError& error) {
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(
+        in, error, [&] { return detail::drain_controls(in); });
+}
+
+bool NativeEngine::paint_control(const InstanceData& control,
+                                 NativeError& error) {
+    auto& in = *interpreter_;
+    return NativeSupport::from_outside(
+        in, error, [&] { return detail::paint_control(in, control); });
+}
+
+std::intptr_t NativeEngine::control_window(const InstanceData& control,
+                                           const bool inner) {
+    return detail::control_window(*interpreter_, control, inner);
+}
+
+std::pair<double, double> NativeEngine::control_size(
+    const InstanceData& control) {
+    return detail::control_size(*interpreter_, control);
+}
+
+void NativeEngine::release_control(const InstanceData& control) {
+    NativeError ignored;
+    auto& in = *interpreter_;
+    static_cast<void>(NativeSupport::from_outside(in, ignored, [&] {
+        detail::release_control(in, control);
+        return true;
+    }));
 }
 
 void NativeEngine::attach_events(const Value& source, EventHandler handler) {

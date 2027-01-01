@@ -1,0 +1,4 @@
+Type=Exe
+Form=frmHost.frm
+Startup="frmHost"
+Name="Host"

@@ -7,6 +7,7 @@
 
 #include "../interpreter/native_engine.hpp"
 #include "../interpreter/pds_screen.hpp"
+#include "../old_windows.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1928,12 +1929,9 @@ void object_addref(RtObject* object) {
     }
 }
 
-void object_release(RtObject* object) {
-    if (object == nullptr || --object->refs > 0) {
-        return;
-    }
+void object_end(RtObject* object, const bool terminate) {
     object->refs = 1000000;  // a release inside Terminate must not recurse
-    if (object->record->terminate >= 0) {
+    if (terminate && object->record->terminate >= 0) {
         // Class_Terminate runs even while an error is pending: it sees none.
         const std::int32_t saved =
             program().error.pending != nullptr ? *program().error.pending : 0;
@@ -1957,6 +1955,19 @@ void object_release(RtObject* object) {
     events_forget(object);
     delete object->store;
     std::free(object);
+}
+
+void object_release(RtObject* object) {
+    if (object != nullptr && --object->refs <= 0) {
+        object_end(object, true);
+    }
+}
+
+// An object whose Class_Initialize failed: Class_Terminate does not run.
+void object_discard(RtObject* object) {
+    if (object != nullptr && --object->refs <= 0) {
+        object_end(object, false);
+    }
 }
 
 void events_attach(RtObject* source, RtObject* sink, const RtString* prefix) {
@@ -5398,6 +5409,7 @@ enum class StackLimit { half_of_rest, small_reserve };
         service_address<&variant_error_value>(),
         service_address<&variant_value_type>(),
         service_address<&variant_let_default>(),
+        service_address<&object_discard>(),
     };
     std::memcpy(memory, table, used * sizeof(void*));
 #ifdef _WIN32
@@ -5488,13 +5500,7 @@ enum class StackLimit { half_of_rest, small_reserve };
             high = reinterpret_cast<std::uintptr_t>(tib->StackBase);
         }
 #elif defined(_WIN32)
-        {
-            ULONG_PTR lowest = 0;
-            ULONG_PTR highest = 0;
-            GetCurrentThreadStackLimits(&lowest, &highest);
-            low = lowest;
-            high = highest;
-        }
+        thread_stack_limits(low, high);
 #else
         pthread_attr_t attributes;
         if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
@@ -5779,6 +5785,44 @@ bool NativeLibrary::call(const LibraryObject object, const std::string& key,
     }
     object_release(held);
     return true;
+}
+
+bool NativeLibrary::with_engine(
+    const std::function<bool(wfc::detail::NativeEngine&,
+                             wfc::detail::NativeError&)>& work,
+    LibraryFailure& failure) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    wfc::detail::NativeError problem;
+    if (work(compiler::engine(), problem)) {
+        return true;
+    }
+    failure.number = problem.number;
+    failure.description = problem.description;
+    failure.source =
+        problem.source.empty() ? state_->program.name : problem.source;
+    failure.help_file = problem.help_file;
+    failure.help_context = problem.help_context;
+    return false;
+}
+
+LibraryObject NativeLibrary::control_object(
+    const wfc::detail::InstanceData& control) const {
+    return control.compiled.get();
+}
+
+std::shared_ptr<wfc::detail::InstanceData> NativeLibrary::control_of(
+    const LibraryObject object) const {
+    const auto found = state_->program.form_of.find(object_at(object));
+    return found != state_->program.form_of.end() ? found->second.lock()
+                                                  : nullptr;
+}
+
+void NativeLibrary::show(const LibraryFailure& failure) const {
+    const wfc::detail::ProgramScope scope(&state_->program);
+    // To the error stream when there is one, else in a message box.
+    std::cerr << "Run-time error '" << failure.number
+              << "': " << failure.description << '\n';
+    show_error(failure.number, failure.description);
 }
 
 wfc::detail::Value NativeLibrary::wrap(const LibraryObject object) const {

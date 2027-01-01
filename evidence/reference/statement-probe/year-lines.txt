@@ -1,0 +1,10 @@
+# Lines of vb6-reference.txt with dates written without a year: Visual Basic
+# takes the current year, so their answer depends on when they were measured.
+# <year> is the year of the run, <January 5> the day number of that date in it,
+# <leap year> True or False.
+# Filled in with the year below, every line must be the one of the reference.
+recorded in 2026
+date text month names 2 = 36526;36526;36526;<January 5>;<January 5>;36774;36774;36774;no;36530;36530;no;
+date text date and time 2 = 36527.6277777778;<January 2>.1277777778;no;no;36527;<January 2>.1277777778;36526.1277777778;no;no;no;no;
+# CDate("2/29") is the last day of February only in a leap year.
+lib cdate month year forms = Date:1/1/2000;Date:12/1/1999;Date:1/1/2000;Date:1/1/100;Date:1/1/2000;Boolean:False;Boolean:True;Boolean:True;Boolean:False;Date:1/1/2032;Date:1/1/1999;Boolean:<leap year>;
