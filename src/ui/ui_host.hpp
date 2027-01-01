@@ -11,6 +11,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -366,6 +367,17 @@ struct GuestCalls final {
     std::function<void(WindowId form, WindowId window, bool inside)> focus;
 };
 
+// The end of the kind of a text box made without an edge (BorderStyle 0):
+// Windows keeps the place of the text from the creation on.
+inline constexpr std::string_view kPlainEdge = "/plain";
+
+// `kind` without that end.
+[[nodiscard]] inline std::string without_plain_edge(const std::string& kind) {
+    return kind.ends_with(kPlainEdge)
+               ? kind.substr(0, kind.size() - kPlainEdge.size())
+               : kind;
+}
+
 class UiHost {
 public:
     UiHost() = default;
@@ -373,7 +385,8 @@ public:
     UiHost& operator=(const UiHost&) = delete;
     virtual ~UiHost() = default;
 
-    // `kind` is the control class name ("Form", "CommandButton", ...).
+    // `kind` is the control class name ("Form", "CommandButton", ...). That of
+    // a text box may end in kPlainEdge.
     [[nodiscard]] virtual WindowId create_window(const std::string& kind,
                                                  WindowId parent) = 0;
     virtual void destroy_window(WindowId window) = 0;
@@ -454,7 +467,8 @@ public:
         static_cast<void>(window);
         return {};
     }
-    // Shows or hides the sunken edge of a picture box (BorderStyle).
+    // Shows or hides the sunken edge of a text box, a picture box, a user
+    // control or an OLE container (BorderStyle).
     virtual void set_border(WindowId window, bool border) {
         static_cast<void>(window);
         static_cast<void>(border);

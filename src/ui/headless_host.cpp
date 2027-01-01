@@ -28,8 +28,9 @@ HeadlessHost::Window* HeadlessHost::find(const WindowId window) {
     return found == windows_.end() ? nullptr : &found->second;
 }
 
-WindowId HeadlessHost::create_window(const std::string& kind,
+WindowId HeadlessHost::create_window(const std::string& wanted,
                                      const WindowId parent) {
+    const std::string kind = without_plain_edge(wanted);
     const WindowId id = next_id_++;
     Window created;
     created.kind = kind;

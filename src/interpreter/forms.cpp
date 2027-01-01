@@ -259,7 +259,7 @@ namespace {
     }
     if ((class_name == "textbox" || class_name == "picturebox" ||
          class_name == "frame" || class_name == "line" ||
-         class_name == "shape") &&
+         class_name == "shape" || class_name == "ole") &&
         property == "borderstyle") {
         return Value{Int16{1}};
     }
@@ -4768,15 +4768,35 @@ struct FormSupport {
         repaint_lightweight_surfaces(in, *form);
     }
 
-    // Creates the host windows of a form and its controls and applies their
-    // property values.
+    // Whether the host shows the edge of this control's BorderStyle.
+    [[nodiscard]] static bool has_host_border(const ControlObject& object) {
+        return object.class_key == "textbox" ||
+               object.class_key == "picturebox" ||
+               object.class_key == "usercontrol" || object.class_key == "ole";
+    }
+    static void push_border(Interpreter& in, const ControlObject& object) {
+        runtime(in).host->set_border(object.window,
+                                     number_of(object, "borderstyle") != 0.0);
+    }
+    // The end of the host kind of a text box without an edge.
+    [[nodiscard]] static std::string plain_edge(const ControlObject& object) {
+        return number_of(object, "borderstyle") == 0.0
+                   ? std::string{ui::kPlainEdge}
+                   : std::string{};
+    }
+
     // The host kind of a control: a multi-line text box carries its
     // MultiLine and ScrollBars settings, which fix the window's style.
     [[nodiscard]] static std::string window_kind(const ControlObject& object) {
         if (std::string_view{object.cls->name} == "TextBox" &&
             flag_of(object, "multiline")) {
-            return "TextBox:" + std::to_string(static_cast<int>(
-                                    number_of(object, "scrollbars")));
+            return "TextBox:" +
+                   std::to_string(
+                       static_cast<int>(number_of(object, "scrollbars"))) +
+                   plain_edge(object);
+        }
+        if (object.class_key == "textbox") {
+            return object.cls->name + plain_edge(object);
         }
         if (object.class_key == "listbox") {
             // Check boxes and IntegralHeight are fixed when it is made.
@@ -4805,6 +4825,8 @@ struct FormSupport {
         }
         return object.cls->name;
     }
+    // Creates the host windows of a form and its controls and applies their
+    // property values.
     [[nodiscard]] static bool create_windows(
         Interpreter& in, InstanceData& form, ControlObject& form_object,
         const ui::WindowId container = ui::kNoWindow) {
@@ -5598,8 +5620,8 @@ struct FormSupport {
             apply_timer(in, object);
         }
         update_paints(in, object);
-        if (object.class_key == "usercontrol") {
-            host.set_border(object.window, number_of("borderstyle") != 0.0);
+        if (has_host_border(object)) {
+            push_border(in, object);
         }
         if (object.is_form && object.values.contains("backcolor")) {
             // A form's own BackColor paints its surface.
@@ -5609,10 +5631,6 @@ struct FormSupport {
             paint_surface_picture(in, object);
         }
         if (object.class_key == "picturebox") {
-            if (object.values.contains("borderstyle") &&
-                !flag_of(object, "borderstyle")) {
-                host.set_border(object.window, false);
-            }
             if (object.values.contains("backcolor")) {
                 ui::DrawOp clear = base_op(object, "cls");
                 clear.color = color_of(object, "backcolor");
@@ -7373,10 +7391,8 @@ struct FormSupport {
             push_label_style(in, self);
             return true;
         }
-        if (member == "borderstyle" && live &&
-            (self.class_key == "picturebox" ||
-             self.class_key == "usercontrol")) {
-            host.set_border(self.window, flag_of(self, "borderstyle"));
+        if (member == "borderstyle" && live && has_host_border(self)) {
+            push_border(in, self);
             return true;
         }
         if (self.is_form && live && member == "borderstyle") {

@@ -736,10 +736,10 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       endif()
     endforeach()
   endforeach()
-  # When Paint comes and for what part (REQ-0290), and a KeyAscii changed in
-  # KeyPress (REQ-0289), as the same programs compiled by Visual Basic 6 wrote
-  # them down.
-  foreach(gui_case IN ITEMS paint keypress)
+  # When Paint comes and for what part (REQ-0290), a KeyAscii changed in
+  # KeyPress and the edges of BorderStyle (REQ-0289), as the same programs
+  # compiled by Visual Basic 6 wrote them down.
+  foreach(gui_case IN ITEMS paint keypress border)
     foreach(gui_mode IN ITEMS native interpret)
       add_test(
         NAME TC-MP0010-gui-${gui_case}-${gui_mode}

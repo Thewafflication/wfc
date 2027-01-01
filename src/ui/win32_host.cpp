@@ -1505,8 +1505,10 @@ std::intptr_t Win32Host::native_handle(const WindowId window) const {
     return reinterpret_cast<std::intptr_t>(handle_of(window));
 }
 
-WindowId Win32Host::create_window(const std::string& kind,
+WindowId Win32Host::create_window(const std::string& wanted,
                                   const WindowId parent) {
+    const std::string kind = without_plain_edge(wanted);
+    const DWORD text_edge = kind == wanted ? WS_EX_CLIENTEDGE : 0U;
     auto entry = std::make_unique<Entry>();
     entry->kind = kind;
     entry->id = next_id_++;
@@ -1578,7 +1580,7 @@ WindowId Win32Host::create_window(const std::string& kind,
     } else if (kind == "Label") {
         make_child(L"STATIC", SS_LEFT);
     } else if (kind == "TextBox") {
-        make_child(L"EDIT", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE);
+        make_child(L"EDIT", ES_AUTOHSCROLL | WS_TABSTOP, text_edge);
     } else if (kind.rfind("TextBox:", 0) == 0) {
         // Multi-line: the scroll bars follow VB's ScrollBars setting.
         const int bars = std::atoi(kind.c_str() + 8);
@@ -1590,7 +1592,7 @@ WindowId Win32Host::create_window(const std::string& kind,
         if ((bars & 1) != 0) {
             style |= WS_HSCROLL | ES_AUTOHSCROLL;
         }
-        make_child(L"EDIT", style, WS_EX_CLIENTEDGE);
+        make_child(L"EDIT", style, text_edge);
     } else if (list_box_kind(kind)) {
         const std::string flags =
             kind.rfind("ListBox:", 0) == 0 ? kind.substr(8) : std::string{};

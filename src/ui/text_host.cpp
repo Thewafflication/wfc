@@ -87,7 +87,7 @@ WindowId TextHost::create_window(const std::string& kind,
     entry.kind = kind.rfind("ListBox:", 0) == 0 ? "ListBox"
                  : kind == "FlatHScrollBar"     ? "HScrollBar"
                  : kind == "FlatVScrollBar"     ? "VScrollBar"
-                                                : kind;
+                                                : without_plain_edge(kind);
     entry.parent = parent;
     windows_.emplace(id, std::move(entry));
     if (parent == kNoWindow) {
