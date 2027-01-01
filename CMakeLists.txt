@@ -157,6 +157,8 @@ target_sources(
     src/interpreter/vb_value.hpp
     src/large_stack.cpp
     src/module_linker.cpp
+    src/old_windows.cpp
+    src/old_windows.hpp
     src/project.cpp
     src/ui/control_lookup.cpp
     src/ui/control_tables.cpp

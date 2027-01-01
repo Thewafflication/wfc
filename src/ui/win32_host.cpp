@@ -5,6 +5,7 @@
 
 #include "win32_host.hpp"
 
+#include "../old_windows.hpp"
 #include "gdi_draw.hpp"
 
 #define WIN32_LEAN_AND_MEAN
@@ -1231,7 +1232,7 @@ Win32Host::Win32Host() {
     InitCommonControlsEx(&controls);
     // System DPI awareness: windows are laid out from twips at the system DPI
     // instead of being bitmap-scaled by Windows. (Already set is fine.)
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+    use_system_dpi();
     if (const HDC context = GetDC(nullptr)) {
         dpi_x_ = GetDeviceCaps(context, LOGPIXELSX);
         dpi_y_ = GetDeviceCaps(context, LOGPIXELSY);
@@ -1845,7 +1846,10 @@ void Win32Host::destroy_window(const WindowId window) {
     }
     // A form that goes away is not repainted for each child that leaves it,
     // and its menu bar is not rebuilt for each menu item.
-    if (teardown_ == 0 && entry->is_form && entry->hwnd != nullptr) {
+    const bool redraw_off =
+        teardown_ == 0 && entry->is_form && entry->hwnd != nullptr &&
+        (GetWindowLongPtrW(entry->hwnd, GWL_STYLE) & WS_VISIBLE) != 0;
+    if (redraw_off) {
         SendMessageW(entry->hwnd, WM_SETREDRAW, FALSE, 0);
     }
     struct Depth {
@@ -1894,6 +1898,12 @@ void Win32Host::destroy_window(const WindowId window) {
     }
     if (handle != nullptr) {
         refuse_ole_drops(handle);
+    }
+    if (redraw_off) {
+        // Without redrawing a window counts as hidden, and what lies under a
+        // hidden window is not repainted when it goes: its picture would stay
+        // on a desktop that is not composed (Windows Vista and 7 Basic).
+        SendMessageW(handle, WM_SETREDRAW, TRUE, 0);
     }
     if (handle != nullptr && mdi_client != nullptr) {
         // DestroyWindow would leave the child in the MDI client's list, and

@@ -13,6 +13,7 @@
 #undef small  // a macro of rpcndr.h
 
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -20,6 +21,7 @@
 #include <variant>
 #include <vector>
 
+#include "../src/old_windows.hpp"
 #include "win32_host.hpp"
 
 namespace {
@@ -154,6 +156,31 @@ std::vector<Told> drawn_children(const HWND window) {
     }
     object->Release();
     return out;
+}
+
+// Counts how often a window is taken off the screen: only then does the system
+// repaint what lies under it.
+LRESULT CALLBACK count_hiding(HWND window, UINT message, WPARAM wparam,
+                              LPARAM lparam, UINT_PTR /*id*/,
+                              DWORD_PTR counter) {
+    if (message == WM_WINDOWPOSCHANGED &&
+        (reinterpret_cast<const WINDOWPOS*>(lparam)->flags & SWP_HIDEWINDOW) !=
+            0U) {
+        ++*reinterpret_cast<int*>(counter);
+    }
+    return DefSubclassProc(window, message, wparam, lparam);
+}
+
+int hidings_when_destroyed(wfc::ui::Win32Host& host, const bool visible) {
+    const auto form = host.create_window("Form", wfc::ui::kNoWindow);
+    static_cast<void>(host.create_window("CommandButton", form));
+    host.set_bounds(form, wfc::ui::Rect{0, 0, 3000, 2000});
+    host.set_visible(form, visible);
+    int hidings = 0;
+    SetWindowSubclass(host.handle_of(form), count_hiding, 1,
+                      reinterpret_cast<DWORD_PTR>(&hidings));
+    host.destroy_window(form);
+    return hidings;
 }
 
 }  // namespace
@@ -1266,6 +1293,21 @@ int main() {
             host.destroy_window(window_id);
         }
     }
+
+    // Windows Vista and 7 do not have the function that gives the stack.
+    std::uintptr_t low = 0;
+    std::uintptr_t high = 0;
+    std::uintptr_t old_low = 0;
+    std::uintptr_t old_high = 0;
+    wfc::thread_stack_limits(low, high);
+    wfc::thread_stack_limits_before_windows_8(old_low, old_high);
+    expect(low != 0U && low == old_low && high == old_high,
+           "the stack limits as Windows Vista and 7 find them");
+
+    expect(hidings_when_destroyed(host, true) == 1,
+           "a form that closes leaves nothing on the screen");
+    expect(hidings_when_destroyed(host, false) == 0,
+           "a hidden form that closes is not shown");
 
     PostMessageW(host.handle_of(form), WM_CLOSE, 0, 0);
     expect(wait_for(host, "Close", event) && event.window == form,

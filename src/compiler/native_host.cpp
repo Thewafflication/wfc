@@ -6,6 +6,7 @@
 
 #include "../interpreter/native_engine.hpp"
 #include "../interpreter/pds_screen.hpp"
+#include "../old_windows.hpp"
 
 #include <algorithm>
 #include <array>
@@ -5453,16 +5454,16 @@ enum class StackLimit { half_of_rest, small_reserve };
     // room too). A library is called from any depth of its host's stack: it
     // keeps a fixed part of the whole stack free.
     {
-        ULONG_PTR low = 0;
-        ULONG_PTR high = 0;
+        std::uintptr_t low = 0;
+        std::uintptr_t high = 0;
 #ifdef __WINE__
         {
             const auto* tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
-            low = reinterpret_cast<ULONG_PTR>(tib->StackLimit);
-            high = reinterpret_cast<ULONG_PTR>(tib->StackBase);
+            low = reinterpret_cast<std::uintptr_t>(tib->StackLimit);
+            high = reinterpret_cast<std::uintptr_t>(tib->StackBase);
         }
 #else
-        GetCurrentThreadStackLimits(&low, &high);
+        thread_stack_limits(low, high);
 #endif
         const auto here = reinterpret_cast<std::uintptr_t>(&previous);
         const std::uintptr_t remaining = here > low ? here - low : 0;
