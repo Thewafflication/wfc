@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iostream>
 #include <sstream>
 #include <thread>
 
@@ -877,6 +878,10 @@ struct FormSupport {
             if (in.forms_->host != nullptr) {
                 return;
             }
+            // The display was there when the program started.
+            std::cerr << "wfc: error: the forms cannot be shown: the "
+                         "connection to the X server was lost\n";
+            std::exit(3);
         }
 #endif
         auto host = std::make_unique<ui::HeadlessHost>();

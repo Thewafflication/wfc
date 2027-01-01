@@ -14,7 +14,8 @@ if [ -z "${DISPLAY-}" ]; then
         echo 'no X server and no xvfb-run: skipped'
         exit 77
     fi
-    exec xvfb-run -a sh "$0" "$wfc" "$work"
+    # It must not reset between two programs: the next one could not connect.
+    exec xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' sh "$0" "$wfc" "$work"
 fi
 
 fail() {

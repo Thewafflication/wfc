@@ -72,7 +72,8 @@ sockets among them.
 
 **WFC Editor** ([`tools/wfc-editor`](https://github.com/Thewafflication/wfc-editor))
 is itself a VB6 project built by WFC. It shows a project as a tree, edits its
-source and the layout of its forms in tabs, and runs, builds and debugs it
+source and the layout of its forms in tabs, with a toolbox and a list of all
+properties, and runs, builds and debugs it
 ([guide](https://github.com/Thewafflication/wfc-editor/blob/master/WFC-Editor.md)).
 Files, panels and toolbar dock wherever the mouse puts them. The docking comes
 from [`tools/wfc-ui`](https://github.com/Thewafflication/wfc-ui), which any VB6
@@ -93,7 +94,7 @@ Code extension shows its findings too:
 ![Source in colors, with the Problems panel](https://raw.githubusercontent.com/Thewafflication/wfc-editor/master/images/wfc-editor-problems.png)
 
 Dialogs change project files, the pictures and lists in `.frx` files, and `.res`
-files, and add control libraries (`.ocx`) to the project and the designer. With
+files, and add control libraries (`.ocx`) to the project and the toolbox. With
 Git on the PC there is a panel for it, built on
 [`tools/wfc-git`](https://github.com/Thewafflication/wfc-git), a VB6 class that is
 also an ActiveX DLL for other programs:

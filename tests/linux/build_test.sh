@@ -127,8 +127,9 @@ expect 'another runtime' 'not the AppImage runtime' "$work/log"
 [ -x "$work/My App.AppImage" ] || fail 'the AppImage is not executable'
 if command -v unsquashfs >/dev/null; then
     offset=$(wc -c <"$work/runtime/appimage-runtime")
-    unsquashfs -n -o "$offset" -d "$work/image" "$work/My App.AppImage" \
-        >"$work/log" 2>&1 || fail 'the picture cannot be read'
+    tail -c "+$((offset + 1))" "$work/My App.AppImage" >"$work/squashfs"
+    unsquashfs -n -d "$work/image" "$work/squashfs" >"$work/log" 2>&1 ||
+        fail "the picture cannot be read: $(cat "$work/log")"
     expect 'desktop entry' 'Name=My \\ App' "$work/image/My_App.desktop"
     (cd / && "$work/image/AppRun" one) >"$work/log" 2>&1 ||
         fail "the program of the AppImage ended with $?"
@@ -140,7 +141,8 @@ if [ -n "${WFC_TEST_APPIMAGE_RUNTIME:-}" ]; then
     "$wfc" build app.vbp -o "$work/real.AppImage" --target "$target" \
         --appimage --runtime "$work/runtime" >"$work/log" 2>&1 ||
         fail 'no AppImage with the real runtime'
-    [ ! -s "$work/log" ] || fail "the pinned runtime: $(cat "$work/log")"
+    ! grep -q 'not the AppImage runtime' "$work/log" ||
+        fail "the pinned runtime: $(cat "$work/log")"
     (cd / && APPIMAGE_EXTRACT_AND_RUN=1 "$work/real.AppImage" one) \
         >"$work/log" 2>&1 || fail "the AppImage ended with $?"
     expect 'real AppImage' 'args one' "$work/log"

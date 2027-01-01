@@ -291,7 +291,7 @@ void chunk(std::string& out, const std::string& type, const std::string& data) {
         const std::size_t size = std::min<std::size_t>(65535U, raw.size() - at);
         packed.push_back(at + size == raw.size() ? '\1' : '\0');
         put(packed, size, 2);
-        put(packed, ~size, 2);
+        put(packed, size ^ 0xFFFFU, 2);
         packed.append(raw, at, size);
     }
     put_big(packed, b << 16U | a);

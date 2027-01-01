@@ -3,7 +3,7 @@
 # usage: run.sh <program>
 set -e
 if [ -z "${DISPLAY-}" ]; then
-    exec xvfb-run -a sh "$0" "$1"
+    exec xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' sh "$0" "$1"
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
