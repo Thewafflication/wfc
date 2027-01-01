@@ -520,12 +520,10 @@ jobs:
           echo "$output"
           test "$(echo "$output" | tr -d ' \r')" = 3
 
-      # The client of remote debugging needs no Wine (ADR-0017).
+      # The client of remote debugging needs no Wine (ADR-0017), and runs on
+      # older systems than this one.
       - name: Build and test wfc-remote
-        run: |
-          cmake -S src/remote -B out/remote -G Ninja
-          cmake --build out/remote
-          ctest --test-dir out/remote --output-on-failure --no-tests=error
+        run: sh scripts/build-wfc-remote.sh out/remote
 
       # Programs that run on Linux, in the interpreter (ADR-0017).
       - name: Debug programs on Linux through a server

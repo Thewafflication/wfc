@@ -238,9 +238,10 @@ The project's files are sent (`--send data` adds files the program reads), and
 breakpoints name the files here. Listening on another address, such as
 `--listen 0.0.0.0:4711`, needs a token (`--token-file`) and is not encrypted:
 use it only in a network you trust, since a client can run any program. Linux
-machines need only `wfc-remote`, which takes the options of `wfc debug
---connect` and builds without Wine: `cmake -S src/remote -B out/remote && cmake
---build out/remote`. A program can also run on Linux, in the interpreter;
+machines need only `wfc-remote` from the Linux package, which takes the options
+of `wfc debug --connect`. It needs no Wine and runs on Debian 10, Ubuntu 20.04,
+RHEL 8 and newer; elsewhere, build it: `cmake -S src/remote -B out/remote &&
+cmake --build out/remote`. A program can also run on Linux, in the interpreter;
 `--native` there does not work yet.
 
 `vb6lint` (`tools/wfc-lint`) checks VB6 source without compiling it: `vb6lint

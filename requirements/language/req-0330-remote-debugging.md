@@ -35,7 +35,8 @@ operating systems (2026-12-31);
   program runs. When the client disconnects or its connection drops, the
   program ends within seconds, also when it does not react.
 - **Linux.** The client shall build and run on Linux x64 and ARM64 without
-  Wine.
+  Wine. The released one shall need nothing newer than glibc 2.28, and not the
+  C++ library of the system.
 
 ## Verification
 
