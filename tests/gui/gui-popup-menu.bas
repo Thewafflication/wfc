@@ -13,6 +13,8 @@ Private Type POINTAPI
     X As Long
     Y As Long
 End Type
+Private Declare Function GetKeyboardState Lib "user32" (k As Byte) As Long
+Private Declare Function SetKeyboardState Lib "user32" (k As Byte) As Long
 Private Declare Function SetTimer Lib "user32" (ByVal hWnd As Long, ByVal id As Long, ByVal ms As Long, ByVal proc As Long) As Long
 Private Declare Function KillTimer Lib "user32" (ByVal hWnd As Long, ByVal id As Long) As Long
 Private Declare Function FindWindowEx Lib "user32" Alias "FindWindowExA" (ByVal p As Long, ByVal c As Long, ByVal cls As String, ByVal t As Long) As Long
@@ -59,8 +61,19 @@ Public Sub EndPlan()
     keys = ""
 End Sub
 
+' A program starts with the mouse buttons as the user holds them. On a desktop
+' of its own it never hears of the release, and a menu takes no key while a
+' button is down: it would stay open for good.
+Private Sub ReleaseButtons()
+    Dim k(255) As Byte
+    GetKeyboardState k(0)
+    k(1) = 0: k(2) = 0
+    SetKeyboardState k(0)
+End Sub
+
 Public Sub StartDrive(ByVal h As Long)
     owner = h
+    ReleaseButtons
     tid = SetTimer(0, 0, 60, AddressOf Drive)
 End Sub
 Public Sub EndDrive()
