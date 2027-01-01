@@ -3271,6 +3271,20 @@ struct FormSupport {
         return true;
     }
 
+    // Appearance 0.
+    [[nodiscard]] static bool is_flat(const ControlObject& object) {
+        const auto look = object.values.find("appearance");
+        return look != object.values.end() && is_number(look->second) &&
+               as_double(look->second) == 0.0;
+    }
+    // The twips the edge of BorderStyle takes on each side: two pixels, or
+    // one when flat.
+    [[nodiscard]] static double edge_width(const ControlObject& object) {
+        return number_of(object, "borderstyle") == 0.0 ? 0.0
+               : is_flat(object)                       ? 15.0
+                                                       : 30.0;
+    }
+
     static void paint_lightweight(Interpreter& in, ControlObject& surface,
                                   const ControlObject& object, const double dx,
                                   const double dy) {
@@ -3282,30 +3296,28 @@ struct FormSupport {
             PictureObject* picture = found != object.values.end()
                                          ? picture_of(found->second)
                                          : nullptr;
-            if (picture == nullptr || picture->bytes.empty()) {
-                return;
+            const double left = dx + number_of(object, "left");
+            const double top = dy + number_of(object, "top");
+            // The picture lies inside the edge, which shows without one too.
+            const double edge = edge_width(object);
+            if (picture != nullptr && !picture->bytes.empty()) {
+                const bool stretch = flag_of(object, "stretch");
+                const double width =
+                    stretch ? number_of(object, "width") - 2.0 * edge
+                            : himetric_to_twips(picture->info.width);
+                const double height =
+                    stretch ? number_of(object, "height") - 2.0 * edge
+                            : himetric_to_twips(picture->info.height);
+                paint_picture(in, surface, *picture, left + edge, top + edge,
+                              width, height);
             }
-            const bool stretch = flag_of(object, "stretch");
-            const double width = stretch
-                                     ? number_of(object, "width")
-                                     : himetric_to_twips(picture->info.width);
-            const double height = stretch
-                                      ? number_of(object, "height")
-                                      : himetric_to_twips(picture->info.height);
-            paint_picture(in, surface, *picture, dx + number_of(object, "left"),
-                          dy + number_of(object, "top"), width, height);
-            if (number_of(object, "borderstyle") != 0.0) {
-                // A fixed single border: a thin black frame around the box.
-                ui::DrawOp frame = base_op(surface, "shape");
-                frame.x1 = dx + number_of(object, "left");
-                frame.y1 = dy + number_of(object, "top");
+            if (edge != 0.0) {
+                ui::DrawOp frame = base_op(surface, "edge");
+                frame.x1 = left;
+                frame.y1 = top;
                 frame.x2 = number_of(object, "width");
                 frame.y2 = number_of(object, "height");
-                frame.radius = 0.0;
-                frame.color = 0;
-                frame.fill_style = 1;
-                frame.draw_width = 1;
-                frame.draw_style = 0;
+                frame.flat = is_flat(object);
                 draw_op(in, surface, frame);
             }
         } else if (object.class_key == "shape") {
@@ -3735,14 +3747,7 @@ struct FormSupport {
         if (object.is_form || object.class_key != "picturebox") {
             return 0.0;
         }
-        const auto border = object.values.find("borderstyle");
-        if (border != object.values.end() && as_double(border->second) == 0.0) {
-            return 0.0;
-        }
-        const auto look = object.values.find("appearance");
-        return look != object.values.end() && as_double(look->second) == 0.0
-                   ? 30.0
-                   : 60.0;
+        return 2.0 * edge_width(object);
     }
     // Forms and MDI forms have a frame around their client area; a user
     // control, property page or document has none.
@@ -4770,19 +4775,25 @@ struct FormSupport {
 
     // Whether the host shows the edge of this control's BorderStyle.
     [[nodiscard]] static bool has_host_border(const ControlObject& object) {
-        return object.class_key == "textbox" ||
+        return object.class_key == "textbox" || object.class_key == "label" ||
                object.class_key == "picturebox" ||
                object.class_key == "usercontrol" || object.class_key == "ole";
     }
     static void push_border(Interpreter& in, const ControlObject& object) {
+        // (How VB6 shows a flat UserControl was not measured.)
+        const bool line = is_flat(object) && object.class_key != "usercontrol";
         runtime(in).host->set_border(object.window,
-                                     number_of(object, "borderstyle") != 0.0);
+                                     number_of(object, "borderstyle") == 0.0
+                                         ? ui::Edge::none
+                                     : line ? ui::Edge::line
+                                            : ui::Edge::sunken);
     }
-    // The end of the host kind of a text box without an edge.
-    [[nodiscard]] static std::string plain_edge(const ControlObject& object) {
+    // The end of the host kind of a text box without the sunken edge.
+    [[nodiscard]] static std::string text_edge(const ControlObject& object) {
         return number_of(object, "borderstyle") == 0.0
                    ? std::string{ui::kPlainEdge}
-                   : std::string{};
+               : is_flat(object) ? std::string{ui::kLineEdge}
+                                 : std::string{};
     }
 
     // The host kind of a control: a multi-line text box carries its
@@ -4793,10 +4804,10 @@ struct FormSupport {
             return "TextBox:" +
                    std::to_string(
                        static_cast<int>(number_of(object, "scrollbars"))) +
-                   plain_edge(object);
+                   text_edge(object);
         }
         if (object.class_key == "textbox") {
-            return object.cls->name + plain_edge(object);
+            return object.cls->name + text_edge(object);
         }
         if (object.class_key == "listbox") {
             // Check boxes and IntegralHeight are fixed when it is made.
@@ -4988,9 +4999,11 @@ struct FormSupport {
         }
         const auto metrics = state.host->measure_text(
             label.window, text_value(label, "caption"), font_of(label));
-        label.values["width"] = Value{static_cast<float>(metrics.width + 45.0)};
+        const double edges = 2.0 * edge_width(label);
+        label.values["width"] =
+            Value{static_cast<float>(metrics.width + edges)};
         label.values["height"] =
-            Value{static_cast<float>(metrics.height + 30.0)};
+            Value{static_cast<float>(metrics.height + edges)};
         state.host->set_bounds(
             label.window,
             ui::Rect{number_of(label, "left"), number_of(label, "top"),
@@ -5620,7 +5633,8 @@ struct FormSupport {
             apply_timer(in, object);
         }
         update_paints(in, object);
-        if (has_host_border(object)) {
+        if (has_host_border(object) && object.class_key != "textbox") {
+            // (A text box was made with its edge.)
             push_border(in, object);
         }
         if (object.is_form && object.values.contains("backcolor")) {
@@ -7185,7 +7199,6 @@ struct FormSupport {
     static void fit_image(ControlObject& image, const std::string& member,
                           const Value& old_value) {
         constexpr double kPixel = 15.0;
-        constexpr double kImageBorder = 4.0 * kPixel;
         if ((member != "picture" && member != "stretch" &&
              member != "borderstyle") ||
             flag_of(image, "stretch")) {
@@ -7214,11 +7227,30 @@ struct FormSupport {
                 std::max(kPixel, number_of(image, "height") + change));
             return;
         }
-        const double extra = border ? kImageBorder : 0.0;
+        const double extra = 2.0 * edge_width(image);
         set("left", whole(number_of(image, "left")));
         set("top", whole(number_of(image, "top")));
         set("width", whole(himetric_to_twips(picture->info.width)) + extra);
         set("height", whole(himetric_to_twips(picture->info.height)) + extra);
+    }
+
+    // A new Appearance brings the colors that go with it (measured from VB6):
+    // those of a window when flat, else those of a new control.
+    [[nodiscard]] static bool reset_colors(Interpreter& in, ControlObject& self,
+                                           NativeFailure& failure) {
+        const bool flat = is_flat(self) || self.class_key == "ole";
+        const auto put = [&](const char* key, const Integer window) {
+            const Value old_color = self.values[key];
+            self.values[key] = flat ? Value{window}
+                                    : property_default(self.class_key, key)
+                                          .value_or(Value{window});
+            return property_changed(in, self, key, old_color, failure);
+        };
+        if (self.class_key != "ole" &&
+            !put("forecolor", -2147483640)) {  // vbWindowText
+            return false;
+        }
+        return put("backcolor", -2147483643);  // vbWindowBackground
     }
 
     [[nodiscard]] static bool property_changed(Interpreter& in,
@@ -7393,7 +7425,18 @@ struct FormSupport {
         }
         if (member == "borderstyle" && live && has_host_border(self)) {
             push_border(in, self);
+            if (self.class_key == "label") {
+                autosize_label(in, self);
+                push_label_style(in, self);  // paints it again
+            }
             return true;
+        }
+        if (member == "appearance" && !(now == old_value) &&
+            has_host_border(self) && self.class_key != "usercontrol") {
+            if (live) {
+                push_border(in, self);
+            }
+            return reset_colors(in, self, failure);
         }
         if (self.is_form && live && member == "borderstyle") {
             host.set_form_frame(self.window, form_frame(self));

@@ -30,7 +30,7 @@ HeadlessHost::Window* HeadlessHost::find(const WindowId window) {
 
 WindowId HeadlessHost::create_window(const std::string& wanted,
                                      const WindowId parent) {
-    const std::string kind = without_plain_edge(wanted);
+    const std::string kind = without_edge(wanted);
     const WindowId id = next_id_++;
     Window created;
     created.kind = kind;
@@ -316,6 +316,27 @@ void HeadlessHost::rasterize(Window& window, const DrawOp& operation) {
             line(right, bottom, left, bottom, operation.color);
             line(left, bottom, left, top, operation.color);
         }
+    } else if (operation.kind == "edge") {
+        int left = px(operation.x1);
+        int top = px(operation.y1);
+        int right = left + std::max(1, px(operation.x2)) - 1;
+        int bottom = top + std::max(1, px(operation.y2)) - 1;
+        const auto ring = [&](const long dark, const long light) {
+            line(left, top, right, top, dark);
+            line(left, top, left, bottom, dark);
+            line(right, top, right, bottom, light);
+            line(left, bottom, right, bottom, light);
+        };
+        if (operation.flat) {
+            ring(0x646464, 0x646464);
+        } else {
+            ring(0xA0A0A0, 0xFFFFFF);
+            ++left;
+            ++top;
+            --right;
+            --bottom;
+            ring(0x696969, 0xE3E3E3);
+        }
     }
 }
 
@@ -390,6 +411,12 @@ void HeadlessHost::draw(const WindowId window, const DrawOp& operation) {
         line += " " + color_text(operation.color) + " fill " +
                 color_text(operation.fill_color) + " style" +
                 std::to_string(operation.fill_style);
+    } else if (operation.kind == "edge") {
+        add(operation.x1);
+        add(operation.y1);
+        add(operation.x2);
+        add(operation.y2);
+        line += operation.flat ? " flat" : " sunken";
     } else if (operation.kind == "picture") {
         line += " pic" + std::to_string(operation.picture);
         add(operation.x1);

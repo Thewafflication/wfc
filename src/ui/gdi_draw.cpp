@@ -245,6 +245,15 @@ void gdi_draw(HDC dc, const DrawOp& operation, const int dpi_x, const int dpi_y,
         if (operation.draw_style != 5) {
             DeleteObject(pen);
         }
+    } else if (operation.kind == "edge") {
+        RECT area{to_x(operation.x1), to_y(operation.y1), 0, 0};
+        area.right = area.left + std::max(to_x(operation.x2), 1);
+        area.bottom = area.top + std::max(to_y(operation.y2), 1);
+        if (operation.flat) {
+            FrameRect(dc, &area, GetSysColorBrush(COLOR_WINDOWFRAME));
+        } else {
+            DrawEdge(dc, &area, EDGE_SUNKEN, BF_RECT);
+        }
     } else if (operation.kind == "picture") {
         if (picture == nullptr) {
             return;
