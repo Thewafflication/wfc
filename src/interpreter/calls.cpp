@@ -1106,7 +1106,7 @@ std::optional<Value> Interpreter::invoke_definition(
     }
     const bool ran_ok = run_procedure_body(definition.body_end);
     if (debug_hook_ != nullptr) {
-        debug_hook_->leave();
+        debug_hook_->leave(*this);
     }
     // The lent arrays go back to the caller's variables, changed or not.
     while (lent_arrays_.size() > lent_before) {

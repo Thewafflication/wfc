@@ -3443,16 +3443,20 @@ Print v.x & q.x]=]
   # Pause, a new breakpoint, disconnect and a dropped connection while a
   # program runs that never ends (ADR-0017).
   foreach(mode IN ITEMS interpreted native)
-    if(mode STREQUAL "native" AND NOT WIN32)
-      continue()
+    set(mode_option "")
+    if(mode STREQUAL "native")
+      if(NOT WIN32)
+        continue()
+      endif()
+      set(mode_option --native)
     endif()
     add_test(
       NAME TC-ADR0017-remote-running-${mode}
       COMMAND
         wfc_remote_tests running "$<TARGET_FILE:wfc>"
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/remote/Loop.bas"
-        $<$<STREQUAL:${mode},native>:--native>
-      COMMAND_EXPAND_LISTS
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/remote/Loop.bas" ${mode_option}
+      # Not the build folder: its `Debug` folder would be taken for the input.
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests/remote"
     )
     set_tests_properties(
       TC-ADR0017-remote-running-${mode}

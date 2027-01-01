@@ -1531,6 +1531,8 @@ int debug_native(const int argument_count, const char* const arguments[]) {
     }
     wfc::debugger::NativeDebugger debugger(terminal, prepared->image,
                                            place_of(prepared->project, false));
+    // What the program prints is seen while it runs, also through a pipe.
+    std::cout << std::unitbuf;
     std::string problem;
     const int code = wfc::compiler::run_native_image(
         prepared->image, problem, &prepared->setup, {}, &debugger);

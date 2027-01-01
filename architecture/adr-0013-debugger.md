@@ -138,7 +138,7 @@ or on the terminal.
 | `Stop` | Stops like a breakpoint when debugging (reason `pause`/"Stop statement"); without a debugger it keeps ending the program, as today |
 | `Debug.Assert` | A False assertion stops (reason `exception`, "Debug.Assert") when debugging; ignored otherwise, as a compiled VB6 program does |
 | Break on error | DAP exception filters: **unhandled errors** (on by default, VB6's default) stop at the failing statement with the error number and text before the run ends; **all errors** also stops where `On Error` would handle it. The frames are still alive at that stop |
-| Output | Output written since the last stop is delivered before each `stopped` event |
+| Output | Delivered while the program runs (before the next statement, and when a procedure ends), always before a `stopped` event |
 
 ### 4. Terminal syntax (gdb-style)
 

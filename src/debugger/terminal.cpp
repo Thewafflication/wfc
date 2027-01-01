@@ -276,7 +276,8 @@ bool Terminal::wait_for_run() {
 }
 
 void Terminal::program_output(const std::string_view text, bool /*debug*/) {
-    out_ << text;
+    // Seen while the program runs, also through a pipe.
+    out_ << text << std::flush;
     at_line_start_ = !text.empty() ? text.back() == '\n' : at_line_start_;
 }
 

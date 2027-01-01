@@ -61,7 +61,7 @@ public:
     // variables are.
     virtual void enter(std::string_view text, std::size_t body_start,
                        const std::string& name, const DebugFrame& frame) = 0;
-    virtual void leave() = 0;
+    virtual void leave(Interpreter& interpreter) = 0;
 
     // `Stop`, a failed `Debug.Assert` or a run-time error at the statement
     // at `offset` (`message` says which error). False ends the program.

@@ -47,8 +47,11 @@ Private Declare Function SendMessage Lib "user32" Alias "SendMessageA" (ByVal hW
 ' form whose menus have other shortcuts the text box pastes as usual.
 ' The key is posted with Ctrl down in the keyboard state, so it takes the
 ' path of a real keystroke without needing the foreground.
+' Windows' clipboard history opens the clipboard at times of its own, and a
+' text box that pastes just then gets nothing. Only then is the key sent again.
 Public clicks As Long
 Private stage As Long
+Private tries As Long
 Private saved As String
 Private problems As String
 
@@ -94,6 +97,13 @@ Private Sub tmr_Timer()
         CtrlV Text1.hWnd
     Case 4
         HoldCtrl False
+        If Text1.Text = "" And clicks = 1 And tries < 3 Then
+            tries = tries + 1
+            clicks = 0
+            stage = 1
+            Exit Sub
+        End If
+        tries = 0
         If Text1.Text <> "ABC" Or clicks <> 1 Then problems = problems & " shortcut form: [" & Text1.Text & "] clicks " & clicks & ";"
         frmShortcutOther.Show
     Case 5
@@ -102,6 +112,11 @@ Private Sub tmr_Timer()
         CtrlV frmShortcutOther.Text1.hWnd
     Case 8
         HoldCtrl False
+        If frmShortcutOther.Text1.Text = "" And frmShortcutOther.clicks = 0 And tries < 3 Then
+            tries = tries + 1
+            stage = 5
+            Exit Sub
+        End If
         If frmShortcutOther.Text1.Text <> "ABC" Or frmShortcutOther.clicks <> 0 Then problems = problems & " other form: [" & frmShortcutOther.Text1.Text & "] clicks " & frmShortcutOther.clicks & ";"
         frmShortcutOther.Hide
         Clipboard.Clear

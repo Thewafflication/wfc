@@ -533,6 +533,7 @@ void Session::flush_output(const std::string_view output,
 bool Session::statement(detail::Interpreter& interpreter,
                         const std::string_view text, const std::size_t offset) {
     InterpreterTarget target(interpreter);
+    flush_output(target.output(), target.debug_output());
     return on_statement(target, text, offset);
 }
 
@@ -791,7 +792,10 @@ bool Session::report(Target& target, const detail::DebugBreak kind,
     return mode_ != Resume::quit;
 }
 
-void Session::leave() {
+void Session::leave(detail::Interpreter& interpreter) {
+    // An event procedure may be the last to run for a while.
+    flush_output(interpreter.program_output(),
+                 interpreter.program_debug_output());
     if (frames_.size() > 1U) {
         frames_.pop_back();
     }

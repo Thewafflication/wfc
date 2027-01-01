@@ -150,7 +150,7 @@ public:
     void enter(std::string_view text, std::size_t body_start,
                const std::string& name,
                const detail::DebugFrame& frame) override;
-    void leave() override;
+    void leave(detail::Interpreter& interpreter) override;
     bool break_here(detail::Interpreter& interpreter, std::string_view text,
                     std::size_t offset, detail::DebugBreak kind,
                     const std::string& message) override;
@@ -187,8 +187,10 @@ public:
 protected:
     // The program stopped. Returns how to go on.
     virtual Resume stopped(Target& target, const Stop& stop) = 0;
-    // Program output written since the last stop (`debug`: `Debug.Print`
-    // and logpoints).
+    // Program output written since the last call (`debug`: `Debug.Print`
+    // and logpoints). An interpreted program's comes before its next
+    // statement and when a procedure ends, as it may then run or wait for
+    // long without a stop.
     virtual void program_output(std::string_view text, bool debug) = 0;
     // At each line while the program runs: a front end handles what may
     // come in meanwhile. False ends the program.

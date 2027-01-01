@@ -593,10 +593,53 @@ int session(const std::vector<std::string>& arguments) {
     return code;
 }
 
+// The terminal debugger shows what such a program prints while it runs.
+void running_terminal(const std::vector<std::string>& arguments,
+                      const bool native) {
+    std::string port;
+    const auto server = start_server(arguments[0], port);
+    if (server == nullptr) {
+        check(false, "a server for the terminal");
+        return;
+    }
+    {
+        Client client(port);
+        std::ifstream stream(arguments[1], std::ios::binary);
+        std::stringstream text;
+        text << stream.rdbuf();
+        auto run = Json::object();
+        run.set("arguments",
+                Json::array().push(native ? "--native" : "--interpret"));
+        check(client.hello() && client.ask("wfc/begin")["success"].as_bool() &&
+                  client.file("Loop.bas", text.str()) &&
+                  client.open("Loop.bas") &&
+                  client.ask("wfc/run", std::move(run))["success"].as_bool(),
+              "the terminal debugger runs");
+        auto input = Json::object();
+        input.set("text", "run\n");
+        client.send("wfc/input", std::move(input));
+        std::string shown;
+        while (shown.find("running") == std::string::npos) {
+            const auto message = client.receive("output");
+            if (message.is_null()) {
+                break;
+            }
+            shown += message["body"]["output"].as_string();
+        }
+        check(shown.find("running") != std::string::npos,
+              "the terminal shows output while it runs: " + shown);
+    }
+    check(server->wait(20s).has_value(), "the server of the terminal ends");
+}
+
 // A program that never ends by itself: a pause and a new breakpoint reach it
 // while it runs, and it is gone soon after its client.
 int running(const std::vector<std::string>& arguments) {
-    const bool native = arguments.size() > 2U;
+    const bool native = arguments.size() == 3U && arguments[2] == "--native";
+    if (arguments.size() > 2U && !native) {
+        std::cerr << "unknown argument: '" << arguments[2] << "'\n";
+        return 2;
+    }
     for (const bool polite : {true, false}) {
         std::string port;
         const auto server = start_server(arguments[0], port);
@@ -654,6 +697,7 @@ int running(const std::vector<std::string>& arguments) {
               polite ? "the server ends after disconnect"
                      : "the server ends after a dropped connection");
     }
+    running_terminal(arguments, native);
     return g_failures == 0 ? 0 : 1;
 }
 

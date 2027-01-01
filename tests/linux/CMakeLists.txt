@@ -210,6 +210,21 @@ foreach(script IN LISTS linux_debugger)
   )
 endforeach()
 
+# Output, pause, a new breakpoint, disconnect and a dropped connection while an
+# interpreted program runs that never ends (ADR-0017).
+add_test(
+  NAME TC-ADR0017-remote-running-interpreted
+  COMMAND
+    wfc_remote_tests running "$<TARGET_FILE:wfc>"
+    "${wfc_root}/tests/remote/Loop.bas"
+  # Not the build folder: a `debug` folder there would be taken for the input.
+  WORKING_DIRECTORY "${wfc_root}/tests/remote"
+)
+set_tests_properties(
+  TC-ADR0017-remote-running-interpreted
+  PROPERTIES LABELS "integration;linux;debugger" TIMEOUT 120
+)
+
 # This test of the library steps past the C constant LONG_MAX, which has 64
 # bits here and overflows the 64-bit sums of the model. A Long of a program
 # has 32 bits everywhere.

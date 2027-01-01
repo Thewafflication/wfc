@@ -44,5 +44,6 @@ second client, the private folder, a dropped connection, a program that does
 not react or crashes; with a stand-in for WFC, also on Linux),
 `TC-ADR0017-remote-*` (every case of `tests/debugger` through a server, with
 the transcript of the local run), `TC-ADR0017-remote-running-*` (pause, a new
-breakpoint, disconnect and a dropped connection of a program that never ends),
+breakpoint, disconnect and a dropped connection of a program that never ends,
+and its output while it runs, interpreted and as machine code),
 `TC-EDITOR-editor-remote` (WFC Editor), `adapter.test.js` (the command VS Code starts).
