@@ -27,3 +27,7 @@ pwsh -NoProfile -File scripts/New-ArgumentProbe.ps1
 
 then run `ArgumentProbe.exe` from that folder and copy `argument-probe.txt` to
 `vb6-reference.txt`.
+
+A date written without a year gets the current one. `year-lines.txt` lists the
+lines where that matters with the year left open, and names the year of the
+reference; change it when you measure again in another year.

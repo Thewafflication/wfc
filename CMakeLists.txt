@@ -3605,6 +3605,11 @@ Print v.x & q.x]=]
         if(EXISTS "${probe_folder}/known-differences.txt")
           set(probe_known "-DKNOWN=${probe_folder}/known-differences.txt")
         endif()
+        # The lines whose answer depends on the current year.
+        set(probe_year_lines "")
+        if(EXISTS "${probe_folder}/year-lines.txt")
+          set(probe_year_lines "-DYEAR_LINES=${probe_folder}/year-lines.txt")
+        endif()
         # A 32-bit process has no room for the stack of a deep
         # recursion in the interpreter.
         if(
@@ -3636,8 +3641,8 @@ Print v.x & q.x]=]
             "-DREFERENCE=${probe_folder}/vb6-reference.txt"
             "-DWORK=${CMAKE_BINARY_DIR}/${probe_name}-probe-${probe_mode}"
             "-DPROJECT=${probe_project}" "-DOUTPUT=${probe_output}"
-            "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" ${probe_known} -P
-            "${probe_runner}"
+            "-DMODE=${probe_mode}" "-DREQUIRE_NATIVE=ON" ${probe_known}
+            ${probe_year_lines} -P "${probe_runner}"
         )
         set_tests_properties(
           TC-MP0002-${probe_name}-probe-${probe_mode}
