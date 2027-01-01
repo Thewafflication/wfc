@@ -636,6 +636,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       346-set-container
       351-temporaries-after-error
       352-form-paint
+      353-with-after-error
   )
     add_test(
       NAME TC-MP0010-corpus-${wfc_case}-native

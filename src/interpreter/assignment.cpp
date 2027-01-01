@@ -949,6 +949,16 @@ bool Interpreter::parse_assignment(std::string identifier,
         }
         skip_horizontal_whitespace();
     }
+    if (!at_end() && current() == '.') {
+        if (!execute_) {
+            skip_to_statement_end();
+            return true;
+        }
+        // `v.Level = 3` where v holds a number, a string or the like.
+        set_error("WFC0136", "member access requires an object reference",
+                  identifier_offset);
+        return false;
+    }
     if (!consume('=')) {
         set_error("WFC0014", "expected assignment operator", offset_);
         return false;
@@ -1711,6 +1721,15 @@ bool Interpreter::parse_set_statement() {
     }
     if (variable.scope->constants.contains(*identifier)) {
         set_error("WFC0062", "cannot assign to constant", identifier_offset);
+        return false;
+    }
+    if (!at_end() && current() == '.') {
+        if (!execute_) {
+            skip_to_statement_end();
+            return true;
+        }
+        set_error("WFC0136", "member access requires an object reference",
+                  identifier_offset);
         return false;
     }
     if (!variable.scope->object_variables.contains(*identifier) &&

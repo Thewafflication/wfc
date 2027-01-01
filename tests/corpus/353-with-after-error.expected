@@ -1,0 +1,118 @@
+typed
+  end part.half
+  end part
+  in: 1001
+  let: 91
+  say: 91
+  call: 91
+  last
+after: 0
+nothing
+  in: 0
+  get: 91
+after: 0
+late variant
+  end late.half
+  in: 1001
+  let: 91
+  call: 91
+after: 0
+late object
+  in: 438
+  let: 91
+  call: 91
+after: 0
+collection
+  in: 5
+  call: 91
+after: 0
+not an object
+  in: 0
+  call: 424
+after: 0
+text
+  in: 0
+  let: 424
+  set: 424
+  let: 424
+  end late
+nested
+ in: 0
+  end outside.half
+  in: 1001
+  call: 91
+  name: 91
+ after: 0
+ name outside
+  name outside.x
+  end outside.x
+  end outside
+after: 0
+loop
+  end round1
+ in 1: 0
+ count 1: 0
+ name round1.1
+ name: 0
+  end round1.1
+ after 1: 0
+  end round2
+ in 2: 1005
+ count 0: 91
+ name: 91
+ after 2: 0
+  end round3
+ in 3: 0
+ count 3: 0
+ name round3.3
+ name: 0
+  end round3.3
+ after 3: 0
+end: 0
+handler, Resume Next
+  end part.half
+  end part
+ handler 1001
+ in
+ handler 91
+ more
+after
+handler, Resume
+  end again
+ handler 1005
+  end again
+ in again.1
+  end again.1
+after
+record element
+  in: 9
+  get: 91
+  let: 91
+  title: 91
+after: 0
+record of a call
+  in: 1003
+  get 0: 91
+  title: 91
+after: 0
+array without elements
+  in: 9
+  get: 91
+after: 0
+record in a loop
+  in 2: 0
+  get 20: 0
+  in 3: 0
+  get 30: 0
+  in 4: 9
+  get 0: 91
+after: 0
+leave
+  end part.half
+  end part
+ in: 1001
+left: 0
+  end part.half
+  end part
+ in: 1001
+done

@@ -982,6 +982,13 @@ private:
                     fail("an object cannot be used as a record here",
                          expression.at);
                 }
+                if (target.may_lack) {
+                    const int there = builder_->new_label();
+                    builder_->branch(Opcode::branch_nonzero, target.there,
+                                     there);
+                    raise_number(91);
+                    builder_->place(there);
+                }
                 return Variable{ir::indirect(target.operand.value),
                                 VbType::record, false, target.index};
             }
@@ -9362,6 +9369,8 @@ private:
         Operand operand;  // a slot: the object, or a pointer to the record
         int index{-1};    // the class, or the record type
         bool late{};      // a Variant holding an object of the engine
+        bool may_lack{};  // a record that an error may have kept away
+        Operand there{};  // and then whether it is there
     };
 
     [[nodiscard]] const WithTarget& current_with(const Position at) const {
@@ -9371,10 +9380,41 @@ private:
         return with_targets_.back();
     }
 
+    // Whether naming the record cannot fail: a variable, a field of one, or
+    // those of an enclosing With that has its record.
+    [[nodiscard]] bool is_certain_record(const Expr& place) const {
+        switch (place.kind) {
+            case ExprKind::name:
+                return true;
+            case ExprKind::with_target:
+                return !current_with(place.at).may_lack;
+            case ExprKind::member:
+                return is_certain_record(*place.operands[0]);
+            default:
+                return false;
+        }
+    }
+
+    // The start of the block of a With. An error in the expression of the With
+    // enters the block too when the program resumes at the next statement, as
+    // in Visual Basic; `lack` then leaves the block without an object, so its
+    // members raise error 91.
+    template <typename Lack>
+    void place_with_body(const int failed, const Lack& lack) {
+        if (!uses_errors_) {
+            return;
+        }
+        const int body = builder_->new_label();
+        builder_->jump(body);
+        builder_->place(failed);
+        lack();
+        builder_->place(body);
+    }
+
     // A With block over an object. Its slot belongs to the procedure, so an
     // `Exit Sub` or an error that leaves the block releases it too.
     void lower_with_object(const Stmt& statement, const Value& value,
-                           WithTarget target) {
+                           WithTarget target, const int failed) {
         target.operand = builder_->new_temp();
         late_zero_.push_back(target.operand);
         const Owned owned{target.operand, release_service(value.type)};
@@ -9382,6 +9422,14 @@ private:
         builder_->runtime(assign_service(value.type),
                           {address_of(target.operand), value.operand});
         flush_temps();
+        place_with_body(failed, [&] {
+            // What an earlier round left, as after a GoTo out of the block.
+            release_hold(owned);
+            if (target.late) {
+                builder_->runtime(Service::variant_nothing, {}, target.operand,
+                                  true);
+            }
+        });
         with_targets_.push_back(target);
         lower_block(statement.body);
         with_targets_.pop_back();
@@ -9389,25 +9437,27 @@ private:
     }
 
     void lower_with(const Stmt& statement) {
+        const int failed = builder_->new_label();
+        resume_at(failed);
         int cls = -1;
         if (!is_record_place(*statement.expr) &&
             !object_class_of(*statement.expr, cls)) {
             // An object reached by name: it is held as a Variant.
             const auto value =
                 to_variant(lower_expression(*statement.expr), statement.at);
-            lower_with_object(statement, value,
-                              WithTarget{false, {}, -1, true});
+            lower_with_object(statement, value, WithTarget{false, {}, -1, true},
+                              failed);
             return;
         }
         if (object_class_of(*statement.expr, cls)) {
             const auto value = lower_expression(*statement.expr);
             if (late_bound(value)) {
                 lower_with_object(statement, to_variant(value, statement.at),
-                                  WithTarget{false, {}, -1, true});
+                                  WithTarget{false, {}, -1, true}, failed);
                 return;
             }
-            lower_with_object(statement, value,
-                              WithTarget{true, {}, value.cls});
+            lower_with_object(statement, value, WithTarget{true, {}, value.cls},
+                              failed);
             return;
         }
         auto place = lower_place(*statement.expr);
@@ -9415,6 +9465,8 @@ private:
             fail("With needs an object or a record", statement.at);
         }
         const bool made = called_record(*statement.expr) >= 0;
+        const bool may_lack =
+            uses_errors_ && (made || !is_certain_record(*statement.expr));
         Variable kept;
         if (made) {
             // The result of a call stays for the whole block.
@@ -9425,7 +9477,20 @@ private:
         }
         const auto slot = builder_->new_temp();
         builder_->move_wide(slot, struct_pointer(place));
-        with_targets_.push_back(WithTarget{false, slot, place.udt});
+        WithTarget target{false, slot, place.udt};
+        target.may_lack = may_lack;
+        if (may_lack) {
+            target.there = builder_->new_temp();
+            late_zero_.push_back(target.there);
+            builder_->emit(Opcode::move, target.there, ir::immediate(1));
+        }
+        flush_temps();
+        place_with_body(failed, [&] {
+            if (may_lack) {
+                builder_->emit(Opcode::move, target.there, ir::immediate(0));
+            }
+        });
+        with_targets_.push_back(target);
         lower_block(statement.body);
         with_targets_.pop_back();
         if (made) {
