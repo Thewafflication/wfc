@@ -99,7 +99,16 @@ refused '--link static' build p.vbp -o "$work/x" --link dynamic
 saved_display=${DISPLAY-}
 DISPLAY=
 export DISPLAY
-refused 'the forms need a display' p.vbp --gui
+printf 'Type=Exe\r\nForm=f.frm\r\nStartup="F"\r\n' >f.vbp
+printf 'VERSION 5.00\r\nBegin VB.Form F\r\nEnd\r\n' >f.frm
+printf 'Attribute VB_Name = "F"\r\n' >>f.frm
+refused 'the forms need a display' f.vbp --gui
+# Without forms the program runs; only a dialog of it needs the display.
+printf 'Sub Main()\r\nDebug.Print "no forms"\r\nEnd Sub\r\n' >n.bas
+"$wfc" --interpret n.bas --gui >"$work/log" 2>&1 || fail 'no forms, no display'
+expect 'no forms' 'no forms' "$work/log"
+printf 'Sub Main()\r\nMsgBox "x"\r\nEnd Sub\r\n' >m.bas
+refused 'a window cannot be shown' --interpret m.bas --gui
 DISPLAY=$saved_display
 printf 'Type=Exe\r\nForm=ole.frm\r\nStartup="Form1"\r\n' >ole.vbp
 printf 'VERSION 5.00\r\nBegin VB.Form Form1\r\n' >ole.frm

@@ -1029,6 +1029,47 @@ void timers_and_modal_forms() {
     CHECK(host.exhausted());
 }
 
+// BorderStyle and Appearance: no edge, a sunken one, or one line.
+void edges() {
+    using wfc::ui::Edge;
+    constexpr std::uint32_t kLine = 0x646464;
+    constexpr std::uint32_t kSunken = 0xA0A0A0;
+    Bench bench;
+    auto& host = bench.host;
+    const WindowId label = bench.add("Label", Rect{0, 0, 300, 300});
+    const WindowId box = bench.add("PictureBox", Rect{300, 0, 300, 300});
+    static_cast<void>(bench.add("TextBox/line", Rect{600, 0, 300, 300}));
+    static_cast<void>(bench.add("TextBox/plain", Rect{900, 0, 300, 300}));
+    for (const bool flat : {false, true}) {
+        wfc::ui::DrawOp frame;  // an Image draws its edge on the form
+        frame.kind = "edge";
+        frame.x1 = flat ? 300 : 0;
+        frame.y1 = 600;
+        frame.x2 = frame.y2 = 300;
+        frame.flat = flat;
+        host.draw(bench.form, frame);
+    }
+    bench.show();
+    const auto corner = [&](const int column, const int row = 0) {
+        static_cast<void>(bench.drain());
+        return bench.pixel(column * 20, row * 20);
+    };
+    CHECK(corner(0) != kSunken && corner(0) != kLine);
+    CHECK(corner(1) == kSunken);
+    CHECK(corner(2) == kLine);
+    CHECK(corner(3) == 0xFFFFFF);
+    CHECK(corner(0, 2) == kSunken);
+    CHECK(corner(1, 2) == kLine);
+    host.set_border(label, Edge::sunken);
+    host.set_border(box, Edge::line);
+    CHECK(corner(0) == kSunken);
+    CHECK(corner(1) == kLine);
+    host.set_border(label, Edge::line);
+    host.set_border(box, Edge::none);
+    CHECK(corner(0) == kLine);
+    CHECK(corner(1) != kLine);
+}
+
 // What hangs is named by the last line.
 void run(const char* const name, void (*const test)()) {
     std::printf("%s\n", name);
@@ -1101,6 +1142,7 @@ void paint_events() {
 }
 
 int main() {
+    run("edges", edges);
     run("mouse_and_focus", mouse_and_focus);
     run("text_editing", text_editing);
     run("many_lines", many_lines);

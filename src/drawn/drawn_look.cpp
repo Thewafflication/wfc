@@ -90,6 +90,14 @@ Box scroll_thumb(const Box& bar, const bool horizontal, const double range,
                             bar.top + from + size};
 }
 
+void draw_edge(Canvas& canvas, const Box& box, const Edge edge) {
+    if (edge == Edge::sunken) {
+        canvas.edge(box, true);
+    } else if (edge == Edge::line) {
+        canvas.rim(box, kLine, kLine);
+    }
+}
+
 void draw_scroll(Canvas& canvas, const Box& bar, const bool horizontal,
                  const Box& thumb, const bool enabled) {
     canvas.fill(bar, kTrack);

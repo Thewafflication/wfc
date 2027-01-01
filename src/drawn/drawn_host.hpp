@@ -46,7 +46,7 @@ public:
         WindowId window) const override;
     [[nodiscard]] std::optional<std::pair<double, double>> center_form(
         WindowId window, int position) override;
-    void set_border(WindowId window, bool border) override;
+    void set_border(WindowId window, Edge edge) override;
     void set_edit_options(WindowId window, const EditOptions& options) override;
     void set_combo_style(WindowId window, int style) override;
     void set_edit_selection(WindowId window, long start, long length) override;
@@ -172,7 +172,7 @@ private:
         long fore{-1};
         long back{-1};
         bool transparent{false};
-        bool border{true};
+        Edge edge{Edge::sunken};
         FontSpec font;
         long top{0};            // the first item or line shown
         bool follow{false};     // the caret is brought into view when painted

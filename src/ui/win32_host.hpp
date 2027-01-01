@@ -55,7 +55,7 @@ public:
     void set_visible(WindowId window, bool visible) override;
     [[nodiscard]] bool visible(WindowId window) const override;
     void set_enabled(WindowId window, bool enabled) override;
-    void set_border(WindowId window, bool border) override;
+    void set_border(WindowId window, Edge edge) override;
     [[nodiscard]] std::string surface_image(WindowId window) override;
     void set_form_style(WindowId window, int border_style) override;
     void set_form_frame(WindowId window, const FormFrame& frame) override;

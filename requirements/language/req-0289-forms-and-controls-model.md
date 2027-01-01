@@ -145,12 +145,22 @@
   `KeyPreview` the control's own `KeyPress` sees what the form made of it. The
   keys of the field in a `ComboBox` are those of the `ComboBox`, which raises
   `Change` for what is typed.
-- **`BorderStyle`** of a `TextBox`, a `PictureBox` and an `OLE` container
-  (measured from VB6, `tests/gui/gui-border.vb6.txt`): 0 has no edge and 1, the
-  default, the sunken one of two pixels; each can be changed at run time, and
-  another value raises 380. A text box keeps the place of its text from its
-  creation. Known limits: `Appearance` 0 (flat) gives no flat edge, and a
-  `Label` shows no edge for 1.
+- **`BorderStyle`** of a `TextBox`, a `PictureBox`, an `OLE` container, a
+  `Label` and an `Image` (measured from VB6, `tests/gui/gui-border.vb6.txt`): 0
+  has no edge and 1 the sunken one of two pixels, or with `Appearance` 0 (flat)
+  a line of one pixel. 1 is the default, except for a `Label` and an `Image`.
+  Both properties can be changed at run time, and another value raises 380. A
+  new `Appearance` also sets `BackColor` and `ForeColor`: to those of a window
+  when flat, else to those of a new control.
+  - A text box keeps the place of its text from its creation. One created flat
+    has its line inside its client area and keeps it when `BorderStyle`
+    changes; 1 then adds `WS_BORDER`.
+  - The text of a `Label` and the picture of an `Image` lie inside the edge,
+    which an `Image` shows without a picture too. `AutoSize` makes a `Label` as
+    large as its text and the edges. The mouse is measured from the outer
+    corner of a `Label`.
+  - Known limits: the edge of a flat `UserControl` is the sunken one (not
+    measured), and a `Frame` with `BorderStyle` 0 still shows its line.
 
 ## MDI forms
 

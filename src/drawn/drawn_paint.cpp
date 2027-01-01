@@ -128,9 +128,8 @@ std::vector<DrawnHost::Hit> DrawnHost::layout(const WindowId form) const {
             }
             const Window& window = *find(id);
             Box inside = box;
-            if (window.kind == "PictureBox" && window.border) {
-                inside = Box{box.left + 2, box.top + 2, box.right - 2,
-                             box.bottom - 2};
+            if (window.kind == "PictureBox") {
+                inside = within(box, window.edge);
             }
             out.push_back(Hit{id, area, box, inside});
             for (const WindowId child : children(id)) {
@@ -235,14 +234,16 @@ void DrawnHost::paint_window(Canvas& canvas, const Hit& hit) {
                             room.bottom + 2},
                         true);
         }
-        if (kind == "PictureBox" && entry.border) {
-            canvas.edge(box, true);
+        if (kind == "PictureBox") {
+            draw_edge(canvas, box, entry.edge);
         }
     } else if (kind == "Label") {
         if (!entry.transparent && entry.back >= 0) {
             canvas.fill(box, rgb(entry.back));
         }
-        wrapped(canvas, box, label, font, entry.alignment, ink, false);
+        draw_edge(canvas, box, entry.edge);
+        wrapped(canvas, within(box, entry.edge), label, font, entry.alignment,
+                ink, false);
     } else if (kind == "CommandButton") {
         const bool down = captured_ == hit.window && pressed_inside_;
         canvas.fill(box, entry.back >= 0 ? rgb(entry.back) : kFace);
@@ -340,7 +341,7 @@ void DrawnHost::paint_window(Canvas& canvas, const Hit& hit) {
         if (entry.back >= 0) {
             canvas.fill(box, rgb(entry.back));
         }
-        if (entry.border) {
+        if (entry.edge != Edge::none) {
             const int line =
                 label.text.empty() ? box.top : box.top + font.height() / 2;
             const Box outer{box.left, line, box.right - 1, box.bottom - 1};
@@ -396,7 +397,7 @@ TextArea::Measure DrawnHost::measure_of(const Window& entry, const Font& font) {
 }
 
 Box DrawnHost::text_box_inside(const Window& entry, const Box& whole) {
-    const int edge = entry.border ? 2 : 0;
+    const int edge = edge_width(entry.edge);
     Box inside{whole.left + edge + 1, whole.top + edge, whole.right - edge - 1,
                whole.bottom - edge};
     if (entry.kind != "TextBox") {
@@ -496,9 +497,7 @@ void DrawnHost::paint_text_box(Canvas& canvas, Window& entry, const Hit& hit,
                                     ? kField
                                     : kFace;
     canvas.fill(box, paper);
-    if (entry.border) {
-        canvas.edge(box, true);
-    }
+    draw_edge(canvas, box, entry.edge);
     if (std::exchange(entry.follow, false)) {
         show_caret(entry, box);
     }
@@ -581,7 +580,7 @@ void DrawnHost::paint_text_box(Canvas& canvas, Window& entry, const Hit& hit,
     }
     canvas.clip(hit.area);
     if (list) {
-        const int edge = entry.border ? 2 : 0;
+        const int edge = edge_width(entry.edge);
         draw_arrow(canvas,
                    Box{box.right - edge - kBar, box.top + edge,
                        box.right - edge, box.bottom - edge},
@@ -589,7 +588,7 @@ void DrawnHost::paint_text_box(Canvas& canvas, Window& entry, const Hit& hit,
         return;
     }
     if (entry.multi_line && entry.bars != 0) {
-        const int edge = entry.border ? 2 : 0;
+        const int edge = edge_width(entry.edge);
         const int right = box.right - edge;
         const int bottom = box.bottom - edge;
         const auto total = static_cast<double>(flow.lines.size());

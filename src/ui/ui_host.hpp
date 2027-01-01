@@ -60,7 +60,9 @@ struct TextMetrics {
 // One drawing operation on a window surface. Coordinates are twips from the
 // surface's top-left corner; colors are 0x00BBGGRR.
 struct DrawOp {
-    // "cls", "pset", "line", "circle" or "text".
+    // "cls", "pset", "line", "circle", "text", "shape", "picture" or "edge":
+    // the edge of a BorderStyle inside (x1, y1, x2, y2 = left, top, width,
+    // height), sunken, or one line when `flat`.
     std::string kind;
     double x1{0};
     double y1{0};
@@ -78,6 +80,7 @@ struct DrawOp {
     int draw_style{0};
     bool box{false};
     bool filled{false};
+    bool flat{false};
     std::string text;
     FontSpec font;
     long back_color{0};
@@ -367,15 +370,23 @@ struct GuestCalls final {
     std::function<void(WindowId form, WindowId window, bool inside)> focus;
 };
 
-// The end of the kind of a text box made without an edge (BorderStyle 0):
+// The edge of a control: none (BorderStyle 0), sunken, or one line (flat,
+// Appearance 0).
+enum class Edge { none, sunken, line };
+
+// The end of the kind of a text box made without an edge, or with one line:
 // Windows keeps the place of the text from the creation on.
 inline constexpr std::string_view kPlainEdge = "/plain";
+inline constexpr std::string_view kLineEdge = "/line";
 
 // `kind` without that end.
-[[nodiscard]] inline std::string without_plain_edge(const std::string& kind) {
-    return kind.ends_with(kPlainEdge)
-               ? kind.substr(0, kind.size() - kPlainEdge.size())
-               : kind;
+[[nodiscard]] inline std::string without_edge(const std::string& kind) {
+    for (const auto end : {kPlainEdge, kLineEdge}) {
+        if (kind.ends_with(end)) {
+            return kind.substr(0, kind.size() - end.size());
+        }
+    }
+    return kind;
 }
 
 class UiHost {
@@ -386,7 +397,7 @@ public:
     virtual ~UiHost() = default;
 
     // `kind` is the control class name ("Form", "CommandButton", ...). That of
-    // a text box may end in kPlainEdge.
+    // a text box may end in kPlainEdge or kLineEdge.
     [[nodiscard]] virtual WindowId create_window(const std::string& kind,
                                                  WindowId parent) = 0;
     virtual void destroy_window(WindowId window) = 0;
@@ -467,11 +478,11 @@ public:
         static_cast<void>(window);
         return {};
     }
-    // Shows or hides the sunken edge of a text box, a picture box, a user
-    // control or an OLE container (BorderStyle).
-    virtual void set_border(WindowId window, bool border) {
+    // The edge of a text box, a picture box, a label, a user control or an
+    // OLE container (BorderStyle and Appearance).
+    virtual void set_border(WindowId window, Edge edge) {
         static_cast<void>(window);
-        static_cast<void>(border);
+        static_cast<void>(edge);
     }
     // A text box's options, and its selection in UTF-16 units: the host's
     // selection is what the user last selected.

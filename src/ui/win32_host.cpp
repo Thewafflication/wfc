@@ -425,6 +425,19 @@ struct Win32Support {
 
     // Mouse input of every hosted window (subclassed): MouseDown / MouseUp /
     // MouseMove events in twips, and the drop that ends a drag.
+    // The pixels a label's edge takes on each side. VB6 measures the mouse
+    // from the corner of the label, outside of the edge.
+    static int label_edge(const Win32Host::Entry* const entry) {
+        if (entry == nullptr || entry->kind != "Label") {
+            return 0;
+        }
+        RECT outer{};
+        RECT inner{};
+        GetWindowRect(entry->hwnd, &outer);
+        GetClientRect(entry->hwnd, &inner);
+        return static_cast<int>(outer.right - outer.left - inner.right) / 2;
+    }
+
     static LRESULT CALLBACK mouse_proc(HWND hwnd, UINT message, WPARAM wparam,
                                        LPARAM lparam, UINT_PTR,
                                        DWORD_PTR data) {
@@ -459,6 +472,19 @@ struct Win32Support {
                     return 1;
                 }
                 return DefSubclassProc(hwnd, message, wparam, lparam);
+            case WM_PAINT: {
+                const LRESULT result =
+                    DefSubclassProc(hwnd, message, wparam, lparam);
+                if (const auto* entry =
+                        host != nullptr ? host->find(id_of(hwnd)) : nullptr;
+                    entry != nullptr && entry->label_transparent &&
+                    label_edge(entry) != 0) {
+                    // What is under a transparent label was painted over its
+                    // edge too.
+                    DefSubclassProc(hwnd, WM_NCPAINT, 1, 0);
+                }
+                return result;
+            }
             case WM_CTLCOLORSTATIC:
             case WM_CTLCOLOREDIT:
             case WM_CTLCOLORLISTBOX:
@@ -615,6 +641,9 @@ struct Win32Support {
             own != nullptr && own->is_form) {
             pointer_off_x = own->off_x;
             pointer_off_y = own->off_y;
+        } else if (const int edge = label_edge(own); edge != 0) {
+            pointer_off_x = -edge;
+            pointer_off_y = -edge;
         }
         if (up && host->drag_source_ != kNoWindow) {
             // The drag ends over whichever hosted window is under the pointer.
@@ -638,6 +667,9 @@ struct Win32Support {
                     over != nullptr && over->is_form) {
                     inside.x -= over->off_x;
                     inside.y -= over->off_y;
+                } else if (const int edge = label_edge(over); edge != 0) {
+                    inside.x += edge;
+                    inside.y += edge;
                 }
                 WindowId drop_window = id_of(target);
                 double drop_x = to_twips(inside.x, host->dpi_x_);
@@ -1512,8 +1544,10 @@ std::intptr_t Win32Host::native_handle(const WindowId window) const {
 
 WindowId Win32Host::create_window(const std::string& wanted,
                                   const WindowId parent) {
-    const std::string kind = without_plain_edge(wanted);
+    const std::string kind = without_edge(wanted);
     const DWORD text_edge = kind == wanted ? WS_EX_CLIENTEDGE : 0U;
+    // (A text box takes this style as its own line, inside its client area.)
+    const DWORD text_line = wanted.ends_with(kLineEdge) ? WS_BORDER : 0U;
     auto entry = std::make_unique<Entry>();
     entry->kind = kind;
     entry->id = next_id_++;
@@ -1585,7 +1619,7 @@ WindowId Win32Host::create_window(const std::string& wanted,
     } else if (kind == "Label") {
         make_child(L"STATIC", SS_LEFT);
     } else if (kind == "TextBox") {
-        make_child(L"EDIT", ES_AUTOHSCROLL | WS_TABSTOP, text_edge);
+        make_child(L"EDIT", ES_AUTOHSCROLL | WS_TABSTOP | text_line, text_edge);
     } else if (kind.rfind("TextBox:", 0) == 0) {
         // Multi-line: the scroll bars follow VB's ScrollBars setting.
         const int bars = std::atoi(kind.c_str() + 8);
@@ -1597,7 +1631,7 @@ WindowId Win32Host::create_window(const std::string& wanted,
         if ((bars & 1) != 0) {
             style |= WS_HSCROLL | ES_AUTOHSCROLL;
         }
-        make_child(L"EDIT", style, text_edge);
+        make_child(L"EDIT", style | text_line, text_edge);
     } else if (list_box_kind(kind)) {
         const std::string flags =
             kind.rfind("ListBox:", 0) == 0 ? kind.substr(8) : std::string{};
@@ -2757,19 +2791,28 @@ bool Win32Host::visible(const WindowId window) const {
     return entry != nullptr && entry->visible;
 }
 
-void Win32Host::set_border(const WindowId window, const bool border) {
+void Win32Host::set_border(const WindowId window, const Edge edge) {
     const auto it = windows_.find(window);
     if (it == windows_.end() || it->second->hwnd == nullptr) {
         return;
     }
     const HWND hwnd = it->second->hwnd;
-    auto style = static_cast<LONG_PTR>(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
-    const auto before = style;
-    style = border ? (style | WS_EX_CLIENTEDGE) : (style & ~WS_EX_CLIENTEDGE);
-    if (style == before) {
+    const auto put = [hwnd](const int index, const LONG_PTR bit,
+                            const bool on) {
+        const auto before =
+            static_cast<LONG_PTR>(GetWindowLongPtrW(hwnd, index));
+        const LONG_PTR style = on ? (before | bit) : (before & ~bit);
+        if (style != before) {
+            SetWindowLongPtrW(hwnd, index, style);
+        }
+        return style != before;
+    };
+    const bool sunken =
+        put(GWL_EXSTYLE, WS_EX_CLIENTEDGE, edge == Edge::sunken);
+    const bool line = put(GWL_STYLE, WS_BORDER, edge == Edge::line);
+    if (!sunken && !line) {
         return;
     }
-    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
                      SWP_FRAMECHANGED);
@@ -4390,7 +4433,13 @@ TextMetrics Win32Host::measure_text(const WindowId window,
     const auto* entry = find(window);
     HWND owner = entry != nullptr ? entry->hwnd : nullptr;
     HDC dc = GetDC(owner);
-    HFONT handle = gdi_font(font, dpi_y_);
+    // A Label is measured in the very font it draws with.
+    HFONT own_font = nullptr;
+    if (owner != nullptr && entry->kind == "Label") {
+        own_font =
+            reinterpret_cast<HFONT>(SendMessageW(owner, WM_GETFONT, 0, 0));
+    }
+    HFONT handle = own_font != nullptr ? own_font : gdi_font(font, dpi_y_);
     HGDIOBJ old_font = SelectObject(dc, handle);
     double widest = 0.0;
     double total_height = 0.0;
@@ -4412,7 +4461,9 @@ TextMetrics Win32Host::measure_text(const WindowId window,
         start = end + 1U;
     }
     SelectObject(dc, old_font);
-    DeleteObject(handle);
+    if (own_font == nullptr) {
+        DeleteObject(handle);
+    }
     ReleaseDC(owner, dc);
     return TextMetrics{widest * 1440.0 / static_cast<double>(dpi_x_),
                        total_height * 1440.0 / static_cast<double>(dpi_y_)};
@@ -4481,8 +4532,9 @@ void Win32Host::refresh_window(const WindowId window) {
             ask_callbacks(window, entry->callback_format,
                           entry->callback_asked);
         }
+        // (The edge of a label is its frame.)
         RedrawWindow(entry->hwnd, nullptr, nullptr,
-                     RDW_INVALIDATE | RDW_UPDATENOW);
+                     RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
     }
 }
 
@@ -4499,6 +4551,25 @@ void Win32Host::show_surface(const Entry& entry, const tagRECT* const area) {
                part.bottom - part.top, entry.surface_dc, part.left, part.top,
                SRCCOPY);
         ReleaseDC(entry.hwnd, screen);
+    }
+    // That went over the transparent labels: they show again, at once (a
+    // message to paint would come after the next copy).
+    for (const auto& [id, label] : windows_) {
+        if (label->kind != "Label" || !label->label_transparent ||
+            label->hwnd == nullptr || IsWindowVisible(label->hwnd) == FALSE ||
+            GetParent(label->hwnd) != entry.hwnd) {
+            continue;
+        }
+        RECT touched = part;
+        MapWindowPoints(entry.hwnd, label->hwnd,
+                        reinterpret_cast<POINT*>(&touched), 2);
+        if (const HDC screen = GetDC(label->hwnd)) {
+            IntersectClipRect(screen, touched.left, touched.top, touched.right,
+                              touched.bottom);
+            SendMessageW(label->hwnd, WM_PAINT,
+                         reinterpret_cast<WPARAM>(screen), 0);
+            ReleaseDC(label->hwnd, screen);
+        }
     }
     invalidate_frames(entry, part);
 }

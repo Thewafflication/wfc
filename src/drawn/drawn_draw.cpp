@@ -204,6 +204,10 @@ void DrawnHost::draw(const WindowId window, const DrawOp& op) {
             }
             outline(canvas, box, pen, color);
         }
+    } else if (op.kind == "edge") {
+        const Box box{px(op.x1), px(op.y1), px(op.x1) + std::max(px(op.x2), 1),
+                      px(op.y1) + std::max(px(op.y2), 1)};
+        draw_edge(canvas, box, op.flat ? Edge::line : Edge::sunken);
     } else if (op.kind == "picture") {
         const auto found = pictures_.find(op.picture);
         if (found == pictures_.end()) {

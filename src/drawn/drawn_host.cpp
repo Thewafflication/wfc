@@ -68,7 +68,7 @@ void DrawnHost::changed(const WindowId window) {
 
 WindowId DrawnHost::create_window(const std::string& wanted,
                                   const WindowId parent) {
-    const std::string kind = without_plain_edge(wanted);
+    const std::string kind = without_edge(wanted);
     const WindowId id = next_id_++;
     Window entry;
     // What follows a colon are creation flags of the kind.
@@ -89,7 +89,11 @@ WindowId DrawnHost::create_window(const std::string& wanted,
         entry.kind = "ComboBox";
     }
     entry.up_down = entry.kind == "DTPicker" && flags.ends_with('1');
-    entry.border = kind == wanted;
+    if (wanted.ends_with(kLineEdge)) {
+        entry.edge = Edge::line;
+    } else if (wanted.ends_with(kPlainEdge) || entry.kind == "Label") {
+        entry.edge = Edge::none;
+    }
     entry.parent = parent;
     entry.order = ++last_order_;
     windows_.emplace(id, std::move(entry));
@@ -435,9 +439,9 @@ std::optional<std::pair<double, double>> DrawnHost::center_form(
     return std::pair{left, top};
 }
 
-void DrawnHost::set_border(const WindowId window, const bool border) {
+void DrawnHost::set_border(const WindowId window, const Edge edge) {
     if (Window* entry = find(window)) {
-        entry->border = border;
+        entry->edge = edge;
         changed(window);
     }
 }

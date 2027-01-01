@@ -309,13 +309,20 @@ std::string declares_of(const std::string& source) {
 
 // Whether the forms can be shown as asked. False, with the reason, on a Linux
 // system without a display: never a silent run without them.
-bool can_show(const std::string& ui_mode, const bool quiet = false) {
+// A program without forms starts without a display too: a dialog of it that
+// cannot be shown says so then.
+bool can_show(const std::string& ui_mode, const wfc::LoadedProject& project,
+              const bool quiet = false) {
 #ifdef _WIN32
     static_cast<void>(ui_mode);
+    static_cast<void>(project);
     static_cast<void>(quiet);
     return true;
 #else
-    if (ui_mode != "win32" || wfc::ui::has_display()) {
+    if (ui_mode != "win32" || wfc::ui::has_display() ||
+        std::all_of(project.class_form_texts.begin(),
+                    project.class_form_texts.end(),
+                    [](const std::string& text) { return text.empty(); })) {
         return true;
     }
     if (!quiet) {
@@ -564,7 +571,7 @@ int prepare_native(const int argument_count, const char* const arguments[],
         options.ui_mode = "win32";
         fit_screen = true;
     }
-    if (!can_show(options.ui_mode, prepared.quiet_compile)) {
+    if (!can_show(options.ui_mode, project, prepared.quiet_compile)) {
         return 3;
     }
     options.fit_screen = fit_screen;
@@ -1871,7 +1878,7 @@ int run(const int argument_count, const char* const arguments[]) {
             options.ui_mode = "win32";
             fit_screen = true;
         }
-        if (!can_show(options.ui_mode)) {
+        if (!can_show(options.ui_mode, project)) {
             return 3;
         }
         options.fit_screen = fit_screen;

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 
+#include "../ui/ui_host.hpp"
 #include "canvas.hpp"
 #include "text_area.hpp"
 
@@ -17,6 +18,7 @@ inline constexpr std::uint32_t kField = 0xFFFFFF;
 inline constexpr std::uint32_t kText = 0x000000;
 inline constexpr std::uint32_t kGray = 0x6D6D6D;
 inline constexpr std::uint32_t kShade = 0xA0A0A0;
+inline constexpr std::uint32_t kLine = 0x646464;  // a flat edge
 inline constexpr std::uint32_t kTrack = 0xE3E3E3;
 inline constexpr std::uint32_t kChosen = 0x3399FF;
 inline constexpr int kBar = 17;  // the breadth of a scroll bar
@@ -47,6 +49,16 @@ void draw_check(Canvas& canvas, int x, int y, std::uint32_t color);
 // Its thumb is `page` of `range` long and `at` of (range - page) along.
 [[nodiscard]] Box scroll_thumb(const Box& bar, bool horizontal, double range,
                                double page, double at);
+// The pixels an edge takes on each side, what is inside of it, and the edge.
+[[nodiscard]] inline int edge_width(const Edge edge) {
+    return edge == Edge::sunken ? 2 : edge == Edge::line ? 1 : 0;
+}
+[[nodiscard]] inline Box within(const Box& box, const Edge edge) {
+    const int width = edge_width(edge);
+    return Box{box.left + width, box.top + width, box.right - width,
+               box.bottom - width};
+}
+void draw_edge(Canvas& canvas, const Box& box, Edge edge);
 void draw_scroll(Canvas& canvas, const Box& bar, bool horizontal,
                  const Box& thumb, bool enabled);
 
