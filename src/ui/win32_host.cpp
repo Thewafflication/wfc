@@ -666,6 +666,11 @@ struct Win32Support {
             button = ((wparam & MK_LBUTTON) != 0 ? 1 : 0) |
                      ((wparam & MK_RBUTTON) != 0 ? 2 : 0) |
                      ((wparam & MK_MBUTTON) != 0 ? 4 : 0);
+            if (button == 0 && host->script_holds_) {
+                // The real pointer, which lies somewhere on the window, would
+                // tell the program that the button of the script is up.
+                return DefSubclassProc(hwnd, message, wparam, lparam);
+            }
         }
         const int x_pixels = static_cast<short>(LOWORD(lparam)) - pointer_off_x;
         const int y_pixels = static_cast<short>(HIWORD(lparam)) - pointer_off_y;
@@ -4767,6 +4772,11 @@ std::optional<UiEvent> Win32Host::next_event(const bool wait) {
 
 void Win32Host::post_event(UiEvent event) {
     if (find(event.window) != nullptr) {
+        if (event.name == "MouseDown") {
+            script_holds_ = true;
+        } else if (event.name == "MouseUp" || event.name == "DropOn") {
+            script_holds_ = false;
+        }
         queue(std::move(event));
     }
 }

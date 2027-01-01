@@ -354,6 +354,8 @@ private:
     int last_click_x_{0};
     int last_click_y_{0};
     bool swallow_click_{false};
+    // A test script holds a mouse button down.
+    bool script_holds_{false};
     void close_all_forms();
     HFONT__* font_{nullptr};
     // Decoded pictures (IPicture*) by id; the id of each small image by its

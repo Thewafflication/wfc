@@ -16,6 +16,7 @@ Private Declare Function SendMessageRect Lib "user32" Alias "SendMessageA" (ByVa
 Private Declare Function GetDCEx Lib "user32" (ByVal h As Long, ByVal region As Long, ByVal flags As Long) As Long
 Private Declare Function ReleaseDC Lib "user32" (ByVal h As Long, ByVal dc As Long) As Long
 Private Declare Function GetPixel Lib "gdi32" (ByVal dc As Long, ByVal x As Long, ByVal y As Long) As Long
+Private Declare Sub Sleep Lib "kernel32" (ByVal milliseconds As Long)
 Private Const EM_GETRECT As Long = &HB2
 Private Const DCX_CACHE As Long = 2
 
@@ -51,12 +52,22 @@ End Sub
 ' An OLE container without an object has no window of its own in Visual Basic 6:
 ' the colors of the form, with what lies on it, from its left edge on.
 Public Sub Seen(ByVal label As String, ByVal h As Long, ByVal x As Long, ByVal y As Long, ByVal value As Integer)
-    Dim dc As Long, i As Long, text As String
-    dc = GetDCEx(h, 0, DCX_CACHE)
-    For i = 0 To 3
-        text = text & " " & Hex$(GetPixel(dc, x + i, y))
-    Next
-    ReleaseDC h, dc
+    Dim dc As Long, i As Long, color As Long, tries As Long, text As String
+    ' A window that has just appeared cannot be read now and then (-1).
+    Do
+        text = ""
+        dc = GetDCEx(h, 0, DCX_CACHE)
+        For i = 0 To 3
+            color = GetPixel(dc, x + i, y)
+            If color = -1 Then Exit For
+            text = text & " " & Hex$(color)
+        Next
+        ReleaseDC h, dc
+        tries = tries + 1
+        If color <> -1 Or tries = 100 Then Exit Do
+        DoEvents
+        Sleep 10
+    Loop
     Note "  " & label & " " & value & ":" & text
 End Sub
 
