@@ -1414,17 +1414,20 @@ private:
     std::function<void(std::string_view)> sink_;
 };
 
-#ifndef _WIN32
+#if defined(__WINE__) || \
+    (!defined(_WIN32) && !defined(__x86_64__) && !defined(__aarch64__))
+#define WFC_NO_NATIVE_DEBUGGER 1
 constexpr const char* kNoNativeDebugger =
-    "machine code is debugged on Windows only; without --native wfc debugs "
-    "the same program in its interpreter";
+    "this build of wfc does not debug machine code (a Linux build without "
+    "Wine does, on x64 and ARM64); without --native it debugs the same "
+    "program in its interpreter";
 #endif
 
 // `wfc debug --dap` with `"native": true` in the launch request: the program
 // compiled to machine code, debugged through the protocol.
 int debug_native_dap(const char* const program_name,
                      const std::string& program) {
-#ifndef _WIN32
+#ifdef WFC_NO_NATIVE_DEBUGGER
     g_dap_connection->fail(g_dap_launch, kNoNativeDebugger);
     return 3;
 #endif
@@ -1504,7 +1507,7 @@ int debug_adapter(const char* const program_name) {
 // `wfc debug --native` (ADR-0013): the program compiled to machine code
 // runs in this process under the terminal debugger.
 int debug_native(const int argument_count, const char* const arguments[]) {
-#ifndef _WIN32
+#ifdef WFC_NO_NATIVE_DEBUGGER
     std::cerr << "wfc: error: " << kNoNativeDebugger << '\n';
     return 3;
 #endif

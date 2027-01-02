@@ -109,13 +109,14 @@ Whoever may use the port can run programs as the user of the server.
   released client there and fails when it needs more than glibc 2.28. That
   client passed them on Debian 10 and 12, Ubuntu 20.04 and 22.04, Rocky Linux
   8 and Fedora, x64 and ARM64, and on Amazon Linux 2023 x64 (2027-01-01).
+- Programs on Linux x64 and ARM64, in the `wfc` without Wine: every case of
+  `tests/debugger`, interpreted and compiled, in the terminal and through DAP
+  (`tests/linux`, in GitHub Actions).
 
-Does not work: `--native` for a program on Linux. The debugger of compiled code
-fails under Wine in the same way without a server (a stack overflow at the
-first breakpoint).
+Does not work: `--native` in the Winelib build of `wfc`, which refuses it. The
+`wfc` without Wine debugs compiled programs.
 
-Not verified: programs on Linux ARM64, or on Linux through DAP; the client on
-macOS; two physical machines.
+Not verified: the client on macOS; two physical machines.
 
 ## References
 

@@ -2,8 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Implemented (client on Windows and Linux; programs on Windows, and
-interpreted ones on Linux x64)
+**Status:** Implemented (client and programs on Windows and Linux)
 
 **Milestone:** MP-0010 — Distribution, Libraries and Command Line
 

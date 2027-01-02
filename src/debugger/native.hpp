@@ -1,10 +1,15 @@
 // `wfc debug --native` (ADR-0013): debugs a program compiled to machine code
 // (x64, x86 or ARM64) in this process. Breakpoints are int3 (brk on ARM64)
 // at the starts of lines (from the line tables the compiler made), caught by
-// a vectored exception handler; the stack is walked with the unwind data of
-// the generated code (x86: its EBP chain); values are read from the frames
-// the compiler described.
+// a vectored exception handler or, on Linux, a handler of SIGTRAP; the stack
+// is walked with the unwind data of the generated code (x86: its EBP chain;
+// Linux: call frame information made when the program is loaded); values are
+// read from the frames the compiler described.
 #pragma once
+
+#ifndef _WIN32
+#include <signal.h>
+#endif
 
 #include <cstddef>
 #include <cstdint>
@@ -82,8 +87,13 @@ private:
     };
 
     friend long native_debug_exception(void* pointers);
-    long on_exception(void* pointers);
+#ifndef _WIN32
+    friend void native_debug_signal(int number, siginfo_t* info, void* raw);
+#endif
+    long on_exception(void* pointers);  // Windows
+    bool on_trap(bool stepped, std::uint8_t* address, void* registers);
     std::vector<Frame> walk(const void* context);
+    std::vector<Frame> walk_from_here();
     void arm();
     // A breakpoint instruction at a line start (int3, or brk on ARM64),
     // and the code it replaced put back.
@@ -119,6 +129,7 @@ private:
     compiler::PlaceOfLine place_;
     std::uint8_t* base_{};
     void* handler_{};
+    std::vector<std::uint8_t> frame_table_;  // Linux: for the unwinder
     std::vector<Site> sites_;
     std::map<std::size_t, std::size_t> site_at_;  // offset -> sites_ index
     std::map<std::size_t, std::uint32_t> armed_;  // offset -> saved code

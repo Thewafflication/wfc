@@ -2,23 +2,37 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <type_traits>
 
 #include "../interpreter/interpreter.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <linux/membarrier.h>
+#include <signal.h>
+#include <sys/syscall.h>
+#include <ucontext.h>
+#include <unistd.h>
+#include <unwind.h>
+
+#include "../interpreter/pds_screen.hpp"
+
+// The unwinder's table of frames described at run time (libgcc).
+extern "C" void __register_frame(void* table);
+extern "C" void __deregister_frame(void* table);
 #endif
 
 namespace wfc::debugger {
 
 namespace {
 
-#ifdef _WIN32
 // The debugger of the program that runs (one program per process).
 NativeDebugger* g_active = nullptr;
-#endif
 
 std::string lowered(std::string_view text) {
     std::string result(text);
@@ -92,7 +106,7 @@ std::string quoted(const std::string& text) {
 #endif
 
 #if defined(WFC_ARM64_CODE)
-// brk #0xF000: Windows reports it as a breakpoint, with the PC on it.
+// brk #0xF000: the system reports it as a breakpoint, with the PC on it.
 constexpr std::size_t kBreakSize = 4;
 constexpr std::uint32_t kBreakCode = 0xD43E0000U;
 #else
@@ -111,6 +125,112 @@ const std::uint8_t* pointer_at(const std::uint8_t* address) {
     return read<const std::uint8_t*>(address);
 }
 
+// The registers of the program at a breakpoint.
+#ifdef _WIN32
+using MachineContext = CONTEXT;
+#else
+using MachineContext = ucontext_t;
+#endif
+
+void set_program_counter(MachineContext& context, const std::uint8_t* address) {
+#if defined(_M_X64)
+    context.Rip = reinterpret_cast<DWORD64>(address);
+#elif defined(_WIN32) && defined(WFC_ARM64_CODE)
+    context.Pc = reinterpret_cast<DWORD64>(address);
+#elif defined(_M_IX86)
+    context.Eip = reinterpret_cast<DWORD>(address);
+#elif defined(WFC_ARM64_CODE)
+    context.uc_mcontext.pc = reinterpret_cast<std::uintptr_t>(address);
+#elif defined(__x86_64__) && !defined(_WIN32)
+    context.uc_mcontext.gregs[REG_RIP] = reinterpret_cast<greg_t>(address);
+#else
+    static_cast<void>(context);
+    static_cast<void>(address);
+#endif
+}
+
+#if !defined(WFC_ARM64_CODE)
+// The trap flag: the processor stops again after one instruction.
+void set_single_step(MachineContext& context, const bool on) {
+#if defined(_WIN32)
+    auto& flags = context.EFlags;
+#elif defined(__x86_64__)
+    auto& flags = context.uc_mcontext.gregs[REG_EFL];
+#else
+    unsigned flags = 0;
+    static_cast<void>(context);
+#endif
+    constexpr std::remove_reference_t<decltype(flags)> kTrap = 0x100;
+    flags = on ? flags | kTrap : flags & ~kTrap;
+}
+#endif
+
+// `quit`: the program ends here, without its own clean-up.
+[[noreturn]] void end_process() {
+    std::cout.flush();
+#ifdef _WIN32
+    ExitProcess(0);
+#else
+    // A text program has the terminal: it is given back.
+    static_cast<void>(detail::pds::finish());
+    std::_Exit(0);
+#endif
+}
+
+#ifndef _WIN32
+struct sigaction g_previous_trap{};
+
+// Call frame information (DWARF) for the whole image. The debugger looks at
+// generated code only where the frame is made: the frame pointer is saved at
+// its own address, and the return address above it, on x64 and ARM64 alike.
+// The image's unwind data is that of Windows, which libgcc does not read.
+std::vector<std::uint8_t> frame_table(const std::uint8_t* const base,
+                                      const std::size_t size) {
+#if defined(WFC_ARM64_CODE)
+    constexpr std::uint8_t kFrame = 29;
+    constexpr std::uint8_t kReturn = 30;
+#else
+    constexpr std::uint8_t kFrame = 6;  // rbp
+    constexpr std::uint8_t kReturn = 16;
+#endif
+    std::vector<std::uint8_t> table;
+    const auto append = [&table](const std::uint64_t value, const int bytes) {
+        for (int i = 0; i < bytes; ++i) {
+            table.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+        }
+    };
+    // The common entry: 20 bytes after its length, padded with DW_CFA_nop.
+    append(20, 4);
+    append(0, 4);
+    append(1, 1);     // version 1
+    append(0, 1);     // no augmentation
+    append(1, 1);     // code in bytes
+    append(0x78, 1);  // data in units of -8 bytes (LEB128)
+    append(kReturn, 1);
+    append(0x0C, 1);  // DW_CFA_def_cfa: the frame ends 16 bytes above
+    append(kFrame, 1);
+    append(16, 1);
+    append(0x80U | kFrame, 1);  // DW_CFA_offset: saved 2 units below that
+    append(2, 1);
+    append(0x80U | kReturn, 1);
+    append(1, 1);
+    append(0, 4);
+    // The entry of the image: how far back the common entry is, the code.
+    append(20, 4);
+    append(28, 4);
+    append(reinterpret_cast<std::uintptr_t>(base), 8);
+    append(size, 8);
+    append(0, 4);  // the end of the table
+    return table;
+}
+
+#if defined(WFC_ARM64_CODE)
+void code_barrier(const int command) {
+    static_cast<void>(::syscall(__NR_membarrier, command, 0, 0));
+}
+#endif
+#endif
+
 }  // namespace
 
 #ifdef _WIN32
@@ -124,6 +244,38 @@ LONG CALLBACK vectored(EXCEPTION_POINTERS* pointers) {
     return native_debug_exception(pointers);
 }
 }  // namespace
+#else
+// SIGTRAP, on the thread of the program. Breakpoints lie in generated code
+// only, which holds no lock and is inside no function of the C library: the
+// session can run in the handler, as in the exception handler of Windows.
+void native_debug_signal(const int number, siginfo_t* const info,
+                         void* const raw) {
+    const int kept = errno;
+    auto& context = *static_cast<ucontext_t*>(raw);
+    bool ours = false;
+    if (g_active != nullptr) {
+#if defined(WFC_ARM64_CODE)
+        static_cast<void>(info);
+        auto* const address =
+            reinterpret_cast<std::uint8_t*>(context.uc_mcontext.pc);
+        ours = g_active->on_trap(false, address, &context);
+#elif defined(__x86_64__)
+        // Past the int3, unlike on Windows.
+        auto* const address = reinterpret_cast<std::uint8_t*>(
+            context.uc_mcontext.gregs[REG_RIP] - 1);
+        ours =
+            g_active->on_trap(info->si_code == TRAP_TRACE, address, &context);
+#else
+        static_cast<void>(info);
+#endif
+    }
+    if (!ours) {
+        // Another trap: what it would have done without the debugger.
+        static_cast<void>(::sigaction(number, &g_previous_trap, nullptr));
+        static_cast<void>(::raise(number));
+    }
+    errno = kept;
+}
 #endif
 
 NativeDebugger::NativeDebugger(Session& session,
@@ -160,9 +312,20 @@ void NativeDebugger::loaded(std::uint8_t* const base) {
             sites_.push_back(std::move(site));
         }
     }
-#ifdef _WIN32
     g_active = this;
+#ifdef _WIN32
     handler_ = AddVectoredExceptionHandler(1, vectored);
+#else
+    frame_table_ = frame_table(base, image_.bytes.size());
+    __register_frame(frame_table_.data());
+#if defined(WFC_ARM64_CODE)
+    code_barrier(MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED_SYNC_CORE);
+#endif
+    struct sigaction action{};
+    action.sa_sigaction = &native_debug_signal;
+    action.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigemptyset(&action.sa_mask);
+    static_cast<void>(::sigaction(SIGTRAP, &action, &g_previous_trap));
 #endif
     arm();
 }
@@ -173,6 +336,13 @@ void NativeDebugger::unloaded() {
         RemoveVectoredExceptionHandler(handler_);
         handler_ = nullptr;
     }
+#else
+    if (!frame_table_.empty()) {
+        static_cast<void>(::sigaction(SIGTRAP, &g_previous_trap, nullptr));
+        __deregister_frame(frame_table_.data());
+        frame_table_.clear();
+    }
+#endif
     for (const auto& [offset, saved] : armed_) {
         write_code(offset, saved);
     }
@@ -180,12 +350,8 @@ void NativeDebugger::unloaded() {
     if (g_active == this) {
         g_active = nullptr;
     }
-#endif
 }
 
-// A run-time error: breaks where it happened when the session's `catch
-// error` says so (an error is handled when a procedure on the stack has
-// `On Error`).
 void NativeDebugger::interrupt() {
     std::unique_lock guard(lock_, std::try_to_lock);
     if (!guard.owns_lock() || base_ == nullptr) {
@@ -196,15 +362,30 @@ void NativeDebugger::interrupt() {
             arm_site(site.offset);
         }
     }
+#if !defined(_WIN32) && defined(WFC_ARM64_CODE)
+    // The processor the program runs on fetches the changed code.
+    code_barrier(MEMBARRIER_CMD_PRIVATE_EXPEDITED_SYNC_CORE);
+#endif
 }
 
-void NativeDebugger::error_raised(const std::int32_t number,
-                                  const std::string& description) {
-    const std::lock_guard guard(lock_);
+// The calls on the stack of this thread, from inside a runtime service.
+std::vector<Frame> NativeDebugger::walk_from_here() {
 #ifdef _WIN32
     CONTEXT context{};
     RtlCaptureContext(&context);
-    auto frames = walk(&context);
+    return walk(&context);
+#else
+    return walk(nullptr);
+#endif
+}
+
+// A run-time error: breaks where it happened when the session's `catch
+// error` says so (an error is handled when a procedure on the stack has
+// `On Error`).
+void NativeDebugger::error_raised(const std::int32_t number,
+                                  const std::string& description) {
+    const std::lock_guard guard(lock_);
+    auto frames = walk_from_here();
     if (frames.empty()) {
         return;
     }
@@ -223,35 +404,23 @@ void NativeDebugger::error_raised(const std::int32_t number,
                                   "Run-time error '" + std::to_string(number) +
                                       "': " + description)) {
         quit_ = true;
-        std::cout.flush();
-        ExitProcess(0);
+        end_process();
     }
     arm();
-#else
-    static_cast<void>(number);
-    static_cast<void>(description);
-#endif
 }
 
 void NativeDebugger::statement_break(const bool assertion) {
     const std::lock_guard guard(lock_);
-#ifdef _WIN32
-    CONTEXT context{};
-    RtlCaptureContext(&context);
-    auto frames = walk(&context);
+    auto frames = walk_from_here();
     if (!session_.on_native_break(*this, std::move(frames),
                                   assertion
                                       ? detail::DebugBreak::assertion
                                       : detail::DebugBreak::stop_statement,
                                   {})) {
         quit_ = true;
-        std::cout.flush();
-        ExitProcess(0);
+        end_process();
     }
     arm();
-#else
-    static_cast<void>(assertion);
-#endif
 }
 
 void NativeDebugger::write_code(const std::size_t offset,
@@ -259,6 +428,9 @@ void NativeDebugger::write_code(const std::size_t offset,
     std::memcpy(base_ + offset, &value, kBreakSize);
 #ifdef _WIN32
     FlushInstructionCache(GetCurrentProcess(), base_ + offset, kBreakSize);
+#else
+    auto* const code = reinterpret_cast<char*>(base_ + offset);
+    __builtin___clear_cache(code, code + kBreakSize);
 #endif
 }
 
@@ -346,46 +518,52 @@ long NativeDebugger::on_exception(void* pointers) {
     const std::lock_guard guard(lock_);
     auto* const info = static_cast<EXCEPTION_POINTERS*>(pointers);
     const auto code = info->ExceptionRecord->ExceptionCode;
-    CONTEXT* const context = info->ContextRecord;
-    if (code == EXCEPTION_SINGLE_STEP &&
-        rearm_ != static_cast<std::size_t>(-1)) {
+    if (code != EXCEPTION_SINGLE_STEP && code != EXCEPTION_BREAKPOINT) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    return on_trap(code == EXCEPTION_SINGLE_STEP,
+                   static_cast<std::uint8_t*>(
+                       info->ExceptionRecord->ExceptionAddress),
+                   info->ContextRecord)
+               ? EXCEPTION_CONTINUE_EXECUTION
+               : EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
+// A breakpoint instruction at `address`, or one instruction done (`stepped`).
+// False when it is not the debugger's.
+bool NativeDebugger::on_trap(const bool stepped, std::uint8_t* const address,
+                             void* const registers) {
+    const std::lock_guard guard(lock_);
+    auto& context = *static_cast<MachineContext*>(registers);
+    if (stepped) {
+        if (rearm_ == static_cast<std::size_t>(-1)) {
+            return false;
+        }
         // Past the instruction the breakpoint stood on: back in place.
         arm_site(rearm_);
         rearm_ = static_cast<std::size_t>(-1);
 #if !defined(WFC_ARM64_CODE)
-        context->EFlags &= ~0x100U;
+        set_single_step(context, false);
 #endif
-        return EXCEPTION_CONTINUE_EXECUTION;
+        return true;
     }
-    if (code != EXCEPTION_BREAKPOINT) {
-        return EXCEPTION_CONTINUE_SEARCH;
-    }
-    auto* const address =
-        static_cast<std::uint8_t*>(info->ExceptionRecord->ExceptionAddress);
     if (address < base_ || address >= base_ + image_.bytes.size()) {
-        return EXCEPTION_CONTINUE_SEARCH;
+        return false;
     }
     const auto offset = static_cast<std::size_t>(address - base_);
     const auto armed = armed_.find(offset);
     if (armed == armed_.end()) {
-        return EXCEPTION_CONTINUE_SEARCH;
+        return false;
     }
     write_code(offset, armed->second);
     armed_.erase(armed);
-#if defined(_M_X64)
-    context->Rip = reinterpret_cast<DWORD64>(address);
-#elif defined(WFC_ARM64_CODE)
-    context->Pc = reinterpret_cast<DWORD64>(address);
-#elif defined(_M_IX86)
-    context->Eip = reinterpret_cast<DWORD>(address);
-#endif
+    set_program_counter(context, address);
     const auto& site = sites_[site_at_.at(offset)];
-    auto frames = walk(context);
+    auto frames = walk(&context);
     if (!session_.on_native_line(*this, std::move(frames), site.entry)) {
-        // `quit`: the program ends here.
         quit_ = true;
-        std::cout.flush();
-        ExitProcess(0);
+        end_process();
     }
     arm();
     // The breakpoint stays: step past its instruction, then put it back.
@@ -410,10 +588,10 @@ long NativeDebugger::on_exception(void* pointers) {
             }
         }
 #else
-        context->EFlags |= 0x100U;
+        set_single_step(context, true);
 #endif
     }
-    return EXCEPTION_CONTINUE_EXECUTION;
+    return true;
 }
 
 // The calls on the stack, outermost first: each generated frame with its
@@ -453,7 +631,32 @@ std::vector<Frame> NativeDebugger::walk(const void* start) {
         return true;
     };
     static_cast<void>(record);
-#if defined(_M_X64) || defined(_M_ARM64)
+#if !defined(_WIN32)
+    // The unwinder of libgcc goes from here through the signal frame, the
+    // runtime (its .eh_frame) and the generated code (`frame_table`).
+    static_cast<void>(start);
+    struct Walk final {
+        const decltype(record)& add;
+        int depth;
+    } state{record, 0};
+    _Unwind_Backtrace(
+        [](_Unwind_Context* const context, void* const raw) {
+            auto& walk = *static_cast<Walk*>(raw);
+#if defined(WFC_ARM64_CODE)
+            constexpr int kFrame = 29;
+#else
+            constexpr int kFrame = 6;  // rbp
+#endif
+            int interrupted = 0;  // stopped here: no call to step back to
+            const auto pc = _Unwind_GetIPInfo(context, &interrupted);
+            if (pc == 0) {
+                return _URC_END_OF_STACK;
+            }
+            walk.add(pc, _Unwind_GetGR(context, kFrame), interrupted != 0);
+            return ++walk.depth < 512 ? _URC_NO_REASON : _URC_END_OF_STACK;
+        },
+        &state);
+#elif defined(_M_X64) || defined(_M_ARM64)
     // Generated code has unwind data (x64 UNWIND_INFO, ARM64 .xdata), so
     // the system unwinds through it and through the runtime alike.
     CONTEXT context = *static_cast<const CONTEXT*>(start);
@@ -608,14 +811,6 @@ std::vector<Frame> NativeDebugger::walk(const void* start) {
     std::reverse(frames.begin(), frames.end());
     return frames;
 }
-#else
-long NativeDebugger::on_exception(void*) {
-    return 0;
-}
-std::vector<Frame> NativeDebugger::walk(const void*) {
-    return {};
-}
-#endif
 
 // ----------------------------------------------------------------- values
 

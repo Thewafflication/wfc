@@ -72,7 +72,8 @@ need the Win32 API; it would be labelled as containing Wine.
    (`src/compiler/native_call.hpp`). The runtime calls generated functions
    through `ms_abi` pointers. On ARM64, and on Windows, nothing is in between.
    The image is mapped with `mmap` and `mprotect`; there is no unwind
-   registration, since no exception crosses generated code.
+   registration, since no exception crosses generated code (the debugger makes
+   its own, ADR-0013).
 3. **A target is a system and an architecture.** `--target linux-x64` and
    `--target linux-arm64`, and `WfcTarget=linux-x64` in a project, beside
    `x86`, `x64` and `arm64`, which stay Windows. `host` is the system and
@@ -154,8 +155,8 @@ each action of the user the model sends its snapshot again
 - Memory that is writable and executable is needed, as on Windows. A system
   whose policy forbids it (some hardened SELinux setups) cannot run compiled
   programs; the runtime says so.
-- The debugger of machine code (`wfc debug --native`) stays on Windows; the
-  debugger of the interpreter works on Linux.
+- Both debuggers work on Linux: that of the interpreter and that of machine
+  code (`wfc debug --native`; ADR-0013, native step 8).
 
 ## References
 

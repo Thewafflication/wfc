@@ -158,10 +158,7 @@ file(
 foreach(script IN LISTS linux_debugger)
   get_filename_component(name "${script}" NAME_WE)
   get_filename_component(directory "${script}" DIRECTORY)
-  # Machine code is debugged on Windows only.
-  if(script MATCHES "[.]native[.]gdb$|-native[.]dap$")
-    continue()
-  endif()
+  set(expected "${directory}/${name}.expected")
   if(script MATCHES "[.]dap$")
     set(test_name TC-ADR0016-dap-${name})
     set(
@@ -177,8 +174,16 @@ foreach(script IN LISTS linux_debugger)
     if(EXISTS "${directory}/${name}.vbp")
       set(input "${directory}/${name}.vbp")
     endif()
+    # NN-name.native.gdb: the same program debugged as machine code.
+    set(native "")
+    if(script MATCHES "[.]native[.]gdb$")
+      string(APPEND test_name "-native")
+      set(native "-DNATIVE=1")
+      set(expected "${directory}/${name}.native.expected")
+    endif()
     set(
       arguments
+      ${native}
       "-DINPUT=${input}"
       "-DCOMMANDS=${script}"
       -P
@@ -188,8 +193,8 @@ foreach(script IN LISTS linux_debugger)
   add_test(
     NAME ${test_name}
     COMMAND
-      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-      "-DEXPECTED=${directory}/${name}.expected" ${arguments}
+      "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>" "-DEXPECTED=${expected}"
+      ${arguments}
   )
   set_tests_properties(
     ${test_name}
@@ -201,8 +206,8 @@ foreach(script IN LISTS linux_debugger)
     NAME ${remote_name}
     COMMAND
       "${CMAKE_COMMAND}" "-DWFC=$<TARGET_FILE:wfc>"
-      "-DREMOTE=$<TARGET_FILE:wfc_remote_tests>"
-      "-DEXPECTED=${directory}/${name}.expected" ${arguments}
+      "-DREMOTE=$<TARGET_FILE:wfc_remote_tests>" "-DEXPECTED=${expected}"
+      ${arguments}
   )
   set_tests_properties(
     ${remote_name}
@@ -210,20 +215,27 @@ foreach(script IN LISTS linux_debugger)
   )
 endforeach()
 
-# Output, pause, a new breakpoint, disconnect and a dropped connection while an
-# interpreted program runs that never ends (ADR-0017).
-add_test(
-  NAME TC-ADR0017-remote-running-interpreted
-  COMMAND
-    wfc_remote_tests running "$<TARGET_FILE:wfc>"
-    "${wfc_root}/tests/remote/Loop.bas"
-  # Not the build folder: a `debug` folder there would be taken for the input.
-  WORKING_DIRECTORY "${wfc_root}/tests/remote"
-)
-set_tests_properties(
-  TC-ADR0017-remote-running-interpreted
-  PROPERTIES LABELS "integration;linux;debugger" TIMEOUT 120
-)
+# Output, pause, a new breakpoint, disconnect and a dropped connection while a
+# program runs that never ends (ADR-0017), interpreted and as machine code.
+foreach(mode IN ITEMS interpreted native)
+  set(mode_option "")
+  if(mode STREQUAL "native")
+    set(mode_option --native)
+  endif()
+  add_test(
+    NAME TC-ADR0017-remote-running-${mode}
+    COMMAND
+      wfc_remote_tests running "$<TARGET_FILE:wfc>"
+      "${wfc_root}/tests/remote/Loop.bas" ${mode_option}
+    # Not the build folder: a `debug` folder there would be taken for the
+    # input.
+    WORKING_DIRECTORY "${wfc_root}/tests/remote"
+  )
+  set_tests_properties(
+    TC-ADR0017-remote-running-${mode}
+    PROPERTIES LABELS "integration;linux;debugger" TIMEOUT 120
+  )
+endforeach()
 
 # This test of the library steps past the C constant LONG_MAX, which has 64
 # bits here and overflows the 64-bit sums of the model. A Long of a program

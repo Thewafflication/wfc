@@ -116,7 +116,13 @@ printf '   Begin VB.OLE Ole1\r\n' >>ole.frm
 printf '   End\r\nEnd\r\nAttribute VB_Name = "Form1"\r\n' >>ole.frm
 refused 'does not draw VB.OLE on Linux yet' \
     build ole.vbp -o "$work/ole"
-refused 'debugged on Windows only' debug --native p.vbp
+# The debugger of machine code (ADR-0013); tests/debugger has its cases.
+printf 'Sub Main()\r\nPrint "one"\r\nPrint "two"\r\nEnd Sub\r\n' \
+    >d.bas
+printf 'break 3\nrun\nbt\nquit\n' | "$wfc" debug --native d.bas \
+    >"$work/log" 2>&1 || fail "debug --native ended with $?"
+expect 'debug --native' 'Breakpoint 1, d.Main () at d.bas:3' "$work/log"
+expect 'debug --native' '#0  d.Main () at d.bas:3' "$work/log"
 # An AppImage: any ELF program can stand for its runtime here, with a warning.
 printf 'Type=Exe\r\nModule=Program; main.bas\r\nTitle="My \\ App"\r\n' >app.vbp
 mkdir "$work/runtime"

@@ -528,6 +528,19 @@ This section lists each landed step and what is left.
   is made and the old one released by the native host
   (`debug_assign_string`). Variants, objects and whole UDTs are still not
   set in native code.
+- **Native, step 8 (2027-01-01).** Native debugging on Linux without Wine
+  (ADR-0016), x64 and ARM64. A handler of `SIGTRAP` takes the place of the
+  vectored exception handler. The session runs inside it, which is safe
+  because breakpoints lie in generated code only: the thread is then in no
+  function of the C library and holds no lock. x64 steps past a breakpoint
+  with the trap flag in the saved registers, ARM64 by the other line starts,
+  as on Windows. The image's unwind data is that of Windows, so the debugger
+  gives libgcc's unwinder one DWARF entry for the whole image
+  (`__register_frame`): at every line start the caller's frame pointer lies
+  at the frame pointer and the return address above it, in the code of both
+  processors. `_Unwind_Backtrace` then goes through the signal frame, the
+  runtime and the generated code alike. Programs that are not debugged get
+  neither. The Winelib build refuses `--native` with the reason.
 
 ## References
 

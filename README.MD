@@ -241,8 +241,8 @@ use it only in a network you trust, since a client can run any program. Linux
 machines need only `wfc-remote` from the Linux package, which takes the options
 of `wfc debug --connect`. It needs no Wine and runs on Debian 10, Ubuntu 20.04,
 RHEL 8 and newer; elsewhere, build it: `cmake -S src/remote -B out/remote &&
-cmake --build out/remote`. A program can also run on Linux, in the interpreter;
-`--native` there does not work yet.
+cmake --build out/remote`. A program can also run on Linux, with the Linux
+`wfc`, in the interpreter or (`--native`) as machine code.
 
 `vb6lint` (`tools/wfc-lint`) checks VB6 source without compiling it: `vb6lint
 Project1.vbp` prints the unused variables, unreachable code and other mistakes
